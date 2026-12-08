@@ -11,3 +11,4 @@ Repository of 3D character models, animations, and PBR textures downloaded on De
 | **Rhino (Marvel Strike Force)** | `.fbx` | `rhino.fbx` + AO, Diffuse, Emissive, Metallic, Normal, Roughness textures | [`models/rhino/`](models/rhino/) |
 | **Venom (Marvel Rivals)** | `.glb` | `Venom.glb` + 16 extracted PNG texture maps | [`models/venom/`](models/venom/) |
 | **Vulture (Marvel Strike Force)** | `.fbx` | `Vulture.fbx` + AO, Diffuse, Metallic, Normal, Specular textures | [`models/vulture/`](models/vulture/) |
+| **Gangster 2255** | `.fbx` | `Gangster 2255 00amza (1).fbx` + Diffuse & Bump textures | [`models/gangster-2255/`](models/gangster-2255/) |
