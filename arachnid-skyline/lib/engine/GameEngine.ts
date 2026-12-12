@@ -94,20 +94,20 @@ interface WeatherPreset {
 const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
   sunset: {
     bg: 0xc9a384,
-    fogColor: 0xcba789,
-    fogDensity: 0.0021,
-    topColor: 0x1f4978,
-    midColor: 0x6e9bc5,
-    horizonColor: 0xe6b486,
+    fogColor: 0xa9b5be,
+    fogDensity: 0.00125,
+    topColor: 0x477caa,
+    midColor: 0x91b8d5,
+    horizonColor: 0xe1cbb2,
     sunDir: [0.55, 0.42, 0.35],
-    hemiSky: 0x88bae8,
-    hemiGround: 0x45352d,
-    hemiIntensity: 0.92,
-    sunColor: 0xffe0b2,
-    sunIntensity: 2.15,
-    rimColor: 0x93c5fd,
-    rimIntensity: 0.55,
-    exposure: 1.12,
+    hemiSky: 0xb8d1e5,
+    hemiGround: 0x77726b,
+    hemiIntensity: 1.15,
+    sunColor: 0xffe9cf,
+    sunIntensity: 2.0,
+    rimColor: 0xb7cce0,
+    rimIntensity: 0.2,
+    exposure: 1.02,
     bloomStrength: 0.34,
   },
   night: {
@@ -123,8 +123,8 @@ const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
     hemiIntensity: 0.72,
     sunColor: 0x93c5fd,
     sunIntensity: 1.15,
-    rimColor: 0xf43f5e,
-    rimIntensity: 0.68,
+    rimColor: 0x7286a1,
+    rimIntensity: 0.22,
     exposure: 1.18,
     bloomStrength: 0.55,
   },
@@ -286,11 +286,11 @@ export class GameEngine {
     this.sunLight = new THREE.DirectionalLight(0xffe0b2, 2.15);
     this.sunLight.position.set(110, 135, 75);
     this.sunLight.castShadow = this.highQuality;
-    this.sunLight.shadow.mapSize.width = 1024;
-    this.sunLight.shadow.mapSize.height = 1024;
+    this.sunLight.shadow.mapSize.width = this.highQuality?2048:1024;
+    this.sunLight.shadow.mapSize.height = this.highQuality?2048:1024;
     this.sunLight.shadow.camera.near = 15;
-    this.sunLight.shadow.camera.far = 360;
-    const d = 85;
+    this.sunLight.shadow.camera.far = 400;
+    const d = 110;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -372,7 +372,7 @@ export class GameEngine {
         varying vec3 vWorldPos;
         void main() {
           vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
+          vWorldPos = position;
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
       `,
@@ -388,9 +388,11 @@ export class GameEngine {
           vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.32, h));
           col = mix(col, topColor, smoothstep(0.28, 0.85, h));
           float sunDot = max(dot(dir, sunDir), 0.0);
-          col += vec3(1.0, 0.86, 0.62) * pow(sunDot, 48.0) * 0.72;
-          col += vec3(1.0, 0.74, 0.48) * pow(sunDot, 6.0) * 0.16;
+          col += vec3(1.0, 0.86, 0.69) * pow(sunDot, 120.0) * 0.48;
+          col += vec3(1.0, 0.82, 0.64) * pow(sunDot, 12.0) * 0.08;
           gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `,
     });
@@ -1529,9 +1531,9 @@ export class GameEngine {
       this.player.position.z
     );
     this.sunLight.position.set(
-      this.player.position.x + 85,
-      this.player.position.y + 115,
-      this.player.position.z + 55
+      this.player.position.x + WEATHER_PRESETS[this.weatherMode].sunDir[0]*190,
+      this.player.position.y + WEATHER_PRESETS[this.weatherMode].sunDir[1]*190,
+      this.player.position.z + WEATHER_PRESETS[this.weatherMode].sunDir[2]*190
     );
     this.skyDome.position.copy(this.camera.position);
   }

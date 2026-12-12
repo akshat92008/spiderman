@@ -98,6 +98,8 @@ try {
   console.log('NYC PREVIEW',await page.evaluate(()=>({coverage:document.documentElement.dataset.manhattanCoverage,buildings:document.documentElement.dataset.manhattanBuildings,resident:document.documentElement.dataset.manhattanResident})));
   await waitForHealthyNYCFrame();
   await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycStreetAssets==='ready'&&Number(d.nycVehicles)>0&&Number(d.nycPedestrians)>0;},{timeout:120000});
+  await page.waitForFunction(()=>{const raw=document.documentElement.dataset.nycVisualDetail;if(!raw)return false;const v=JSON.parse(raw);return v.facades===6&&v.storefronts===2&&v.lamps>0&&v.leafClusters>0&&v.roofDetails>0;},{timeout:90000});
+  console.log('NYC ARCHITECTURAL DETAIL VERIFIED',await page.locator('html').getAttribute('data-nyc-visual-detail'));
   console.log('NYC STREET POPULATION VERIFIED',await page.evaluate(()=>({vehicles:document.documentElement.dataset.nycVehicles,pedestrians:document.documentElement.dataset.nycPedestrians})));
   await page.screenshot({path:'asset-verification/midtown-preview.png',timeout:60000});
   const before=JSON.parse(await page.locator('html').getAttribute('data-nyc-position'));
