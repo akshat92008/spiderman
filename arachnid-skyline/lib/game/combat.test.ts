@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { streetSegments,streetPoint } from './streetSegments';
 import { createTerrainSampler,createLandSampler,type TerrainGrid,type LandOutline } from './manhattanTerrain';
 import { footprintContains, nearestFootprintEdge, rayFootprint } from './buildingFootprints';
 import { getSupportHeightAt, raycastCity } from './cityData';
@@ -521,4 +522,12 @@ test('Geographic patrols reuse surveyed encounter sites and never activate story
   assert.equal(world.crimes.length,3);assert.equal(world.enemies.length,14);
   stepCombatAndAI(player,world,makeInput(),city,1/60,[]);
   assert.equal(world.boss.active,false);assert.ok(world.mission.waypoint);
+});
+
+
+test('Street population uses actual tile road coordinates, excludes bridges and splits long lanes',()=>{
+ const segs=streetSegments({v:3,x:1,z:-1,roads:[{c:'primary',p:[0,0,2000,0],w:120},{c:'footway',p:[0,0,400,0]},{c:'primary',b:1,p:[0,0,400,0]}]});
+ assert.equal(segs.length,3);assert.equal(segs[0].ax,256);assert.equal(segs[0].az,-256);assert.equal(segs[0].width,12);
+ const p=streetPoint(segs[0],.5,3);assert.ok(p.x>256);assert.equal(p.z,-253);
+ assert.ok(segs.every(s=>s.length<=80));
 });

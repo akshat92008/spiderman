@@ -97,6 +97,8 @@ try {
   if(await page.locator('html').getAttribute('data-manhattan-terrain')!=='ready')throw new Error('Source DEM not ready');
   console.log('NYC PREVIEW',await page.evaluate(()=>({coverage:document.documentElement.dataset.manhattanCoverage,buildings:document.documentElement.dataset.manhattanBuildings,resident:document.documentElement.dataset.manhattanResident})));
   await waitForHealthyNYCFrame();
+  await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycStreetAssets==='ready'&&Number(d.nycVehicles)>0&&Number(d.nycPedestrians)>0;},{timeout:120000});
+  console.log('NYC STREET POPULATION VERIFIED',await page.evaluate(()=>({vehicles:document.documentElement.dataset.nycVehicles,pedestrians:document.documentElement.dataset.nycPedestrians})));
   await page.screenshot({path:'asset-verification/midtown-preview.png',timeout:60000});
   const before=JSON.parse(await page.locator('html').getAttribute('data-nyc-position'));
   await page.keyboard.down('KeyW');
@@ -117,7 +119,7 @@ try {
   console.log('NYC ORIGINAL EMPIRE AND WAREHOUSE MOUNTED');
   await page.screenshot({path:'asset-verification/nyc-empire.png',timeout:60000});
   await page.goto(base+'/?map=manhattan&autostart=1&chapter=6&skipintro=1',{waitUntil:'domcontentloaded',timeout:60000});
-  await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycHero==='hulkbuster'&&d.nycBoss==='hulk'&&d.assetHulkbuster==='ready'&&Number(d.assetHulkbusterMeshes)>0;},{timeout:180000});
+  await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycHero==='hulkbuster'&&d.nycBoss==='hulk'&&d.nycBossModel==='ready'&&d.assetHulkbuster==='ready'&&Number(d.assetHulkbusterMeshes)>0;},{timeout:180000});
   await waitForHealthyNYCFrame();
   await page.screenshot({path:'asset-verification/hulkbuster-vs-hulk.png',timeout:60000});
   await page.goto(base+'/asset-lab/sewer',{waitUntil:'domcontentloaded',timeout:60000});

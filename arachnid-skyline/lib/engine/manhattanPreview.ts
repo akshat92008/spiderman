@@ -10,8 +10,10 @@ import type { ProceduralTextureSet } from './textures';
 import { reportAsset } from './assetStatus';
 import { createLandmarkStream,isEmpireSourceBuilding } from './geographicLandmarks';
 import { loadWarehouseProp } from './modelLoader';
+import { streetSegments,type StreetSegment } from '../game/streetSegments';
+import { createStreetPopulation } from './streetPopulation';
 
-interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; empireFallback?:THREE.Group }
+interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; streets:StreetSegment[]; empireFallback?:THREE.Group }
 interface RegionSpan { file:string; offset:number; length:number }
 const BASE='/manhattan/';
 const ROAD_WIDTHS: Record<string,number> = { primary:14,secondary:11,tertiary:9,residential:7,unclassified:7,service:4,pedestrian:5,footway:2.5,path:2,cycleway:2.5 };
@@ -85,6 +87,8 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const regions=new Map<string,ArrayBuffer>(),pending=new Map<string,Promise<void>>(),failures=new Map<string,number>();
   const controller=new AbortController();
   let disposed=false,ready=false,dirty=false,full=false;
+  const streetPopulation=createStreetPopulation(root,city,castShadows);
+  let activeStreets:StreetSegment[]=[];
   const landmarks=createLandmarkStream(city,root,castShadows,()=>{dirty=true;});
   const dressing=new THREE.Group();dressing.name='Supplied waterfront environment props';root.add(dressing);
   let dressingStarted=false;
@@ -224,7 +228,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       trunks.instanceMatrix.needsUpdate=true;crowns.instanceMatrix.needsUpdate=true;trunks.computeBoundingSphere();crowns.computeBoundingSphere();group.add(trunks,crowns);
       trunks.receiveShadow=true;crowns.receiveShadow=true;
     }
-    root.add(group);residents.set(key,{group,geometry,buildings,empireFallback});dirty=true;
+    root.add(group);residents.set(key,{group,geometry,buildings,streets:streetSegments(tile),empireFallback});dirty=true;
   }
   function removeTile(key:string,record:ResidentTile){
     root.remove(record.group);record.group.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();});record.geometry.forEach(g=>g.dispose());residents.delete(key);dirty=true;
@@ -259,15 +263,17 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       const buildings=[...residents.values()].flatMap(t=>t.buildings).concat(landmarks.colliders(pos.x,pos.z));
       city.buildings.splice(0,city.buildings.length,...buildings);
       const zips=zipPointsForBuildings(buildings);city.zipPoints.splice(0,city.zipPoints.length,...zips);
+      activeStreets=[...residents.values()].flatMap(t=>t.streets);
       dirty=false;document.documentElement.dataset.manhattanResident=String(residents.size);
       document.documentElement.dataset.manhattanBuildings=String(buildings.length);
     }
+    if(readyAt(pos))streetPopulation.update(_elapsed,pos,activeStreets);
     if(readyAt(pos))reportAsset('city','ready',(full?'NYC Roam full dataset':'NYC Roam bundled Midtown')+' · polygon buildings and matched collision');
   }
   function setWeatherMode(mode:WeatherMode){roadMat.roughness=mode==='rain'?.55:.93;floorMat.roughness=mode==='rain'?.65:.9;}
   reportAsset('empire','ready','Original Empire State model retained in original campaign');
   return {root,waterMesh,readyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
-    disposed=true;controller.abort();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);
+    disposed=true;controller.abort();streetPopulation.dispose();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);
     regions.clear();pending.clear();trunkGeo.dispose();canopyGeo.dispose();baseGeo.dispose();
     [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,canopyMat,...facades].forEach(m=>m.dispose());ownedTextures.forEach(t=>t.dispose());
   }};
