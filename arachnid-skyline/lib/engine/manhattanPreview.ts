@@ -21,7 +21,7 @@ import {surfaceProfile,insideCrossStreet,type SurfaceProfile} from '../game/city
 import {createRiverNormal} from './riverSurface';
 import {indexShoreEdges,type ShoreEdge} from '../game/shorelineLayout';
 
-interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; streets:StreetSegment[]; zipPoints:ZipPoint[]; closeDetail:THREE.Group; profile:SurfaceProfile; shoreline:number; detail:{lamps:number;roofDetails:number;leafClusters:number;streetFurniture:number;signals:number;roofUnits:number;waterTowers:number}; empireFallback?:THREE.Group }
+interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; streets:StreetSegment[]; zipPoints:ZipPoint[]; closeDetail:THREE.Group; farDetail:THREE.Group; profile:SurfaceProfile; shoreline:number; detail:{lamps:number;roofDetails:number;leafClusters:number;streetFurniture:number;signals:number;roofUnits:number;waterTowers:number}; empireFallback?:THREE.Group }
 interface RegionSpan { file:string; offset:number; length:number }
 const BASE='/manhattan/';
 const ROAD_WIDTHS: Record<string,number> = { primary:14,secondary:11,tertiary:9,residential:7,unclassified:7,service:4,pedestrian:5,footway:2.5,path:2,cycleway:2.5 };
@@ -279,9 +279,9 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       trunks.instanceMatrix.needsUpdate=true;trunks.computeBoundingSphere();group.add(trunks);
       trunks.receiveShadow=true;
     }
-    const closeDetail=new THREE.Group();closeDetail.name='near street detail';group.add(closeDetail);
-    const detail=detailKit.attach(group,localStreets,buildings,ground,land,treeDetails,castShadows,closeDetail);
-    root.add(group);residents.set(key,{group,geometry,buildings,streets:localStreets,zipPoints:zipPointsForBuildings(buildings),closeDetail,profile,shoreline,detail,empireFallback});dirty=true;
+    const closeDetail=new THREE.Group(),farDetail=new THREE.Group();closeDetail.name='near street detail';farDetail.name='distant foliage';farDetail.visible=false;group.add(closeDetail,farDetail);
+    const detail=detailKit.attach(group,localStreets,buildings,ground,land,treeDetails,castShadows,closeDetail,farDetail);
+    root.add(group);residents.set(key,{group,geometry,buildings,streets:localStreets,zipPoints:zipPointsForBuildings(buildings),closeDetail,farDetail,profile,shoreline,detail,empireFallback});dirty=true;
   }
   function removeTile(key:string,record:ResidentTile){
     root.remove(record.group);record.group.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();});record.geometry.forEach(g=>g.dispose());residents.delete(key);dirty=true;
@@ -319,6 +319,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     for(const [key,record] of residents){
       const distance=distanceToCityTile(key,pos.x,pos.z);
       record.closeDetail.visible=cityDetailVisible(distance,record.closeDetail.visible,castShadows);
+      record.farDetail.visible=!record.closeDetail.visible;
     }
     for(const key of tileFailures.keys())if(!keep.has(key))tileFailures.delete(key);
     if(dirty){

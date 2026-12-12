@@ -19,13 +19,16 @@ export function createUrbanCanopy(){
   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
   texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(2,2);texture.anisotropy=2;
   // Coordinate-based displacement keeps coincident vertices together and breaks the spherical silhouette.
-  const geometry=new THREE.IcosahedronGeometry(1,2),pos=geometry.getAttribute('position');
+  function shape(detail:number){
+  const geometry=new THREE.IcosahedronGeometry(1,detail),pos=geometry.getAttribute('position');
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
     const f=1+.13*Math.sin(x*8.4+y*4.7)*Math.cos(z*7.3-y*3.5)+.08*Math.cos(x*15.6+z*10.9);
     pos.setXYZ(i,x*f,y*f,z*f);
   }
-  pos.needsUpdate=true;geometry.computeVertexNormals();geometry.computeBoundingSphere();
+  pos.needsUpdate=true;geometry.computeVertexNormals();geometry.computeBoundingSphere();return geometry;
+  }
+  const geometry=shape(2),farGeometry=shape(0);
   const material=new THREE.MeshStandardMaterial({map:texture,color:0xffffff,roughness:.94});
-  return {geometry,material,texture};
+  return {geometry,farGeometry,material,texture};
 }

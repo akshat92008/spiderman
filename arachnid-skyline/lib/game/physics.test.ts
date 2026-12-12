@@ -419,3 +419,13 @@ test('shoreline edges split cleanly at tile boundaries and preserve total length
   const total=all.reduce((n,e)=>n+Math.hypot(e.bx-e.ax,e.bz-e.az),0);
   assert.ok(Math.abs(total-80)<.001);
 });
+
+test('indexed land sampling matches polygon membership across row boundaries',()=>{
+  const sampler=createLandSampler({v:1,rings:[[-100,-100,100,-100,100,100,-100,100],[200,-300,300,-300,300,300,200,300]]});
+  for(let x=-140;x<=340;x+=13)for(let z=-340;z<=340;z+=17){
+    const expected=(x>=-100&&x<100&&z>=-100&&z<100)||(x>=200&&x<300&&z>=-300&&z<300);
+    assert.equal(sampler(x,z),expected);
+  }
+});
+
+import {createLandSampler} from './manhattanTerrain';
