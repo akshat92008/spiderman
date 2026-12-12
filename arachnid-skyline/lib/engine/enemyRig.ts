@@ -697,7 +697,7 @@ export function createActorsVisualManager(
         boss.action === 'plasma_sweep');
     symbioteSpikesGroup.visible = showSymSpikes;
     if (showSymSpikes) {
-      const pulse = 0.72 + Math.abs(Math.sin(elapsed * 6.5)) * 0.55;
+      const pulse = boss.action==='leap_slam'?Math.max(.1,boss.telegraphProgress):.7+Math.abs(Math.sin(elapsed*3.8))*.18;
       symbioteSpikesGroup.scale.set(1.0 + pulse * 0.2, pulse, 1.0 + pulse * 0.2);
       symbioteSpikesGroup.rotation.y = elapsed * 0.85;
       symbioteSpikesGroup.position.y = (boss.telegraphGroundY??boss.position.y)-boss.position.y;
@@ -709,7 +709,7 @@ export function createActorsVisualManager(
       vultureJetsGroup.scale.set(1, thrust, 1);
     }
 
-    doomRingsGroup.visible = boss.kind === 'doom' && boss.action !== 'defeated';
+    doomRingsGroup.visible = boss.kind === 'doom' && boss.action !== 'defeated' && (boss.telegraphType!=='none'||boss.action==='phase_transition'||boss.action==='intro');
     if (doomRingsGroup.visible) {
       doomOuterRing.rotation.z = elapsed * 1.4;
       doomInnerRing.rotation.y = -elapsed * 2.2;
@@ -720,7 +720,7 @@ export function createActorsVisualManager(
 
     const hasShield =
       Boolean(activeBundle) &&
-      boss.armorShield > 0 &&
+      boss.armorShield > 0 && boss.kind!=='rhino' &&
       boss.action !== 'staggered' &&
       boss.action !== 'defeated';
     bossShieldMesh.visible = hasShield;
@@ -728,7 +728,7 @@ export function createActorsVisualManager(
       bossShieldMat.color.setHex(
         boss.kind === 'rhino' ? 0xf59e0b : boss.kind === 'doom' ? 0x10b981 : 0xa855f7
       );
-      bossShieldMat.opacity = 0.14 + Math.sin(elapsed * 5.2) * 0.06;
+      bossShieldMat.opacity = 0.085 + Math.sin(elapsed * 3.4) * 0.025;
       bossShieldMesh.rotation.y = elapsed * 0.9;
       bossShieldMesh.rotation.x = Math.sin(elapsed * 1.4) * 0.2;
     }

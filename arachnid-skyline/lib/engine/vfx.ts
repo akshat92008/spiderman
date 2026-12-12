@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CombatEvent, PlayerState, Projectile, Vec3 } from '../game/types';
+import {combatFxStyle,projectileFx,combatFxBudget} from '../game/combatVfx';
 
 interface ParticleSlot {
   active: boolean;
@@ -9,6 +10,7 @@ interface ParticleSlot {
   vel: THREE.Vector3;
   scale: number;
   color: THREE.Color;
+  debris:boolean;
 }
 
 export interface VfxSystem {
@@ -29,18 +31,18 @@ export interface VfxSystem {
     elapsed: number
   ) => void;
   spawnFromEvent: (ev: CombatEvent) => void;
-  stepParticles: (dt: number) => void;
+  stepParticles: (dt: number,cameraRotation?:THREE.Quaternion) => void;
   dispose: () => void;
 }
 
-const POOL_SIZE = 180;
 
 /**
  * Zero-GC pooled particle system (THREE.InstancedMesh), dynamic taut/curved web strands
  * connected directly from the hero's wrist to real skyscraper anchors, web projectiles,
  * spider-sense halo, zip-point target ring, and mission sky-beacon.
  */
-export function createVfxSystem(): VfxSystem {
+export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSystem {
+  const budget=combatFxBudget(highQuality,reducedMotion),POOL_SIZE=budget.sparks;
   const root = new THREE.Group();
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
@@ -139,21 +141,25 @@ export function createVfxSystem(): VfxSystem {
   // --- 3. PROJECTILES INSTANCED POOL ---
   const MAX_PROJ = 48;
   const projInst = new THREE.InstancedMesh(
-    tg(new THREE.SphereGeometry(0.32, 8, 8)),
+    tg(new THREE.SphereGeometry(0.5, 8, 6)),
     tm(new THREE.MeshBasicMaterial({ color: 0xffffff })),
     MAX_PROJ
   );
   projInst.frustumCulled = false;
   projInst.count = 0;
-  root.add(projInst);
+  projInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const trailInst=new THREE.InstancedMesh(tg(new THREE.CylinderGeometry(.08,.45,1,6)),tm(new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.42,depthWrite:false})),MAX_PROJ);
+  trailInst.frustumCulled=false;trailInst.count=0;trailInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  root.add(projInst,trailInst);
 
   // --- 4. ZERO-GC POOLED PARTICLE RING BUFFER (THREE.InstancedMesh) ---
   const partInst = new THREE.InstancedMesh(
-    tg(new THREE.OctahedronGeometry(0.24, 0)),
-    tm(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 })),
+    tg(new THREE.OctahedronGeometry(0.18, 0)),
+    tm(new THREE.MeshBasicMaterial({ color: 0xffffff })),
     POOL_SIZE
   );
   partInst.frustumCulled = false;
+  partInst.count=0;partInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   root.add(partInst);
 
   const pool: ParticleSlot[] = [];
@@ -165,12 +171,12 @@ export function createVfxSystem(): VfxSystem {
       pos: new THREE.Vector3(),
       vel: new THREE.Vector3(),
       scale: 1,
-      color: new THREE.Color(0xffffff),
+      color: new THREE.Color(0xffffff),debris:false,
     });
   }
   let poolCursor = 0;
   // A fixed-size pool for short-lived shock rings; no allocations on combat hits.
-  const impactGeo=tg(new THREE.RingGeometry(.84,1,32));
+  const impactGeo=tg(new THREE.RingGeometry(.92,1,48));
   const impactRings=Array.from({length:8},()=>{
     const material=tm(new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false}));
     const mesh=new THREE.Mesh(impactGeo,material);
@@ -182,9 +188,47 @@ export function createVfxSystem(): VfxSystem {
   const emitRing=(pos:Vec3,color:number,radius:number,duration:number)=>{
     const r=impactRings[ringCursor];ringCursor=(ringCursor+1)%impactRings.length;
     r.life=duration;r.duration=duration;r.radius=radius;
-    r.material.color.setHex(color);r.material.opacity=.6;
+    r.material.color.setHex(color);r.material.opacity=.55;
     r.mesh.position.set(pos.x,pos.y+.12,pos.z);
     r.mesh.scale.setScalar(.15);r.mesh.visible=true;
+  };
+
+  // Fixed pools: a tapered crescent for attack sweeps, plus soft dust cards.
+  // No bloom, dynamic combat lights, full-screen flashes, or per-hit geometry.
+  const arcGeo=tg(new THREE.RingGeometry(.74,1,24,1,-.92,1.84));
+  const arcs=Array.from({length:budget.arcs},()=>{
+    const material=tm(new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false}));
+    const mesh=new THREE.Mesh(arcGeo,material);mesh.visible=false;root.add(mesh);
+    return {mesh,material,life:0,duration:.25,size:1,yaw:0};
+  });
+  let arcCursor=0;
+  const emitArc=(pos:Vec3,color:number,yaw:number,size:number,life:number,lift:number)=>{
+    const a=arcs[arcCursor];arcCursor=(arcCursor+1)%arcs.length;
+    a.life=life;a.duration=life;a.size=size;a.yaw=yaw;
+    a.mesh.position.set(pos.x,pos.y+lift,pos.z);a.mesh.rotation.set(-Math.PI*.44,0,yaw-Math.PI/2);
+    a.material.color.setHex(color);a.material.opacity=.58;a.mesh.scale.setScalar(size*.65);a.mesh.visible=true;
+  };
+  const dustCanvas=document.createElement('canvas');dustCanvas.width=dustCanvas.height=64;
+  const dustCtx=dustCanvas.getContext('2d')!;
+  const gradient=dustCtx.createRadialGradient(32,32,0,32,32,32);
+  gradient.addColorStop(0,'rgba(255,255,255,.7)');gradient.addColorStop(.42,'rgba(255,255,255,.48)');gradient.addColorStop(1,'rgba(255,255,255,0)');
+  dustCtx.fillStyle=gradient;dustCtx.fillRect(0,0,64,64);
+  const dustTexture=new THREE.CanvasTexture(dustCanvas),dustGeo=tg(new THREE.PlaneGeometry(1,1));
+  const dust=Array.from({length:budget.dust},()=>{
+    const material=tm(new THREE.MeshBasicMaterial({map:dustTexture,color:0xaaa199,transparent:true,opacity:0,depthWrite:false}));
+    const mesh=new THREE.Mesh(dustGeo,material);mesh.visible=false;root.add(mesh);
+    return {mesh,material,life:0,duration:.6,size:1,vx:0,vz:0};
+  });
+  let dustCursor=0,fxEventCount=0;
+  const emitDust=(pos:Vec3,color:number,count:number,size:number)=>{
+    if(!dust.length)return;
+    for(let i=0;i<Math.min(count,dust.length);i++){
+      const d=dust[dustCursor];dustCursor=(dustCursor+1)%dust.length;
+      const theta=Math.random()*Math.PI*2;d.vx=Math.cos(theta)*(1+Math.random()*2);d.vz=Math.sin(theta)*(1+Math.random()*2);
+      d.duration=d.life=.55+Math.random()*.35;d.size=size*(.7+Math.random()*.45);
+      d.mesh.position.set(pos.x+d.vx*.2,pos.y+.35,pos.z+d.vz*.2);d.mesh.scale.setScalar(d.size*.35);
+      d.material.color.setHex(color);d.material.opacity=.17;d.mesh.visible=true;
+    }
   };
 
   // Pre-allocated scratch math objects (zero GC per frame)
@@ -220,7 +264,9 @@ export function createVfxSystem(): VfxSystem {
     speed: number,
     hexColor: number,
     maxLife: number,
-    baseScale: number
+    baseScale: number,
+    direction?:Vec3,
+    debris=false
   ) => {
     for (let i = 0; i < count; i++) {
       const slot = pool[poolCursor];
@@ -237,104 +283,44 @@ export function createVfxSystem(): VfxSystem {
         Math.sin(phi) * spd + speed * 0.25,
         Math.sin(theta) * Math.cos(phi) * spd
       );
+      if(direction&&!debris){slot.vel.x+=direction.x*speed*.55;slot.vel.y+=direction.y*speed*.55;slot.vel.z+=direction.z*speed*.55;}
+      slot.debris=debris;
       slot.scale = baseScale * (0.65 + Math.random() * 0.75);
       slot.color.setHex(hexColor);
     }
   };
 
-  const spawnFromEvent = (ev: CombatEvent) => {
-    const pos = ev.position;
-    switch (ev.type) {
-      case 'swing_attach':
-      case 'web_shot':
-        emitBurst(pos, 6, 6, 0xe2e8f0, 0.35, 0.75);
-        break;
-      case 'swing_boost':
-      case 'point_launch':
-        emitBurst(pos, 14, 11, 0x38bdf8, 0.45, 0.95);
-        break;
-      case 'melee_hit':
-        emitBurst({ x: pos.x, y: pos.y + 1.1, z: pos.z }, 10, 9, 0xfbbf24, 0.32, 0.95);
-        break;
-      case 'heavy_hit':
-      case 'finisher':
-      case 'boss_slam':
-        emitBurst({ x: pos.x, y: pos.y + 1.0, z: pos.z }, 14, 12, 0xffc077, 0.25, 0.7);
-        emitBurst({ x: pos.x, y: pos.y + 0.6, z: pos.z }, 6, 7, 0xd6d3d1, 0.35, 0.65);
-        if(ev.label==='GROUND SLAM'||ev.type==='boss_slam')emitRing(pos,0xe7d7bd,ev.type==='boss_slam'?7:8.5,.42);
-        break;
-      case 'perfect_dodge':
-        emitBurst({ x: pos.x, y: pos.y + 1.1, z: pos.z }, 16, 10, 0x38bdf8, 0.45, 1.15);
-        break;
-      case 'enemy_ko':
-      case 'crime_clear':
-      case 'victory':
-        emitBurst({ x: pos.x, y: pos.y + 1.2, z: pos.z }, 22, 12, 0xfde047, 0.65, 1.3);
-        break;
-      case 'player_hit':
-        emitBurst({ x: pos.x, y: pos.y + 1.1, z: pos.z }, 14, 9, 0xef4444, 0.4, 1.15);
-        break;
-      case 'web_bomb_detonate':
-        emitRing(pos,0xe2e8f0,7,.4);
-        emitBurst({ x: pos.x, y: pos.y + 0.9, z: pos.z }, 28, 16, 0xe2e8f0, 0.55, 1.4);
-        emitBurst({ x: pos.x, y: pos.y + 1.0, z: pos.z }, 14, 12, 0xa78bfa, 0.45, 1.15);
-        break;
-      case 'electric_arc':
-        emitBurst({ x: pos.x, y: pos.y + 1.1, z: pos.z }, 18, 14, 0x38bdf8, 0.38, 1.15);
-        emitBurst({ x: pos.x, y: pos.y + 1.1, z: pos.z }, 10, 11, 0xfacc15, 0.32, 0.95);
-        break;
-      case 'concussive_blast':
-        emitRing(pos,0xf5d0a9,8,.38);
-        emitBurst({ x: pos.x, y: pos.y + 1.1, z: pos.z }, 26, 20, 0xfb923c, 0.42, 1.35);
-        emitBurst({ x: pos.x, y: pos.y + 1.1, z: pos.z }, 12, 14, 0xfef08a, 0.35, 1.0);
-        break;
-      case 'drone_deploy':
-        emitBurst({ x: pos.x, y: pos.y + 0.2, z: pos.z }, 14, 9, 0xf43f5e, 0.45, 0.95);
-        break;
-      case 'suit_power':
-        emitBurst({ x: pos.x, y: pos.y + 1.2, z: pos.z }, 32, 18, 0x38bdf8, 0.65, 1.5);
-        emitBurst({ x: pos.x, y: pos.y + 1.2, z: pos.z }, 18, 15, 0xf8fafc, 0.55, 1.2);
-        break;
-      case 'hulk_smash':
-        emitRing(pos,0x9cb58c,9,.45);
-        emitBurst({ x: pos.x, y: pos.y + 0.4, z: pos.z }, 30, 18, 0x22c55e, 0.6, 1.65);
-        emitBurst({ x: pos.x, y: pos.y + 0.4, z: pos.z }, 18, 14, 0xf59e0b, 0.5, 1.25);
-        break;
-      case 'hulk_clap':
-        emitBurst({ x: pos.x, y: pos.y + 1.5, z: pos.z }, 32, 22, 0x86efac, 0.55, 1.55);
-        emitBurst({ x: pos.x, y: pos.y + 1.5, z: pos.z }, 16, 16, 0xf8fafc, 0.45, 1.2);
-        break;
-      case 'hulk_roar':
-        emitBurst({ x: pos.x, y: pos.y + 1.6, z: pos.z }, 36, 20, 0x16a34a, 0.7, 1.7);
-        emitBurst({ x: pos.x, y: pos.y + 1.6, z: pos.z }, 20, 16, 0xa3e635, 0.55, 1.3);
-        break;
-      case 'repulsor_blast':
-        emitBurst({ x: pos.x, y: pos.y + 1.2, z: pos.z }, 24, 17, 0x38bdf8, 0.48, 1.35);
-        emitBurst({ x: pos.x, y: pos.y + 1.2, z: pos.z }, 14, 13, 0xe0f2fe, 0.36, 1.05);
-        break;
-      case 'doom_blast':
-        emitBurst({ x: pos.x, y: pos.y + 1.6, z: pos.z }, 24, 16, 0x10b981, 0.5, 1.4);
-        emitBurst({ x: pos.x, y: pos.y + 1.6, z: pos.z }, 12, 12, 0xfacc15, 0.4, 1.05);
-        break;
-      case 'doom_shield':
-        emitBurst({ x: pos.x, y: pos.y + 1.5, z: pos.z }, 30, 15, 0x34d399, 0.65, 1.5);
-        emitBurst({ x: pos.x, y: pos.y + 1.5, z: pos.z }, 16, 12, 0xfde047, 0.5, 1.15);
-        break;
-      case 'land_hard':
-        emitBurst({ x: pos.x, y: pos.y + 0.2, z: pos.z }, 12, 8, 0xcbd5e1, 0.4, 1.0);
-        break;
-      default:
-        emitBurst(pos, 5, 5, 0xe2e8f0, 0.3, 0.7);
+  const spawnFromEvent=(ev:CombatEvent)=>{
+    const fx=combatFxStyle(ev);if(!fx)return;
+    const p=ev.position,origin={x:p.x,y:p.y+fx.lift,z:p.z};
+    const n=Math.max(2,Math.round(fx.sparks*budget.emission)),intensity=Math.max(.55,Math.min(1.5,ev.intensity??1));
+    emitBurst(origin,n,fx.speed*intensity,fx.primary,fx.life,.62,ev.direction);
+    emitBurst(origin,Math.max(2,Math.round(n*.35)),fx.speed*.72,fx.secondary,fx.life*.72,.38,ev.direction);
+    if(fx.dust>0){
+      emitBurst({x:p.x,y:p.y+.2,z:p.z},Math.round(fx.dust*2*budget.emission),fx.speed*.45,fx.debris,fx.life*1.35,1.0,undefined,true);
+      emitDust(p,fx.debris,Math.max(1,Math.round(fx.dust*budget.emission)),fx.ring?Math.min(3.8,fx.ring*.45):1.7);
+    }
+    if(fx.ring>0)emitRing(p,fx.secondary,fx.ring,Math.max(.32,fx.life));
+    if(fx.arc){
+      const dir=ev.direction??{x:0,y:0,z:-1},yaw=Math.atan2(dir.x,-dir.z);
+      const size=ev.type==='boss_claw'?Math.min(4.8,ev.radius??3):ev.type==='boss_charge'?2.5:ev.type==='boss_beam'||ev.type==='doom_blast'||ev.type==='repulsor_blast'?1.25:ev.type==='heavy_hit'||ev.type==='finisher'?1.9:1.25;
+      emitArc(p,fx.primary,yaw,size,Math.min(.32,fx.life),fx.lift);
+    }
+    if(typeof document!=='undefined'){
+      const d=document.documentElement.dataset;d.combatFxLastEvent=ev.type;d.combatFxLastSource=ev.source??'generic';d.combatFxEventCount=String(++fxEventCount);
+      if(ev.source&&ev.type.startsWith('boss_')||ev.type==='hulk_smash'||ev.type==='hulk_clap'||ev.type==='doom_blast')d.combatFxLastBossAttack=ev.type+':'+(ev.source??'generic');
     }
   };
 
-  const stepParticles = (dt: number) => {
+  const stepParticles = (dt: number,cameraRotation?:THREE.Quaternion) => {
+    for(const a of arcs){if(a.life<=0)continue;a.life=Math.max(0,a.life-dt);const t=1-a.life/a.duration;a.mesh.scale.setScalar(a.size*(.65+.5*t));a.mesh.rotation.z=a.yaw-Math.PI/2+t*.5;a.material.opacity=.58*(1-t)**1.6;a.mesh.visible=a.life>0;}
+    for(const d of dust){if(d.life<=0)continue;d.life=Math.max(0,d.life-dt);const t=1-d.life/d.duration;d.mesh.position.x+=d.vx*dt;d.mesh.position.z+=d.vz*dt;d.mesh.position.y+=dt*.45;if(cameraRotation)d.mesh.quaternion.copy(cameraRotation);d.mesh.scale.setScalar(d.size*(.35+t*1.45));d.material.opacity=.22*Math.sin(Math.PI*Math.min(1,t));d.mesh.visible=d.life>0;}
     for(const r of impactRings){
       if(r.life<=0)continue;
       r.life=Math.max(0,r.life-dt);
       const t=1-r.life/r.duration;
-      r.mesh.scale.setScalar(.15+r.radius*(1-(1-t)**2));
-      r.material.opacity=.6*(1-t)**2;
+      r.mesh.scale.setScalar(.15+(r.radius-.15)*(1-(1-t)**2));
+      r.material.opacity=.55*(1-t)**1.6;
       r.mesh.visible=r.life>0;
     }
     let activeCount = 0;
@@ -347,11 +333,12 @@ export function createVfxSystem(): VfxSystem {
         p.active = false;
         continue;
       }
-      p.vel.y -= 14 * dt;
+      p.vel.y -= (p.debris?17:7)*dt;
       p.pos.addScaledVector(p.vel, dt);
       const t = p.life / p.maxLife;
       const s = p.scale * t;
-      _scale.set(s, s, s);
+      _dir.copy(p.vel);if(_dir.lengthSq()>.001)_quat.setFromUnitVectors(_up,_dir.normalize());else _quat.identity();
+      _scale.set(s,p.debris?s*1.1:s*(2.4+Math.min(3,p.vel.length()*.12)),s);
       _mat4.compose(p.pos, _quat, _scale);
       partInst.setMatrixAt(activeCount, _mat4);
       partInst.setColorAt(activeCount, p.color);
@@ -396,27 +383,16 @@ export function createVfxSystem(): VfxSystem {
     for (let i = 0; i < count; i++) {
       const p = projectiles[i];
       _a.set(p.position.x, p.position.y, p.position.z);
-      const sc =
-        p.type === 'plasma' || p.type === 'web_bomb'
-          ? 1.85
-          : p.type === 'impact_web' || p.type === 'volt_bolt'
-          ? 1.55
-          : p.type === 'electric_web'
-          ? 1.35
-          : 1.05;
-      _scale.set(sc, sc, sc);
-      _mat4.compose(_a, _quat, _scale);
-      projInst.setMatrixAt(i, _mat4);
-      if (p.type === 'web') _color.setHex(0xf8fafc);
-      else if (p.type === 'impact_web') _color.setHex(0x38bdf8);
-      else if (p.type === 'web_bomb') _color.setHex(0xc4b5fd);
-      else if (p.type === 'electric_web' || p.type === 'volt_bolt') _color.setHex(0xfacc15);
-      else if (p.type === 'drone_bolt') _color.setHex(0xf43f5e);
-      else if (p.type === 'plasma') _color.setHex(0x84cc16);
-      else _color.setHex(0xff5252);
-      projInst.setColorAt(i, _color);
+      const fx=projectileFx(p),speed=Math.hypot(p.velocity.x,p.velocity.y,p.velocity.z);
+      _dir.set(p.velocity.x,p.velocity.y,p.velocity.z);if(speed>.001)_quat.setFromUnitVectors(_up,_dir.normalize());else{_dir.set(0,1,0);_quat.identity();}
+      _scale.set(fx.width*2,Math.min(fx.length,.35+speed*.016),fx.width*2);
+      _mat4.compose(_a,_quat,_scale);projInst.setMatrixAt(i,_mat4);
+      _color.setHex(fx.color);projInst.setColorAt(i,_color);
+      _a.addScaledVector(_dir,-fx.length*.65);
+      _scale.set(fx.width*1.4,fx.length,fx.width*1.4);_mat4.compose(_a,_quat,_scale);trailInst.setMatrixAt(i,_mat4);trailInst.setColorAt(i,_color);
     }
-    projInst.count = count;
+    projInst.count = count;trailInst.count=count;
+    trailInst.instanceMatrix.needsUpdate=true;if(trailInst.instanceColor)trailInst.instanceColor.needsUpdate=true;
     projInst.instanceMatrix.needsUpdate = true;
     if (projInst.instanceColor) projInst.instanceColor.needsUpdate = true;
   };
@@ -466,6 +442,7 @@ export function createVfxSystem(): VfxSystem {
     spawnFromEvent,
     stepParticles,
     dispose: () => {
+      dustTexture.dispose();partInst.dispose();projInst.dispose();trailInst.dispose();
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
     },
