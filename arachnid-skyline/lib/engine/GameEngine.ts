@@ -18,6 +18,7 @@ import type {
   Vec3,
   WeatherMode,
 } from '../game/types';
+import {footprintContains} from '../game/buildingFootprints';
 import { generateCityLayout, raycastCity, type CityLayout } from '../game/cityData';
 import { safeCameraPosition, gameplayFov,cameraFraming } from '../game/presentation';
 import {renderScaleStep} from '../game/renderBudget';
@@ -1325,6 +1326,23 @@ export class GameEngine {
     if(this.city.mapKind==='manhattan-preview'&&!this.mapWorldInitialized){
       this.player.position.y=this.city.spawnPos.y;this.player.groundY=this.city.spawnPos.y;
       this.player.grounded=true;this.player.velocity.x=this.player.velocity.y=this.player.velocity.z=0;
+      // Explicit free-roam rooftop tour. It never changes campaign starts or normal gameplay.
+      if(this.mode==='freeswing'&&new URLSearchParams(window.location.search).get('view')==='roof'){
+        const origin=this.city.spawnPos;
+        const candidates=this.city.buildings.filter(b=>b.footprint&&b.maxY-b.minY>=24&&b.maxY-b.minY<=110&&b.width>=12&&b.depth>=12&&Math.hypot(b.x-origin.x,b.z-origin.z)<105)
+          .sort((a,b)=>Math.abs(a.maxY-origin.y-55)-Math.abs(b.maxY-origin.y-55));
+        for(const b of candidates){
+          const point=[[4,4],[-4,4],[4,-4],[-4,-4],[0,0]].map(([dx,dz])=>({x:b.x+dx,z:b.z+dz})).find(q=>
+            [[-1.5,-1.5],[1.5,-1.5],[-1.5,1.5],[1.5,1.5],[0,0]].every(([dx,dz])=>footprintContains(q.x+dx,q.z+dz,b.footprint!))&&
+            !this.city.buildings.some(o=>o!==b&&o.maxY>b.maxY+.1&&q.x+1>o.minX&&q.x-1<o.maxX&&q.z+1>o.minZ&&q.z-1<o.maxZ&&(!o.footprint||footprintContains(q.x,q.z,o.footprint))));
+          if(!point)continue;
+          this.player.position={...point,y:b.maxY+.02};this.player.groundY=b.maxY;this.player.grounded=true;
+          this.camYaw=Math.atan2(point.x-origin.x,point.z-origin.z);this.camPitch=.26;
+          this.camPos.set(point.x+Math.sin(this.camYaw)*7,b.maxY+5,point.z+Math.cos(this.camYaw)*7);
+          this.camLook.set(point.x,b.maxY+1.6,point.z);
+          document.documentElement.dataset.nycRoofView=b.id;break;
+        }
+      }
       this.updateGameplayCamera(1,0);
       this.syncVisuals(0);
       const saved=loadSaveData();this.combatWorld=this.createWorld(this.mode);
