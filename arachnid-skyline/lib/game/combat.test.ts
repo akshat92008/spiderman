@@ -19,6 +19,7 @@ import { createInitialPlayerState, stepPlayerPhysics } from './physics';
 import {
   applyProgressionToWorld,
   createInitialCombatWorld,
+  createBossState,
   createEnemy,
   grantXp,
   jumpToStoryChapter,
@@ -1073,8 +1074,34 @@ test('final scope: all narrative missions use reachable objective placement and 
   for(let i=0;i<900&&run.stage!=='completed';i++){
    p.position={...(run.route[run.index]??run.site??sideDistrict(city,a.region))};
    for(const enemy of w.enemies){if(enemy.crimeId==='side_'+a.id){enemy.hp=0;enemy.aiState='ko';}}
+   if(run.boss){run.boss.hp=0;run.boss.action='defeated';run.boss.active=false;}
    w.elapsedSec+=.1;tickSideActivity(w,run,p,city,.1,createEnemy);
   }
   assert.equal(run.stage,'completed',a.id);
  }
+});
+
+test('side bosses use distinct phases and cannot trigger campaign victory',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ for(const kind of ['shocker','lizard'] as const){
+  const w=createInitialCombatWorld(city,'freeswing'),p=createInitialPlayerState({x:0,y:0,z:0},0);
+  w.enemies=[];w.boss=createBossState(kind,{x:0,y:0,z:0});
+  const b=w.boss;b.position={x:0,y:0,z:3};Object.assign(b,{active:true,phase:1,action:'staggered',staggerTimer:4,hp:1,armorShield:0,finisherReady:true});
+  p.focus=100;const chapter=w.mission.chapter;
+  stepCombatAndAI(p,w,makeInput({finisherPressed:true}),city,1/60,[]);
+  assert.equal(b.hp,0);assert.equal(b.active,false);assert.equal(b.action,'defeated');assert.equal(w.outcome,'none');assert.equal(w.mission.chapter,chapter);
+ }
+ assert.equal(bossPattern('shocker',1,0).label,'VIBRO SHOCKWAVE');
+ assert.equal(bossPattern('lizard',3,0).label,'LAST STAND POUNCE');
+});
+test('side boss mission requires an actual defeat and retries if abandoned',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const a=NARRATIVE_SIDE_MISSIONS.find(x=>x.story?.boss==='shocker')!;
+ const w=createInitialCombatWorld(city,'freeswing'),p=createInitialPlayerState(sideDistrict(city,a.region),0),run=startSideActivity(a),events:CombatEvent[]=[];
+ tickSideActivity(w,run,p,city,.1,createEnemy,events);assert.ok(run.site);p.position={...run.site};
+ tickSideActivity(w,run,p,city,.1,createEnemy,events);assert.ok(run.boss?.active);assert.equal(run.stage,'active');
+ assert.equal(events.filter(e=>e.type==='boss_intro').length,1);
+ tickSideActivity(w,run,p,city,.1,createEnemy,events);assert.equal(run.stage,'active');
+ p.position={x:run.boss!.position.x+150,y:0,z:run.boss!.position.z};tickSideActivity(w,run,p,city,.1,createEnemy);
+ assert.equal(run.stage,'failed');assert.equal(w.boss.active,false);
 });

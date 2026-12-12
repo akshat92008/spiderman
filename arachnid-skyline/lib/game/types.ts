@@ -39,7 +39,7 @@ export interface CommsMessage {
   id: string;
   speaker: string;
   role: string;
-  portrait: 'hero' | 'hulk' | 'hulkbuster' | 'maya' | 'captain' | 'vulture' | 'rhino' | 'venom' | 'doom';
+  portrait: 'hero' | 'hulk' | 'hulkbuster' | 'maya' | 'captain' | 'vulture' | 'rhino' | 'venom' | 'doom' | 'shocker' | 'lizard';
   text: string;
   duration: number;
 }
@@ -392,7 +392,7 @@ export interface CrimeEvent {
   civilianPositions: Vec3[];
 }
 
-export type BossKind = 'vulture' | 'rhino' | 'venom' | 'doom' | 'hulk';
+export type BossKind = 'vulture' | 'rhino' | 'venom' | 'doom' | 'hulk' | 'shocker' | 'lizard';
 export type BossPhase = 0 | 1 | 2 | 3; // 0 = inactive, 1..3 = active phases
 export type BossAction =
   | 'intro'
@@ -446,6 +446,7 @@ export interface BossState {
   attackHits?: number;
   telegraphGroundY?: number;
   recoveryExposed?: boolean;
+  regenerationRemaining?: number;
 }
 
 export interface CinematicIntroState {

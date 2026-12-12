@@ -1339,7 +1339,7 @@ export class GameEngine {
 
     // --- PLAYSTATION CINEMATIC VILLAIN ENTRANCE CUTSCENE MODE ---
     if (this.cinematic.isActive() && this.combatWorld.boss.active) {
-      const bossReady = this.actorsMgr.isBossModelReady(this.combatWorld.boss.kind);
+      const bossReady = this.combatWorld.boss.kind==='shocker'||this.combatWorld.boss.kind==='lizard'||this.actorsMgr.isBossModelReady(this.combatWorld.boss.kind);
       const cut = this.cinematic.update(dt, this.combatWorld.boss, this.player, bossReady);
       this.cityScene.updateDynamicCity(dt * 0.5, this.elapsed, this.combatWorld.boss.position);
       if (cut.impactJustTriggered) {
@@ -1437,7 +1437,7 @@ export class GameEngine {
       stepCombatAndAI(this.player, this.combatWorld, input, this.city, simDt, this._events);
       this.persistCampaignCheckpoint();
       if(this.mode==='freeswing'&&this.sideRun){
-        const r=this.sideRun;tickSideActivity(this.combatWorld,r,this.player,this.city,dt,createEnemy);
+        const r=this.sideRun;tickSideActivity(this.combatWorld,r,this.player,this.city,dt,createEnemy,this._events);
         if(r.stage==='completed'&&!r.rewarded){
           const reward=recordSideResult(this.sideRecords,r.activity,r.elapsed);this.sideRecords=reward.records;r.medal=reward.medal;r.xp=reward.xp;r.rewarded=true;
           grantXp(this.combatWorld,reward.xp);this.combatWorld.score+=reward.xp*2;

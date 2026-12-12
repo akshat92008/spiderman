@@ -1,6 +1,8 @@
 import type { BossKind,CommsMessage,StoryChapterId } from './types';
 
 const bossLines:Record<BossKind,string[]> = {
+ shocker:['The gauntlets are overcharging. Jump the resonance wave and counter after his volley.','His resonator is failing. Finish the fight.'],
+ lizard:['Connors is regenerating. Keep him webbed and stay outside the leap marker.','The serum is collapsing. Dodge the lunge and create an opening for the antidote.'],
  vulture:['His wing rig is losing stability. Catch him when he drops.','The turbines are failing. Stay out of his flight path.'],
  rhino:['His armor cannot take another impact. Use the buildings against him.','Keep the streets clear. Wait for him to overcommit.'],
  venom:['The symbiote is calling for help. Clear the swarm and disrupt its guard.','The bond is weakening. Use the opening after the lunge.'],
@@ -31,7 +33,7 @@ export function appendRadioLine(queue:CommsMessage[],active:CommsMessage|null,li
 }
 
 export function isBossEncounterLine(line:CommsMessage,kind:BossKind):boolean{
- const ids:Record<BossKind,string[]>={vulture:['c2_1','c2_2'],rhino:['c3_1','c3_2'],venom:['c5_1','c5_2'],hulk:['c6_gamma'],doom:['c6_1','c6_2']};
+ const ids:Record<BossKind,string[]>={vulture:['c2_1','c2_2'],rhino:['c3_1','c3_2'],venom:['c5_1','c5_2'],hulk:['c6_gamma'],doom:['c6_1','c6_2'],shocker:[],lizard:[]};
  return ids[kind].includes(line.id);
 }
 /** Long lines need enough subtitle and playback time; do not cut off the last sentence. */

@@ -140,6 +140,12 @@ export function createEnemy(
 }
 
 export function createBossState(kind: BossKind, arenaCenter: Vec3): BossState {
+  if(kind==='shocker'||kind==='lizard'){
+    const base=createBossState('rhino',arenaCenter),shocker=kind==='shocker';
+    return {...base,kind,name:shocker?'SHOCKER':'LIZARD',title:shocker?'HERMAN SCHULTZ · VIBRO GAUNTLETS':'CURT CONNORS · UNSTABLE SERUM',
+      hp:shocker?420:540,maxHp:shocker?420:540,armorShield:shocker?80:0,maxArmorShield:shocker?80:0,
+      maxPhases:shocker?2:3,regenerationRemaining:shocker?0:45};
+  }
   if (kind === 'vulture') {
     return {
       active: false,
@@ -1789,7 +1795,7 @@ function applyDamageToBoss(
             ? 'LATVERIAN SHIELD SHATTERED!'
             : boss.kind === 'venom'
             ? 'SYMBIOTE SHIELD BROKEN!'
-            : 'RHINO ARMOR SHATTERED!',
+            : boss.kind==='shocker'?'GAUNTLET SHIELD DISABLED!':'RHINO ARMOR SHATTERED!',
       });
     } else {
       mult = heavy ? 0.85 : 0.65;
@@ -1806,6 +1812,33 @@ function applyDamageToBoss(
   });
 
   const hpRatio = boss.hp / boss.maxHp;
+
+  // Side bosses never advance the main chapter or trigger the campaign victory screen.
+  if(boss.kind==='shocker'||boss.kind==='lizard'){
+    const shocker=boss.kind==='shocker';
+    if(boss.hp<=0){
+      boss.action='defeated';boss.active=false;boss.telegraphType='none';boss.finisherReady=false;
+      world.projectiles=world.projectiles.filter(p=>!p.id.startsWith('boss_'+boss.kind+'_'));
+      player.hp=Math.min(player.maxHp,player.hp+25);
+      events.push({type:'crime_clear',position:{...boss.position},intensity:1.6});
+      return;
+    }
+    if(hpRatio<=.14&&!boss.finisherReady){
+      boss.finisherReady=true;boss.action='staggered';boss.staggerTimer=4.5;boss.telegraphType='none';
+      world.banner={title:shocker?'GAUNTLETS OVERLOADED':'SERUM INSTABILITY',subtitle:'Final takedown available',accent:'gold',timer:4};
+      return;
+    }
+    const next=boss.phase===1&&hpRatio<=(shocker?.5:.66)?2:boss.phase===2&&!shocker&&hpRatio<=.33?3:0;
+    if(next){
+      boss.phase=next;boss.action='phase_transition';boss.actionTimer=0;boss.actionDuration=1.4;
+      boss.telegraphType='ring';boss.telegraphRadius=shocker?13:9;
+      if(shocker)boss.armorShield=50;
+      world.banner={title:shocker?'PHASE II · RESONANCE OVERLOAD':next===2?'PHASE II · REGENERATION':'PHASE III · SERUM COLLAPSE',
+        subtitle:shocker?'Jump the shockwave, counter after the volley':next===2?'Keep Connors webbed to suppress regeneration':'Evade the pounce and strike during recovery',accent:'gold',timer:4};
+      events.push({type:'boss_phase',position:{...boss.position},intensity:1.5});
+    }
+    return;
+  }
 
   // --- VULTURE (CHAPTER 2) & RHINO (CHAPTER 3) 2-PHASE SUB-BOSSES ---
   if (boss.kind === 'vulture' || boss.kind === 'rhino') {
@@ -2711,6 +2744,7 @@ function stepCrimesAndMission(
   world.mission.crimesCleared = clearedCount;
 
   if (world.mode === 'freeswing') {
+    if(world.boss.active&&(world.boss.kind==='shocker'||world.boss.kind==='lizard'))return;
     if(world.streetPatrol){
       const patrol=world.streetPatrol;
       if(world.elapsedSec>=patrol.retryAt){
@@ -2906,6 +2940,10 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
    if(exposed){b.action='staggered';b.staggerTimer=seconds;events.push({type:'boss_stagger',position:{...b.position},intensity:.85,label:'COUNTER WINDOW'});}
    else {b.action='stalk';b.attackCooldown=seconds;}
  };
+ if(b.kind==='lizard'&&b.phase===2&&b.action==='stalk'&&b.webbedAmount<20&&!b.finisherReady){
+   const heal=Math.min(b.regenerationRemaining??0,Math.max(0,b.maxHp*.66-b.hp),dt*9);
+   b.hp+=heal;b.regenerationRemaining=Math.max(0,(b.regenerationRemaining??0)-heal);
+ }
  b.animTime+=dt;b.hitFlashTimer=Math.max(0,b.hitFlashTimer-dt);b.attackCooldown=Math.max(0,b.attackCooldown-dt);
  b.telegraphGroundY=baseY;
  if(b.action==='intro'||b.action==='phase_transition'){
@@ -2981,7 +3019,7 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
    b.actionTimer+=dt;const t=clamp(b.actionTimer/b.actionDuration,0,1);
    b.telegraphProgress=t<.38?t/.38:0;
    if(t<.28){b.yaw=yawFromDir(dir.x,dir.z);b.targetPos={...player.position};}
-   b.position.y=damp(b.position.y,baseY+(b.kind==='vulture'?5:2.5),5,dt);
+   b.position.y=damp(b.position.y,baseY+(b.kind==='shocker'?0:b.kind==='vulture'?5:2.5),5,dt);
    const shots=b.phase>=3?5:4;
    for(let i=0;i<shots;i++){
      const at=.42+i*.36/Math.max(1,shots-1);
@@ -3002,7 +3040,7 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
  if(horizDistVec3(player.position,arena)>43){
    const home=normalizeVec3(subVec3(arena,b.position));move(b.position.x+home.x*8*dt,b.position.z+home.z*8*dt);return;
  }
- const orbit=b.kind==='vulture'?6:b.kind==='doom'?3:0;
+ const orbit=b.kind==='vulture'?6:b.kind==='shocker'?3.5:b.kind==='doom'?3:0;
  const pull=hDist>(orbit?12:5.5)?8:hDist<5&&orbit?-3:0;
  move(b.position.x+(dir.x*pull-dir.z*orbit)*dt,b.position.z+(dir.z*pull+dir.x*orbit)*dt);
  if(b.attackCooldown>0)return;

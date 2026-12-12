@@ -3,6 +3,11 @@ import {clamp} from './math';
 export interface BossPattern {action:BossAction;label:string;duration:number;radius:number;telegraph:BossState['telegraphType'];recovery:number;damage:number;}
 const p=(action:BossAction,label:string,duration:number,radius:number,telegraph:BossState['telegraphType'],recovery:number,damage:number):BossPattern=>({action,label,duration,radius,telegraph,recovery,damage});
 const patterns:Record<BossKind,BossPattern[][]>={
+ shocker:[[p('hover_barrage','VIBRO SHOCKWAVE',1.8,10,'ring',1.7,19),p('volt_storm','GAUNTLET VOLLEY',2.1,5,'beam',1.6,13)],
+ [p('volt_storm','OVERCHARGED VOLLEY',1.8,6,'beam',1.6,16),p('hover_barrage','RESONANCE BURST',1.55,14,'ring',2,24),p('volt_blink','KINETIC DASH',1.55,3.8,'charge',1.35,18)]],
+ lizard:[[p('claw_combo','PREDATORY CLAWS',1.35,4.8,'ring',1.3,19),p('leap_slam','PREDATOR POUNCE',1.5,7,'ring',1.6,24)],
+ [p('overdrive_charge','FERAL LUNGE',1.55,4.4,'charge',1.65,26),p('claw_combo','RAPID CLAWS',1.2,5,'ring',1.2,22),p('leap_slam','SAVAGE POUNCE',1.45,9,'ring',1.8,27)],
+ [p('leap_slam','LAST STAND POUNCE',1.35,10,'ring',1.8,30),p('overdrive_charge','DESPERATE LUNGE',1.35,5,'charge',1.6,28),p('claw_combo','FERAL COMBO',1.2,5.5,'ring',1.25,24)]],
  vulture:[[p('volt_blink','WING SWOOP',1.4,3.8,'charge',1.5,17),p('leap_slam','DIVE BOMB',1.65,6.8,'ring',1.7,19)],
  [p('volt_storm','FEATHER BARRAGE',2.1,9,'beam',1.8,12),p('volt_blink','WING SWOOP',1.25,4.2,'charge',1.3,18),p('leap_slam','DIVE BOMB',1.5,7.5,'ring',1.6,22)]],
  rhino:[[p('overdrive_charge','ARMORED CHARGE',1.85,4.5,'charge',1.6,25),p('claw_combo','HEAVY FIST',1.4,4.5,'ring',1.3,18)],

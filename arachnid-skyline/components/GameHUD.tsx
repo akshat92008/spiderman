@@ -77,6 +77,7 @@ function CommsPortrait({ portrait }: { portrait: CommsMessage['portrait'] }) {
       />
     );
   }
+  if(portrait==='shocker'||portrait==='lizard')return <Image src={'/images/portraits/'+portrait+'.jpg'} alt={portrait==='shocker'?'Shocker':'Lizard'} width={44} height={44} className="w-11 h-11 shrink-0 object-cover border border-amber-400/80"/>;
   if (portrait === 'doom') {
     return <Image src="/images/portraits/doom.jpg" alt="Doctor Doom" width={44} height={44} className="w-11 h-11 shrink-0 object-cover border border-emerald-400/80" />;
   }
@@ -442,7 +443,7 @@ export default function GameHUD({
                   ? 'Break Armor with Crates [Q] & Electric Webs [4]'
                   : hud.boss.kind === 'doom'
                   ? 'Switch Heroes [H] · Unibeam & Thunderclap Shatter Shield'
-                  : hud.boss.kind === 'hulk' ? 'Hulkbuster: rise above slams · Q repulsors · punish recovery' : 'Sonic Blasts [5] & Suit Power [V] Break Symbiote'}
+                  : hud.boss.kind === 'hulk' ? 'Hulkbuster: rise above slams · Q repulsors · punish recovery' : hud.boss.kind==='shocker'?'Jump shockwaves · break gauntlet shield':hud.boss.kind==='lizard'?'Web Connors to suppress regeneration · dodge pounces':'Sonic Blasts [5] & Suit Power [V] Break Symbiote'}
               </span>
             </div>
           </div>

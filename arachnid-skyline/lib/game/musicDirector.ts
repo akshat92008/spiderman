@@ -3,7 +3,7 @@ export const MUSIC_CUES = {
  traversal:['traversal','manhattan','manhattan_alt_1','manhattan_alt_2','manhattan_alt_3'],
  night:['night_patrol'],rain:['rain_exploration'],sunset:['sunset','dawn'],
  combat:['street_combat'],pursuit:['pursuit'],rescue:['rescue'],recon:['stealth'],
- vulture:['talon'],rhino:['shockwave'],venom:['symbiosis'],hulk:['colossus'],
+ vulture:['talon'],rhino:['shockwave'],venom:['symbiosis'],hulk:['colossus'],shocker:['shockwave','pursuit'],lizard:['symbiosis','street_combat'],
  doom:['sovereign','doom','doom_alt_1','doom_alt_2'],final:['final_stand','boss'],
 } as const;
 export type MusicCue=keyof typeof MUSIC_CUES|'none';
