@@ -26,7 +26,10 @@ export function createFacadeGeometry(){
     const masonry:Part[]=[],frames:Part[]=[],awnings:Part[]=[],roofTrim:Part[]=[],fireEscape:Part[]=[];
     const roofLimit=high?240:96,escapeLimit=high?150:48;
     const limit=high?360:120;
-    for(const b of buildings){
+    // Spread the bounded detail budget throughout the tile instead of exhausting it on the first building group.
+    const ordered=[...buildings].sort((a,b)=>architectureHash(a.id)-architectureHash(b.id));
+    const coverage=new Map<string,number>();
+    for(const b of ordered){
       if(masonry.length+frames.length+awnings.length>=limit&&roofTrim.length>=roofLimit&&fireEscape.length>=escapeLimit)break;
       if(!b.footprint||b.maxY-b.minY<7)continue;
       const ring=b.footprint[0],brick=b.style==='brick_midrise',glass=b.style==='glass_tower';
@@ -45,21 +48,26 @@ export function createFacadeGeometry(){
         const g=ground(x,z),base=Math.max(g,b.minY);
         const isGround=b.minY-g<1.4;
         const add=(list:Part[],at:number,y:number,w:number,h:number,d:number,c:number,offset=d*.35)=>{
-          if(masonry.length+frames.length+awnings.length>=limit)return;
+          if(masonry.length+frames.length+awnings.length>=limit||(coverage.get(b.id)??0)>=(high?22:12))return;
+          if(y+h*.5>b.maxY+.01||y-h*.5<b.minY-.05)return;
+          coverage.set(b.id,(coverage.get(b.id)??0)+1);
           list.push({x:ax+dx*at+n.x*offset,y,z:az+dz*at+n.z*offset,w,h,d,yaw,color:c});
         };
         // Ground floor plinth, horizontal cornice and actual projecting window sill bands.
         if(isGround){
           add(masonry,.5,base+.23,len,.32,.16,trim);
           add(masonry,.5,base+3.75,len,.22,.28,trim);
-          if(len>=9&&!glass&&high){
+          if(len>=9&&!glass&&(high||seed%3===0)){
             const awningColor=[0x344b46,0x703d35,0x3c4e65,0x5f5544][b.colorIndex%4];
             add(awnings,.5,base+2.9,Math.min(4.2,len*.45),.16,.85,awningColor,.43);
             add(frames,.5,base+2.78,Math.min(4.2,len*.45),.11,.11,0x353d40,.82);
           }
         }
-        if(isGround&&len>=7&&high){
-          for(const at of [.25,.5,.75])add(frames,at,base+1.8,.07,2.65,.12,0x414b4d,.08);
+        if(isGround&&len>=7){
+          // Actual door surround and canopy header, flush against surveyed street frontage.
+          if(seed%3!==0){const at=.5,doorWidth=Math.min(1.65,len*.19);for(const side of [-1,1])add(masonry,at+side*(doorWidth*.5+.12)/len,base+1.36,.18,2.72,.18,trim,.08);add(masonry,at,base+2.79,doorWidth+.42,.22,.25,trim,.09);}
+
+          if(high)for(const at of [.25,.5,.75])add(frames,at,base+1.8,.07,2.65,.12,0x414b4d,.08);
           add(masonry,.5,base+3.35,len,.12,.18,trim,.06);
         }
         // Decorative iron fire escapes; original collision stays authoritative.

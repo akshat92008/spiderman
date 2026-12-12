@@ -22,6 +22,11 @@ export function createCityDetailKit(){
   const tankWood=new THREE.MeshStandardMaterial({color:0x756453,roughness:.94});
   const shadow=new THREE.MeshBasicMaterial({color:0x252725,transparent:true,opacity:.14,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
   const circle=new THREE.CircleGeometry(1,18);
+  const poolCanvas=document.createElement('canvas');poolCanvas.width=64;poolCanvas.height=64;
+  const ctx=poolCanvas.getContext('2d')!;const gradient=ctx.createRadialGradient(32,32,0,32,32,31);gradient.addColorStop(0,'rgba(255,226,166,.48)');gradient.addColorStop(.38,'rgba(255,211,140,.22)');gradient.addColorStop(1,'rgba(255,205,125,0)');ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
+  const poolTexture=new THREE.CanvasTexture(poolCanvas);poolTexture.colorSpace=THREE.SRGBColorSpace;
+  const poolMaterial=new THREE.MeshBasicMaterial({map:poolTexture,transparent:true,opacity:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,blending:THREE.AdditiveBlending});poolMaterial.visible=false;
+  const poolGeometry=new THREE.PlaneGeometry(2,2);
   const dummy=new THREE.Object3D();
   function instances(parent:THREE.Group,g:THREE.BufferGeometry,m:THREE.Material,list:Transform[],flat=false){
     if(!list.length)return;
@@ -35,7 +40,7 @@ export function createCityDetailKit(){
   function attach(parent:THREE.Group,streets:StreetSegment[],buildings:BuildingAABB[],ground:(x:number,z:number)=>number,land:(x:number,z:number)=>boolean,trees:{x:number;y:number;z:number;h:number}[],high:boolean,closeDetail:THREE.Group=parent,farDetail:THREE.Group=parent){
     const posts:Transform[]=[],arms:Transform[]=[],heads:Transform[]=[],bases:Transform[]=[],vents:Transform[]=[],foliage:Transform[]=[],farFoliage:Transform[]=[],shade:Transform[]=[],branches:Transform[]=[];
     const seats:Transform[]=[],frames:Transform[]=[],bins:Transform[]=[],signalPosts:Transform[]=[],signalBoxes:Transform[]=[],signalLenses:Transform[]=[],roofUnits:Transform[]=[],tanks:Transform[]=[],caps:Transform[]=[],supports:Transform[]=[];
-    const occupied=new Set<string>();
+    const occupied=new Set<string>(),lampPools:Transform[]=[];
     const clear=(x:number,z:number,r=.6)=>{
       if(!land(x,z))return false;
       const y=ground(x,z);
@@ -45,17 +50,20 @@ export function createCityDetailKit(){
     for(const s of streets){
       if(posts.length>=42)break;
       if(s.length<22)continue;
-      for(const t of [.24,.76]){
+      for(const [t,side] of [[.24,1],[.76,-1]]){
         if(posts.length>=42)break;
-        const off=s.width/2+1.05,x=s.ax+(s.bx-s.ax)*t-s.dz*off,z=s.az+(s.bz-s.az)*t+s.dx*off;
+        const off=side*(s.width/2+1.05),x=s.ax+(s.bx-s.ax)*t-s.dz*off,z=s.az+(s.bz-s.az)*t+s.dx*off;
         const key=Math.round(x/14)+'_'+Math.round(z/14);
         if(occupied.has(key)||!clear(x,z))continue;occupied.add(key);
         const y=ground(x,z),yaw=-Math.atan2(s.dz,s.dx);
         posts.push({x,y:y+3.6,z,sx:1,sy:7.2,sz:1});
         bases.push({x,y:y+.12,z,sx:.36,sy:.24,sz:.36});
-        const ax=x+s.dz*.6,az=z-s.dx*.6;
+        const ax=x+s.dz*.6*side,az=z-s.dx*.6*side;
         arms.push({x:ax,y:y+7.06,z:az,sx:1.3,sy:.12,sz:.13,yaw:yaw+Math.PI/2});
-        heads.push({x:x+s.dz*1.12,y:y+7.03,z:z-s.dx*1.12,sx:.42,sy:.17,sz:.25,yaw:yaw+Math.PI/2});
+        heads.push({x:x+s.dz*1.12*side,y:y+7.03,z:z-s.dx*1.12*side,sx:.42,sy:.17,sz:.25,yaw:yaw+Math.PI/2});
+        const px=x+s.dz*2.4*side,pz=z-s.dx*2.4*side,py=ground(px,pz);
+        // Only project soft pools onto flat, clear land, never across steep terrain or buildings.
+        if(clear(px,pz,2.4)&&[[2.4,0],[-2.4,0],[0,2.4],[0,-2.4]].every(([dx,dz])=>Math.abs(ground(px+dx,pz+dz)-py)<.12))lampPools.push({x:px,y:py+.145,z:pz,sx:3.4,sy:4.5,sz:1,yaw:0});
       }
     }
     const furniture=streetFurniture(streets,(x,z,r)=>clear(x,z,r)&&!posts.some(p=>Math.hypot(p.x-x,p.z-z)<r+.5),high?28:14);
@@ -122,8 +130,8 @@ export function createCityDetailKit(){
       for(let k=0;k<3;k++){const a=k*2.399963+i*.72,r=h*.15;farFoliage.push({x:x+Math.cos(a)*r,y:y+h*(.72+k*.05),z:z+Math.sin(a)*r,sx:h*.30*spread,sy:h*.25,sz:h*.29*spread,yaw:a,color:[0xb7c4a1,0xc4cba1,0x9fb69d][k]});}
       shade.push({x,y:y+.045,z,sx:h*.4,sy:h*.4,sz:1});
     }
-    instances(parent,pole,metal,posts);instances(parent,box,warmMetal,arms);instances(parent,box,lamp,heads);instances(parent,box,concrete,bases);instances(closeDetail,box,wood,seats);instances(closeDetail,box,metal,frames);instances(closeDetail,box,warmMetal,bins);instances(parent,pole,metal,signalPosts);instances(parent,box,signalHousing,signalBoxes);instances(parent,box,signalLens,signalLenses);instances(closeDetail,vent,roof,vents);instances(closeDetail,box,warmMetal,roofUnits);instances(parent,tankGeo,tankWood,tanks);instances(parent,tankCap,roof,caps);instances(parent,box,metal,supports);instances(closeDetail,canopy,leaf,foliage);if(farDetail!==closeDetail)instances(farDetail,farCanopy,leaf,farFoliage);instances(closeDetail,branchGeo,bark,branches);instances(closeDetail,circle,shadow,shade,true);
-    return {lamps:posts.length,roofDetails:vents.length,leafClusters:foliage.length,streetFurniture:furniture.length,signals:signals.length,roofUnits:Math.floor(roofUnits.length/3),waterTowers:tanks.length};
+    instances(closeDetail,poolGeometry,poolMaterial,lampPools,true);instances(parent,pole,metal,posts);instances(parent,box,warmMetal,arms);instances(parent,box,lamp,heads);instances(parent,box,concrete,bases);instances(closeDetail,box,wood,seats);instances(closeDetail,box,metal,frames);instances(closeDetail,box,warmMetal,bins);instances(parent,pole,metal,signalPosts);instances(parent,box,signalHousing,signalBoxes);instances(parent,box,signalLens,signalLenses);instances(closeDetail,vent,roof,vents);instances(closeDetail,box,warmMetal,roofUnits);instances(parent,tankGeo,tankWood,tanks);instances(parent,tankCap,roof,caps);instances(parent,box,metal,supports);instances(closeDetail,canopy,leaf,foliage);if(farDetail!==closeDetail)instances(farDetail,farCanopy,leaf,farFoliage);instances(closeDetail,branchGeo,bark,branches);instances(closeDetail,circle,shadow,shade,true);
+    return {lamps:posts.length,lampPools:lampPools.length,roofDetails:vents.length,leafClusters:foliage.length,streetFurniture:furniture.length,signals:signals.length,roofUnits:Math.floor(roofUnits.length/3),waterTowers:tanks.length};
   }
-  return {attach,setWeather(night:boolean){lamp.emissiveIntensity=night?.65:0;},dispose(){[box,pole,canopy,farCanopy,vent,circle,branchGeo,tankGeo,tankCap].forEach(g=>g.dispose());[metal,warmMetal,concrete,leaf,bark,lamp,roof,wood,signalHousing,signalLens,shadow,tankWood].forEach(m=>m.dispose());canopyTexture.dispose();}};
+  return {attach,setWeather(night:boolean){lamp.emissiveIntensity=night?1.25:0;poolMaterial.opacity=night?.72:0;poolMaterial.visible=night;},dispose(){[box,pole,canopy,farCanopy,vent,circle,branchGeo,tankGeo,tankCap,poolGeometry].forEach(g=>g.dispose());[metal,warmMetal,concrete,leaf,bark,lamp,roof,wood,signalHousing,signalLens,shadow,tankWood,poolMaterial].forEach(m=>m.dispose());canopyTexture.dispose();poolTexture.dispose();}};
 }
