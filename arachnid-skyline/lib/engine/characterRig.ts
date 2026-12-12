@@ -134,6 +134,7 @@ function resetCrawlContacts(model:THREE.Object3D){const state=crawlContacts.get(
 // Limited post-mixer contact correction on the current physics ground plane.
 type GroundLock={anchor:THREE.Vector3|null;weight:number};
 const groundLocks=new WeakMap<THREE.Object3D,Map<THREE.Bone,GroundLock>>();
+const footRestClearance=new WeakMap<THREE.Object3D,Map<THREE.Bone,number>>();
 const upVector=new THREE.Vector3(0,1,0);
 function blendContact(chain:CrawlChain,target:THREE.Vector3,normal:THREE.Vector3,weight:number){
   const a=chain.upper.quaternion.clone(),b=chain.lower.quaternion.clone();
@@ -144,21 +145,30 @@ function blendContact(chain:CrawlChain,target:THREE.Vector3,normal:THREE.Vector3
 }
 function applyGroundContacts(model:THREE.Object3D,player:PlayerState,dt:number){
   const moving=['walk','run','sprint'].includes(player.animState);
-  if(!player.grounded||!moving||player.wall.active||player.attackState.active||Math.abs(player.position.y-player.groundY)>.18){groundLocks.delete(model);return;}
-  let state=groundLocks.get(model);if(!state){state=new Map();groundLocks.set(model,state);}
+  if(!player.grounded||player.wall.active||player.attackState.active||Math.abs(player.position.y-player.groundY)>.18){groundLocks.delete(model);return;}
   model.updateWorldMatrix(true,true);
-  for(const chain of contactRig(model).chains.filter(c=>c.clearance>.08)){
+  const legs=contactRig(model).chains.filter(c=>c.clearance>.08);
+  let calibration=footRestClearance.get(model);if(!calibration){calibration=new Map();footRestClearance.set(model,calibration);}
+  if(player.animState==='idle'){
+    // The actual ankle pivot can be higher than the shoe sole; calibrate in a
+    // stable idle pose, never from an airborne or attacking frame.
+    for(const chain of legs){const y=chain.tip.getWorldPosition(new THREE.Vector3()).y-player.groundY;
+      if(y>=0&&y<.35)calibration.set(chain.tip,y);}
+    groundLocks.delete(model);return;
+  }
+  if(!moving){groundLocks.delete(model);return;}
+  let state=groundLocks.get(model);if(!state){state=new Map();groundLocks.set(model,state);}
+  for(const chain of legs){
     let lock=state.get(chain.tip);if(!lock){lock={anchor:null,weight:0};state.set(chain.tip,lock);}
     const tip=chain.tip.getWorldPosition(new THREE.Vector3()),base=chain.upper.getWorldPosition(new THREE.Vector3()),mid=chain.lower.getWorldPosition(new THREE.Vector3());
     const reach=base.distanceTo(mid)+mid.distanceTo(tip);
-    const y=player.groundY+chain.clearance;
-    // Hysteresis distinguishes contact from swing. Reject stretched and teleported targets.
-    const low=tip.y-y<(lock.anchor ? .10 : .035)&&tip.y-y>-.24;
-    if(low&&!lock.anchor)lock.anchor=new THREE.Vector3(tip.x,y,tip.z);
-    if(lock.anchor&&(lock.anchor.distanceTo(base)>reach*.97||Math.hypot(lock.anchor.x-tip.x,lock.anchor.z-tip.z)>.28||Math.abs(lock.anchor.y-y)>.12))lock.anchor=null;
+    const y=player.groundY+(calibration.get(chain.tip)??chain.clearance);
+    const low=tip.y-y<(lock.anchor ? .12 : .07)&&tip.y-y>-.24;
+    if(lock.anchor&&(lock.anchor.distanceTo(base)>reach*.98||Math.hypot(lock.anchor.x-tip.x,lock.anchor.z-tip.z)>.40||Math.abs(lock.anchor.y-y)>.15))lock.anchor=null;
     if(!low)lock.anchor=null;
-    lock.weight=damp(lock.weight,lock.anchor?1:0,18,dt);
-    if(lock.anchor&&lock.weight>.01)blendContact(chain,lock.anchor,upVector,lock.weight*.85);
+    else if(!lock.anchor&&Math.abs(tip.y-y)<.20)lock.anchor=new THREE.Vector3(tip.x,y,tip.z);
+    lock.weight=damp(lock.weight,lock.anchor?1:0,22,dt);
+    if(lock.anchor&&lock.weight>.01)blendContact(chain,lock.anchor,upVector,lock.weight*.9);
   }
 }
 function applySwingHandContact(model:THREE.Object3D,player:PlayerState){
@@ -906,6 +916,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   };
 
   let lastSwingAt=-Infinity;
+  let previousSpiderState:AnimationState='idle';
+  let slideExitUntil=-Infinity;
   const attackClockOwned=new WeakSet<THREE.AnimationAction>();
   const oneShots=new Set(['jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
   const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string,attack:boolean)=>{
@@ -1528,6 +1540,11 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       if(player.animState==='land_hard'&&elapsed-lastSwingAt<1.5)target.key='importedSwingLand';
       if(player.animState==='wall_climb')target.speed=Math.min(1.7,Math.hypot(player.velocity.x,player.velocity.y,player.velocity.z)*.35);
       const available=activeSuitRig?.actions??spiderActions;
+      // Use distinct authored transitions when the supplied pack is present.
+      if(player.animState==='slide'&&available.importedSlideStart&&player.animTime<available.importedSlideStart.getClip().duration*.85)target.key='importedSlideStart';
+      if(previousSpiderState==='slide'&&player.animState==='idle'&&available.importedSlideExit)slideExitUntil=elapsed+available.importedSlideExit.getClip().duration;
+      if(player.animState==='idle'&&elapsed<slideExitUntil&&available.importedSlideExit)target.key='importedSlideExit';
+      previousSpiderState=player.animState;
       const actual=chooseClip(available,target.key,player.attackState.active);
       if(player.grounded&&['walk','run','sprint'].includes(player.animState)){
         const speed=Math.hypot(player.velocity.x,player.velocity.z),nominal=actual==='walk'?2.1:actual==='sprint'?8.5:5.5;
