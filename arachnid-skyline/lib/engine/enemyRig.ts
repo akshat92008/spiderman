@@ -75,7 +75,8 @@ const ARCHETYPE_COLORS: Record<
  */
 export function createActorsVisualManager(
   textures: ProceduralTextureSet,
-  castShadows: boolean
+  castShadows: boolean,
+  deferPreload = false
 ): ActorsVisualManager {
   const root = new THREE.Group();
   const geos: THREE.BufferGeometry[] = [];
@@ -222,7 +223,11 @@ export function createActorsVisualManager(
     entry.proceduralGroup.visible = false;
   };
 
-  loadGangsterTemplate(castShadows)
+  let preloadStarted=false;
+  function preloadEnemies(){
+    if(disposed||preloadStarted)return;
+    preloadStarted=true;
+    loadGangsterTemplate(castShadows)
     .then((tpl) => {
       if (disposed) return;
       gangsterTemplate = tpl;
@@ -237,6 +242,8 @@ export function createActorsVisualManager(
       enemyMap.forEach((entry) => attachRealMeshToEnemy(entry));
     })
     .catch(() => {});
+  }
+  if(!deferPreload)preloadEnemies();
 
   const buildEnemyEntry = (e: EnemyState): EnemyMeshEntry => {
     const spec = ARCHETYPE_COLORS[e.archetype];
@@ -735,6 +742,7 @@ export function createActorsVisualManager(
 
   let lastEnemyFrame = 0;
   const syncEnemies = (enemies: EnemyState[], elapsed: number) => {
+    if(enemies.length)preloadEnemies();
     const dt = Math.max(0, Math.min(0.1, elapsed - lastEnemyFrame));
     lastEnemyFrame = elapsed;
     const aliveIds = new Set<string>();

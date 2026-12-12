@@ -178,6 +178,7 @@ export class GameEngine {
   private mode: GameMode = 'campaign';
   private mapWorldInitialized=false;
   private mapRenderedFrames=0;
+  private gameStartMs=0;
   private queuedChapter:{id:StoryChapterId;skipIntro:boolean}|null=null;
   private weatherMode: WeatherMode = 'sunset';
   private gadgetWheelOpen = false;
@@ -334,7 +335,7 @@ export class GameEngine {
     this.heroRig.setSuit(initialSave.activeSuit);
     this.scene.add(this.heroRig.root, this.heroRig.contactShadow);
 
-    this.actorsMgr = createActorsVisualManager(this.textures, this.highQuality);
+    this.actorsMgr = createActorsVisualManager(this.textures, this.highQuality,manhattan);
     this.scene.add(this.actorsMgr.root);
 
     this.vfx = createVfxSystem();
@@ -673,6 +674,8 @@ export class GameEngine {
   public startGame(mode: GameMode): void {
     this.mapWorldInitialized=this.city.mapKind!=='manhattan-preview';
     this.mapRenderedFrames=0;
+    this.gameStartMs=performance.now();
+    delete document.documentElement.dataset.nycFirstInteractiveMs;
     this.queuedChapter=null;
     this.audio.unlock();
     this.mode = mode;
@@ -1201,6 +1204,7 @@ export class GameEngine {
       document.documentElement.dataset.nycCameraClearance=(c.y-ground(c.x,c.z)).toFixed(3);
       document.documentElement.dataset.nycPlayerClearance=(p.y-ground(p.x,p.z)).toFixed(3);
       document.documentElement.dataset.nycRenderedFrames=String(++this.mapRenderedFrames);
+      if(this.mapRenderedFrames===1)document.documentElement.dataset.nycFirstInteractiveMs=String(Math.round(performance.now()-this.gameStartMs));
       document.documentElement.dataset.nycPosition=JSON.stringify(p);
       document.documentElement.dataset.nycHero=this.player.activeHero;
       document.documentElement.dataset.nycBoss=this.combatWorld.boss.active?this.combatWorld.boss.kind:'none';
@@ -1518,7 +1522,7 @@ export class GameEngine {
       this.elapsed
     );
 
-    this.actorsMgr.syncEnemies(this.combatWorld.enemies, this.elapsed);
+    if(this.city.mapKind!=='manhattan-preview'||this.mapWorldInitialized)this.actorsMgr.syncEnemies(this.combatWorld.enemies, this.elapsed);
     this.actorsMgr.syncBoss(this.combatWorld.boss, this.elapsed, dt);
     this.actorsMgr.syncCrates(this.combatWorld.crates, this.elapsed);
     this.actorsMgr.syncDrones(this.combatWorld.drones, this.elapsed);

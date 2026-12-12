@@ -438,3 +438,11 @@ test('city startup prioritizes collision-critical tiles over optional decoration
   assert.equal(chooseCityBuild(false,false,true,true,true),'detail');
   assert.equal(chooseCityBuild(false,false,true,true,false),'outer');
 });
+
+import {collisionCriticalTiles} from './cityStreamingBudget';
+test('traversal readiness requires only tiles within safe anchor range',()=>{
+  const keys=['-1_0','0_0','1_0','0_1','0_-1'];
+  assert.deepEqual(collisionCriticalTiles(keys,128,128),['0_0']);
+  assert.deepEqual(collisionCriticalTiles(keys,250,128),['0_0','1_0']);
+  assert.deepEqual(collisionCriticalTiles(keys,10,10),['-1_0','0_0','0_-1']);
+});

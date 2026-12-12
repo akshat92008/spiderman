@@ -16,7 +16,7 @@ import { createArchitecturalMaterials,facadeVariant,FACADE_SPANS } from './archi
 import {facadePhase} from '../game/architectureLayout';
 import { createCityDetailKit } from './cityDetailKit';
 import { isStreetFront } from '../game/streetVisualLayout';
-import {distanceToCityTile,retainedCityTiles,cityDetailVisible,prioritizedCityTiles,chooseCityBuild} from '../game/cityStreamingBudget';
+import {distanceToCityTile,retainedCityTiles,cityDetailVisible,prioritizedCityTiles,chooseCityBuild,collisionCriticalTiles} from '../game/cityStreamingBudget';
 import {surfaceProfile,insideCrossStreet,type SurfaceProfile} from '../game/citySurfaceLayout';
 import {createRiverNormal} from './riverSurface';
 import {indexShoreEdges,type ShoreEdge} from '../game/shorelineLayout';
@@ -300,7 +300,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   }
   function readyAt(pos:Vec3):boolean{
     const key=`${Math.floor(pos.x/256)}_${Math.floor(pos.z/256)}`;
-    return ready&&known.has(key)&&indexedTilesAround(pos.x,pos.z,1,known).every(k=>residents.has(k));
+    return ready&&known.has(key)&&collisionCriticalTiles(indexedTilesAround(pos.x,pos.z,1,known),pos.x,pos.z).every(k=>residents.has(k));
   }
   function updateDynamicCity(_dt:number,_elapsed:number,pos?:Vec3){
     if(disposed||!ready||!pos)return;
@@ -366,8 +366,8 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       if(firstPlayableMs===null){firstPlayableMs=performance.now()-streamStarted;document.documentElement.dataset.nycFirstPlayableMs=String(Math.round(firstPlayableMs));}
       if(coreReadySince<0)coreReadySince=performance.now();
       // Defer heavy optional network/parse jobs until the first playable frames are available.
-      if(performance.now()-coreReadySince>350){landmarks.update(pos.x,pos.z);updateDressing(pos);}
-      if(performance.now()-coreReadySince>700)streetPopulation.update(_elapsed,pos,activeStreets);
+      if(!coreMissing&&performance.now()-coreReadySince>350){landmarks.update(pos.x,pos.z);updateDressing(pos);}
+      if(!coreMissing&&performance.now()-coreReadySince>700)streetPopulation.update(_elapsed,pos,activeStreets);
     }else coreReadySince=-1;
     if(_elapsed-lastStreamStats>=1){
       document.documentElement.dataset.nycStreaming=JSON.stringify({resident:residents.size,required:wanted.length,nearDetail:[...residents.values()].filter(t=>t.closeDetail.visible).length,buildCount:streamBuildCount,buildMs:Number(streamBuildMs.toFixed(2)),regionBuffers:regions.size,pending:pending.size,dressed:[...residents.values()].filter(t=>t.dressed).length,coreReady:playable,firstPlayableMs});

@@ -34,3 +34,8 @@ export function chooseCityBuild(coreMissing:boolean,coreAvailable:boolean,outerA
   if(outerAvailable)return 'outer';
   return 'none';
 }
+
+// 110 m exceeds the current 88 m web-anchor range and 72 m zip range.
+export function collisionCriticalTiles(core:readonly string[],x:number,z:number,range=110){
+  return core.filter(k=>distanceToCityTile(k,x,z)<=range);
+}

@@ -166,6 +166,9 @@ export function findWebAnchor(
     0.0,
   ];
   const elevationAngles = [0.58, 0.78, 0.42, 0.96];
+  // A hit cannot lie outside this conservative horizontal/vertical range.
+  // Keep occluders as well as swingable buildings, and preserve source order.
+  const nearby=buildings.filter(b=>b.minX<=origin.x+MAX_WEB_ANCHOR_DIST&&b.maxX>=origin.x-MAX_WEB_ANCHOR_DIST&&b.minZ<=origin.z+MAX_WEB_ANCHOR_DIST&&b.maxZ>=origin.z-MAX_WEB_ANCHOR_DIST&&b.minY<=origin.y+MAX_WEB_ANCHOR_DIST&&b.maxY>=origin.y);
 
   let bestHit: RayHit | null = null;
   let bestScore = -Infinity;
@@ -191,7 +194,7 @@ export function findWebAnchor(
         z: hz * cosEl,
       });
 
-      const hit = raycastCity(origin, dir, buildings, MAX_WEB_ANCHOR_DIST);
+      const hit = raycastCity(origin, dir, nearby, MAX_WEB_ANCHOR_DIST);
       if (!hit || !hit.building.isSwingable) continue;
       if (hit.distance < MIN_WEB_ANCHOR_DIST) continue;
 

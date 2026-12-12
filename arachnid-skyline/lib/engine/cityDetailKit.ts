@@ -5,6 +5,7 @@ import {footprintOverlaps,footprintContains} from '../game/buildingFootprints';
 import {streetFurniture,junctionSignals,isStreetFront} from '../game/streetVisualLayout';
 import {edgeNormal} from '../game/buildingFootprints';
 import {createUrbanCanopy} from './urbanCanopy';
+import {createStreetObstacleIndex} from '../game/streetPopulationLayout';
 type Transform={x:number;y:number;z:number;sx:number;sy:number;sz:number;yaw?:number;tilt?:number;color?:number};
 export function createCityDetailKit(){
   const {geometry:canopy,farGeometry:farCanopy,material:leaf,texture:canopyTexture}=createUrbanCanopy();
@@ -44,11 +45,13 @@ export function createCityDetailKit(){
     const posts:Transform[]=[],arms:Transform[]=[],heads:Transform[]=[],bases:Transform[]=[],vents:Transform[]=[],foliage:Transform[]=[],farFoliage:Transform[]=[],shade:Transform[]=[],branches:Transform[]=[],pools:Transform[]=[];
     const seats:Transform[]=[],frames:Transform[]=[],bins:Transform[]=[],signalPosts:Transform[]=[],signalBoxes:Transform[]=[],signalLenses:Transform[]=[],roofUnits:Transform[]=[],tanks:Transform[]=[],caps:Transform[]=[],supports:Transform[]=[],doors:Transform[]=[],doorFrames:Transform[]=[],awnings:Transform[]=[];
     const occupied=new Set<string>();
+    const nearbyBuildings=createStreetObstacleIndex(buildings);
     const clear=(x:number,z:number,r=.6)=>{
       if(!land(x,z))return false;
       const y=ground(x,z);
       if(![[r,0],[-r,0],[0,r],[0,-r]].every(([dx,dz])=>land(x+dx,z+dz)&&Math.abs(ground(x+dx,z+dz)-y)<.45))return false;
-      return !buildings.some(b=>x+r>b.minX&&x-r<b.maxX&&z+r>b.minZ&&z-r<b.maxZ&&b.maxY>y&&b.minY<y+4&&(!b.footprint||footprintOverlaps(x,z,r,b.footprint)));
+      for(const b of nearbyBuildings(x,z,r))if(x+r>b.minX&&x-r<b.maxX&&z+r>b.minZ&&z-r<b.maxZ&&b.maxY>y&&b.minY<y+4&&(!b.footprint||footprintOverlaps(x,z,r,b.footprint)))return false;
+      return true;
     };
     for(const s of streets){
       if(posts.length>=42)break;
