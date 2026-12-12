@@ -3,7 +3,7 @@ import {streetPoint} from './streetSegments';
 
 type Point={x:number;z:number};
 type Directed={s:StreetSegment;forward:boolean};
-export type TrafficRoute={points:Point[];distances:number[];length:number;segments:string[]};
+export type TrafficRoute={points:Point[];distances:number[];length:number;segments:string[];tail:{segmentId:string;forward:boolean}};
 type Clearance=(x:number,z:number,r:number)=>boolean;
 const dist=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z);
 const start=(d:Directed):Point=>d.forward?{x:d.s.ax,z:d.s.az}:{x:d.s.bx,z:d.s.bz};
@@ -49,7 +49,7 @@ export function trafficRoute(seed:StreetSegment,forward:boolean,near:readonly St
   }
   const distances=[0];
   for(let i=1;i<points.length;i++)distances.push(distances[i-1]+dist(points[i-1],points[i]));
-  return {points,distances,length:distances[distances.length-1],segments:[...used]};
+  return {points,distances,length:distances[distances.length-1],segments:[...used],tail:{segmentId:current.s.id,forward:current.forward}};
 }
 export function sampleTrafficRoute(route:TrafficRoute,distance:number){
   const d=Math.max(0,Math.min(route.length,distance));
@@ -70,4 +70,17 @@ export function trafficTargetSpeed(x:number,z:number,yaw:number,speed:number,oth
     if(forward>0&&forward<13&&lateral<2.1)target=Math.min(target,speed*Math.max(0,Math.min(1,(forward-5.5)/7.5)));
   }
   return target;
+}
+
+export function extendTrafficRoute(route:TrafficRoute,streets:readonly StreetSegment[],clear:Clearance):TrafficRoute|null{
+  const tail=streets.find(s=>s.id===route.tail.segmentId);
+  if(!tail)return null;
+  const extension=trafficRoute(tail,route.tail.forward,streets.filter(s=>s.id===tail.id||!route.segments.includes(s.id)),clear,5);
+  if(!extension||extension.segments.length<2)return null;
+  // The old route ends at t=.82 on its final lane, matching point 1 of the extension.
+  const oldEnd=route.points[route.points.length-1];
+  if(dist(oldEnd,extension.points[1])>.05)return null;
+  const points=[oldEnd,...extension.points.slice(2)],distances=[0];
+  for(let i=1;i<points.length;i++)distances.push(distances[i-1]+dist(points[i-1],points[i]));
+  return {points,distances,length:distances[distances.length-1],segments:extension.segments,tail:extension.tail};
 }

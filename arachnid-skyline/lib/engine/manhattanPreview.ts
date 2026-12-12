@@ -309,7 +309,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     if(readyAt(pos))streetPopulation.update(_elapsed,pos,activeStreets);
     if(readyAt(pos))reportAsset('city','ready',(full?'NYC Roam full dataset':'NYC Roam bundled Midtown')+' · polygon buildings and matched collision');
   }
-  function setWeatherMode(mode:WeatherMode){roadMat.roughness=mode==='rain'?.32:.91;floorMat.roughness=mode==='rain'?.62:.94;architecture.setWeather(mode);detailKit.setWeather(mode==='night');}
+  function setWeatherMode(mode:WeatherMode){roadMat.roughness=mode==='rain'?.38:.91;floorMat.roughness=mode==='rain'?.62:.94;roadMat.color.setHex(mode==='rain'?0x737d82:0x91979a);floorMat.color.setHex(mode==='rain'?0xb9bdbb:0xd4d3ce);roofMat.roughness=mode==='rain'?.46:.8;architecture.setWeather(mode);detailKit.setWeather(mode==='night');}
   reportAsset('empire','ready','Original Empire State model retained in original campaign');
   return {root,waterMesh,readyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
     disposed=true;controller.abort();streetPopulation.dispose();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);

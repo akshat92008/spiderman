@@ -364,3 +364,34 @@ test('traffic slows for a vehicle directly ahead but ignores adjacent and traili
   const reduced=trafficTargetSpeed(0,0,0,7,[{x:0,z:9}]);
   assert.ok(reduced>0&&reduced<7);
 });
+
+import {citySoundMix,pedestrianYield,mayRecycleTraffic} from './cityImmersion';
+import {extendTrafficRoute} from './trafficRoutes';
+test('traffic extension joins the same lane without teleporting or reversing',()=>{
+  const next:StreetSegment={id:'ext-next',ax:60,az:0,bx:100,bz:0,dx:1,dz:0,width:8,length:40};
+  const initial=trafficRoute(visualStreet,true,[visualStreet],()=>true)!;
+  const extension=extendTrafficRoute(initial,[visualStreet,next],()=>true)!;
+  assert.ok(extension);
+  const before=sampleTrafficRoute(initial,initial.length),after=sampleTrafficRoute(extension,0);
+  assert.ok(Math.hypot(before.x-after.x,before.z-after.z)<.01);
+  assert.ok(extension.length>30);
+  assert.equal(extendTrafficRoute(initial,[visualStreet],()=>true),null);
+  assert.equal(extendTrafficRoute(initial,[visualStreet,next],x=>x<55),null);
+});
+test('ambient city mix falls away with altitude and rain is weather-dependent',()=>{
+  assert.ok(citySoundMix(80,false,false).street<citySoundMix(0,false,false).street);
+  assert.equal(citySoundMix(0,false,false).rain,0);
+  assert.ok(citySoundMix(0,true,false).rain>0);
+  assert.ok(citySoundMix(0,false,true).street<citySoundMix(0,false,false).street);
+});
+test('pedestrians yield only to a nearby fast moving ground-level hero',()=>{
+  assert.equal(pedestrianYield(2,0,8),0);
+  assert.equal(pedestrianYield(2,8,8),1);
+  assert.equal(pedestrianYield(2,0,1),1);
+  assert.ok(pedestrianYield(4,0,8)>0&&pedestrianYield(4,0,8)<1);
+});
+test('finished traffic is recycled only away from the nearby player',()=>{
+  assert.equal(mayRecycleTraffic(.1,.1,110),true);
+  assert.equal(mayRecycleTraffic(.1,.1,10),false);
+  assert.equal(mayRecycleTraffic(2,.1,110),false);
+});

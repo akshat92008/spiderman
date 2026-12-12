@@ -141,8 +141,8 @@ const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
     hemiIntensity: 0.85,
     sunColor: 0xcbd5e1,
     sunIntensity: 1.25,
-    rimColor: 0x38bdf8,
-    rimIntensity: 0.72,
+    rimColor: 0x9aafbf,
+    rimIntensity: 0.24,
     exposure: 1.15,
     bloomStrength: 0.48,
   },
@@ -1340,6 +1340,8 @@ export class GameEngine {
     const speedMph =
       Math.hypot(this.player.velocity.x, this.player.velocity.y, this.player.velocity.z) * 2.237;
     this.audio.setWindSpeed(speedMph, !this.gadgetWheelOpen);
+    const height=this.player.position.y-(this.city.groundHeightAt?.(this.player.position.x,this.player.position.z)??0);
+    this.audio.setCityEnvironment(height,this.weatherMode==='rain',this.weatherMode==='night',true);
 
     this.combatWorld.cameraTrauma = Math.max(0, this.combatWorld.cameraTrauma - dt * 1.8);
     this.vfx.stepParticles(dt);

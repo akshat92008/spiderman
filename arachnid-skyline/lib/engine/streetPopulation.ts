@@ -6,13 +6,15 @@ import {footprintOverlaps} from '../game/buildingFootprints';
 import {streetPoint,type StreetSegment} from '../game/streetSegments';
 import {loadVehicleTemplates,loadNpcTemplates} from './modelLoader';
 import {createStreetObstacleIndex,pedestrianRoute,laneIsClear} from '../game/streetPopulationLayout';
-import {trafficRoute,sampleTrafficRoute,trafficRouteClear,trafficTargetSpeed,type TrafficRoute} from '../game/trafficRoutes';
-interface Slot {node:THREE.Group; segment:StreetSegment|null; offset:number; phase:number; mixer?:THREE.AnimationMixer; walk?:THREE.AnimationAction; idle?:THREE.AnimationAction; playing?:THREE.AnimationAction; speed:number; drive?:TrafficRoute; driveDistance?:number; driveSpeed?:number}
+import {trafficRoute,sampleTrafficRoute,trafficRouteClear,trafficTargetSpeed,extendTrafficRoute,type TrafficRoute} from '../game/trafficRoutes';
+import {pedestrianYield,mayRecycleTraffic} from '../game/cityImmersion';
+interface Slot {node:THREE.Group; segment:StreetSegment|null; offset:number; phase:number; mixer?:THREE.AnimationMixer; walk?:THREE.AnimationAction; idle?:THREE.AnimationAction; playing?:THREE.AnimationAction; speed:number; drive?:TrafficRoute; driveDistance?:number; driveSpeed?:number; walkTime?:number; yieldFactor?:number; nextExtension?:number}
 export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQuality:boolean){
   const group=new THREE.Group();group.name='Supplied geographic street population';root.add(group);
   const cars:Slot[]=[],peds:Slot[]=[];const templates:THREE.Group[]=[];
   let disposed=false,started=false,lastRefresh=-Infinity,ready=false;
   let lastTime=-1,lastDiagnostics=-Infinity,lastSegments:StreetSegment[]|null=null;
+  let lastPlayer:Vec3|null=null,playerSpeed=0;
   let obstacles=createStreetObstacleIndex(city.buildings);
   let lastBuildings:typeof city.buildings[number][]=[];
   function release(g:THREE.Object3D){
@@ -64,7 +66,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         if(slot.segment&&list.some(o=>o.s.id===slot.segment!.id&&o.d<125)&&(!changed||laneIsClear(slot.segment,slot.offset,ped?.35:1.15,clear))){
           taken.add(slot.segment.id);continue;
         }
-        slot.segment=null;slot.node.visible=false;
+        slot.segment=null;slot.node.visible=false;slot.walkTime=undefined;slot.yieldFactor=1;
       }
       for(const slot of slots){
         if(slot.segment)continue;
@@ -88,7 +90,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       if(route){
         const p=sampleTrafficRoute(route,slot.driveDistance??0);
         const valid=!changed||(route.segments.every(id=>knownIds!.has(id))&&trafficRouteClear(route,clear));
-        if(valid&&Math.hypot(p.x-pos.x,p.z-pos.z)<185){route.segments.forEach(id=>taken.add(id));continue;}
+        if(valid&&Math.hypot(p.x-pos.x,p.z-pos.z)<185&&!mayRecycleTraffic(route.length-(slot.driveDistance??0),slot.driveSpeed??0,Math.hypot(p.x-pos.x,p.z-pos.z))){route.segments.forEach(id=>taken.add(id));continue;}
       }
       slot.drive=undefined;slot.segment=null;slot.node.visible=false;slot.driveSpeed=0;
     }
@@ -102,7 +104,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         const p=sampleTrafficRoute(route,distance);
         // Avoid spawning on the player's doorstep or on another occupied lane.
         if(Math.hypot(p.x-pos.x,p.z-pos.z)<15||cars.some(c=>c!==slot&&c.drive&&Math.hypot(c.node.position.x-p.x,c.node.position.z-p.z)<8))continue;
-        slot.drive=route;slot.driveDistance=distance;slot.driveSpeed=0;slot.segment=s;
+        slot.drive=route;slot.driveDistance=distance;slot.driveSpeed=0;slot.segment=s;slot.nextExtension=0;
         slot.node.position.set(p.x,city.groundHeightAt!(p.x,p.z)+.075,p.z);slot.node.rotation.y=p.yaw;
         route.segments.forEach(id=>taken.add(id));break;
       }
@@ -112,6 +114,8 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
   return {update(elapsed:number,pos:Vec3,segments:StreetSegment[]){
     if(disposed||!city.groundHeightAt)return;start();if(!ready)return;
     const dt=lastTime<0?0:Math.max(0,Math.min(.1,elapsed-lastTime));lastTime=elapsed;
+    if(lastPlayer&&dt>.001)playerSpeed=playerSpeed*.7+Math.min(30,Math.hypot(pos.x-lastPlayer.x,pos.z-lastPlayer.z)/dt)*.3;
+    lastPlayer={...pos};
     if(lastSegments!==segments||elapsed-lastRefresh>.8)refresh(elapsed,pos,segments);
     function place(slots:Slot[],ped:boolean){
       let visible=0;
@@ -119,7 +123,10 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         const s=slot.segment;if(!s){slot.node.visible=false;continue;}
         // Short, bounded ambient routes, not a full road-graph traffic simulation.
         const wave=(elapsed*5.5/Math.max(14,s.length)+slot.phase)%2;
-        const route=ped&&slot.walk?pedestrianRoute(s,elapsed,slot.phase,slot.speed):null;
+        const factor=pedestrianYield(Math.hypot(slot.node.position.x-pos.x,slot.node.position.z-pos.z),Math.abs(slot.node.position.y-pos.y),playerSpeed);
+        slot.yieldFactor=(slot.yieldFactor??1)+Math.max(-dt*4,Math.min(dt*2,factor-(slot.yieldFactor??1)));
+        slot.walkTime=(slot.walkTime??elapsed)+dt*slot.yieldFactor;
+        const route=ped&&slot.walk?pedestrianRoute(s,slot.walkTime,slot.phase,slot.speed):null;
         const t=ped?(route?.t??(.2+.6*slot.phase)):.15+.7*(wave<=1?wave:2-wave);
         const p=streetPoint(s,t,slot.offset);
         slot.node.visible=Math.hypot(p.x-pos.x,p.z-pos.z)<160;
@@ -128,7 +135,8 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         const yaw=Math.atan2(s.dx,s.dz)+((ped?route?.returning:wave>1)?Math.PI:0);
         const turn=Math.atan2(Math.sin(yaw-slot.node.rotation.y),Math.cos(yaw-slot.node.rotation.y));
         slot.node.rotation.y+=Math.max(-dt*9,Math.min(dt*9,turn));
-        const next=route?.moving?slot.walk:slot.idle;
+        const next=route?.moving&&slot.yieldFactor>.12?slot.walk:slot.idle;
+        if(slot.walk)slot.walk.timeScale=Math.max(.15,slot.yieldFactor);
         if(next!==slot.playing){slot.playing?.fadeOut(.15);next?.reset().fadeIn(.15).play();slot.playing=next;}
         if(slot.mixer)slot.mixer.update(dt);
         visible++;
@@ -138,11 +146,21 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
     const positions=cars.filter(s=>s.drive).map(s=>({slot:s,x:s.node.position.x,z:s.node.position.z}));
     let vehicles=0;
     for(const slot of cars){
-      const route=slot.drive;
+      let route=slot.drive;
       if(!route){slot.node.visible=false;continue;}
-      const distance=slot.driveDistance??0,here=sampleTrafficRoute(route,distance);
+      let distance=slot.driveDistance??0;
+      if(route.length-distance<.3&&elapsed>=(slot.nextExtension??0)){
+        slot.nextExtension=elapsed+2;
+        const reserved=new Set(cars.filter(c=>c!==slot&&c.drive).flatMap(c=>c.drive!.segments));
+        const next=extendTrafficRoute(route,segments.filter(s=>!reserved.has(s.id)||s.id===route!.tail.segmentId),clear);
+        if(next){slot.drive=route=next;slot.driveDistance=distance=0;}
+      }
+      const here=sampleTrafficRoute(route,distance);
       const cruise=5.2+slot.phase*2.4;
-      const target=Math.min(trafficTargetSpeed(here.x,here.z,here.yaw,cruise,positions.filter(p=>p.slot!==slot)),Math.sqrt(Math.max(0,(route.length-distance)*4)));
+      const ground=city.groundHeightAt!(here.x,here.z);
+      const blockers=positions.filter(p=>p.slot!==slot).map(p=>({x:p.x,z:p.z}));
+      if(Math.abs(pos.y-ground)<2.5)blockers.push({x:pos.x,z:pos.z});
+      const target=Math.min(trafficTargetSpeed(here.x,here.z,here.yaw,cruise,blockers),Math.sqrt(Math.max(0,(route.length-distance)*4)));
       const speed=slot.driveSpeed??0;
       slot.driveSpeed=Math.max(0,speed+Math.max(-dt*5,Math.min(dt*2,target-speed)));
       slot.driveDistance=Math.min(route.length,distance+slot.driveSpeed*dt);
