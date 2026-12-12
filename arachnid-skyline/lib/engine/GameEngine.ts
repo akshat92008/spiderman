@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {createOutdoorReflections} from './outdoorReflections';
 import {createCityRain} from './cityRain';
 import {buildInteriorScene} from './interiorScene';
@@ -183,6 +184,7 @@ export class GameEngine {
   private interiorCleared=false;
   private campaignExterior:{city:CityLayout;scene:CitySceneHandle;world:WorldCombatState;returnAt:Vec3;hero:PlayableHeroId;hp:number}|null=null;
   private outdoorReflections:ReturnType<typeof createOutdoorReflections>;
+  private photographicEnvironment:THREE.WebGLRenderTarget|null=null;
   private camera: THREE.PerspectiveCamera;
   private hemiLight: THREE.HemisphereLight;
   private sunLight: THREE.DirectionalLight;
@@ -387,6 +389,7 @@ export class GameEngine {
 
     // Apply persisted weather/time-of-day preset
     this.applyWeatherPreset(this.weatherMode, false);
+    void this.loadPhotographicEnvironment();
 
     // Position Scarlet Weaver heroically on Midtown Helipad Tower for the Title Screen Vista
     this.stageHeroForTitle();
@@ -457,6 +460,13 @@ export class GameEngine {
     return new THREE.Mesh(geo, mat);
   }
 
+  private async loadPhotographicEnvironment(){
+    try{const r=await fetch('/models/city/detail/manifest.json');if(!r.ok)return;const records=await r.json() as {name:string;ready:boolean;file?:string}[];const record=records.find(a=>a.name==='sunsetHDR'&&a.ready);if(!record?.file||this.disposed)return;
+      const t=await new RGBELoader().loadAsync('/models/city/detail/'+record.file);if(this.disposed){t.dispose();return;}
+      const pmrem=new THREE.PMREMGenerator(this.renderer);this.photographicEnvironment=pmrem.fromEquirectangular(t);t.dispose();pmrem.dispose();document.documentElement.dataset.nycHDRI='ready';
+      if(!this.interior&&this.weatherMode==='sunset'){this.scene.environment=this.photographicEnvironment.texture;this.scene.environmentIntensity=.85;}
+    }catch(e){console.warn('Photographic lighting fallback',e);}
+  }
   private applyWeatherPreset(mode: WeatherMode, persist: boolean): void {
     const previous=this.weatherMode;
     this.weatherMode = mode;
@@ -483,7 +493,7 @@ export class GameEngine {
     this.rimLight.color.setHex(p.rimColor);
     this.rimLight.intensity = p.rimIntensity;
     this.renderer.toneMappingExposure = p.exposure;
-    this.scene.environment=this.outdoorReflections.get(mode);
+    this.scene.environment=!this.interior&&mode==='sunset'&&this.photographicEnvironment?this.photographicEnvironment.texture:this.outdoorReflections.get(mode);
     this.scene.environmentIntensity=mode==='night'?.45:mode==='rain'?.78:1.0;
     skyMat.uniforms.sunStrength.value=mode==='sunset'?1:mode==='rain'?.08:0;
     skyMat.uniforms.cloudCover.value=mode==='rain'?.76:mode==='night'?.24:.36;
@@ -2066,7 +2076,7 @@ export class GameEngine {
     this.cityRain.dispose();
     this.skyDome.geometry.dispose();
     (this.skyDome.material as THREE.Material).dispose();
-    this.outdoorReflections.dispose();
+    this.photographicEnvironment?.dispose();this.outdoorReflections.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);

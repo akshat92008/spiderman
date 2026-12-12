@@ -60,7 +60,7 @@ async function loadFbxAsync(url: string): Promise<THREE.Group> {
   return new FBXLoader(sharedManager).parse(bytes, url.slice(0, url.lastIndexOf('/') + 1));
 }
 
-async function loadGltfAsync(url: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
+export async function loadGltfAsync(url: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
   const bytes = await modelBytes(url, 'glb');
   const gltf = await gltfLoader.parseAsync(bytes, url.slice(0, url.lastIndexOf('/') + 1));
   return { scene: gltf.scene, animations: gltf.animations || [] };

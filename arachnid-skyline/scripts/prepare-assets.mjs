@@ -50,3 +50,5 @@ if(sewer.subarray(0,4).toString()!=='glTF'||sewer.length!==sewerMeta.bytes||crea
 console.log('[asset] Verified modular sewer GLB:',sewerMeta.meshes,'meshes /',sewerMeta.images,'embedded images');
 // Hydrate the pinned source snapshot; the checked-in Midtown subset remains a fallback.
 await import('./prepare-manhattan.mjs');
+
+await import('./prepare-detail-assets.mjs');

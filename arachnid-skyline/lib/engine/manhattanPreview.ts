@@ -21,6 +21,8 @@ import { isStreetFront } from '../game/streetVisualLayout';
 import {createStreetObstacleIndex} from '../game/streetPopulationLayout';
 import {distanceToCityTile,retainedCityTiles,cityDetailVisible,traversalTilesReady,prioritizedCityTiles,streamingBuildBudget} from '../game/cityStreamingBudget';
 import {surfaceProfile,insideCrossStreet,createRoadSurfaceIndex,type SurfaceProfile} from '../game/citySurfaceLayout';
+import {createDetailedBuildingLibrary} from './detailedBuildingLibrary';
+import {detailedBuildingFit} from '../game/detailedBuildingFit';
 import {createRiverNormal} from './riverSurface';
 import {indexShoreEdges,type ShoreEdge} from '../game/shorelineLayout';
 
@@ -90,6 +92,7 @@ function appendFootprint(b:BuildingAABB,walls:MeshData,roofs:MeshData,shop?:Mesh
 }
 export function buildManhattanPreviewScene(city: CityLayout,textures: ProceduralTextureSet,castShadows:boolean): CitySceneHandle {
   const root=new THREE.Group();root.name='NYC Roam geographic traversal preview';
+  const detailedLibrary=createDetailedBuildingLibrary(castShadows);
   const trunkGeo=new THREE.CylinderGeometry(.10,.19,1,8);
   const trunkMat=new THREE.MeshStandardMaterial({color:0x685541,roughness:.95});
   const treeTransform=new THREE.Object3D();
@@ -292,8 +295,11 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     const roofs:MeshData={positions:[],uvs:[]};
     const shops:MeshData[]=architecture.storefronts.map(()=>({positions:[],uvs:[]}));
     const empireFallback=new THREE.Group();
+    const detailedFallbacks:{b:BuildingAABB;fit:NonNullable<ReturnType<typeof detailedBuildingFit>>;walls:MeshData;roofs:MeshData;variant:number}[]=[];
+    const candidates=/^(0_0|0_1|1_0|1_1)$/.test(key)?buildings.filter(b=>!isEmpireSourceBuilding(b.id)&&b.minY<=ground(b.x,b.z)+.3).map(b=>({b,fit:detailedBuildingFit(b)})).filter(a=>a.fit&&!buildings.some(o=>o!==a.b&&o.minY>a.b.minY+.3&&o.maxY>a.b.maxY-2&&o.x>a.b.minX&&o.x<a.b.maxX&&o.z>a.b.minZ&&o.z<a.b.maxZ)).sort((a,b)=>Math.hypot(a.b.x-city.spawnPos.x,a.b.z-city.spawnPos.z)-Math.hypot(b.b.x-city.spawnPos.x,b.b.z-city.spawnPos.z)).slice(0,2):[];
+    const chosen=new Map(candidates.map(a=>[a.b.id,a.fit!]));
     const empireWalls:MeshData={positions:[],uvs:[]},empireRoofs:MeshData={positions:[],uvs:[]};
-    for(const b of buildings){if(isEmpireSourceBuilding(b.id))appendFootprint(b,empireWalls,empireRoofs);else {const variant=architecturalFace(b.style,b.id,b.maxY-b.minY,Math.max(b.width,b.depth)).variant;appendFootprint(b,walls[variant],roofs,shops[b.style==='brick_midrise'?1:0],ground,localStreets,partyWalls[variant>=4?0:1],nearbyObstacles);}}
+    for(const b of buildings){if(isEmpireSourceBuilding(b.id))appendFootprint(b,empireWalls,empireRoofs);else {const variant=architecturalFace(b.style,b.id,b.maxY-b.minY,Math.max(b.width,b.depth)).variant;const fit=chosen.get(b.id);if(fit){const w:MeshData={positions:[],uvs:[]},r:MeshData={positions:[],uvs:[]};appendFootprint(b,w,r);detailedFallbacks.push({b,fit,walls:w,roofs:r,variant});}else appendFootprint(b,walls[variant],roofs,shops[b.style==='brick_midrise'?1:0],ground,localStreets,partyWalls[variant>=4?0:1],nearbyObstacles);}}
     function mesh(data:MeshData,material:THREE.Material,shadow:boolean,parent:THREE.Group=group){
       if(!data.positions.length)return;
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));
@@ -320,6 +326,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     }
     mesh(coast,seawallMat,false);
     walls.forEach((w,i)=>mesh(w,facades[i],castShadows));partyWalls.forEach((w,i)=>mesh(w,architecture.partyWalls[i],castShadows));shops.forEach((s,i)=>mesh(s,architecture.storefronts[i],castShadows));mesh(roofs,roofMat,castShadows);
+    for(const d of detailedFallbacks){const fallback=new THREE.Group();mesh(d.walls,facades[d.variant],castShadows,fallback);mesh(d.roofs,roofMat,castShadows,fallback);group.add(fallback);void detailedLibrary.attach(d.fit,d.b.minY,group,fallback).then(ok=>{if(ok&&!disposed&&group.parent){document.documentElement.dataset.nycDetailedBuildings=String(Number(document.documentElement.dataset.nycDetailedBuildings||0)+1);}});}
     mesh(empireWalls,facades[2],castShadows,empireFallback);mesh(empireRoofs,roofMat,castShadows,empireFallback);group.add(empireFallback);
     const roadVerts:number[]=[],stripeVerts:number[]=[],curbVerts:number[]=[],crossingVerts:number[]=[],pathVerts:number[]=[],sidewalkVerts:number[]=[],seamVerts:number[]=[];
     let sidewalkMeters=0,crosswalkBars=0;
@@ -431,7 +438,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     }
     const closeDetail=new THREE.Group(),farDetail=new THREE.Group();closeDetail.name='near street detail';farDetail.name='distant foliage';farDetail.visible=false;group.add(closeDetail,farDetail);
     const detail=detailKit.attach(group,localStreets,buildings,ground,land,treeDetails,castShadows,closeDetail,farDetail);
-    const facadeParts=facadeGeometry.attach(closeDetail,buildings.filter(b=>!isEmpireSourceBuilding(b.id)),localStreets,ground,castShadows);
+    const facadeParts=facadeGeometry.attach(closeDetail,buildings.filter(b=>!isEmpireSourceBuilding(b.id)&&!chosen.has(b.id)),localStreets,ground,castShadows);
     removeDistant(key);root.add(group);residents.set(key,{group,geometry,buildings,streets:localStreets,zipPoints:zipPointsForBuildings(buildings),closeDetail,farDetail,profile,shoreline,detail,infill:infill.length,facadeParts,sidewalkMeters,crosswalkBars,publicSpaceTriangles,empireFallback});dirty=true;
   }
   function removeTile(key:string,record:ResidentTile){
@@ -522,7 +529,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   return {root,waterMesh,readyAt,traversalReadyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
     disposed=true;controller.abort();streetPopulation.dispose();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);
     for(const key of distant.keys())removeDistant(key);distantMaterial.dispose();
-    regions.clear();pending.clear();tileFailures.clear();shoreEdges.clear();trunkGeo.dispose();baseGeo.dispose();architecture.dispose();detailKit.dispose();facadeGeometry.dispose();
+    regions.clear();pending.clear();tileFailures.clear();shoreEdges.clear();trunkGeo.dispose();baseGeo.dispose();architecture.dispose();detailKit.dispose();facadeGeometry.dispose();detailedLibrary.dispose();
     [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,curbMat,crossingMat,seawallMat,sidewalkMat,seamMat,contactMat,plazaMat,pierMat,sportsMat,sandMat].forEach(m=>m.dispose());ownedTextures.forEach(t=>t.dispose());
   }};
 }
