@@ -43,3 +43,10 @@ test('incomplete motion fails safely instead of overriding original gameplay act
   const a=rig(other),b=rig(names);
   assert.equal(retargetUploadedClip(motion(a.bones.slice(0,3)),a.root,b.root),null);
 });
+
+test('Biped and fire captain bone aliases resolve without weakening core completeness',()=>{
+  assert.equal(importedBoneKey('Bip001 L Thigh'),'leftupleg');
+  assert.equal(importedBoneKey('Bip01_R_Forearm'),'rightforearm');
+  assert.equal(importedBoneKey('upperleg_l'),'leftupleg');
+  assert.equal(importedBoneKey('lowerleg_r'),'rightleg');
+});
