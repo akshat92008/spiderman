@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { CityLayout } from '../game/cityData';
 import { buildingsForTile, zipPointsForBuildings, indexedTilesAround, MANHATTAN_TILE_SIZE, type TileIndex, type TileJson } from '../game/manhattanData';
 import { edgeNormal } from '../game/buildingFootprints';
+import { createTerrainSampler,createLandSampler,type TerrainGrid,type LandOutline } from '../game/manhattanTerrain';
 import { decodeTileBinary } from '../game/vendor/nycroam/tileBinary';
 import type { BuildingAABB, Vec3, WeatherMode } from '../game/types';
 import type { CitySceneHandle } from './cityBuilder';
@@ -54,9 +55,14 @@ function appendFootprint(b:BuildingAABB,walls:MeshData,roofs:MeshData){
 }
 export function buildManhattanPreviewScene(city: CityLayout,textures: ProceduralTextureSet,castShadows:boolean): CitySceneHandle {
   const root=new THREE.Group();root.name='NYC Roam geographic traversal preview';
-  const floorGeo=new THREE.PlaneGeometry(MANHATTAN_TILE_SIZE,MANHATTAN_TILE_SIZE);
+  const trunkGeo=new THREE.CylinderGeometry(.16,.25,1,6);
+  const canopyGeo=new THREE.IcosahedronGeometry(1,1);
+  const trunkMat=new THREE.MeshStandardMaterial({color:0x685541,roughness:.95});
+  const canopyMat=new THREE.MeshStandardMaterial({color:0x587447,roughness:.95});
+  const treeTransform=new THREE.Object3D();
   const floorMat=new THREE.MeshStandardMaterial({color:0x999b98,map:textures.nycSidewalkDiffuse,roughness:.9});
   const roadMat=new THREE.MeshStandardMaterial({color:0x34383d,roughness:.93,side:THREE.DoubleSide});
+  const stripeMat=new THREE.MeshStandardMaterial({color:0xd3c9a5,roughness:.9,side:THREE.DoubleSide});
   const parkMat=new THREE.MeshStandardMaterial({color:0x566b3f,roughness:1,side:THREE.DoubleSide});
   const roofMat=new THREE.MeshStandardMaterial({color:0x7b807e,map:textures.rooftopSurface,roughness:.8,side:THREE.DoubleSide});
   const facades=[
@@ -72,6 +78,12 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const controller=new AbortController();
   let disposed=false,ready=false,dirty=false,full=false;
   async function fetchIndex(){
+    const [dem,outline]=await Promise.all(['terrain.json','outline.json'].map(async f=>{const r=await fetch(BASE+f,{signal:controller.signal});if(!r.ok)throw Error(f+' HTTP '+r.status);return r.json();}));
+    if(disposed)return;
+    city.groundHeightAt=createTerrainSampler(dem as TerrainGrid);
+    city.landAt=createLandSampler(outline as LandOutline);
+    city.spawnPos.y=city.groundHeightAt(city.spawnPos.x,city.spawnPos.z);
+    document.documentElement.dataset.manhattanTerrain='ready';
     let index:TileIndex;
     try{
       const res=await fetch(BASE+'full-index.json',{signal:controller.signal});
@@ -112,8 +124,20 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   }
   function addTile(key:string,tile:TileJson){
     const group=new THREE.Group(),geometry:THREE.BufferGeometry[]=[];group.name='manhattan_'+key;
-    const floor=new THREE.Mesh(floorGeo,floorMat);floor.rotation.x=-Math.PI/2;
-    floor.position.set((tile.x+.5)*256,0,(tile.z+.5)*256);floor.receiveShadow=true;group.add(floor);
+    const ground=city.groundHeightAt!;
+    const land=city.landAt!;
+    const ox=tile.x*256,oz=tile.z*256;
+    // 8 m DEM tessellation; shoreline cells are clipped by source outline classification.
+    // Adjacent tiles sample identical edge coordinates, preventing terrain cracks.
+    const groundVerts:number[]=[],groundUV:number[]=[];
+    const step=8;
+    function landTri(a:number[],b:number[],c:number[]){
+      if(!land((a[0]+b[0]+c[0])/3,(a[1]+b[1]+c[1])/3))return;
+      for(const [x,z] of [a,b,c]){groundVerts.push(x,ground(x,z),z);groundUV.push(x/12,z/12);}
+    }
+    for(let x=ox;x<ox+256;x+=step)for(let z=oz;z<oz+256;z+=step){
+      landTri([x,z],[x,z+step],[x+step,z]);landTri([x+step,z],[x,z+step],[x+step,z+step]);
+    }
     const buildings=buildingsForTile(tile);
     const walls:MeshData[]=facades.map(()=>({positions:[],uvs:[]}));
     const roofs:MeshData={positions:[],uvs:[]};
@@ -125,30 +149,51 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       g.computeVertexNormals();g.computeBoundingSphere();geometry.push(g);
       const m=new THREE.Mesh(g,material);m.castShadow=shadow;m.receiveShadow=true;group.add(m);
     }
+    mesh({positions:groundVerts,uvs:groundUV},floorMat,false);
     walls.forEach((w,i)=>mesh(w,facades[i],castShadows));mesh(roofs,roofMat,castShadows);
-    const roadVerts:number[]=[],ox=tile.x*256,oz=tile.z*256;
+    const roadVerts:number[]=[],stripeVerts:number[]=[];
     for(const road of tile.roads??[]){
       if(road.b)continue;
       const half=Math.max(.7,Math.min(20,(road.w?road.w/10:(ROAD_WIDTHS[road.c]??3))/2));
       for(let i=0;i+3<road.p.length;i+=2){
         const ax=ox+road.p[i]/10,az=oz+road.p[i+1]/10,bx=ox+road.p[i+2]/10,bz=oz+road.p[i+3]/10;
         const dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz);if(len<.05)continue;
-        const nx=-dz/len*half,nz=dx/len*half,y=.035;
-        roadVerts.push(ax+nx,y,az+nz,bx+nx,y,bz+nz,bx-nx,y,bz-nz,ax+nx,y,az+nz,bx-nx,y,bz-nz,ax-nx,y,az-nz);
+        const nx=-dz/len,nz=dx/len;
+        const ribbon=(out:number[],x1:number,z1:number,x2:number,z2:number,w:number,offset:number)=>{
+          const p=(x:number,z:number)=>[x,ground(x,z)+offset,z];
+          const a=p(x1+nx*w,z1+nz*w),b=p(x2+nx*w,z2+nz*w),c=p(x2-nx*w,z2-nz*w),d=p(x1-nx*w,z1-nz*w);
+          out.push(...a,...b,...c,...a,...c,...d);
+        };
+        // Subdivide long segments to follow the same DEM surface as traversal.
+        for(let k=0;k<len;k+=8){const end=Math.min(len,k+8);ribbon(roadVerts,ax+dx*k/len,az+dz*k/len,ax+dx*end/len,az+dz*end/len,half,.06);}
+        if(half>=3&&/^(primary|secondary|tertiary|residential|unclassified)$/.test(road.c))for(let k=1;k+2<len;k+=7){ribbon(stripeVerts,ax+dx*k/len,az+dz*k/len,ax+dx*(k+2)/len,az+dz*(k+2)/len,.075,.085);}
       }
     }
-    mesh({positions:roadVerts,uvs:[]},roadMat,false);
+    mesh({positions:roadVerts,uvs:[]},roadMat,false);mesh({positions:stripeVerts,uvs:[]},stripeMat,false);
     const parks:number[]=[];
     for(const [kind,verts] of Object.entries(tile.areas??{})){
       if(!/park|grass|forest|garden|green|recreation/i.test(kind))continue;
       const stride=tile.v>=2?3:2;
-      for(let i=0;i+stride-1<verts.length;i+=stride)parks.push(ox+verts[i]/10,.018,oz+verts[i+1]/10);
+      for(let i=0;i+stride-1<verts.length;i+=stride){const x=ox+verts[i]/10,z=oz+verts[i+1]/10;parks.push(x,ground(x,z)+.035,z);}
     }
     if(parks.length%9===0)mesh({positions:parks,uvs:[]},parkMat,false);
+    const stride=tile.v>=2?3:2,treePoints=tile.trees??[],total=Math.floor(treePoints.length/stride),count=Math.min(total,280);
+    if(count>0){
+      const trunks=new THREE.InstancedMesh(trunkGeo,trunkMat,count),crowns=new THREE.InstancedMesh(canopyGeo,canopyMat,count);
+      for(let n=0;n<count;n++){
+        const i=Math.floor(n*total/count)*stride,x=ox+treePoints[i]/10,z=oz+treePoints[i+1]/10,y=ground(x,z);
+        const h=4.5+((n*17+tile.x*3+tile.z*7)%11+11)%11*.25;
+        treeTransform.position.set(x,y+h*.25,z);treeTransform.scale.set(1,h*.5,1);treeTransform.updateMatrix();trunks.setMatrixAt(n,treeTransform.matrix);
+        treeTransform.position.set(x,y+h*.78,z);treeTransform.scale.set(h*.38,h*.55,h*.38);treeTransform.updateMatrix();crowns.setMatrixAt(n,treeTransform.matrix);
+        crowns.setColorAt(n,new THREE.Color().setHSL(.23+((n%5)*.012),.30,.26+(n%7)*.014));
+      }
+      trunks.instanceMatrix.needsUpdate=true;crowns.instanceMatrix.needsUpdate=true;trunks.computeBoundingSphere();crowns.computeBoundingSphere();group.add(trunks,crowns);
+      trunks.receiveShadow=true;crowns.receiveShadow=true;
+    }
     root.add(group);residents.set(key,{group,geometry,buildings});dirty=true;
   }
   function removeTile(key:string,record:ResidentTile){
-    root.remove(record.group);record.geometry.forEach(g=>g.dispose());residents.delete(key);dirty=true;
+    root.remove(record.group);record.group.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();});record.geometry.forEach(g=>g.dispose());residents.delete(key);dirty=true;
   }
   function readyAt(pos:Vec3):boolean{
     const key=`${Math.floor(pos.x/256)}_${Math.floor(pos.z/256)}`;
@@ -187,7 +232,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   reportAsset('empire','ready','Original Empire State model retained in original campaign');
   return {root,waterMesh,readyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
     disposed=true;controller.abort();for(const [k,r] of residents)removeTile(k,r);
-    regions.clear();pending.clear();floorGeo.dispose();baseGeo.dispose();
-    [floorMat,roadMat,parkMat,roofMat,baseMat,...facades].forEach(m=>m.dispose());
+    regions.clear();pending.clear();trunkGeo.dispose();canopyGeo.dispose();baseGeo.dispose();
+    [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,canopyMat,...facades].forEach(m=>m.dispose());
   }};
 }

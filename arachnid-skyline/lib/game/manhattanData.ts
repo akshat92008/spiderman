@@ -28,6 +28,7 @@ export interface TileJson {
   buildings?: TileBuilding[];
   roads?: TileRoad[];
   areas?: Record<string, number[]>;
+  trees?: number[];
 }
 export interface TileIndex {
   tileSize: number;
@@ -49,7 +50,7 @@ export function createManhattanPreviewLayout(): CityLayout {
   };
 }
 
-// Real source footprints (including courtyards) use a flattened terrain datum in this preview.
+// Source footprints and baked DEM building elevations share the render/physics datum.
 export function buildingsForTile(tile: TileJson): BuildingAABB[] {
   const result: BuildingAABB[] = [];
   for (let i = 0; i < (tile.buildings?.length ?? 0); i++) {
@@ -63,7 +64,8 @@ export function buildingsForTile(tile: TileJson): BuildingAABB[] {
       minX = Math.min(minX, x); maxX = Math.max(maxX, x);
       minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
     }
-    const minY = Math.max(0, b.m ?? 0), maxY = Math.max(minY + 1, b.h);
+    const base=Number.isFinite(b.b)?b.b!:0;
+    const minY = base+Math.max(0, b.m ?? 0), maxY = Math.max(minY + 1, base+b.h);
     const width = maxX - minX, depth = maxZ - minZ;
     if (!(width >= 1 && depth >= 1 && Number.isFinite(maxY))) continue;
     const style: BuildingAABB['style'] = b.a === 1 || maxY >= 100 ? 'glass_tower' : b.a === 10 ? 'art_deco' : 'brick_midrise';

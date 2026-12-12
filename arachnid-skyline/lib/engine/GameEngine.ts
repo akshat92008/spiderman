@@ -615,6 +615,12 @@ export class GameEngine {
   }
 
   private stageHeroForTitle(): void {
+    if(this.city.mapKind==='manhattan-preview'){
+      this.player.position={...this.city.spawnPos};this.player.groundY=this.city.spawnPos.y;this.player.grounded=true;
+      this.camPos.set(this.player.position.x-4,this.player.position.y+5,this.player.position.z+8);
+      this.camLook.set(this.player.position.x,this.player.position.y+2,this.player.position.z);
+      this.camera.position.copy(this.camPos);this.camera.lookAt(this.camLook);return;
+    }
     // Perched heroically on the southwest corner of Midtown Helipad Tower overlooking Grand Ave & Central Spire
     this.player.position = { x: 18.8, y: 44.0, z: -19.5 };
     this.player.groundY = 44.0;
@@ -1258,7 +1264,7 @@ export class GameEngine {
 
       const previousPosition = this.cityScene.readyAt ? { ...this.player.position } : null;
       stepPlayerPhysics(this.player, input, this.city, simDt, this._events);
-      if (previousPosition && !this.cityScene.readyAt?.(this.player.position)) {
+      if (previousPosition && (!this.cityScene.readyAt?.(this.player.position) || (this.city.landAt && !this.city.landAt(this.player.position.x,this.player.position.z) && this.player.position.y<1.5))) {
         this.player.position = previousPosition;
         this.player.velocity.x = this.player.velocity.y = this.player.velocity.z = 0;
       }
