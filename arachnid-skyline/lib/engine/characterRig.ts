@@ -596,7 +596,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     if (suitId === activeSuitId) reportAsset('hero', 'loading', 'Suit: ' + suitId);
     loadSpiderManSuitModel(suitId, castShadows)
       .then((bundle) => {
-        if (disposed || !bundle) return;
+        if (disposed) return;
+        if (!bundle) {suitLoading[suitId]=false;if(suitId===activeSuitId)reportAsset('hero','error','Suit model unavailable: '+suitId);return;}
         const mixer = new THREE.AnimationMixer(bundle.model);
         const actions: Record<string, THREE.AnimationAction> = {};
         if (spiderAsset) {
@@ -785,6 +786,11 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     if (spiderAsset) spiderAsset.model.visible = false;
   };
 
+  const startSpiderAction=(action:THREE.AnimationAction,key:string,speed:number)=>{
+    const oneShot=key==='jumpUp'||key==='jumpDown'||key==='swingEnd'||key==='swingStart';
+    action.reset();action.setLoop(oneShot?THREE.LoopOnce:THREE.LoopRepeat,oneShot?1:Infinity);
+    action.clampWhenFinished=oneShot;action.setEffectiveWeight(1).setEffectiveTimeScale(speed).fadeIn(.12).play();
+  };
   const selectClipForState = (state: AnimationState): { key: string; speed: number } => {
     switch (state) {
       case 'idle':
@@ -1387,7 +1393,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         if (chosenKey !== activeSuitRig.currentClip && activeSuitRig.actions[chosenKey]) {
           const prev = activeSuitRig.actions[activeSuitRig.currentClip];
           const next = activeSuitRig.actions[chosenKey];
-          next.reset().setEffectiveTimeScale(target.speed).fadeIn(0.12).play();
+          startSpiderAction(next,chosenKey,target.speed);
           if (prev) prev.fadeOut(0.12);
           activeSuitRig.currentClip = chosenKey;
         } else if (activeSuitRig.actions[chosenKey]) {
@@ -1413,7 +1419,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         if (chosenKey !== currentClipKey && spiderActions[chosenKey]) {
           const prev = spiderActions[currentClipKey];
           const next = spiderActions[chosenKey];
-          next.reset().setEffectiveTimeScale(target.speed).fadeIn(0.12).play();
+          startSpiderAction(next,chosenKey,target.speed);
           if (prev) prev.fadeOut(0.12);
           currentClipKey = chosenKey;
         } else if (spiderActions[chosenKey]) {
