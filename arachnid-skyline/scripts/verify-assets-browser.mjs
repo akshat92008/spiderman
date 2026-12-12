@@ -107,6 +107,15 @@ try {
   try{await page.waitForFunction(p=>{const q=JSON.parse(document.documentElement.dataset.nycPosition||'null');return q&&Math.hypot(q.x-p.x,q.z-p.z)>1;},before,{timeout:30000});}finally{await page.keyboard.up('KeyW');}
   await waitForHealthyNYCFrame();
   await page.screenshot({path:'asset-verification/nyc-traversal.png',timeout:60000});
+  console.log('NYC RENDER METRICS',await page.evaluate(()=>({streaming:document.documentElement.dataset.nycStreaming,performance:document.documentElement.dataset.skylinePerformance,detail:document.documentElement.dataset.nycVisualDetail,traffic:document.documentElement.dataset.nycConnectedTraffic,walkers:document.documentElement.dataset.nycWalkingPedestrians})));
+  for(const weather of ['night','rain']){
+    await page.evaluate(mode=>{const key='arachnid_skyline_save_v1';const save=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...save,weatherMode:mode}));},weather);
+    await page.goto(base+'/?map=manhattan&autostart=1&mode=freeswing',{waitUntil:'domcontentloaded',timeout:60000});
+    await waitForHealthyNYCFrame();
+    await page.waitForFunction(()=>document.documentElement.dataset.nycStreetAssets==='ready'&&Number(document.documentElement.dataset.nycVehicles)>0,{timeout:120000});
+    await page.screenshot({path:'asset-verification/nyc-'+weather+'.png',timeout:60000});
+  }
+  await page.evaluate(()=>{const key='arachnid_skyline_save_v1';const save=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...save,weatherMode:'sunset'}));});
   await page.goto(base+'/?autostart=1&mode=campaign',{waitUntil:'domcontentloaded',timeout:60000});
   await page.waitForFunction(()=>document.documentElement.dataset.manhattanCampaign==='ready',{timeout:150000});
   await waitForHealthyNYCFrame();

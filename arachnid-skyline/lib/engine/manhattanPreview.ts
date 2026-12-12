@@ -72,7 +72,7 @@ function appendFootprint(b:BuildingAABB,walls:MeshData,roofs:MeshData,shop?:Mesh
 }
 export function buildManhattanPreviewScene(city: CityLayout,textures: ProceduralTextureSet,castShadows:boolean): CitySceneHandle {
   const root=new THREE.Group();root.name='NYC Roam geographic traversal preview';
-  const trunkGeo=new THREE.CylinderGeometry(.16,.25,1,6);
+  const trunkGeo=new THREE.CylinderGeometry(.10,.19,1,8);
   const trunkMat=new THREE.MeshStandardMaterial({color:0x685541,roughness:.95});
   const treeTransform=new THREE.Object3D();
   // Geographic geometry has meter-based UVs, not the legacy grid's normalized UVs.
@@ -80,10 +80,10 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const normalized=(source:THREE.Texture)=>{const t=source.clone();t.repeat.set(1,1);t.needsUpdate=true;ownedTextures.push(t);return t;};
   const streetTextureLoader=new THREE.TextureLoader();
   const surface=(name:string,color:boolean)=>{const t=streetTextureLoader.load('/textures/nyc/'+name+'.jpg');t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=4;ownedTextures.push(t);return t;};
-  const floorMat=new THREE.MeshStandardMaterial({color:0xd4d3ce,map:surface('sidewalk_d',true),roughness:.94});
-  const roadMat=new THREE.MeshStandardMaterial({color:0x91979a,map:surface('asphalt_d',true),normalMap:surface('asphalt_n',false),normalScale:new THREE.Vector2(.55,.55),roughness:.91,side:THREE.DoubleSide});
+  const floorMat=new THREE.MeshStandardMaterial({color:0xbebdb6,map:surface('sidewalk_d',true),roughness:.94,vertexColors:true});
+  const roadMat=new THREE.MeshStandardMaterial({color:0x91979a,map:surface('asphalt_d',true),normalMap:surface('asphalt_n',false),normalScale:new THREE.Vector2(.7,.7),roughness:.91,side:THREE.DoubleSide,vertexColors:true});
   const stripeMat=new THREE.MeshStandardMaterial({color:0xd3c9a5,roughness:.9,side:THREE.DoubleSide});
-  const parkMat=new THREE.MeshStandardMaterial({color:0x566b3f,roughness:1,side:THREE.DoubleSide});
+  const parkMat=new THREE.MeshStandardMaterial({color:0xb6bb9d,map:normalized(textures.parkGrass),roughness:1,side:THREE.DoubleSide});
   const roofMat=new THREE.MeshStandardMaterial({color:0x7b807e,map:normalized(textures.rooftopSurface),roughness:.8,side:THREE.DoubleSide});
   const architecture=createArchitecturalMaterials();
   const facades=architecture.facades;
@@ -197,6 +197,11 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       if(!data.positions.length)return;
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));
       if(data.uvs.length)g.setAttribute('uv',new THREE.Float32BufferAttribute(data.uvs,2));
+      if(material===floorMat||material===roadMat){
+        const colors:number[]=[];
+        for(let i=0;i<data.positions.length;i+=3){const x=data.positions[i],z=data.positions[i+2];const f=.91+.045*Math.sin(x*.17+z*.11)+.035*Math.cos(x*.07-z*.19);colors.push(f,f,f);}
+        g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+      }
       g.computeVertexNormals();g.computeBoundingSphere();geometry.push(g);
       const m=new THREE.Mesh(g,material);m.castShadow=shadow;m.receiveShadow=true;parent.add(m);
     }
@@ -235,7 +240,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       const stride=tile.v>=2?3:2;
       for(let i=0;i+stride-1<verts.length;i+=stride){const x=ox+verts[i]/10,z=oz+verts[i+1]/10;parks.push(x,ground(x,z)+.035,z);}
     }
-    if(parks.length%9===0)mesh({positions:parks,uvs:[]},parkMat,false);
+    if(parks.length%9===0){const uv:number[]=[];for(let i=0;i<parks.length;i+=3)uv.push(parks[i]/4,parks[i+2]/4);mesh({positions:parks,uvs:uv},parkMat,false);}
     const stride=tile.v>=2?3:2,treePoints=tile.trees??[],total=Math.floor(treePoints.length/stride),count=Math.min(total,280);
     const treeDetails:{x:number;y:number;z:number;h:number}[]=[];
     if(count>0){
@@ -309,7 +314,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     if(readyAt(pos))streetPopulation.update(_elapsed,pos,activeStreets);
     if(readyAt(pos))reportAsset('city','ready',(full?'NYC Roam full dataset':'NYC Roam bundled Midtown')+' · polygon buildings and matched collision');
   }
-  function setWeatherMode(mode:WeatherMode){roadMat.roughness=mode==='rain'?.38:.91;floorMat.roughness=mode==='rain'?.62:.94;roadMat.color.setHex(mode==='rain'?0x737d82:0x91979a);floorMat.color.setHex(mode==='rain'?0xb9bdbb:0xd4d3ce);roofMat.roughness=mode==='rain'?.46:.8;architecture.setWeather(mode);detailKit.setWeather(mode==='night');}
+  function setWeatherMode(mode:WeatherMode){roadMat.roughness=mode==='rain'?.38:.91;floorMat.roughness=mode==='rain'?.62:.94;roadMat.color.setHex(mode==='rain'?0x737d82:0x91979a);floorMat.color.setHex(mode==='rain'?0xa3a8a5:0xbebdb6);roofMat.roughness=mode==='rain'?.46:.8;architecture.setWeather(mode);detailKit.setWeather(mode==='night');}
   reportAsset('empire','ready','Original Empire State model retained in original campaign');
   return {root,waterMesh,readyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
     disposed=true;controller.abort();streetPopulation.dispose();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);

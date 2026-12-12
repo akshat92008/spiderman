@@ -3,13 +3,16 @@ import type { BuildingAABB } from '../game/types';
 import type { StreetSegment } from '../game/streetSegments';
 import {footprintOverlaps,footprintContains} from '../game/buildingFootprints';
 import {streetFurniture,junctionSignals} from '../game/streetVisualLayout';
-type Transform={x:number;y:number;z:number;sx:number;sy:number;sz:number;yaw?:number;color?:number};
+import {createUrbanCanopy} from './urbanCanopy';
+type Transform={x:number;y:number;z:number;sx:number;sy:number;sz:number;yaw?:number;tilt?:number;color?:number};
 export function createCityDetailKit(){
-  const box=new THREE.BoxGeometry(1,1,1),pole=new THREE.CylinderGeometry(.065,.11,1,8),canopy=new THREE.IcosahedronGeometry(1,2),vent=new THREE.BoxGeometry(1,1,1);
+  const {geometry:canopy,material:leaf,texture:canopyTexture}=createUrbanCanopy();
+  const box=new THREE.BoxGeometry(1,1,1),pole=new THREE.CylinderGeometry(.065,.11,1,8),vent=new THREE.BoxGeometry(1,1,1);
+  const branchGeo=new THREE.CylinderGeometry(.035,.08,1,5);
   const metal=new THREE.MeshStandardMaterial({color:0x444a48,roughness:.75,metalness:.45});
   const warmMetal=new THREE.MeshStandardMaterial({color:0x8b8f86,roughness:.8,metalness:.25});
   const concrete=new THREE.MeshStandardMaterial({color:0xa6a299,roughness:1});
-  const leaf=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1});
+  const bark=new THREE.MeshStandardMaterial({color:0x66523d,roughness:1});
   const lamp=new THREE.MeshStandardMaterial({color:0xd6cfb6,roughness:.55,emissive:0xffe5b3,emissiveIntensity:0});
   const roof=new THREE.MeshStandardMaterial({color:0x727b7c,roughness:.9});
   const signalHousing=new THREE.MeshStandardMaterial({color:0x403e32,roughness:.83});
@@ -22,13 +25,13 @@ export function createCityDetailKit(){
     if(!list.length)return;
     const o=new THREE.InstancedMesh(g,m,list.length);
     for(const [i,v] of list.entries()){
-      dummy.position.set(v.x,v.y,v.z);dummy.rotation.set(flat?-Math.PI/2:0,v.yaw??0,0);dummy.scale.set(v.sx,v.sy,v.sz);dummy.updateMatrix();o.setMatrixAt(i,dummy.matrix);
+      dummy.position.set(v.x,v.y,v.z);dummy.rotation.set(flat?-Math.PI/2:0,v.yaw??0,v.tilt??0,'YXZ');dummy.scale.set(v.sx,v.sy,v.sz);dummy.updateMatrix();o.setMatrixAt(i,dummy.matrix);
       if(v.color!==undefined)o.setColorAt(i,new THREE.Color(v.color));
     }
     o.instanceMatrix.needsUpdate=true;o.computeBoundingSphere();o.receiveShadow=!flat;o.castShadow=false;parent.add(o);
   }
   function attach(parent:THREE.Group,streets:StreetSegment[],buildings:BuildingAABB[],ground:(x:number,z:number)=>number,land:(x:number,z:number)=>boolean,trees:{x:number;y:number;z:number;h:number}[],high:boolean,closeDetail:THREE.Group=parent){
-    const posts:Transform[]=[],arms:Transform[]=[],heads:Transform[]=[],bases:Transform[]=[],vents:Transform[]=[],foliage:Transform[]=[],shade:Transform[]=[];
+    const posts:Transform[]=[],arms:Transform[]=[],heads:Transform[]=[],bases:Transform[]=[],vents:Transform[]=[],foliage:Transform[]=[],shade:Transform[]=[],branches:Transform[]=[];
     const seats:Transform[]=[],frames:Transform[]=[],bins:Transform[]=[],signalPosts:Transform[]=[],signalBoxes:Transform[]=[],signalLenses:Transform[]=[],roofUnits:Transform[]=[];
     const occupied=new Set<string>();
     const clear=(x:number,z:number,r=.6)=>{
@@ -97,16 +100,18 @@ export function createCityDetailKit(){
       }
     }
     for(const [i,t] of trees.entries()){
-      const {x,y,z,h}=t;const count=high?7:4;
+      const {x,y,z,h}=t;const count=high?9:6;
+      const spread=.85+((i*29)%13)/40;
       for(let k=0;k<count;k++){
-        const a=(k*2.399963+i*.72),r=h*(k===0?0:.22);
-        const c=[0x557344,0x607d48,0x405f3d,0x75874e][(i+k)%4];
-        foliage.push({x:x+Math.cos(a)*r,y:y+h*(.68+(k%3)*.085),z:z+Math.sin(a)*r,sx:h*(.23+(k%2)*.025),sy:h*.27,sz:h*.24,yaw:a,color:c});
+        const a=k*2.399963+i*.72,r=h*(k===0?0:.18+(k%3)*.025)*spread;
+        const c=[0xb7c4a1,0xc4cba1,0x9fb69d,0xd1d6ad][(i+k)%4];
+        foliage.push({x:x+Math.cos(a)*r,y:y+h*(.67+(k%3)*.10),z:z+Math.sin(a)*r,sx:h*(.19+(k%2)*.035)*spread,sy:h*(.17+(k%3)*.025),sz:h*.20*spread,yaw:a,color:c});
+        if(k>0&&k<4)branches.push({x:x+Math.cos(a)*r*.45,y:y+h*.49,z:z+Math.sin(a)*r*.45,sx:1,sy:h*.39,sz:1,yaw:-a,tilt:-.55});
       }
       shade.push({x,y:y+.045,z,sx:h*.4,sy:h*.4,sz:1});
     }
-    instances(parent,pole,metal,posts);instances(parent,box,warmMetal,arms);instances(parent,box,lamp,heads);instances(parent,box,concrete,bases);instances(closeDetail,box,wood,seats);instances(closeDetail,box,metal,frames);instances(closeDetail,box,warmMetal,bins);instances(parent,pole,metal,signalPosts);instances(parent,box,signalHousing,signalBoxes);instances(parent,box,signalLens,signalLenses);instances(closeDetail,vent,roof,vents);instances(closeDetail,box,warmMetal,roofUnits);instances(parent,canopy,leaf,foliage);instances(closeDetail,circle,shadow,shade,true);
+    instances(parent,pole,metal,posts);instances(parent,box,warmMetal,arms);instances(parent,box,lamp,heads);instances(parent,box,concrete,bases);instances(closeDetail,box,wood,seats);instances(closeDetail,box,metal,frames);instances(closeDetail,box,warmMetal,bins);instances(parent,pole,metal,signalPosts);instances(parent,box,signalHousing,signalBoxes);instances(parent,box,signalLens,signalLenses);instances(closeDetail,vent,roof,vents);instances(closeDetail,box,warmMetal,roofUnits);instances(parent,canopy,leaf,foliage);instances(closeDetail,branchGeo,bark,branches);instances(closeDetail,circle,shadow,shade,true);
     return {lamps:posts.length,roofDetails:vents.length,leafClusters:foliage.length,streetFurniture:furniture.length,signals:signals.length,roofUnits:Math.floor(roofUnits.length/3)};
   }
-  return {attach,setWeather(night:boolean){lamp.emissiveIntensity=night?.65:0;},dispose(){[box,pole,canopy,vent,circle].forEach(g=>g.dispose());[metal,warmMetal,concrete,leaf,lamp,roof,wood,signalHousing,signalLens,shadow].forEach(m=>m.dispose());}};
+  return {attach,setWeather(night:boolean){lamp.emissiveIntensity=night?.65:0;},dispose(){[box,pole,canopy,vent,circle,branchGeo].forEach(g=>g.dispose());[metal,warmMetal,concrete,leaf,bark,lamp,roof,wood,signalHousing,signalLens,shadow].forEach(m=>m.dispose());canopyTexture.dispose();}};
 }
