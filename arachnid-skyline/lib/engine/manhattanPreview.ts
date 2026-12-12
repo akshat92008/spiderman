@@ -26,7 +26,7 @@ interface RegionSpan { file:string; offset:number; length:number }
 const BASE='/manhattan/';
 const ROAD_WIDTHS: Record<string,number> = { primary:14,secondary:11,tertiary:9,residential:7,unclassified:7,service:4,pedestrian:5,footway:2.5,path:2,cycleway:2.5 };
 const cross=(a:THREE.Vector2,b:THREE.Vector2,c:THREE.Vector2)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
-type MeshData={positions:number[];uvs:number[]};
+type MeshData={positions:number[];uvs:number[];colors?:number[]};
 function triangle(data:MeshData,a:number[],b:number[],c:number[],uvA:number[],uvB:number[],uvC:number[]){
   data.positions.push(...a,...b,...c);data.uvs.push(...uvA,...uvB,...uvC);
 }
@@ -47,6 +47,13 @@ function appendFootprint(b:BuildingAABB,walls:MeshData,roofs:MeshData,shop?:Mesh
         triangle(target,a,c,e,uvA,uvC,uvE);triangle(target,a,d,c,uvA,uvD,uvC);
       }else{
         triangle(target,a,e,c,uvA,uvE,uvC);triangle(target,a,c,d,uvA,uvC,uvD);
+      }
+      const colors=target.colors??(target.colors=[]);
+      const variant=.91+.07*Math.sin(b.x*.037+b.z*.061);
+      for(let k=target.positions.length-18;k<target.positions.length;k+=3){
+        const height=target.positions[k+1]-b.minY;
+        const contact=.72+.28*Math.min(1,Math.max(0,height/8));
+        colors.push(variant*contact,variant*contact,variant*contact);
       }
     }
     const storefront=shop&&ground&&b.minY<=ground((ax+bx)/2,(az+bz)/2)+1.5&&b.maxY-b.minY>=8&&len>=4&&isStreetFront((ax+bx)/2,(az+bz)/2,n.x,n.z,streets);
@@ -204,6 +211,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       if(!data.positions.length)return;
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));
       if(data.uvs.length)g.setAttribute('uv',new THREE.Float32BufferAttribute(data.uvs,2));
+      if(data.colors?.length)g.setAttribute('color',new THREE.Float32BufferAttribute(data.colors,3));
       if(material===floorMat||material===roadMat){
         const colors:number[]=[];
         for(let i=0;i<data.positions.length;i+=3){const x=data.positions[i],z=data.positions[i+2];const f=.91+.045*Math.sin(x*.17+z*.11)+.035*Math.cos(x*.07-z*.19);colors.push(f,f,f);}
