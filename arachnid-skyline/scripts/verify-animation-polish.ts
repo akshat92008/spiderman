@@ -44,7 +44,7 @@ try{
    const bones:string[]=[];target.traverse(o=>{if(o instanceof THREE.Bone)bones.push(importedBoneKey(o.name));});
    const accepted:string[]=[],rejected:string[]=[];
    for(const motion of s.motions){
-    const clip=donors.get(motion)?.(target);
+    const clip=donors.get(motion)?.(target,id==='doom');
     if(!clip){rejected.push(motion);continue;}
     const mixer=new THREE.AnimationMixer(target);mixer.clipAction(clip).play();mixer.update(clip.duration*.4);target.updateMatrixWorld(true);
     let finite=true;target.traverse(o=>{if(!o.matrixWorld.elements.every(Number.isFinite))finite=false;});
