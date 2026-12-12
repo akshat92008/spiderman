@@ -1,0 +1,21 @@
+name: Asset integration verification
+on:
+  push:
+    branches: ['phase/asset-integration-hulk']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: arachnid-skyline
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun x tsc --noEmit
+      - run: bun test lib/game/physics.test.ts lib/game/combat.test.ts
+      - run: bun run build
