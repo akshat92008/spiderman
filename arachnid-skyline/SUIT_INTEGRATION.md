@@ -1,0 +1,5 @@
+# Supplied Spider-Man suits
+
+The original three Spider-Man texture packs are separate unrigged FBXs (verified: no FBX Deformer nodes). Each is served with its exact four supplied textures; the rigged Showcase FBX donates skin weights via nearest-surface transfer. This is approximate, not manually weighted. Inspect shoulder, wrist, knee and hip deformation in gameplay before production deployment. Native Iron Spider and Showcase rigs remain unchanged. Removed incorrect Shadow Figure as a wearable suit and removed the recolored Velocity stand-in. Existing save IDs are retained for backward compatibility; all five suits are selectable without unlock requirements.
+
+The wardrobe now keeps the last loaded supplied suit visible until the requested one has a stand clip; selection replaces custom imported models and switches back from Hulk/Hulkbuster. Unreal Bloom, full-body Spider-Man emission flashes, fake Iron arms and excessive city emission have been removed or reduced; ordinary lighting, textures and combat effects remain. Browser CI exercises every suit button and checks visible suit/animation status.

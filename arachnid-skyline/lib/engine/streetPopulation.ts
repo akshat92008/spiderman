@@ -27,7 +27,9 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
   }
   function start(){
     if(started)return;started=true;
-    Promise.all([loadVehicleTemplates(false),loadNpcTemplates(false)]).then(([vehicles,npcs])=>{
+    Promise.allSettled([loadVehicleTemplates(false),loadNpcTemplates(false)]).then(([v,n])=>{
+      const vehicles=v.status==='fulfilled'?v.value:{templates:[],taxiTemplate:null,policeTemplate:null};
+      const npcs=n.status==='fulfilled'?n.value:[];
       const source=[...vehicles.templates,...npcs.map(n=>n.group)];
       if(disposed){const tmp=new THREE.Group();source.forEach(g=>tmp.add(g));release(tmp);return;}
       templates.push(...source);
@@ -44,14 +46,16 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         }
         arr.push(slot);
       };
-      if(vehicles.templates.length)for(let i=0,count=highQuality?12:8;i<count;i++){
+      if(vehicles.templates.length)for(let i=0,count=highQuality?28:14;i<count;i++){
         const tpl=(i%4===0?vehicles.taxiTemplate:i%7===0?vehicles.policeTemplate:null)??vehicles.templates[i%vehicles.templates.length];make(tpl,cars,count,i,undefined,undefined,tpl===vehicles.policeTemplate);
       }
-      if(npcs.length)for(let i=0,count=highQuality?18:10;i<count;i++){
-        const n=npcs[i%npcs.length];make(n.group,peds,count,i,n.walkClip,n.idleClip,n.kind==='police');
+      const walkers=npcs.filter(n=>n.walkClip);
+      const population=walkers.length?walkers:npcs;
+      if(population.length)for(let i=0,count=highQuality?40:20;i<count;i++){
+        const n=population[i%population.length];make(n.group,peds,count,i,n.walkClip,n.idleClip,n.kind==='police');
       }
       ready=cars.length+peds.length>0;lastRefresh=-Infinity;
-      document.documentElement.dataset.nycStreetAssets=cars.length&&peds.length?'ready':'error';
+      document.documentElement.dataset.nycStreetAssets=cars.length&&peds.length&&peds.every(s=>s.walk)?'ready':ready?'partial':'error';
       document.documentElement.dataset.nycAnimatedNpcTemplates=String(npcs.filter(n=>n.walkClip||n.idleClip).length);
     }).catch(e=>{if(!disposed){document.documentElement.dataset.nycStreetAssets='error';console.warn('Street asset population unavailable',e);}});
   }

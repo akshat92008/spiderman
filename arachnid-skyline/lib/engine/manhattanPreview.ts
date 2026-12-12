@@ -103,7 +103,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const stripeMat=new THREE.MeshStandardMaterial({color:0xd3c9a5,roughness:.9,side:THREE.DoubleSide});
   const parkMat=new THREE.MeshStandardMaterial({color:0xe0dfc5,map:normalized(textures.parkGrass),roughness:1,side:THREE.DoubleSide,vertexColors:true});
   const roofMat=scanMaterial('roof-gravel',0xb8b9b1,.55);
-  const architecture=createArchitecturalMaterials();
+  const architecture=createArchitecturalMaterials(castShadows);
   const facades=architecture.facades;
   const detailKit=createCityDetailKit();
   const facadeGeometry=createFacadeGeometry();
@@ -116,6 +116,28 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const baseMat=new THREE.MeshStandardMaterial({color:0x344d58,roughness:.48,metalness:.08,normalMap:riverNormal,normalScale:new THREE.Vector2(.65,.65)});
   const waterMesh=new THREE.Mesh(baseGeo,baseMat);waterMesh.rotation.x=-Math.PI/2;waterMesh.position.y=-.1;root.add(waterMesh);
   const residents=new Map<string,ResidentTile>(),known=new Set<string>(),spans=new Map<string,RegionSpan>();
+ const distant=new Map<string,THREE.InstancedMesh>();
+  const distantGeometry=new THREE.BoxGeometry(1,1,1);
+  const distantMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.88});
+  const distantTransform=new THREE.Object3D(),distantColor=new THREE.Color();
+  function removeDistant(key:string){
+    const mesh=distant.get(key);if(!mesh)return;
+    root.remove(mesh);mesh.dispose();distant.delete(key);
+  }
+  function addDistant(key:string,tile:TileJson){
+    const buildings=buildingsForTile(tile,city.groundHeightAt).filter(b=>b.maxY-b.minY>=9&&b.width>=3&&b.depth>=3);
+    if(!buildings.length)return;
+    const mesh=new THREE.InstancedMesh(distantGeometry,distantMaterial,buildings.length);
+    for(const [i,b] of buildings.entries()){
+      distantTransform.position.set(b.x,(b.minY+b.maxY)/2,b.z);
+      distantTransform.rotation.set(0,0,0);
+      distantTransform.scale.set(b.width,b.maxY-b.minY,b.depth);distantTransform.updateMatrix();mesh.setMatrixAt(i,distantTransform.matrix);
+      const colors=b.style==='glass_tower'?[0x788d9b,0x82939b]:b.style==='art_deco'?[0xb2aca0,0x989b98]:[0x937e71,0xa2978a];
+      mesh.setColorAt(i,distantColor.setHex(colors[b.colorIndex%2]));
+    }
+    mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();
+    mesh.name='distant_skyline_'+key;mesh.castShadow=false;mesh.receiveShadow=false;root.add(mesh);distant.set(key,mesh);
+  }
   const regions=new Map<string,ArrayBuffer>(),pending=new Map<string,Promise<void>>(),failures=new Map<string,number>();
   const controller=new AbortController();
   let disposed=false,ready=false,dirty=false,full=false;
@@ -315,7 +337,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     const closeDetail=new THREE.Group(),farDetail=new THREE.Group();closeDetail.name='near street detail';farDetail.name='distant foliage';farDetail.visible=false;group.add(closeDetail,farDetail);
     const detail=detailKit.attach(group,localStreets,buildings,ground,land,treeDetails,castShadows,closeDetail,farDetail);
     const facadeParts=facadeGeometry.attach(closeDetail,buildings.filter(b=>!isEmpireSourceBuilding(b.id)),localStreets,ground,castShadows);
-    root.add(group);residents.set(key,{group,geometry,buildings,streets:localStreets,zipPoints:zipPointsForBuildings(buildings),closeDetail,farDetail,profile,shoreline,detail,infill:infill.length,facadeParts,empireFallback});dirty=true;
+    removeDistant(key);root.add(group);residents.set(key,{group,geometry,buildings,streets:localStreets,zipPoints:zipPointsForBuildings(buildings),closeDetail,farDetail,profile,shoreline,detail,infill:infill.length,facadeParts,empireFallback});dirty=true;
   }
   function removeTile(key:string,record:ResidentTile){
     root.remove(record.group);record.group.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();});record.geometry.forEach(g=>g.dispose());residents.delete(key);dirty=true;
@@ -331,6 +353,8 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     landmarks.update(pos.x,pos.z);updateDressing(pos);
     const wanted=prioritizedCityTiles(indexedTilesAround(pos.x,pos.z,2,known),pos.x,pos.z,velocity?.x??0,velocity?.z??0),keep=retainedCityTiles(wanted,residents.keys(),pos.x,pos.z,castShadows?8:4);
     const context=indexedTilesAround(pos.x,pos.z,3,known);
+    const contextSet=new Set(context);
+    for(const key of distant.keys())if(!contextSet.has(key)||residents.has(key))removeDistant(key);
     const neededFiles=new Set(context.map(k=>spans.get(k)!.file));
     for(const [key,record] of residents)if(!keep.has(key))removeTile(key,record);
     for(const key of wanted)requestRegion(spans.get(key)!.file);
@@ -351,6 +375,19 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
         addTile(key,tile);tileFailures.delete(key);
       }catch(e){tileFailures.set(key,Date.now()+5000);reportAsset('city','error',String(e));}
       finally{streamBuildMs+=performance.now()-tileStarted;streamBuildCount++;}
+    }
+    // Coarse skyline silhouettes use surveyed positions only. They bridge streaming gaps
+    // until full geometry takes over; never enter the collision or swing-anchor lists.
+    let skylineBudget=castShadows?3:1;
+    for(const key of context){
+      if(!skylineBudget)break;if(residents.has(key)||distant.has(key)||keep.has(key))continue;
+      const span=spans.get(key)!,bytes=regions.get(span.file);if(!bytes)continue;
+      try{
+        if(span.offset+span.length>bytes.byteLength)continue;
+        const tile=decodeTileBinary(bytes.slice(span.offset,span.offset+span.length));
+        if(key!==tile.x+'_'+tile.z)continue;
+        addDistant(key,tile);skylineBudget--;
+      }catch{/* Detailed tiles retain their existing error path. */}
     }
     // Bounded region cache; retain the current neighbourhood, evict older buffers.
     for(const file of regions.keys())if(regions.size>12&&!neededFiles.has(file))regions.delete(file);
@@ -377,6 +414,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       document.documentElement.dataset.manhattanBuildings=String(buildings.length);
     }
     if(changed||_elapsed-lastStreamStats>=1){
+      document.documentElement.dataset.nycSkylineTiles=String(distant.size);
       document.documentElement.dataset.nycStreaming=JSON.stringify({resident:residents.size,required:wanted.length,nearDetail:[...residents.values()].filter(t=>t.closeDetail.visible).length,buildCount:streamBuildCount,buildMs:Number(streamBuildMs.toFixed(2)),regionBuffers:regions.size,pending:pending.size});
       lastStreamStats=_elapsed;streamBuildMs=0;streamBuildCount=0;
     }
@@ -387,6 +425,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   reportAsset('empire','ready','Original Empire State model retained in original campaign');
   return {root,waterMesh,readyAt,traversalReadyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
     disposed=true;controller.abort();streetPopulation.dispose();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);
+    for(const key of distant.keys())removeDistant(key);distantGeometry.dispose();distantMaterial.dispose();
     regions.clear();pending.clear();tileFailures.clear();shoreEdges.clear();trunkGeo.dispose();baseGeo.dispose();architecture.dispose();detailKit.dispose();facadeGeometry.dispose();
     [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,curbMat,crossingMat,seawallMat].forEach(m=>m.dispose());ownedTextures.forEach(t=>t.dispose());
   }};

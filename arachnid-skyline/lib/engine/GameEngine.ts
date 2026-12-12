@@ -300,7 +300,7 @@ export class GameEngine {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(64, w / h, 0.2, 850);
+    this.camera = new THREE.PerspectiveCamera(64, w / h, 0.2, this.highQuality?1150:850);
 
     // Procedural Sky Dome (dynamically tinted by WeatherMode)
     this.skyDome = this.createSkyDome();

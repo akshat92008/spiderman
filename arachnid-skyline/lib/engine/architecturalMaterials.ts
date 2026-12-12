@@ -16,12 +16,13 @@ function rgb(a:RGB,d=0){return 'rgb('+a.map(v=>Math.max(0,Math.min(255,Math.roun
 function canvas(w:number,h:number){const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');if(!ctx)throw Error('Canvas2D unavailable');return {c,ctx};}
 function rng(seed:number){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
 function texture(c:HTMLCanvasElement,color:boolean){const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=4;return t;}
-export function createArchitecturalMaterials(){
+export function createArchitecturalMaterials(highQuality=true){
   const textures:THREE.Texture[]=[],materials:THREE.MeshStandardMaterial[]=[];
   let disposed=false,scanComposites=0;
   const make=(index:number,shop=false)=>{
     const p=palettes[index],rand=rng(4439+index*313+(shop?111:0));
-    const size=512,{c,ctx}=canvas(size,size),{c:bump,ctx:b}=canvas(size,size),{c:rough,ctx:r}=canvas(size,size),{c:em,ctx:e}=canvas(size,size);
+    const size=512,resolution=highQuality?1024:512,{c,ctx}=canvas(resolution,resolution),{c:bump,ctx:b}=canvas(resolution,resolution),{c:rough,ctx:r}=canvas(resolution,resolution),{c:em,ctx:e}=canvas(size,size);
+    for(const context of [ctx,b,r])context.scale(resolution/size,resolution/size);
     const isGlass=p.style==='glass'&&!shop;
     const masonry=canvas(size,size);masonry.ctx.fillStyle='#fff';masonry.ctx.fillRect(0,0,size,size);
     ctx.fillStyle=rgb(p.wall);ctx.fillRect(0,0,size,size);
@@ -44,7 +45,13 @@ export function createArchitecturalMaterials(){
       b.fillStyle='#666';b.fillRect(wx-2,wy-2,ww+4,wh+4);
       const g=ctx.createLinearGradient(wx,wy,wx+ww,wy+wh);const d=(rand()-.5)*38;
       g.addColorStop(0,rgb(p.glass,d+35));g.addColorStop(.55,rgb(p.glass,d));g.addColorStop(1,rgb(p.glass,d-24));
-      ctx.fillStyle=g;ctx.fillRect(wx,wy,ww,wh);masonry.ctx.clearRect(wx-3,wy-3,ww+6,wh+7);r.fillStyle='#666';r.fillRect(wx,wy,ww,wh);b.fillStyle='#777';b.fillRect(wx,wy,ww,wh);
+      ctx.fillStyle=g;ctx.fillRect(wx,wy,ww,wh);
+      if(isGlass){
+        const reflection=ctx.createLinearGradient(wx,wy,wx+ww,wy+wh);
+        reflection.addColorStop(0,'rgba(200,220,231,.22)');reflection.addColorStop(.38,'rgba(165,192,207,.05)');reflection.addColorStop(.4,'rgba(24,36,48,.12)');reflection.addColorStop(1,'rgba(15,26,35,.22)');
+        ctx.fillStyle=reflection;ctx.fillRect(wx,wy,ww,wh);
+      }
+      masonry.ctx.clearRect(wx-3,wy-3,ww+6,wh+7);r.fillStyle='#666';r.fillRect(wx,wy,ww,wh);b.fillStyle='#777';b.fillRect(wx,wy,ww,wh);
       if(rand()<.25){
         const blind=wh*(.25+rand()*.5);ctx.fillStyle='rgba(170,167,149,.38)';ctx.fillRect(wx+2,wy+2,ww-4,blind);
         ctx.fillStyle='rgba(45,48,48,.19)';for(let yy=wy+4;yy<wy+blind;yy+=4)ctx.fillRect(wx+2,yy,ww-4,1);
@@ -76,7 +83,7 @@ export function createArchitecturalMaterials(){
       }
     }
     const maps=[texture(c,true),texture(bump,false),texture(rough,false),texture(em,true)];textures.push(...maps);
-    const m=new THREE.MeshStandardMaterial({map:maps[0],bumpMap:maps[1],bumpScale:isGlass?.055:.12,roughnessMap:maps[2],roughness:1,metalness:isGlass?.34:.03,envMapIntensity:isGlass?.65:.28,emissiveMap:maps[3],emissive:0xffddb1,emissiveIntensity:0,side:THREE.DoubleSide});
+    const m=new THREE.MeshStandardMaterial({map:maps[0],bumpMap:maps[1],bumpScale:isGlass?.055:.12,roughnessMap:maps[2],roughness:1,metalness:isGlass?.34:.03,envMapIntensity:isGlass?.95:.28,vertexColors:true,emissiveMap:maps[3],emissive:0xffddb1,emissiveIntensity:0,side:THREE.DoubleSide});
     materials.push(m);
     if(!isGlass){
       const scanName=p.style==='brick'?(index===4?'brick-red':'brick-brown'):'limestone',img=new Image();
@@ -85,7 +92,7 @@ export function createArchitecturalMaterials(){
         const layer=canvas(size,size),tile=shop?96:p.style==='brick'?64:128;
         for(let yy=0;yy<size;yy+=tile)for(let xx=0;xx<size;xx+=tile)layer.ctx.drawImage(img,xx,yy,tile,tile);
         layer.ctx.globalCompositeOperation='destination-in';layer.ctx.drawImage(masonry.c,0,0);
-        ctx.save();ctx.globalCompositeOperation='soft-light';ctx.globalAlpha=.72;ctx.drawImage(layer.c,0,0);ctx.restore();
+        ctx.save();ctx.globalCompositeOperation='soft-light';ctx.globalAlpha=.72;ctx.drawImage(layer.c,0,0,size,size);ctx.restore();
         maps[0].needsUpdate=true;document.documentElement.dataset.nycFacadeScans=String(++scanComposites);
       };img.onerror=()=>console.warn('Facade scan missing',scanName);img.src='/textures/nyc-scans/'+scanName+'-color.png';
     }

@@ -136,7 +136,7 @@ function stripRootHorizontalMotion(clip: THREE.AnimationClip): THREE.AnimationCl
   for (const track of cloned.tracks) {
     if (
       track.name.endsWith('.position') &&
-      /hips|root|pelvis|mixamorig/i.test(track.name)
+      /(?:hips|root|pelvis)(?:\]|\s*)\.position$/i.test(track.name)
     ) {
       const vals = track.values;
       if (vals.length >= 3) {
@@ -938,6 +938,19 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
     { kind: 'citizen', url: '/models/npcs/fire-captain.glb' },
   ];
   const out: NpcTemplateItem[] = [];
+  const sharedClips=new Map<string,Promise<THREE.AnimationClip|undefined>>();
+  const shared=(name:string)=>{
+    let job=sharedClips.get(name);
+    if(!job){
+      job=loadFbxAsync('/models/npcs/animations/'+name+'.fbx').then(f=>{
+        const clip=f.animations[0];
+        f.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();}});
+        return clip;
+      }).catch(()=>undefined);
+      sharedClips.set(name,job);
+    }
+    return job;
+  };
   for (const s of specs) {
     try {
       const { scene, animations } = await loadGltfAsync(s.url);
@@ -948,12 +961,15 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
           obj.frustumCulled = !(obj as THREE.SkinnedMesh).isSkinnedMesh;
         }
       });
+      let walk=animations.find(c=>/walk|locomotion/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name)&&c.duration>0);
+      let idle=animations.find(c=>/idle|stand/i.test(c.name)&&c.duration>0);
+      if(!walk){const clip=await shared('walk');if(clip)walk=retargetClipToRig(clip,scene)??undefined;}
+      if(!idle){const clip=await shared('idle');if(clip)idle=retargetClipToRig(clip,scene)??undefined;}
       out.push({
-        kind: s.kind,
-        group: normalizeCharacterModel(scene, 1.78, Math.PI),
-        clips: animations.map(stripRootHorizontalMotion),
-        walkClip: animations.filter(c=>/walk|locomotion/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name)&&c.duration>0).map(stripRootHorizontalMotion)[0],
-        idleClip: animations.filter(c=>/idle|stand/i.test(c.name)&&c.duration>0).map(stripRootHorizontalMotion)[0],
+        kind:s.kind,group:normalizeCharacterModel(scene,1.78,Math.PI),
+        clips:animations.map(stripRootHorizontalMotion),
+        walkClip:walk?stripRootHorizontalMotion(walk):undefined,
+        idleClip:idle?stripRootHorizontalMotion(idle):undefined
       });
     } catch {
       // Non-fatal fallback
