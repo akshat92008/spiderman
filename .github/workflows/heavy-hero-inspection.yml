@@ -1,0 +1,48 @@
+name: Heavy hero asset inspection
+on:
+  push:
+    branches: [phase/heavy-hero-animation-dec13]
+    paths:
+      - '.github/workflows/heavy-hero-inspection.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          sparse-checkout: |
+            arachnid-skyline/scripts
+            arachnid-skyline/public/models/hulk
+            arachnid-skyline/public/models/hulkbuster
+            models/characters
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Inspect archive and all matching source models
+        run: |
+          python - <<'PY'
+          import zipfile, pathlib, json
+          p=pathlib.Path('models/characters/hulk-brand-new-day/source/Hulk (Brand New Day).zip')
+          z=zipfile.ZipFile(p)
+          print('BRAND NEW DAY ARCHIVE',json.dumps([{'file':i.filename,'bytes':i.file_size} for i in z.infolist()]))
+          out=pathlib.Path('heavy-review');out.mkdir(exist_ok=True)
+          for i in z.infolist():
+            if i.is_dir():continue
+            dest=(out/i.filename).resolve()
+            if not dest.is_relative_to(out.resolve()):raise ValueError('Unsafe archive path')
+            dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_bytes(z.read(i))
+          PY
+          node --input-type=module <<'JS'
+          import {summarizeFbx,summarizeGltf} from './arachnid-skyline/scripts/audit-asset-readiness.mjs';
+          import {readdir,readFile} from 'node:fs/promises';
+          import path from 'node:path';
+          async function walk(p){let a=[];for(const x of await readdir(p,{withFileTypes:true})){const f=path.join(p,x.name);if(x.isDirectory())a.push(...await walk(f));else a.push(f);}return a;}
+          const files=[...await walk('heavy-review'),...await walk('models/characters'),...await walk('arachnid-skyline/public/models/hulk'),...await walk('arachnid-skyline/public/models/hulkbuster')].filter(f=>/heavy-review|hulk/i.test(f)&&/\.(fbx|glb|gltf)$/i.test(f));
+          for(const f of files){try{const b=await readFile(f);let s;if(f.endsWith('.fbx'))s=summarizeFbx(b);else s=summarizeGltf(JSON.parse(f.endsWith('.glb')?b.subarray(20,20+b.readUInt32LE(12)).toString():b.toString()));console.log('HEAVY ASSET',JSON.stringify({file:f,...s,bones:s.bones?.slice(0,100),clips:s.clips}));}catch(e){console.log('HEAVY ASSET ERROR',f,String(e));}}
+          JS
