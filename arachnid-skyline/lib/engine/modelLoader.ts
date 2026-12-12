@@ -830,6 +830,13 @@ function normalizeVehicleMesh(raw: THREE.Object3D, targetLength: number): THREE.
   return wrapper;
 }
 
+/** Dedicated getaway car, loaded once on demand from a supplied GLB. */
+export async function loadPursuitVehicle():Promise<THREE.Group>{
+ const {scene}=await loadGltfAsync('/models/vehicles/sport_sedan.glb');
+ if(!meshCount(scene))throw Error('Getaway vehicle has no meshes');
+ scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=true;o.receiveShadow=true;}});
+ return normalizeVehicleMesh(scene,4.7);
+}
 export async function loadVehicleTemplates(castShadows: boolean): Promise<VehicleTemplateSet> {
   const templates: THREE.Group[] = [];
   let taxiTemplate: THREE.Group | null = null;
@@ -1061,4 +1068,66 @@ export async function loadSewerKit(castShadows=true):Promise<THREE.Group>{
   scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=castShadows;o.receiveShadow=true;}});
   scene.name='Supplied modular sewer kit';
   return scene;
+}
+
+/** Exact supplied Meshy character assets. Preserve the original UV surfaces and PBR maps. */
+export async function loadSideBossModel(kind:'shocker'|'lizard',castShadows:boolean):Promise<BossModelBundle>{
+ if(kind==='shocker'){
+  const asset=await loadMeshyEnemyTemplate('quilted',castShadows);
+  const {group:model,materials}=asset.cloneInstance(0xffffff);
+  model.scale.setScalar(2.12/1.9);
+  const clips={...asset.clips};
+  // Additional authored spell motions are retargeted onto the same Mixamo skeleton.
+  await bindBossMotion(model,clips,{burst:'/models/bosses/shocker/burst.fbx',volley:'/models/bosses/shocker/volley.fbx',hit:'/models/bosses/shocker/hit.fbx'});
+  return {model,mixer:new THREE.AnimationMixer(model),clips,materials};
+ }
+ const base='/models/bosses/lizard/';
+ const [surface,map,normalMap,metalnessMap,roughnessMap]=await Promise.all([
+  loadFbxAsync(base+'surface.fbx'),loadVerifiedTexture(base+'d.png',true),loadVerifiedTexture(base+'n.png',false),loadVerifiedTexture(base+'m.png',false),loadVerifiedTexture(base+'r.png',false)
+ ]);
+ if(!meshCount(surface))throw Error('Verdant Tyrant textured surface has no mesh');
+ const model=normalizeCharacterModel(surface,2.95,Math.PI);
+ const params:THREE.MeshStandardMaterialParameters={map,normalMap,metalnessMap,roughnessMap,metalness:.12,roughness:.85};
+ const materials:THREE.MeshStandardMaterial[]=[];
+ const paint=(mesh:THREE.Mesh)=>{const m=new THREE.MeshStandardMaterial(params);mesh.material=m;mesh.castShadow=castShadows;mesh.receiveShadow=true;mesh.frustumCulled=false;materials.push(m);};
+ let target=model;
+ const hasSkin=(root:THREE.Object3D)=>{let found=false;root.traverse(o=>{if(o instanceof THREE.SkinnedMesh&&o.geometry.getAttribute('skinWeight'))found=true;});return found;};
+ if(!hasSkin(model)){
+  try{
+   const source=await loadFbxAsync(base+'source.fbx');
+   if(hasSkin(source)){
+    const donor=normalizeCharacterModel(source,2.95,Math.PI);
+    const skin=transferTexturedSurface(donor,model,.22);paint(skin);target=donor;
+   }
+  }catch(err){console.warn('Verdant Tyrant same-character skin transfer unavailable:',err);}
+ }
+ if(target===model)model.traverse(o=>{if(o instanceof THREE.Mesh&&o.geometry.getAttribute('uv'))paint(o);});
+ if(!materials.length)throw Error('Verdant Tyrant has no UV-mapped renderable surface');
+ const clips:Record<string,THREE.AnimationClip>={};
+ if(hasSkin(target)){
+  await bindBossMotion(target,clips,{
+   idle:'/models/spiderman/animations/fightIdle.fbx',run:'/models/spiderman/animations/run.fbx',
+   walk:'/models/enemies/tactical/animations/walk.fbx',claw:'/models/spiderman/animations/hookPunch.fbx',
+   leap:'/models/bosses/lizard/leap.fbx',hit:'/models/bosses/shocker/hit.fbx',ko:'/models/enemies/tactical/animations/ko.fbx'
+  });
+ }
+ if(typeof document!=='undefined')document.documentElement.dataset.lizardRig=Object.keys(clips).length?'retargeted-'+Object.keys(clips).length:'unrigged-supplied-surface';
+ return {model:target,mixer:Object.keys(clips).length?new THREE.AnimationMixer(target):null,clips,materials};
+}
+async function bindBossMotion(model:THREE.Group,clips:Record<string,THREE.AnimationClip>,sources:Record<string,string>):Promise<void>{
+ const normalize=(name:string)=>name.split(':').pop()!.replace(/^mixamorig\d*/i,'').replace(/[^a-z0-9]/gi,'').toLowerCase();
+ const bones=new Map<string,string>();model.traverse(o=>{if((o as THREE.Bone).isBone)bones.set(normalize(o.name),o.name);});
+ if(!bones.size)return;
+ await Promise.all(Object.entries(sources).map(async ([key,url])=>{
+  try{
+   const animation=await loadFbxAsync(url),source=animation.animations[0];
+   if(!source)return;
+   const tracks:THREE.KeyframeTrack[]=[];
+   for(const track of source.tracks){if(!track.name.endsWith('.quaternion'))continue;
+    const bone=bones.get(normalize(track.name.slice(0,-'.quaternion'.length)));if(!bone)continue;
+    const copy=track.clone();copy.name=bone+'.quaternion';tracks.push(copy);
+   }
+   if(tracks.length>=8)clips[key]=new THREE.AnimationClip(key,source.duration,tracks);
+  }catch(error){console.warn('Boss animation unavailable',key,error);}
+ }));
 }

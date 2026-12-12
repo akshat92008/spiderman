@@ -5,8 +5,11 @@ import {createStreetObstacleIndex} from './streetPopulationLayout';
 
 export interface CityLayout {
   mapKind?: 'legacy' | 'manhattan-preview';
+  interiorKind?:import('./interiorLayout').InteriorKind;
   activeStreets?: import('./streetSegments').StreetSegment[];
   streetThreats?: Vec3[];
+  pursuitVehicle?:Vec3;
+  trafficVehicles?:{x:number;z:number}[];
   buildings: BuildingAABB[];
   zipPoints: ZipPoint[];
   avenueXs: number[]; // north-south roads (center X)

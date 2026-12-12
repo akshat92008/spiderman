@@ -14,6 +14,8 @@ interface BossIntroSpec {
 }
 
 export const BOSS_INTRO_SPECS: Record<BossKind, BossIntroSpec> = {
+  shocker:{title:'SHOCKER',alias:'HERMAN SCHULTZ',subtitle:'VIBRO GAUNTLETS · RESONANCE BREAKER',quote:'You found my equipment? Good. Now see what it can do.',accent:'amber',duration:4.4,dropStartHeight:0,impactProgress:.26},
+  lizard:{title:'LIZARD',alias:'CURT CONNORS',subtitle:'UNSTABLE SERUM · THE LAST DOSE',quote:'Connors is gone. You cannot stop what comes next!',accent:'emerald',duration:4.6,dropStartHeight:5,impactProgress:.26},
   vulture: {
     title: 'VULTURE',
     alias: 'ADRIAN TOOMES',

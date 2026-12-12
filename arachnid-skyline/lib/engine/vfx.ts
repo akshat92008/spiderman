@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { CombatEvent, PlayerState, Projectile, Vec3 } from '../game/types';
+import type {PursuitRun} from '../game/campaignOperations';
+import {loadPursuitVehicle} from './modelLoader';
 
 interface ParticleSlot {
   active: boolean;
@@ -28,6 +30,8 @@ export interface VfxSystem {
     player: PlayerState,
     elapsed: number
   ) => void;
+  updatePuzzleMarkers:(points:Vec3[],progress:number)=>void;
+  updatePursuitTarget:(run:PursuitRun|null,wrist:THREE.Vector3)=>void;
   spawnFromEvent: (ev: CombatEvent) => void;
   stepParticles: (dt: number) => void;
   dispose: () => void;
@@ -119,6 +123,51 @@ export function createVfxSystem(): VfxSystem {
   root.add(beaconMesh);
   const objectiveRing=new THREE.Mesh(tg(new THREE.RingGeometry(1.15,1.28,40)),tm(new THREE.MeshBasicMaterial({color:0xe6c1a5,transparent:true,opacity:.68,side:THREE.DoubleSide,depthWrite:false})));
   objectiveRing.rotation.x=-Math.PI/2;objectiveRing.visible=false;root.add(objectiveRing);
+
+  // Three labeled physical terminal props, allocated once and hidden outside the puzzle.
+  const puzzleTextures:THREE.CanvasTexture[]=[];
+  const puzzleTerminals=['A · POWER','B · SIGNAL','C · LOCKOUT'].map((label,i)=>{
+    const group=new THREE.Group();group.visible=false;root.add(group);
+    const housing=new THREE.Mesh(tg(new THREE.BoxGeometry(.8,1.05,.5)),tm(new THREE.MeshStandardMaterial({color:0x303e4a,roughness:.65,metalness:.35})));
+    housing.position.y=.55;housing.castShadow=true;housing.receiveShadow=true;group.add(housing);
+    const screen=new THREE.Mesh(tg(new THREE.BoxGeometry(.59,.30,.04)),tm(new THREE.MeshBasicMaterial({color:0x38bdf8})));
+    screen.position.set(0,.83,.27);group.add(screen);
+    const ring=new THREE.Mesh(tg(new THREE.RingGeometry(.75,.85,32)),tm(new THREE.MeshBasicMaterial({color:0x38bdf8,side:THREE.DoubleSide,transparent:true,opacity:.65,depthWrite:false})));
+    ring.rotation.x=-Math.PI/2;ring.position.y=.06;group.add(ring);
+    const canvas=document.createElement('canvas');canvas.width=256;canvas.height=64;const ctx=canvas.getContext('2d');
+    if(ctx){ctx.fillStyle='#0c1721';ctx.fillRect(0,0,256,64);ctx.strokeStyle='#58bde4';ctx.strokeRect(2,2,252,60);ctx.font='bold 25px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#f3f7fb';ctx.fillText(label,128,32);}
+    const tex=new THREE.CanvasTexture(canvas);puzzleTextures.push(tex);const sprite=new THREE.Sprite(tm(new THREE.SpriteMaterial({map:tex,depthTest:true,depthWrite:false})));
+    sprite.position.y=1.55;sprite.scale.set(2.8,.7,1);group.add(sprite);
+    return {group,screen,ring};
+  });
+  const pursuitGroup=new THREE.Group();pursuitGroup.visible=false;root.add(pursuitGroup);
+  let pursuitModel:THREE.Group|null=null,pursuitLoading=false,pursuitDisposed=false;
+  const pursuitRing=new THREE.Mesh(tg(new THREE.RingGeometry(2.8,3.0,48)),tm(new THREE.MeshBasicMaterial({color:0xf6b45d,side:THREE.DoubleSide,transparent:true,opacity:.7,depthWrite:false})));
+  pursuitRing.rotation.x=-Math.PI/2;pursuitRing.position.y=.12;pursuitGroup.add(pursuitRing);
+  const pursuitTether=new THREE.Mesh(tg(new THREE.CylinderGeometry(.018,.018,1,5)),tm(new THREE.MeshBasicMaterial({color:0xe8f4ff})));pursuitTether.visible=false;root.add(pursuitTether);
+  const disposePursuit=(model:THREE.Group)=>model.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();}});
+  const updatePursuitTarget=(run:PursuitRun|null,wrist:THREE.Vector3)=>{
+    pursuitGroup.visible=Boolean(run);pursuitTether.visible=false;
+    if(!run)return;
+    if(!pursuitModel&&!pursuitLoading){
+      pursuitLoading=true;loadPursuitVehicle().then(model=>{
+        if(pursuitDisposed){disposePursuit(model);return;}
+        pursuitModel=model;pursuitGroup.add(model);
+      }).catch(()=>{pursuitLoading=false;});
+    }
+    pursuitGroup.position.set(run.position.x,run.position.y+.035,run.position.z);pursuitGroup.rotation.y=run.yaw;
+    pursuitRing.material.color.setHex(run.stopped?0x4ade80:0xf6b45d);
+    if(run.flash>0){_a.set(run.position.x,run.position.y+1.1,run.position.z);orientCylinder(pursuitTether,wrist,_a);}
+  };
+  const updatePuzzleMarkers=(points:Vec3[],progress:number)=>{
+    const linked=[1,0,2].slice(0,progress);
+    for(const [i,terminal] of puzzleTerminals.entries()){
+     const pos=points[i];terminal.group.visible=Boolean(pos);
+     if(!pos)continue;terminal.group.position.set(pos.x,pos.y,pos.z);
+     const color=linked.includes(i)?0x4ade80:0x38bdf8;
+     terminal.screen.material.color.setHex(color);terminal.ring.material.color.setHex(color);
+    }
+  };
 
   // Spider-Sense Danger Halo above Hero's Head
   const senseHalo = new THREE.Mesh(
@@ -463,9 +512,13 @@ export function createVfxSystem(): VfxSystem {
     updateWebLines,
     updateProjectiles,
     updateBeaconAndMarkers,
+    updatePuzzleMarkers,
+    updatePursuitTarget,
     spawnFromEvent,
     stepParticles,
     dispose: () => {
+      pursuitDisposed=true;if(pursuitModel)disposePursuit(pursuitModel);
+      puzzleTextures.forEach(t=>t.dispose());
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
     },

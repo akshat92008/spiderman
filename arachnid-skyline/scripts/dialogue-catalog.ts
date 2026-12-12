@@ -24,7 +24,7 @@ for(const kind of Object.keys(BOSS_INTRO_SPECS) as BossKind[]){
  const spec=BOSS_INTRO_SPECS[kind];
  add({id:'intro_'+kind,speaker:spec.title,role:spec.alias,portrait:kind,text:spec.quote,duration:radioLineDuration(spec.quote)});
  add(bossPhaseLine(kind,2));
- if(kind==='venom'||kind==='doom')add(bossPhaseLine(kind,3));
+ if(kind==='venom'||kind==='doom'||kind==='lizard')add(bossPhaseLine(kind,3));
 }
 const manifest=JSON.parse(await readFile(new URL('../public/audio/dialogue/manifest.json',import.meta.url),'utf8')) as Record<string,string>;
 let covered=0;

@@ -39,7 +39,7 @@ export interface CommsMessage {
   id: string;
   speaker: string;
   role: string;
-  portrait: 'hero' | 'hulk' | 'hulkbuster' | 'maya' | 'captain' | 'vulture' | 'rhino' | 'venom' | 'doom';
+  portrait: 'hero' | 'hulk' | 'hulkbuster' | 'maya' | 'captain' | 'vulture' | 'rhino' | 'venom' | 'doom' | 'shocker' | 'lizard';
   text: string;
   duration: number;
 }
@@ -341,6 +341,7 @@ export interface EnemyState {
   telegraphProgress: number; // 0..1 during windup
   aimTarget: Vec3 | null;
   animTime: number;
+  stealthGuard?:{origin:Vec3;end:Vec3;travel:number;direction:1|-1;disturbed?:boolean};
 }
 
 export interface Projectile {
@@ -392,7 +393,7 @@ export interface CrimeEvent {
   civilianPositions: Vec3[];
 }
 
-export type BossKind = 'vulture' | 'rhino' | 'venom' | 'doom' | 'hulk';
+export type BossKind = 'vulture' | 'rhino' | 'venom' | 'doom' | 'hulk' | 'shocker' | 'lizard';
 export type BossPhase = 0 | 1 | 2 | 3; // 0 = inactive, 1..3 = active phases
 export type BossAction =
   | 'intro'
@@ -446,6 +447,7 @@ export interface BossState {
   attackHits?: number;
   telegraphGroundY?: number;
   recoveryExposed?: boolean;
+  regenerationRemaining?: number;
 }
 
 export interface CinematicIntroState {
@@ -480,7 +482,7 @@ export interface MissionState {
   crimesRequired: number;
   civiliansSaved: number;
   enemiesDefeated: number;
-  operation?: {index:number;total:number;completed:number;totalCampaign:number;kind:'recon'|'combat'|'intercept'|'rescue';progress:number;detail?:string;remaining?:number};
+  operation?: {index:number;total:number;completed:number;totalCampaign:number;kind:'recon'|'combat'|'intercept'|'rescue'|'stealth'|'puzzle'|'pursuit';progress:number;detail?:string;remaining?:number;alert?:number};
 }
 
 export interface CombatEvent {
@@ -645,6 +647,7 @@ export interface SaveData {
   activeHero?: PlayableHeroId;
   weatherMode: WeatherMode;
   highestChapter: StoryChapterId;
+  campaignCompleted?:boolean;
   campaignCheckpoint?:CampaignCheckpoint|null;
   sideRecords?:import('./sideActivities').SideRecords;
 }

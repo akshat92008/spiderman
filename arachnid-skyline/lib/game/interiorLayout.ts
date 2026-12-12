@@ -18,7 +18,7 @@ export function createInteriorLayout(kind:InteriorKind):CityLayout{
  const city=generateCityLayout();
  const buildings:BuildingAABB[]=interiorBlocks(kind).map(b=>({id:'interior_'+b.id,x:b.x,z:b.z,width:b.w,depth:b.d,height:b.h,minX:b.x-b.w/2,maxX:b.x+b.w/2,minZ:b.z-b.d/2,maxZ:b.z+b.d/2,minY:0,maxY:b.h,style:'warehouse',colorIndex:0,isClimbable:false,isSwingable:false}));
  refreshBuildingIndex(buildings);
- return {...city,mapKind:'manhattan-preview',buildings,zipPoints:[],activeStreets:[],streetThreats:[],avenueXs:[],streetZs:[],worldHalfSize:36,worldBounds:{minX:-22,maxX:22,minZ:-34,maxZ:34},waterlineZ:50,groundHeightAt:()=>0,landAt:(x,z)=>Math.abs(x)<18&&Math.abs(z)<30,spawnPos:{x:0,y:0,z:23},spawnYaw:0,parkRect:{minX:0,maxX:0,minZ:0,maxZ:0}};
+ return {...city,interiorKind:kind,mapKind:'manhattan-preview',buildings,zipPoints:[],activeStreets:[],streetThreats:[],avenueXs:[],streetZs:[],worldHalfSize:36,worldBounds:{minX:-22,maxX:22,minZ:-34,maxZ:34},waterlineZ:50,groundHeightAt:()=>0,landAt:(x,z)=>Math.abs(x)<18&&Math.abs(z)<30,spawnPos:{x:0,y:0,z:23},spawnYaw:0,parkRect:{minX:0,maxX:0,minZ:0,maxZ:0}};
 }
 
 export const INTERIOR_OBJECTIVES:Record<InteriorKind,{title:string;scan:string;target:{x:number;y:number;z:number};spawns:{x:number;y:number;z:number;archetype:import('./types').EnemyArchetype}[]}>={
