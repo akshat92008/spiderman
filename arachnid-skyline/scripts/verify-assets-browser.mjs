@@ -115,6 +115,7 @@ try {
   await page.getByTestId('audio-settings').waitFor({timeout:60000});
   const audioSlider=page.getByTestId('audio-music');
   await audioSlider.focus();await page.keyboard.press('Home');await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('skyline-audio-settings-v1')||'{}').music===.05,undefined,{timeout:15000});
   const audioState=await page.evaluate(()=>JSON.parse(localStorage.getItem('skyline-audio-settings-v1')||'null'));
   if(audioState?.music!==.05||audioState.effects!==1)throw new Error('Independent saved audio settings failed');
   await page.getByRole('button',{name:'Reset audio defaults'}).click();

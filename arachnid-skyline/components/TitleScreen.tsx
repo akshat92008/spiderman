@@ -46,6 +46,7 @@ export default function TitleScreen({
   };
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if((e.target as HTMLElement)?.closest?.('input,select,textarea,button,[contenteditable=true]')||document.querySelector('[aria-modal="true"]'))return;
       if (e.code === 'Enter' || e.code === 'Space') {
         e.preventDefault();
         onStart('campaign');
