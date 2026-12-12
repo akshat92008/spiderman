@@ -540,6 +540,84 @@ test('Street population uses actual tile road coordinates, excludes bridges and 
 });
 
 
+test('phase 5: 24 authored objectives across six chapters with four gameplay types',()=>{
+  const all=Object.values(CAMPAIGN_OPERATIONS).flat();
+  assert.equal(all.length,24);
+  assert.equal(new Set(all.map(o=>o.title)).size,24);
+  assert.equal(new Set(all.map(o=>o.kind)).size,4);
+  assert.ok(all.filter(o=>o.kind==='combat').every(o=>o.waves!.length>=2));
+});
+
+test('phase 5: investigation advances only when player reaches the safe site and completes scan',()=>{
+  const city=generateCityLayout();city.buildings=[];
+  const world=createInitialCombatWorld(city,'campaign'),player=createInitialPlayerState(city.crimeLocations.armoredHeist,0);
+  world.enemies=[];world.campaignProgress=createCampaignProgress();
+  const events:CombatEvent[]=[];
+  stepCombatAndAI(player,world,makeInput(),city,1/60,events);
+  const p=world.campaignProgress;assert.ok(p.site);assert.equal(p.index,0);
+  player.position={...p.site};
+  for(let i=0;i<190;i++)stepCombatAndAI(player,world,makeInput(),city,1/60,events);
+  assert.equal(p.index,1);assert.equal(p.completed,1);assert.ok(world.xp>=120);
+  assert.equal(world.mission.chapter,1);
+});
+
+test('phase 5: operation points reject water and invalid placement',()=>{
+  const city=createManhattanPreviewLayout();city.groundHeightAt=()=>10;city.landAt=()=>false;
+  assert.equal(chooseCampaignSite(city,{x:0,y:10,z:0},1,[]),null);
+  city.landAt=()=>true;const p=chooseCampaignSite(city,{x:0,y:10,z:0},1,[]);
+  assert.ok(p);assert.equal(p.y,10);
+});
+
+
+test('phase 5: checkpoint validation protects old and malformed saves',()=>{
+ assert.equal(normalizeCampaignCheckpoint({chapter:7,index:0}),null);
+ assert.equal(normalizeCampaignCheckpoint({chapter:3,index:5}),null);
+ assert.equal(normalizeCampaignCheckpoint({chapter:1,index:1.2}),null);
+ assert.deepEqual(normalizeCampaignCheckpoint({chapter:4,index:2}),{chapter:4,index:2});
+ assert.equal(createCampaignProgress(4,2).completed,14);
+ assert.equal(createCampaignProgress(6,4).finished,true);
+});
+
+test('phase 5: wave objectives cannot complete until every reinforcement wave is defeated',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.crimeLocations.armoredHeist,0);
+ w.enemies=[];w.campaignProgress=createCampaignProgress(1,1);
+ const events:CombatEvent[]=[];
+ stepCombatAndAI(p,w,makeInput(),city,1/60,events);
+ const progress=w.campaignProgress;assert.ok(progress.site);p.position={...progress.site};
+ stepCombatAndAI(p,w,makeInput(),city,1/60,events);
+ const alive=()=>w.enemies.filter(e=>e.crimeId.startsWith('operation_')&&e.hp>0);
+ assert.equal(alive().length,3);
+ for(const e of alive()){e.hp=0;e.aiState='ko';}
+ stepCombatAndAI(p,w,makeInput(),city,1/60,events);
+ assert.equal(progress.wave,1);assert.equal(progress.index,1);assert.equal(alive().length,3);
+ for(const e of alive()){e.hp=0;e.aiState='ko';}
+ stepCombatAndAI(p,w,makeInput(),city,1/60,events);
+ assert.equal(progress.index,2);
+});
+
+
+test('phase 5: an active boss is held during preparatory operations and cannot start from a distant district',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
+ jumpToStoryChapter(w,p,city,6);w.enemies=[];w.campaignProgress=createCampaignProgress(6,3);
+ const boss=w.boss;
+ stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
+ const cp=w.campaignProgress;assert.equal(w.boss.active,false);assert.equal(cp.heldBoss,boss);
+ assert.ok(cp.site);p.position={...cp.site};
+ stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
+ for(const e of w.enemies){e.hp=0;e.aiState='ko';}
+ for(let i=0;i<190;i++)stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
+ assert.equal(cp.finished,true);
+ p.position={x:boss.position.x+100,y:boss.position.y,z:boss.position.z};
+ stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
+ assert.equal(w.boss.active,false);
+ p.position={x:boss.position.x+12,y:boss.position.y,z:boss.position.z};
+ const events:CombatEvent[]=[];stepCombatAndAI(p,w,makeInput(),city,1/60,events);
+ assert.equal(w.boss.active,true);assert.ok(events.some(e=>e.type==='boss_intro'));
+});
+
+
 test('phase 4: every boss has deterministic phase-specific attacks and readable recovery',()=>{
   assert.equal(bossPattern('hulk',2,0).label,'GAMMA THUNDERCLAP');
   assert.equal(bossPattern('rhino',1,0).action,'overdrive_charge');

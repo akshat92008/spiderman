@@ -479,6 +479,7 @@ export interface MissionState {
   crimesRequired: number;
   civiliansSaved: number;
   enemiesDefeated: number;
+  operation?: {index:number;total:number;completed:number;totalCampaign:number;kind:'recon'|'combat'|'intercept'|'rescue';progress:number};
 }
 
 export interface CombatEvent {
@@ -627,6 +628,8 @@ export interface RunSummary {
   chapterReached?: StoryChapterId;
 }
 
+export interface CampaignCheckpoint {chapter:StoryChapterId;index:number}
+
 export interface SaveData {
   bestScore: number;
   highestMissionStage: MissionStage;
@@ -641,5 +644,6 @@ export interface SaveData {
   activeHero?: PlayableHeroId;
   weatherMode: WeatherMode;
   highestChapter: StoryChapterId;
+  campaignCheckpoint?:CampaignCheckpoint|null;
   sideRecords?:import('./sideActivities').SideRecords;
 }

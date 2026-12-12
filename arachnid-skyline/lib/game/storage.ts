@@ -1,4 +1,4 @@
-import { DEFAULT_KEY_BINDINGS, type KeyBindings, type SaveData } from './types';
+import { DEFAULT_KEY_BINDINGS, type KeyBindings, type SaveData,type CampaignCheckpoint } from './types';
 
 import {normalizeSideRecords} from './sideActivities';
 
@@ -30,6 +30,13 @@ export function resetKeyBindings(): KeyBindings {
   const defaults = { ...DEFAULT_KEY_BINDINGS };
   saveKeyBindings(defaults);
   return defaults;
+}
+
+export function normalizeCampaignCheckpoint(value:unknown):CampaignCheckpoint|null{
+ if(!value||typeof value!=='object')return null;
+ const v=value as Partial<CampaignCheckpoint>;
+ if(!Number.isInteger(v.chapter)||!Number.isInteger(v.index)||v.chapter!<1||v.chapter!>6||v.index!<0||v.index!>4)return null;
+ return {chapter:v.chapter!,index:v.index!};
 }
 
 export function loadSaveData(): SaveData {

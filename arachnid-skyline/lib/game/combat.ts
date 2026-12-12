@@ -37,6 +37,7 @@ import {
 import { CityLayout, getSupportHeightAt, raycastCity } from './cityData';
 import { GRAVITY } from './physics';
 import { planStreetPatrol, distanceXZ } from './streetPatrol';
+import { stepCampaignOperations,type CampaignProgress } from './campaignOperations';
 import {
   createInitialGadgetSlots,
   getHeroMeta,
@@ -528,6 +529,7 @@ export function jumpToStoryChapter(
   // Redeploy from a clean encounter snapshot, preserving the player's upgrades and XP.
   const fresh = createInitialCombatWorld(city, 'campaign');
   world.mode = 'campaign';
+  world.campaignProgress=undefined;
   world.enemies = fresh.enemies;
   world.crimes = fresh.crimes;
   world.crates = fresh.crates;
@@ -877,7 +879,10 @@ export function stepCombatAndAI(
   stepEnemiesAI(player, world, city, dt, events);
 
   // --- 6. STEP CRIME EVENTS & 5-CHAPTER STORY PROGRESSION ---
-  stepCrimesAndMission(player, world, city, events);
+  if(!stepCampaignOperations(world,player,city,dt,events,createEnemy,grantXp)){
+    stepCrimesAndMission(player, world, city, events);
+    if(world.campaignProgress&&world.campaignProgress.chapter!==world.mission.chapter)stepCampaignOperations(world,player,city,dt,events,createEnemy,grantXp);
+  }
   if(city.mapKind==='manhattan-preview')city.streetThreats=world.enemies.filter(e=>e.hp>0&&e.aiState!=='ko'&&distanceXZ(e.position,player.position)<100).map(e=>e.position);
 
   // --- 7. STEP ACTIVE SUPERVILLAIN BOSS (VOLT STRIKER / IRON MANTIS) ---

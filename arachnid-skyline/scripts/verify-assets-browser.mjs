@@ -126,6 +126,8 @@ try {
   await page.waitForFunction(()=>document.documentElement.dataset.manhattanCampaign==='ready',undefined,{timeout:150000});
   await waitForHealthyNYCFrame();
   await page.screenshot({path:'asset-verification/nyc-campaign.png',timeout:60000});
+  await page.waitForSelector('[data-testid="campaign-operation"]',{timeout:60000});
+  console.log('PHASE 5 CAMPAIGN OBJECTIVE',await page.getByTestId('campaign-operation').innerText());
   if(Number(await page.locator('html').getAttribute('data-nyc-patrol-alerts'))!==0)throw new Error('Dynamic street patrol leaked into story campaign');
   console.log('NYC CAMPAIGN INITIALIZED');
   await page.waitForFunction(()=>Number(document.documentElement.dataset.nycLandmarks)>=1,undefined,{timeout:120000});
