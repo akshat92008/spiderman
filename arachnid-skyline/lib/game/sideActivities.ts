@@ -59,7 +59,7 @@ export function clearSideStoryRadio(w:WorldCombatState){
  if(w.activeComms?.id.startsWith('story_')){w.activeComms=null;w.activeCommsTimer=0;}
 }
 export interface SideRun {activity:SideActivity;stage:'travel'|'active'|'completed'|'failed';site:Vec3|null;route:Vec3[];index:number;wave:number;elapsed:number;hold:number;retryAt:number;attempt:number;rewarded:boolean;medal:Medal|null;xp:number}
-export interface SideHud {title:string;kind:SideKind;selected:number;total:number;completed:number;stage:SideRun['stage']|'idle';objective:string;elapsed:number;limit:number;progress:number;medal:Medal|null;best:SideRecord|null;story?:{arc:string;part:number;locked:boolean;complete:number;brief:string;contact:CommsMessage['portrait']}}
+export interface SideHud {title:string;kind:SideKind;selected:number;total:number;completed:number;stage:SideRun['stage']|'idle';objective:string;elapsed:number;limit:number;progress:number;medal:Medal|null;best:SideRecord|null;catalog:{id:string;title:string;arc?:string;locked:boolean;done:boolean}[];story?:{arc:string;part:number;locked:boolean;complete:number;brief:string;contact:CommsMessage['portrait']}}
 export function sideMedal(a:SideActivity,seconds:number):Medal{return !a.limit||seconds<=a.gold?'gold':seconds<=a.silver?'silver':'bronze';}
 const rank:Record<Medal,number>={bronze:1,silver:2,gold:3};
 export function normalizeSideRecords(value:unknown):SideRecords{
@@ -162,5 +162,5 @@ export function sideHud(selected:number,run:SideRun|null,records:SideRecords,w:W
   }else if(run.stage==='completed'){objective=(run.medal??'gold').toUpperCase()+' · '+(run.xp? '+'+run.xp+' XP':'Personal best challenge')+' · K: replay / ]: next';progress=1;}
   else objective='Time expired · K: retry / ]: next';
  }
- return {title:a.title,kind:a.kind,selected:selected+1,total:ALL_SIDE_ACTIVITIES.length,completed,story,stage:run?.stage??'idle',objective,elapsed:run?.elapsed??0,limit:a.limit,progress,medal:run?.medal??null,best:records[a.id]??null};
+ return {title:a.title,kind:a.kind,selected:selected+1,total:ALL_SIDE_ACTIVITIES.length,completed,story,catalog:ALL_SIDE_ACTIVITIES.map(m=>({id:m.id,title:m.title,arc:m.story?.arc,locked:!sideStoryUnlocked(m,records),done:!!records[m.id]})),stage:run?.stage??'idle',objective,elapsed:run?.elapsed??0,limit:a.limit,progress,medal:run?.medal??null,best:records[a.id]??null};
 }

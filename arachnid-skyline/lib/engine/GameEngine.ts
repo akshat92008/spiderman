@@ -935,10 +935,13 @@ export class GameEngine {
     this.emitHud();
   };
 
-  public controlSideActivity(action:'next'|'accept'):void{
+  public controlSideActivity(action:'next'|'accept'|'select',id?:string):void{
     if(this.screen!=='playing'||this.mode!=='freeswing'||this.cinematic.isActive()||!this.mapWorldInitialized)return;
     const running=this.sideRun&&(this.sideRun.stage==='active'||this.sideRun.stage==='travel');
-    if(action==='next'){
+    if(action==='select'){
+      const index=ALL_SIDE_ACTIVITIES.findIndex(a=>a.id===id);if(index<0||running)return;
+      this.sideSelected=index;this.sideRun=null;clearSideStoryRadio(this.combatWorld);
+    }else if(action==='next'){
       if(running&&this.sideRun)clearSideEnemies(this.combatWorld,this.sideRun);
       clearSideStoryRadio(this.combatWorld);
       this.sideRun=null;this.sideSelected=(this.sideSelected+1)%ALL_SIDE_ACTIVITIES.length;
@@ -954,7 +957,7 @@ export class GameEngine {
 
     const code = e.code;
     // Menu controls retain native keyboard accessibility; Escape still closes the pause menu.
-    if(this.screen!=='playing'&&code!=='Escape'&&((e.target as HTMLElement)?.closest?.('input,select,textarea,button,[contenteditable=true]')))return;
+    if(code!=='Escape'&&((e.target as HTMLElement)?.closest?.('input,select,textarea,[contenteditable=true]')||this.screen!=='playing'&&(e.target as HTMLElement)?.closest?.('button')))return;
     if (
       code === 'Space' ||
       code === 'Tab' ||

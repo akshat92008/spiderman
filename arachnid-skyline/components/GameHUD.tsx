@@ -32,7 +32,7 @@ interface GameHUDProps {
   buildings: BuildingAABB[];
   bindings: KeyBindings;
   onPause: () => void;
-  onSideActivity?: (action:'next'|'accept')=>void;
+  onSideActivity?: (action:'next'|'accept'|'select',id?:string)=>void;
   onOpenArmory: () => void;
   onOpenWheel: () => void;
   onRestart: () => void;
@@ -470,6 +470,7 @@ export default function GameHUD({
             </div>}
             {hud.sideActivity&&<div data-testid="side-activity" className="mt-3 border-t border-slate-600 pt-2 text-left">
               <div className="flex justify-between gap-3 text-[10px] uppercase tracking-wider text-sky-300"><span>{hud.sideActivity.story?'Side story':'City activities'} · {hud.sideActivity.selected}/{hud.sideActivity.total}</span><span>{hud.sideActivity.story?hud.sideActivity.story.complete+'/3 complete':hud.sideActivity.completed+'/12 mastered'}</span></div>
+              <select aria-label="Select city mission" data-testid="side-mission-select" className="w-full my-1 bg-slate-950 border border-slate-600 text-xs text-white pointer-events-auto p-1" value={hud.sideActivity.catalog[hud.sideActivity.selected-1]?.id} disabled={hud.sideActivity.stage==='active'||hud.sideActivity.stage==='travel'} onChange={e=>{onSideActivity?.('select',e.target.value);e.currentTarget.blur();}}>{hud.sideActivity.catalog.map(a=><option key={a.id} value={a.id}>{a.arc?a.arc+' · ':''}{a.title}{a.locked?' · Locked':a.done?' · Complete':''}</option>)}</select>
               {hud.sideActivity.story&&<div className="flex items-center gap-2 my-1"><CommsPortrait portrait={hud.sideActivity.story.contact}/><div><div className="text-xs text-sky-300">{hud.sideActivity.story.arc} · Part {hud.sideActivity.story.part}/3</div><div className="text-sm font-bold text-white">{hud.sideActivity.title}</div></div></div>}
               {!hud.sideActivity.story&&<div className="text-sm font-bold text-white">{hud.sideActivity.title}</div>}
               <div className="text-xs text-slate-200">{hud.sideActivity.objective}</div>

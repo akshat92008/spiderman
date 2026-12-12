@@ -1,6 +1,6 @@
 import {readFile,writeFile,stat} from 'node:fs/promises';
 import {STORY_COMMS} from '../lib/game/gadgetsAndStory';
-import {CAMPAIGN_OPERATIONS,operationCompletion} from '../lib/game/campaignOperations';
+import {CAMPAIGN_OPERATIONS,operationCompletion,operationContact,operationHeroReply} from '../lib/game/campaignOperations';
 import {bossPhaseLine,chapterBridgeLine,EPILOGUE_LINES,radioLineDuration} from '../lib/game/storyRadio';
 import {SIDE_STORY_MISSIONS,sideStoryLines} from '../lib/game/sideActivities';
 import {BOSS_INTRO_SPECS} from '../lib/engine/cinematicCutscene';
@@ -14,13 +14,13 @@ function add(line:CommsMessage){
 Object.values(STORY_COMMS).flat().forEach(add);EPILOGUE_LINES.forEach(add);
 for(const a of SIDE_STORY_MISSIONS){sideStoryLines(a,'brief').forEach(add);sideStoryLines(a,'complete').forEach(add);}
 for(const chapter of [1,2,3,4,5,6] as const){
- add(chapterBridgeLine(chapter));
+ add(chapterBridgeLine(chapter));add(operationHeroReply(chapter));
  for(const [i,op] of CAMPAIGN_OPERATIONS[chapter].entries()){
-  const make=(suffix:string,text:string)=>add({id:'operation_'+chapter+'_'+i+'_'+suffix,speaker:'MJ WATSON',role:'FIELD SUPPORT',portrait:'maya',text,duration:radioLineDuration(text)});
+  const make=(suffix:string,text:string)=>add({id:'operation_'+chapter+'_'+i+'_'+suffix,...operationContact(chapter),text,duration:radioLineDuration(text)});
   make('brief',op.brief);make('complete',operationCompletion(chapter,i));
   if(op.kind==='rescue')make('escort','The area is clear. Stay beside the witness and walk them to the evacuation marker.');
  }
- add({id:'operation_'+chapter+'_4_handoff',speaker:'MJ WATSON',role:'FIELD SUPPORT',portrait:'maya',text:'The target is confirmed. Proceed to the main encounter.',duration:5});
+ add({id:'operation_'+chapter+'_4_handoff',...operationContact(chapter),text:'The target is confirmed. Proceed to the main encounter.',duration:5});
 }
 for(const kind of Object.keys(BOSS_INTRO_SPECS) as BossKind[]){
  const spec=BOSS_INTRO_SPECS[kind];

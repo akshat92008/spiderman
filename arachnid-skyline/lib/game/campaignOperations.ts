@@ -87,11 +87,15 @@ function spawnWave(w:WorldCombatState,city:CityLayout,p:CampaignProgress,types:E
  }));
  return true;
 }
+export function operationContact(chapter:StoryChapterId):Pick<CommsMessage,'speaker'|'role'|'portrait'>{return chapter===6?{speaker:'TONY STARK',role:'STARK FIELD SUPPORT',portrait:'tony'}:{speaker:'MJ WATSON',role:'FIELD SUPPORT',portrait:'maya'};}
+const chapterReplies:Record<StoryChapterId,string>={1:'I will follow the evidence. Nobody else needs to get hurt.',2:'If those parts are in the wrong hands, I need to move quickly.',3:'I will keep the armored crew away from civilians.',4:'Find me a route in. I will bring the workers out.',5:'I know Eddie. I will stop the spread and find him.',6:'Keep Veronica ready, Tony. I will clear the streets first.'};
+export function operationHeroReply(chapter:StoryChapterId):CommsMessage{const text=chapterReplies[chapter];return {id:'operation_'+chapter+'_0_hero_reply',speaker:'SPIDER-MAN',role:'PETER PARKER',portrait:'hero',text,duration:radioLineDuration(text)};}
 function comms(w:WorldCombatState,p:CampaignProgress,text:string,beat:'brief'|'complete'|'handoff'|'escort'='brief'){
  const id='operation_'+p.chapter+'_'+p.index+'_'+beat;
  if(w.activeComms?.id===id||w.commsQueue.some(q=>q.id===id))return;
  if(w.commsQueue.length>=8)w.commsQueue.splice(0,w.commsQueue.length-7);
- w.commsQueue.push({id,speaker:'MJ WATSON',role:'FIELD SUPPORT',portrait:'maya',text,duration:radioLineDuration(text)});
+ w.commsQueue.push({id,...operationContact(p.chapter),text,duration:radioLineDuration(text)});
+ if(beat==='brief'&&p.index===0)w.commsQueue.push(operationHeroReply(p.chapter));
 }
 export const completionLines:Record<ObjectiveKind,string>={
  recon:'The evidence is logged. I can cross-reference the signal with the transport records.',
