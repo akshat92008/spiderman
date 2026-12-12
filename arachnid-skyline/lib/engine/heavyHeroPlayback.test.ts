@@ -17,7 +17,9 @@ test('heavy hero and boss states distinguish combat, flight and defeat',()=>{
   assert.equal(heavyHeroMotion('fall',true,true,12),'flight');
   assert.equal(heavyHeroMotion('fall',true,true,0),'hover');
   assert.equal(heavyBossMotion('defeated',1),'defeat');
-  assert.equal(heavyBossMotion('leap_slam',.9),'land');
+  assert.equal(heavyHeroMotion('web_shot',true,true,0),'cast');
+  assert.equal(heavyHeroMotion('web_pull',false,false,0),'throw');
+  assert.equal(heavyBossMotion('leap_slam',.9),'slam');
 });
 test('texture lookup only resolves original archive texture names',()=>{
  assert.equal(brandNewDayTextureURL('C:\\source\\hero_hulk01_S09_01.png'),'/models/hulk/brand-new-day/hero_hulk01_S09_01.png');
