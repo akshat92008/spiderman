@@ -104,12 +104,12 @@ export function createVfxSystem(): VfxSystem {
 
   // Subtle vertical translucent mission objective light pillar
   const beaconMesh = new THREE.Mesh(
-    tg(new THREE.CylinderGeometry(0.65, 1.4, 95, 12, 1, true)),
+    tg(new THREE.CylinderGeometry(0.15, 0.35, 30, 12, 1, true)),
     tm(
       new THREE.MeshBasicMaterial({
         color: 0xe63946,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.08,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
@@ -117,6 +117,8 @@ export function createVfxSystem(): VfxSystem {
   );
   beaconMesh.visible = false;
   root.add(beaconMesh);
+  const objectiveRing=new THREE.Mesh(tg(new THREE.RingGeometry(1.15,1.28,40)),tm(new THREE.MeshBasicMaterial({color:0xe6c1a5,transparent:true,opacity:.68,side:THREE.DoubleSide,depthWrite:false})));
+  objectiveRing.rotation.x=-Math.PI/2;objectiveRing.visible=false;root.add(objectiveRing);
 
   // Spider-Sense Danger Halo above Hero's Head
   const senseHalo = new THREE.Mesh(
@@ -436,10 +438,13 @@ export function createVfxSystem(): VfxSystem {
     }
 
     if (waypoint) {
-      beaconMesh.visible = true;
-      beaconMesh.position.set(waypoint.x, waypoint.y + 47.5, waypoint.z);
+      const dist=Math.hypot(player.position.x-waypoint.x,player.position.z-waypoint.z);
+      beaconMesh.visible = dist>65;
+      beaconMesh.position.set(waypoint.x, waypoint.y + 15, waypoint.z);
+      objectiveRing.visible=true;objectiveRing.position.set(waypoint.x,waypoint.y+.12,waypoint.z);
+      objectiveRing.scale.setScalar(1+Math.sin(elapsed*2)*.08);
     } else {
-      beaconMesh.visible = false;
+      beaconMesh.visible = false;objectiveRing.visible=false;
     }
 
     if (player.spiderSenseActive) {

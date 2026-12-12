@@ -4,6 +4,8 @@
  * Web Audio synthesis & velocity-reactive skyline wind.
  */
 
+import {citySoundMix} from '../game/cityImmersion';
+
 import { MUSIC_CUES,musicVolume,moveVolume,type MusicCue } from '../game/musicDirector';
 import type {CommsMessage} from '../game/types';
 export type MusicTrackId = MusicCue;
@@ -44,6 +46,8 @@ export class ProceduralAudio {
   private masterGain: GainNode | null = null;
   private windGain: GainNode | null = null;
   private windFilter: BiquadFilterNode | null = null;
+  private rainGain: GainNode | null = null;
+  private streetGain = .14;
   private muted = false;
   private initialized = false;
 
@@ -104,6 +108,9 @@ export class ProceduralAudio {
       noise.connect(this.windFilter);
       this.windFilter.connect(this.windGain);
       this.windGain.connect(this.masterGain);
+      const rainFilter=this.ctx.createBiquadFilter();rainFilter.type='highpass';rainFilter.frequency.value=1600;
+      this.rainGain=this.ctx.createGain();this.rainGain.gain.value=0;
+      noise.connect(rainFilter);rainFilter.connect(this.rainGain);this.rainGain.connect(this.masterGain);
       noise.start();
 
       // Prepare looping NYC ambience + dynamic orchestral music elements
@@ -269,6 +276,13 @@ export class ProceduralAudio {
     const targetFreq = 260 + Math.min(1800, speedMph * 18);
     this.windGain.gain.setTargetAtTime(targetGain, now, 0.08);
     this.windFilter.frequency.setTargetAtTime(targetFreq, now, 0.08);
+  }
+
+  public setCityEnvironment(height:number,rain:boolean,night:boolean,active:boolean):void {
+    const mix=citySoundMix(height,rain,night);
+    this.streetGain=active?mix.street:0;
+    if(this.ambienceEl)this.ambienceEl.volume=this.muted?0:this.streetGain;
+    if(this.ctx&&this.rainGain)this.rainGain.gain.setTargetAtTime(active?mix.rain:0,this.ctx.currentTime,.18);
   }
 
   public playWebThwip(pitchScale = 1.0): void {
@@ -456,6 +470,7 @@ export class ProceduralAudio {
     this.masterGain = null;
     this.windGain = null;
     this.windFilter = null;
+    this.rainGain = null;
     this.sfxBuffers.clear();
     this.sfxLoadingStarted = false;
     this.activeTrack = 'none';

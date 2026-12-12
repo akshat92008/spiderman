@@ -1,0 +1,23 @@
+// Horizontal distance to a tile's actual bounds rather than its centre.
+export function distanceToCityTile(key:string,x:number,z:number,size=256){
+  const [tx,tz]=key.split('_').map(Number);
+  const dx=Math.max(tx*size-x,0,x-(tx+1)*size);
+  const dz=Math.max(tz*size-z,0,z-(tz+1)*size);
+  return Math.hypot(dx,dz);
+}
+
+// Retain nearby already-built tiles through boundary crossings without requesting
+// a larger map radius or letting the resident cache grow indefinitely.
+export function retainedCityTiles(wanted:readonly string[],resident:Iterable<string>,x:number,z:number,extraLimit=8){
+  const keep=new Set(wanted);
+  const extras=[...resident].filter(k=>!keep.has(k))
+    .map(k=>({k,d:distanceToCityTile(k,x,z)}))
+    .filter(o=>o.d<=640)
+    .sort((a,b)=>a.d-b.d||a.k.localeCompare(b.k));
+  for(const {k} of extras.slice(0,Math.max(0,extraLimit)))keep.add(k);
+  return keep;
+}
+export function cityDetailVisible(distance:number,wasVisible:boolean,high:boolean){
+  const near=high?310:220;
+  return distance<=(wasVisible?near+45:near);
+}

@@ -109,9 +109,9 @@ const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
     sunDir: [0.55, 0.42, 0.35],
     hemiSky: 0xb8d1e5,
     hemiGround: 0x77726b,
-    hemiIntensity: 1.15,
-    sunColor: 0xffe9cf,
-    sunIntensity: 2.0,
+    hemiIntensity: 0.77,
+    sunColor: 0xffdfbb,
+    sunIntensity: 2.25,
     rimColor: 0xb7cce0,
     rimIntensity: 0.2,
     exposure: 1.02,
@@ -127,12 +127,12 @@ const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
     sunDir: [-0.4, 0.65, -0.35],
     hemiSky: 0x4c79c9,
     hemiGround: 0x161b29,
-    hemiIntensity: 0.72,
-    sunColor: 0x93c5fd,
-    sunIntensity: 1.15,
+    hemiIntensity: 0.32,
+    sunColor: 0x99b7df,
+    sunIntensity: 0.28,
     rimColor: 0x7286a1,
-    rimIntensity: 0.22,
-    exposure: 1.18,
+    rimIntensity: 0.10,
+    exposure: 0.91,
     bloomStrength: 0.55,
   },
   rain: {
@@ -145,12 +145,12 @@ const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
     sunDir: [-0.2, 0.75, 0.25],
     hemiSky: 0x7c97b8,
     hemiGround: 0x1e2532,
-    hemiIntensity: 0.85,
+    hemiIntensity: 0.52,
     sunColor: 0xcbd5e1,
-    sunIntensity: 1.25,
-    rimColor: 0x38bdf8,
-    rimIntensity: 0.72,
-    exposure: 1.15,
+    sunIntensity: 0.72,
+    rimColor: 0x9aafbf,
+    rimIntensity: 0.14,
+    exposure: 0.99,
     bloomStrength: 0.48,
   },
 };
@@ -385,6 +385,7 @@ export class GameEngine {
         midColor: { value: new THREE.Color(0x6e9bc5) },
         horizonColor: { value: new THREE.Color(0xe6b486) },
         sunDir: { value: new THREE.Vector3(0.55, 0.42, 0.35).normalize() },
+        sunStrength: {value:1},
       },
       vertexShader: `
         varying vec3 vWorldPos;
@@ -399,6 +400,7 @@ export class GameEngine {
         uniform vec3 midColor;
         uniform vec3 horizonColor;
         uniform vec3 sunDir;
+        uniform float sunStrength;
         varying vec3 vWorldPos;
         void main() {
           vec3 dir = normalize(vWorldPos);
@@ -406,8 +408,8 @@ export class GameEngine {
           vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.32, h));
           col = mix(col, topColor, smoothstep(0.28, 0.85, h));
           float sunDot = max(dot(dir, sunDir), 0.0);
-          col += vec3(1.0, 0.86, 0.69) * pow(sunDot, 120.0) * 0.48;
-          col += vec3(1.0, 0.82, 0.64) * pow(sunDot, 12.0) * 0.08;
+          col += vec3(1.0, 0.86, 0.69) * pow(sunDot, 120.0) * 0.48 * sunStrength;
+          col += vec3(1.0, 0.82, 0.64) * pow(sunDot, 12.0) * 0.08 * sunStrength;
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -437,6 +439,8 @@ export class GameEngine {
     this.rimLight.color.setHex(p.rimColor);
     this.rimLight.intensity = p.rimIntensity;
     this.renderer.toneMappingExposure = p.exposure;
+    this.scene.environmentIntensity=mode==='night'?.22:mode==='rain'?.45:.72;
+    skyMat.uniforms.sunStrength.value=mode==='sunset'?1:mode==='rain'?.08:0;
 
     this.cityScene.setWeatherMode(mode);
 
@@ -1180,6 +1184,7 @@ export class GameEngine {
     this.perfFrames++;
     if (this.perfSeconds < 2) return;
     const fps = this.perfFrames / this.perfSeconds;
+    document.documentElement.dataset.skylinePerformance=JSON.stringify({fps:Number(fps.toFixed(1)),frameMs:Number((1000/fps).toFixed(2)),renderScale:this.renderScale,drawCalls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries,textures:this.renderer.info.memory.textures});
     this.perfSeconds = 0;
     this.perfFrames = 0;
     let next = this.renderScale;
@@ -1420,6 +1425,8 @@ export class GameEngine {
     const speedMph =
       Math.hypot(this.player.velocity.x, this.player.velocity.y, this.player.velocity.z) * 2.237;
     this.audio.setWindSpeed(speedMph, !this.gadgetWheelOpen);
+    const height=this.player.position.y-(this.city.groundHeightAt?.(this.player.position.x,this.player.position.z)??0);
+    this.audio.setCityEnvironment(height,this.weatherMode==='rain',this.weatherMode==='night',true);
 
     this.combatWorld.cameraTrauma = Math.max(0, this.combatWorld.cameraTrauma - dt * 1.8);
     this.vfx.stepParticles(dt);

@@ -10,6 +10,10 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
   const group=new THREE.Group();group.name='Supplied geographic street population';root.add(group);
   const cars:Slot[]=[],peds:Slot[]=[];const templates:THREE.Group[]=[];
   let disposed=false,started=false,lastRefresh=-Infinity,ready=false,lastTime=0;
+  let lastTime=-1,lastDiagnostics=-Infinity,lastSegments:StreetSegment[]|null=null;
+  let lastPlayer:Vec3|null=null,playerSpeed=0;
+  let obstacles=createStreetObstacleIndex(city.buildings);
+  let lastBuildings:typeof city.buildings[number][]=[];
   function release(g:THREE.Object3D){
     const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>(),ts=new Set<THREE.Texture>(),sk=new Set<THREE.Skeleton>();
     g.traverse(o=>{if(o instanceof THREE.SkinnedMesh)sk.add(o.skeleton);if(o instanceof THREE.Mesh){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){ms.add(m);for(const v of Object.values(m))if(v instanceof THREE.Texture)ts.add(v);}}});
@@ -39,14 +43,16 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
   const localBlockers=(s:StreetSegment)=>city.buildings.filter(b=>b.maxX>=Math.min(s.ax,s.bx)-s.width-4&&b.minX<=Math.max(s.ax,s.bx)+s.width+4&&b.maxZ>=Math.min(s.az,s.bz)-s.width-4&&b.minZ<=Math.max(s.az,s.bz)+s.width+4);
   const clear=(x:number,z:number,r:number,blockers:BuildingAABB[])=>streetIsClear(city,x,z,r,blockers);
   function refresh(elapsed:number,pos:Vec3,segments:StreetSegment[]){
+    const changed=lastSegments!==segments||lastBuildings.length!==city.buildings.length||lastBuildings.some((b,i)=>b!==city.buildings[i]);
+    if(changed){obstacles=createStreetObstacleIndex(city.buildings);lastBuildings=city.buildings.slice();lastSegments=segments;}
     const list=segments.map(s=>({s,d:Math.hypot((s.ax+s.bx)/2-pos.x,(s.az+s.bz)/2-pos.z)})).filter(o=>o.d<155).sort((a,b)=>a.d-b.d).slice(0,85);
     function assign(slots:Slot[],ped:boolean){
       const taken=new Set<string>();
       for(const slot of slots){
-        if(slot.segment&&list.some(o=>o.s.id===slot.segment!.id&&o.d<125)){
+        if(slot.segment&&list.some(o=>o.s.id===slot.segment!.id&&o.d<125)&&(!changed||laneIsClear(slot.segment,slot.offset,ped?.35:1.15,clear))){
           slot.blockers=localBlockers(slot.segment);taken.add(slot.segment.id);continue;
         }
-        slot.segment=null;slot.node.visible=false;
+        slot.segment=null;slot.node.visible=false;slot.walkTime=undefined;slot.yieldFactor=1;
       }
       for(const slot of slots){
         if(slot.segment)continue;
@@ -62,13 +68,44 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         }
       }
     }
-    assign(cars,false);assign(peds,true);lastRefresh=elapsed;
+    // Keep active vehicles on their actual route even after its first segment leaves the local list.
+    const taken=new Set<string>();
+    const near=list.map(o=>o.s);
+    const knownIds=changed?new Set(segments.map(s=>s.id)):null;
+    for(const slot of cars){
+      const route=slot.drive;
+      if(route){
+        const p=sampleTrafficRoute(route,slot.driveDistance??0);
+        const valid=!changed||(route.segments.every(id=>knownIds!.has(id))&&trafficRouteClear(route,clear));
+        if(valid&&Math.hypot(p.x-pos.x,p.z-pos.z)<185&&!mayRecycleTraffic(route.length-(slot.driveDistance??0),slot.driveSpeed??0,Math.hypot(p.x-pos.x,p.z-pos.z))){route.segments.forEach(id=>taken.add(id));continue;}
+      }
+      slot.drive=undefined;slot.segment=null;slot.node.visible=false;slot.driveSpeed=0;
+    }
+    for(const slot of cars){
+      if(slot.drive)continue;
+      for(const {s} of list){
+        if(taken.has(s.id))continue;
+        const route=trafficRoute(s,slot.phase>.5,near.filter(n=>!taken.has(n.id)),clear);
+        if(!route)continue;
+        const distance=Math.min(route.length*.55,route.length*slot.phase);
+        const p=sampleTrafficRoute(route,distance);
+        // Avoid spawning on the player's doorstep or on another occupied lane.
+        if(Math.hypot(p.x-pos.x,p.z-pos.z)<15||cars.some(c=>c!==slot&&c.drive&&Math.hypot(c.node.position.x-p.x,c.node.position.z-p.z)<8))continue;
+        slot.drive=route;slot.driveDistance=distance;slot.driveSpeed=0;slot.segment=s;slot.nextExtension=0;
+        slot.node.position.set(p.x,city.groundHeightAt!(p.x,p.z)+.075,p.z);slot.node.rotation.y=p.yaw;
+        route.segments.forEach(id=>taken.add(id));break;
+      }
+    }
+    assign(peds,true);lastRefresh=elapsed;
   }
   return {update(elapsed:number,pos:Vec3,segments:StreetSegment[]){
     if(disposed||!city.groundHeightAt)return;start();if(!ready)return;
     const dt=Math.min(.1,Math.max(0,elapsed-lastTime));lastTime=elapsed;
     let fleeing=0,policeResponding=0,animatedPedestrians=0;
-    if(elapsed-lastRefresh>.8)refresh(elapsed,pos,segments);
+    const dt=lastTime<0?0:Math.max(0,Math.min(.1,elapsed-lastTime));lastTime=elapsed;
+    if(lastPlayer&&dt>.001)playerSpeed=playerSpeed*.7+Math.min(30,Math.hypot(pos.x-lastPlayer.x,pos.z-lastPlayer.z)/dt)*.3;
+    lastPlayer={...pos};
+    if(lastSegments!==segments||elapsed-lastRefresh>.8)refresh(elapsed,pos,segments);
     function place(slots:Slot[],ped:boolean){
       let visible=0;
       for(const slot of slots){

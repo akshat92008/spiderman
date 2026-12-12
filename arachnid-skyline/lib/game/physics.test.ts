@@ -250,6 +250,187 @@ test('Hulkbuster jet-flight ascends and hovers cleanly in 3D airspace', () => {
 });
 
 
+import {isStreetFront,streetFurniture,streetDistance} from './streetVisualLayout';
+import type {StreetSegment} from './streetSegments';
+const visualStreet:StreetSegment={id:'test',ax:0,az:0,bx:60,bz:0,dx:1,dz:0,width:8,length:60};
+test('NYC storefronts face nearby streets rather than courtyards or blank rear walls',()=>{
+  assert.equal(isStreetFront(30,7,0,-1,[visualStreet]),true);
+  assert.equal(isStreetFront(30,7,0,1,[visualStreet]),false);
+  assert.equal(isStreetFront(30,25,0,-1,[visualStreet]),false);
+  assert.equal(isStreetFront(30,7,1,0,[visualStreet]),false);
+});
+test('NYC street furniture is deterministic, bounded and outside lanes and blocked sites',()=>{
+  const spots=streetFurniture([visualStreet],()=>true,2);
+  assert.equal(spots.length,2);
+  assert.deepEqual(spots,streetFurniture([visualStreet],()=>true,2));
+  assert.ok(spots.every(p=>streetDistance(visualStreet,p.x,p.z)>visualStreet.width/2));
+  assert.equal(streetFurniture([visualStreet],()=>false,10).length,0);
+  assert.equal(streetFurniture([visualStreet],()=>true,1).length,1);
+  const cross:StreetSegment={id:'cross',ax:39,az:-30,bx:39,bz:30,dx:0,dz:1,width:8,length:60};
+  const atJunction=streetFurniture([visualStreet,cross],()=>true,10);
+  assert.ok(atJunction.every(p=>[visualStreet,cross].every(s=>streetDistance(s,p.x,p.z)>s.width/2)));
+});
+
+import {createStreetObstacleIndex,pedestrianRoute,laneIsClear} from './streetPopulationLayout';
+test('street obstacle index covers cell boundaries and large buildings',()=>{
+  const b={minX:31,maxX:35,minZ:-3,maxZ:3} as import('./types').BuildingAABB;
+  const large={minX:-1000,maxX:1000,minZ:-1000,maxZ:1000} as import('./types').BuildingAABB;
+  const lookup=createStreetObstacleIndex([b,large]);
+  assert.ok(lookup(30,0,2).has(b));
+  assert.ok(lookup(35,0,1).has(b));
+  assert.ok(!lookup(300,300,1).has(b));
+  assert.ok(lookup(300,300,1).has(large));
+});
+test('pedestrian routes are bounded, maintain walking speed and reverse after a pause',()=>{
+  const speed=1.2,a=pedestrianRoute(visualStreet,1,0,speed),b=pedestrianRoute(visualStreet,2,0,speed);
+  assert.ok(Math.abs((b.t-a.t)*visualStreet.length-speed)<1e-8);
+  assert.equal(pedestrianRoute(visualStreet,30.3,0,speed).moving,false);
+  assert.equal(pedestrianRoute(visualStreet,31,0,speed).returning,true);
+  for(let t=0;t<120;t+=.17){const p=pedestrianRoute(visualStreet,t,.7,speed);assert.ok(p.t>=.2-1e-8&&p.t<=.8+1e-8);}
+});
+test('lane validation rejects obstructions between original checkpoints',()=>{
+  assert.equal(laneIsClear(visualStreet,2,.5,()=>true),true);
+  assert.equal(laneIsClear(visualStreet,2,.5,(x)=>Math.abs(x-15)>1.1),false);
+});
+
+import {junctionSignals} from './streetVisualLayout';
+test('junction signals require intersecting streets and stay outside traffic lanes',()=>{
+  const cross:StreetSegment={id:'cross-signals',ax:30,az:-30,bx:30,bz:30,dx:0,dz:1,width:8,length:60};
+  const roads=[visualStreet,cross];
+  const signals=junctionSignals(roads,()=>true,4);
+  assert.equal(signals.length,4);
+  assert.ok(signals.every(p=>roads.every(s=>streetDistance(s,p.x,p.z)>s.width/2)));
+  assert.equal(junctionSignals([visualStreet],()=>true,4).length,0);
+  assert.equal(junctionSignals(roads,()=>false,4).length,0);
+  assert.equal(junctionSignals(roads,()=>true,2).length,2);
+});
+
+import {distanceToCityTile,retainedCityTiles,cityDetailVisible} from './cityStreamingBudget';
+test('city tile distance uses real bounds and handles negative coordinates',()=>{
+  assert.equal(distanceToCityTile('-1_0',-10,40),0);
+  assert.equal(distanceToCityTile('0_0',-10,40),10);
+  assert.ok(Math.abs(distanceToCityTile('0_0',-3,-4)-5)<1e-8);
+});
+test('city streaming retention is bounded and always keeps requested tiles',()=>{
+  const wanted=['0_0','1_0'],resident=['0_0','1_0','-1_0','0_1','-2_0','99_99'];
+  const keep=retainedCityTiles(wanted,resident,1,1,2);
+  assert.equal(keep.size,4);
+  assert.ok(wanted.every(k=>keep.has(k)));
+  assert.ok(keep.has('-1_0'));
+  assert.ok(!keep.has('99_99'));
+  assert.deepEqual([...retainedCityTiles(wanted,resident,1,1,0)],wanted);
+});
+test('near city details use hysteresis to avoid flicker on a distance boundary',()=>{
+  assert.equal(cityDetailVisible(240,false,false),false);
+  assert.equal(cityDetailVisible(240,true,false),true);
+  assert.equal(cityDetailVisible(270,true,false),false);
+  assert.equal(cityDetailVisible(300,false,true),true);
+});
+
+import {facadeVariant,facadePhase,FACADE_SPANS} from './architectureLayout';
+test('architecture variants preserve style families and atlas bounds',()=>{
+  for(let i=0;i<80;i++){
+    const id='building-'+i;
+    for(const [style,base] of [['glass_tower',0],['art_deco',2],['brick_midrise',4]] as const){
+      const variant=facadeVariant(style,id);
+      assert.ok(variant===base||variant===base+1);
+      assert.ok(FACADE_SPANS[variant].every(n=>n>0));
+    }
+    const phase=facadePhase(id,2),shop=facadePhase(id,2,true);
+    assert.ok(phase.u>=0&&phase.u<1&&Number.isInteger(phase.u*8));
+    assert.ok(phase.v>=0&&phase.v<1&&Number.isInteger(phase.v*8));
+    assert.ok(Number.isInteger(shop.u*4)&&shop.v===0);
+    assert.deepEqual(phase,facadePhase(id,2));
+  }
+  assert.ok(new Set(Array.from({length:80},(_,i)=>facadePhase('building-'+i,0).u)).size>1);
+});
+
+import {trafficRoute,sampleTrafficRoute,trafficRouteClear,trafficTargetSpeed} from './trafficRoutes';
+test('traffic routes follow connected segments, avoid reversing and validate joins',()=>{
+  const next:StreetSegment={id:'next',ax:60,az:0,bx:100,bz:0,dx:1,dz:0,width:8,length:40};
+  const turn:StreetSegment={id:'turn',ax:100,az:0,bx:100,bz:40,dx:0,dz:1,width:8,length:40};
+  const disconnected:StreetSegment={id:'elsewhere',ax:300,az:0,bx:340,bz:0,dx:1,dz:0,width:8,length:40};
+  const route=trafficRoute(visualStreet,true,[visualStreet,next,turn,disconnected],()=>true)!;
+  assert.deepEqual(route.segments,['test','next','turn']);
+  assert.ok(route.length>100);
+  assert.deepEqual(sampleTrafficRoute(route,0),sampleTrafficRoute(route,-10));
+  assert.deepEqual(sampleTrafficRoute(route,route.length),sampleTrafficRoute(route,route.length+10));
+  assert.equal(trafficRouteClear(route,(x)=>x<85),false);
+  const blocked=trafficRoute(visualStreet,true,[visualStreet,next],(x)=>x<57)!;
+  assert.equal(blocked.segments.length,1);
+});
+test('traffic slows for a vehicle directly ahead but ignores adjacent and trailing traffic',()=>{
+  assert.equal(trafficTargetSpeed(0,0,0,7,[{x:0,z:4}]),0);
+  assert.equal(trafficTargetSpeed(0,0,0,7,[{x:4,z:4},{x:0,z:-4}]),7);
+  const reduced=trafficTargetSpeed(0,0,0,7,[{x:0,z:9}]);
+  assert.ok(reduced>0&&reduced<7);
+});
+
+import {citySoundMix,pedestrianYield,mayRecycleTraffic} from './cityImmersion';
+import {extendTrafficRoute} from './trafficRoutes';
+test('traffic extension joins the same lane without teleporting or reversing',()=>{
+  const next:StreetSegment={id:'ext-next',ax:60,az:0,bx:100,bz:0,dx:1,dz:0,width:8,length:40};
+  const initial=trafficRoute(visualStreet,true,[visualStreet],()=>true)!;
+  const extension=extendTrafficRoute(initial,[visualStreet,next],()=>true)!;
+  assert.ok(extension);
+  const before=sampleTrafficRoute(initial,initial.length),after=sampleTrafficRoute(extension,0);
+  assert.ok(Math.hypot(before.x-after.x,before.z-after.z)<.01);
+  assert.ok(extension.length>30);
+  assert.equal(extendTrafficRoute(initial,[visualStreet],()=>true),null);
+  assert.equal(extendTrafficRoute(initial,[visualStreet,next],x=>x<55),null);
+});
+test('ambient city mix falls away with altitude and rain is weather-dependent',()=>{
+  assert.ok(citySoundMix(80,false,false).street<citySoundMix(0,false,false).street);
+  assert.equal(citySoundMix(0,false,false).rain,0);
+  assert.ok(citySoundMix(0,true,false).rain>0);
+  assert.ok(citySoundMix(0,false,true).street<citySoundMix(0,false,false).street);
+});
+test('pedestrians yield only to a nearby fast moving ground-level hero',()=>{
+  assert.equal(pedestrianYield(2,0,8),0);
+  assert.equal(pedestrianYield(2,8,8),1);
+  assert.equal(pedestrianYield(2,0,1),1);
+  assert.ok(pedestrianYield(4,0,8)>0&&pedestrianYield(4,0,8)<1);
+});
+test('finished traffic is recycled only away from the nearby player',()=>{
+  assert.equal(mayRecycleTraffic(.1,.1,110),true);
+  assert.equal(mayRecycleTraffic(.1,.1,10),false);
+  assert.equal(mayRecycleTraffic(2,.1,110),false);
+});
+
+import {surfaceProfile,insideCrossStreet} from './citySurfaceLayout';
+test('surface profiles distinguish terrain and building density',()=>{
+  assert.equal(surfaceProfile([],0,.4),'waterfront');
+  assert.equal(surfaceProfile([], .4,0),'green');
+  assert.equal(surfaceProfile(Array.from({length:10},()=>({minY:0,maxY:100})),0,0),'highrise');
+  assert.equal(surfaceProfile([{minY:10,maxY:30}],0,0),'neighbourhood');
+});
+test('road markings avoid crossing roads but not parallel road segments',()=>{
+  const cross:StreetSegment={id:'cross-surface',ax:30,az:-30,bx:30,bz:30,dx:0,dz:1,width:8,length:60};
+  assert.equal(insideCrossStreet(30,2,1,0,[cross]),true);
+  assert.equal(insideCrossStreet(10,2,1,0,[cross]),false);
+  assert.equal(insideCrossStreet(30,2,0,1,[cross]),false);
+});
+
+import {indexShoreEdges} from './shorelineLayout';
+test('shoreline edges split cleanly at tile boundaries and preserve total length',()=>{
+  const indexed=indexShoreEdges({v:1,rings:[[250,10,270,10,270,30,250,30]]});
+  assert.ok(indexed.has('0_0')&&indexed.has('1_0'));
+  const all=[...indexed.values()].flat();
+  assert.ok(all.every(e=>Math.hypot(e.bx-e.ax,e.bz-e.az)<=8.001));
+  const total=all.reduce((n,e)=>n+Math.hypot(e.bx-e.ax,e.bz-e.az),0);
+  assert.ok(Math.abs(total-80)<.001);
+});
+
+test('indexed land sampling matches polygon membership across row boundaries',()=>{
+  const sampler=createLandSampler({v:1,rings:[[-100,-100,100,-100,100,100,-100,100],[200,-300,300,-300,300,300,200,300]]});
+  for(let x=-140;x<=340;x+=13)for(let z=-340;z<=340;z+=17){
+    const expected=(x>=-100&&x<100&&z>=-100&&z<100)||(x>=200&&x<300&&z>=-300&&z<300);
+    assert.equal(sampler(x,z),expected);
+  }
+});
+
+import {createLandSampler} from './manhattanTerrain';
+
 
 test('phase 2: aerial steering cannot create unlimited speed',()=>{
   const city=generateCityLayout();city.buildings=[];city.worldHalfSize=10000;
