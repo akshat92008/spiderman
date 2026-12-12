@@ -7,7 +7,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { SuitId } from '../game/types';
 import { transferTexturedSurface } from './suitSkinTransfer';
-import { cacheImportedTargetPose, isUploadedClip, retargetUploadedToSuit, retargetUploadedClip, UPLOADED_FBX, UPLOADED_UAL2 } from './uploadedTraversal';
+import { cacheImportedTargetPose, isUploadedClip, retargetUploadedToSuit, retargetUploadedClip, prepareRetargetSource, UPLOADED_FBX, UPLOADED_UAL2 } from './uploadedTraversal';
 import { BRAND_NEW_DAY_DIR, parseBrandNewDay, nativeHeavyClips, standardizeHeavyMaterials } from './heavyHeroAssets';
 import { resolveHeavyClip } from '../game/heavyHeroMotion';
 import { NYC_GLB_OFFSET_X, NYC_GLB_OFFSET_Z } from '../game/nycBuildingsData';
@@ -258,6 +258,7 @@ export async function loadSpiderManAssets(
   })();
 
   void streamUploadedTraversal(model, (name, clip) => { clips[name] = clip; onClipLoaded?.(name, clip); });
+  void (async()=>{for(const [key,donor] of Object.entries({walk:'walk',sprint:'sprint',importedHit:'hit'})){const clip=await polishClip(donor,model);if(clip&&!clips[key]){clips[key]=clip;onClipLoaded?.(key,clip);}}})();
   return {
     model,
     clips,
@@ -302,6 +303,29 @@ async function streamUploadedTraversal(target: THREE.Group, publish: (name:strin
   finally{if(source)disposeDonor(source);}
 }
 
+// Lazy, shared donor parsing. Only rotation tracks and rest snapshots survive.
+const polishDonors=new Map<string,Promise<ReturnType<typeof prepareRetargetSource>|null>>();
+let polishManifest:Promise<Set<string>>|undefined;
+function availablePolish(){
+ return polishManifest??=(async()=>{
+   try{const r=await fetch('/models/animation-polish/manifest.json',{signal:AbortSignal.timeout(5000)});if(!r.ok)return new Set<string>();const j=await r.json();return new Set<string>(j.schema===1&&Array.isArray(j.files)?j.files.map((x:{key:string})=>x.key):[]);}catch{return new Set<string>();}
+ })();
+}
+async function polishClip(name:string,target:THREE.Object3D):Promise<THREE.AnimationClip|undefined>{
+ if(!(await availablePolish()).has(name))return;
+ let job=polishDonors.get(name);
+ if(!job){job=(async()=>{try{
+   const f=await loadFbxAsync('/models/animation-polish/'+name+'.fbx');
+   const clip=f.animations[0];const result=clip?prepareRetargetSource(clip,f):null;
+   f.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();}if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});
+   return result;
+ }catch{return null;}})();polishDonors.set(name,job);}
+ const mapped=(await job)?.(target);if(mapped){mapped.name=name;return mapped;}return undefined;
+}
+async function addPolishClips(target:THREE.Object3D,clips:Record<string,THREE.AnimationClip>,spec:Record<string,string>){
+ cacheImportedTargetPose(target);
+ for(const [key,donor] of Object.entries(spec)){if(clips[key])continue;const c=await polishClip(donor,target);if(c)clips[key]=c;}
+}
 export interface BossModelBundle {
   model: THREE.Group;
   mixer: THREE.AnimationMixer | null;
@@ -522,6 +546,7 @@ export async function loadGangsterTemplate(castShadows: boolean): Promise<EnemyT
       console.warn('Gangster animation unavailable:', key, error);
     }
   }));
+  await addPolishClips(template.template,clips,{cover:'cover',coverWalk:'coverWalk',hit:'hit'});
   template.clips = clips;
   reportAsset('gangster', clips.idle && clips.aim ? 'ready' : 'error', 'Gangster 2255 · ' + Object.keys(clips).length + ' matched rifle animations' + (clips.idle && clips.aim ? '' : ' (idle/aim missing)'));
   return template;
@@ -998,6 +1023,7 @@ export interface NpcTemplateItem {
   clips: THREE.AnimationClip[];
   walkClip?: THREE.AnimationClip;
   idleClip?: THREE.AnimationClip;
+  runClip?: THREE.AnimationClip;
 }
 
 export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplateItem[]> {
@@ -1035,11 +1061,13 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
       let idle=animations.find(c=>/idle|stand/i.test(c.name)&&c.duration>0);
       if(!walk){const clip=await shared('walk');if(clip)walk=retargetClipToRig(clip,scene)??undefined;}
       if(!idle){const clip=await shared('idle');if(clip)idle=retargetClipToRig(clip,scene)??undefined;}
+      const run=animations.find(c=>/run|sprint|jog/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name)&&c.duration>0)??await polishClip('run',scene);
       out.push({
         kind:s.kind,group:normalizeCharacterModel(scene,1.78,Math.PI),
         clips:animations.map(stripRootHorizontalMotion),
         walkClip:walk?stripRootHorizontalMotion(walk):undefined,
-        idleClip:idle?stripRootHorizontalMotion(idle):undefined
+        idleClip:idle?stripRootHorizontalMotion(idle):undefined,
+        runClip:run?stripRootHorizontalMotion(run):undefined
       });
     } catch {
       // Non-fatal fallback
@@ -1056,7 +1084,8 @@ export async function loadMissionCivilian(castShadows:boolean):Promise<NpcTempla
  if(!meshCount(scene))throw Error('Mission citizen mesh is empty');
  scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=castShadows;o.receiveShadow=true;o.frustumCulled=!(o instanceof THREE.SkinnedMesh);}});
  const clips=animations.map(stripRootHorizontalMotion);
- return {kind:'citizen',group:normalizeCharacterModel(scene,1.78,Math.PI),clips,
+ const run=clips.find(c=>/run|sprint|jog/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name))??await polishClip('run',scene);
+ return {kind:'citizen',group:normalizeCharacterModel(scene,1.78,Math.PI),clips,runClip:run?stripRootHorizontalMotion(run):undefined,
   walkClip:clips.find(c=>/walk|locomotion/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name)&&c.duration>0),
   idleClip:clips.find(c=>/idle|stand/i.test(c.name)&&c.duration>0)};
 }
@@ -1109,6 +1138,7 @@ export async function loadMeshyEnemyTemplate(kind:'tactical'|'quilted'|'brawler'
     }
     if(tracks.length>=8)clips[key]=new THREE.AnimationClip(key,source.duration,tracks);
   }
+  await addPolishClips(template,clips,kind==='brawler'?{hit:'hit'}:{cover:'cover',coverWalk:'coverWalk',hit:'hit'});
   if(!clips.idle||!clips.walk||!clips.aim)throw new Error(kind+' incomplete animation binding');
   return {template,clips,cloneInstance:()=>{
     const group=SkeletonUtils.clone(template) as THREE.Group;
