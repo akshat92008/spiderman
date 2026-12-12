@@ -37,6 +37,7 @@ import {
 import { CityLayout, getSupportHeightAt, raycastCity } from './cityData';
 import { GRAVITY } from './physics';
 import { bossPattern,bossAttackCrossed,bossRecoveryDamage } from './bossPatterns';
+import {attackContactFraction,shieldFacesAttacker,squadAttackAllowed,squadOrbit,sameElevation} from './combatPolish';
 import { planStreetPatrol, distanceXZ } from './streetPatrol';
 import { stepCampaignOperations,type CampaignProgress } from './campaignOperations';
 import {
@@ -858,20 +859,20 @@ export function stepCombatAndAI(
     const target = acquireCombatTarget(player, world, input.cameraYaw, 14, city);
     if (target) {
       if (target.kind === 'boss' && bossVulnerable(target.boss) && (target.boss.finisherReady || player.focus >= 60)) {
-        triggerFinisherOnBoss(player, target.boss, world, events);
+        triggerFinisherOnBoss(player, target.boss, world, city, events);
       } else if (target.kind === 'enemy' && player.focus >= 50) {
-        triggerFinisherOnEnemy(player, target.enemy, world, events);
+        triggerFinisherOnEnemy(player, target.enemy, world, city, events);
       }
     }
   }
 
   // --- 2. PLAYER 6-GADGET ARSENAL / WEB PULL / CRATE THROW (Q key) ---
-  if (input.webAttackPressed) {
+  if (input.webAttackPressed && !(player.attackState.active&&player.attackState.type==='finisher')) {
     handleWebAttackOrPull(player, world, input, events);
   }
 
   // --- 3. PLAYER MELEE COMBAT (Left Click — Contextual Light/Heavy/Uppercut/Air/Slam/Web-Strike) ---
-  if (player.attackBufferTimer > 0 && (!player.attackState.active || player.attackState.timer > player.attackState.duration * 0.62)) {
+  if (player.attackBufferTimer > 0 && (!player.attackState.active || (player.attackState.type!=='finisher'&&player.attackState.timer > player.attackState.duration * 0.62))) {
     player.attackBufferTimer = 0;
     startPlayerMeleeAttack(player, world, input, city, events);
   }
@@ -1229,6 +1230,22 @@ function stepPlayerActiveAttack(
   const atk = player.attackState;
   atk.timer += dt;
 
+  if(atk.type==='finisher'){
+    if(!atk.hitApplied&&atk.timer>=atk.duration*attackContactFraction('finisher')){
+      atk.hitApplied=true;
+      const target=atk.targetId==='boss'?world.boss:world.enemies.find(e=>e.id===atk.targetId);
+      const valid=target&&target.hp>0&&distVec3(player.position,target.position)<(atk.targetId==='boss'?5.5:3.8)&&unobstructed(chest(player.position),chest(target.position),city);
+      if(valid&&target){
+        const impact={...target.position};
+        if(atk.targetId==='boss'){
+          const b=world.boss;if(bossVulnerable(b)){const final=b.finisherReady;applyDamageToBoss(b,final?b.hp+100:120,player,world,true,events);player.hp=Math.min(player.maxHp,player.hp+20);events.push({type:'finisher',position:impact,intensity:2,label:final?'FINAL TAKEDOWN!':'EXO-BREAKER FINISHER!'});}
+        }else{const e=target as EnemyState;e.shieldActive=false;applyDamageToEnemy(e,e.maxHp+50,player,world,true,events);player.hp=Math.min(player.maxHp,player.hp+15);events.push({type:'finisher',position:impact,intensity:1.6,label:'ARACHNID FINISHER!'});}
+        world.hitstopTimer=.085;world.cameraTrauma=Math.min(1,world.cameraTrauma+.52);
+      }
+    }
+    if(atk.timer>=atk.duration)atk.active=false;
+    return;
+  }
   // Ground slam waits until landing
   if (atk.type === 'ground_slam') {
     if (!atk.hitApplied && player.grounded) {
@@ -1239,7 +1256,7 @@ function stepPlayerActiveAttack(
         type: 'heavy_hit',
         position: { ...player.position },
         intensity: 1.6,
-        label: 'GROUND SLAM',
+        label: 'GROUND SLAM', radius:8.5,
       });
 
       // AoE shockwave damage + knock-up to all nearby enemies & boss
@@ -1247,7 +1264,7 @@ function stepPlayerActiveAttack(
         const e = world.enemies[i];
         if (e.aiState === 'ko') continue;
         const d = distVec3(player.position, e.position);
-        if (d < 8.5) {
+        if (d < 8.5 && unobstructed(chest(player.position),chest(e.position),city)) {
           applyDamageToEnemy(e, 34, player, world, true, events);
           if (e.hp <= 0) continue;
           e.velocity.y = 11.5;
@@ -1255,7 +1272,7 @@ function stepPlayerActiveAttack(
           e.shieldActive = false;
         }
       }
-      if (world.boss.active && distVec3(player.position, world.boss.position) < 9.5) {
+      if (world.boss.active && distVec3(player.position, world.boss.position) < 9.5 && unobstructed(chest(player.position),chest(world.boss.position),city)) {
         applyDamageToBoss(world.boss, 42, player, world, true, events);
       }
     }
@@ -1272,7 +1289,7 @@ function stepPlayerActiveAttack(
     if (target && target.hp>0 && distVec3(player.position,target.position)>4.4) return;
   }
   // Active hit window at ~38% of animation
-  if (!atk.hitApplied && atk.timer >= atk.duration * 0.36) {
+  if (!atk.hitApplied && atk.timer >= atk.duration * attackContactFraction(atk.type)) {
     atk.hitApplied = true;
     const isHeavy =
       atk.type === 'light_4' ||
@@ -1333,7 +1350,7 @@ function stepPlayerActiveAttack(
 
       hitSomething = true;
       // Shielded Enforcer blocks light front attacks unless webbed, launched, or hit with heavy/uppercut/perfect dodge
-      if (e.shieldActive && !isHeavy && e.aiState !== 'webbed' && player.perfectDodgeTimer <= 0) {
+      if (e.shieldActive && !isHeavy && e.aiState !== 'webbed' && player.perfectDodgeTimer <= 0 && shieldFacesAttacker(e,player.position)) {
         e.hitFlashTimer = 0.08;
         e.staggerTimer = 0.15;
         player.velocity.x = -fwd.x * 5;
@@ -1641,80 +1658,27 @@ function handleWebAttackOrPull(
   });
 }
 
-function triggerFinisherOnEnemy(
-  player: PlayerState,
-  enemy: EnemyState,
-  world: WorldCombatState,
-  events: CombatEvent[]
-): void {
-  player.focus = Math.max(0, player.focus - 50);
-  player.invulnTimer = 0.85;
-  player.hp = Math.min(player.maxHp, player.hp + 15); // Heroic heal on finisher!
-  const toE = normalizeVec3(subVec3(enemy.position, player.position));
-  player.position.x = enemy.position.x - toE.x * 1.4;
-  player.position.z = enemy.position.z - toE.z * 1.4;
-  player.position.y = enemy.position.y;
-  player.yaw = yawFromDir(toE.x, toE.z);
-
-  player.attackState = {
-    active: true,
-    type: 'finisher',
-    timer: 0,
-    duration: 0.62,
-    hitApplied: true,
-    comboStep: 0,
-    comboResetTimer: 2,
-    targetId: enemy.id,
-  };
-
-  enemy.shieldActive = false;
-  applyDamageToEnemy(enemy, enemy.maxHp + 50, player, world, true, events);
-  world.hitstopTimer = 0.08;
-  world.cameraTrauma = Math.min(1, world.cameraTrauma + 0.65);
-  events.push({
-    type: 'finisher',
-    position: { ...enemy.position },
-    intensity: 1.6,
-    label: 'ARACHNID FINISHER!',
-  });
+function beginFinisher(player:PlayerState,target:EnemyState|BossState,world:WorldCombatState,city:CityLayout,cost:number,boss:boolean):boolean{
+ const p=player.position,t=target.position;
+ if(!sameElevation(p,t,2.5)||(!boss&&distVec3(p,t)>6.5)||(boss&&distVec3(p,t)>8))return false;
+ const dir=normalizeVec3({x:t.x-p.x,y:0,z:t.z-p.z});const gap=boss?2.6:1.7;
+ const candidate={x:t.x-dir.x*gap,y:p.y,z:t.z-dir.z*gap};
+ const ground=Math.max(city.groundHeightAt?.(candidate.x,candidate.z)??0,getSupportHeightAt(candidate.x,candidate.z,p.y,player.radius,city.buildings));
+ if(Math.abs(ground-p.y)>1.2||!unobstructed(chest(p),chest(candidate),city)||!unobstructed(chest(candidate),chest(t),city))return false;
+ // Avoid a snap through geometry; only move when already in a clear close-range corridor.
+ player.position={...candidate,y:ground};player.velocity=vec3();player.swing.active=false;player.webZip.active=false;player.wall.active=false;player.dodging=false;
+ player.yaw=yawFromDir(dir.x,dir.z);player.focus=Math.max(0,player.focus-cost);
+ player.invulnTimer=Math.max(player.invulnTimer,boss?1.12:.92);
+ player.attackState={active:true,type:'finisher',timer:0,duration:boss?.96:.78,hitApplied:false,comboStep:0,comboResetTimer:2,targetId:boss?'boss':(target as EnemyState).id};
+ return true;
 }
-
-function triggerFinisherOnBoss(
-  player: PlayerState,
-  boss: BossState,
-  world: WorldCombatState,
-  events: CombatEvent[]
-): void {
-  player.focus = Math.max(0, player.focus - 60);
-  player.invulnTimer = 1.0;
-  player.hp = Math.min(player.maxHp, player.hp + 20);
-  const toB = normalizeVec3(subVec3(boss.position, player.position));
-  player.position.x = boss.position.x - toB.x * 2.2;
-  player.position.z = boss.position.z - toB.z * 2.2;
-  player.yaw = yawFromDir(toB.x, toB.z);
-
-  player.attackState = {
-    active: true,
-    type: 'finisher',
-    timer: 0,
-    duration: 0.72,
-    hitApplied: true,
-    comboStep: 0,
-    comboResetTimer: 2,
-    targetId: 'boss',
-  };
-
-  const finalTakedown=boss.finisherReady;
-  const dmg = finalTakedown ? boss.hp + 100 : 120;
-  applyDamageToBoss(boss, dmg, player, world, true, events);
-  world.hitstopTimer = 0.09;
-  world.cameraTrauma = Math.min(1, world.cameraTrauma + 0.85);
-  events.push({
-    type: 'finisher',
-    position: { ...boss.position },
-    intensity: 2.0,
-    label: finalTakedown ? 'FINAL TAKEDOWN!' : 'EXO-BREAKER FINISHER!',
-  });
+function triggerFinisherOnEnemy(player:PlayerState,enemy:EnemyState,world:WorldCombatState,city:CityLayout,events:CombatEvent[]):void{
+ if(!beginFinisher(player,enemy,world,city,50,false))return;
+ enemy.hasAttackToken=false;enemy.aimTarget=null;enemy.telegraphProgress=0;enemy.aiState='stagger';enemy.staggerTimer=.85;enemy.velocity=vec3();
+}
+function triggerFinisherOnBoss(player:PlayerState,boss:BossState,world:WorldCombatState,city:CityLayout,events:CombatEvent[]):void{
+ if(!beginFinisher(player,boss,world,city,60,true))return;
+ boss.action='staggered';boss.staggerTimer=Math.max(boss.staggerTimer,.9);boss.telegraphType='none';boss.telegraphProgress=0;
 }
 
 function applyDamageToEnemy(
@@ -2464,8 +2428,8 @@ function stepEnemiesAI(
 
     if (e.aiState === 'stagger' || e.aiState === 'launched') {
       e.staggerTimer -= dt;
-      e.position.x += e.velocity.x * dt;
-      e.position.z += e.velocity.z * dt;
+      const displaced={...e.position,x:e.position.x+e.velocity.x*dt,z:e.position.z+e.velocity.z*dt};
+      if(unobstructed(chest(e.position),chest(displaced),city)){e.position.x=displaced.x;e.position.z=displaced.z;}else{e.velocity.x=0;e.velocity.z=0;}
       e.velocity.x = damp(e.velocity.x, 0, 6, dt);
       e.velocity.z = damp(e.velocity.z, 0, 6, dt);
       if (e.staggerTimer <= 0 && e.aiState === 'stagger') {
@@ -2627,6 +2591,14 @@ function stepEnemiesAI(
       }
     }
 
+    const bossPressure=world.boss.active&&horizDistVec3(world.boss.position,player.position)<16&&world.boss.action!=='staggered'&&world.boss.action!=='defeated';
+    const canAttack=squadAttackAllowed(e,world.enemies,bossPressure);
+    // Enemies without an attack slot reposition instead of crowding the hero.
+    if(wantsAttack&&!canAttack&&e.archetype!=='marksman'){moveVec=squadOrbit(e,player.position,i);wantsAttack=false;}
+    // Ranged enemies with blocked line of sight search laterally for a clear angle.
+    if(e.archetype==='marksman'&&hDist<24&&!unobstructed(chest(e.position),chest(player.position),city)){
+      const sign=i%2===0?1:-1;moveVec={x:-dirToPlayer.z*sign*spec.speed,y:0,z:dirToPlayer.x*sign*spec.speed};wantsAttack=false;
+    }
     // Soft enemy-enemy separation so crowds never stack into one blob
     for (let j = 0; j < world.enemies.length; j++) {
       if (i === j) continue;
@@ -2648,7 +2620,7 @@ function stepEnemiesAI(
     if(unobstructed(chest(e.position),chest(nextZ),city)) e.position.z=nextZ.z;
 
     // Request an attack token before entering windup telegraph
-    if (wantsAttack && e.attackCooldown <= 0 && activeTokens < MAX_TOKENS && unobstructed(chest(e.position),chest(player.position),city)) {
+    if (wantsAttack && e.attackCooldown <= 0 && activeTokens < MAX_TOKENS && canAttack && unobstructed(chest(e.position),chest(player.position),city)) {
       e.hasAttackToken = true;
       activeTokens++;
       e.aiState = 'windup';

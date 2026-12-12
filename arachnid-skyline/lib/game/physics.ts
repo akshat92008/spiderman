@@ -825,7 +825,7 @@ export function stepPlayerPhysics(
   }
 
   // --- 3. DODGE ROLL / AERIAL EVADE (Alt) ---
-  if (player.dodgeBufferTimer > 0 && !player.dodging && !player.swing.active) {
+  if (player.dodgeBufferTimer > 0 && !player.dodging && !player.swing.active && !(player.attackState.active&&player.attackState.type==='finisher'&&!player.attackState.hitApplied)) {
     player.dodgeBufferTimer = 0;
     player.dodging = true;
     player.dodgeTimer = 0.34;

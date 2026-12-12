@@ -1094,3 +1094,26 @@ test('side story witness remains in place when the player leaves the escort corr
  for(let i=0;i<120&&r.stage==='active';i++){p.position={...r.escort!};tickSideActivity(w,r,p,city,.1,createEnemy);}
  assert.equal(r.stage,'completed');
 });
+
+import {attackContactFraction,shieldFacesAttacker,squadAttackAllowed,finisherView} from './combatPolish';
+test('level 4: finisher waits for contact, applies one KO and spends focus once',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const world=createInitialCombatWorld(city,'freeswing');world.boss.active=false;
+ const e=createEnemy('finish-target','thug',{x:0,y:0,z:-2},'test');world.enemies=[e];
+ const p=createInitialPlayerState({x:0,y:0,z:0},0);p.focus=100;
+ const events:CombatEvent[]=[];
+ stepCombatAndAI(p,world,makeInput({finisherPressed:true}),city,.016,events);
+ assert.equal(p.attackState.type,'finisher');assert.equal(e.hp,e.maxHp);assert.equal(p.focus,50);
+ for(let i=0;i<55;i++)stepCombatAndAI(p,world,makeInput(),city,.016,events);
+ assert.equal(e.hp,0);assert.equal(events.filter(e=>e.type==='finisher').length,1);
+});
+test('level 4: shield direction, squad role caps and attack contact timings',()=>{
+ const e=createEnemy('shield','enforcer',{x:0,y:0,z:0},'test');e.yaw=0;
+ assert.equal(shieldFacesAttacker(e,{x:0,y:0,z:-3}),true);
+ assert.equal(shieldFacesAttacker(e,{x:0,y:0,z:3}),false);
+ const m=createEnemy('m','marksman',{x:0,y:0,z:0},'test');m.hasAttackToken=true;m.aiState='windup';
+ const other=createEnemy('other','marksman',{x:1,y:0,z:0},'test');
+ assert.equal(squadAttackAllowed(other,[m],false),false);
+ assert.ok(attackContactFraction('finisher')>attackContactFraction('light_1'));
+ assert.equal(finisherView(0),0);assert.ok(finisherView(.5)>.99);
+});

@@ -21,6 +21,7 @@ import type {
 import { generateCityLayout, raycastCity, type CityLayout } from '../game/cityData';
 import { safeCameraPosition, gameplayFov,cameraFraming } from '../game/presentation';
 import {renderScaleStep} from '../game/renderBudget';
+import {finisherView} from '../game/combatPolish';
 import {
   createInitialPlayerState,
   getTraversalLabel,
@@ -1390,6 +1391,8 @@ export class GameEngine {
       }
 
       const previousPosition = this.cityScene.readyAt ? { ...this.player.position } : null;
+      const finishing=this.player.attackState.active&&this.player.attackState.type==='finisher';
+      if(finishing){input.moveX=0;input.moveZ=0;input.jumpPressed=false;input.jumpHeld=false;input.swingPressed=false;input.swingHeld=false;input.webZipPressed=false;input.dodgePressed=false;this.player.velocity.x=0;this.player.velocity.z=0;}
       stepPlayerPhysics(this.player, input, this.city, simDt, this._events);
       if (previousPosition && (!(this.cityScene.traversalReadyAt??this.cityScene.readyAt)?.(this.player.position) || (this.city.landAt && !this.city.landAt(this.player.position.x,this.player.position.z) && this.player.position.y<1.5))) {
         if(!(this.cityScene.traversalReadyAt??this.cityScene.readyAt)?.(this.player.position)){this.streamHoldFrames++;this.streamHoldSeconds+=dt;}
@@ -1730,7 +1733,8 @@ export class GameEngine {
 
     const isLargeHero = this.player.activeHero !== 'spiderman';
     const framing=cameraFraming(isLargeHero,isSwinging||this.player.isFlying,isDiving,isBoss,this.player.wall.active,speedMph);
-    const dist=framing.distance,heightOffset=framing.height;
+    const finisher=this.player.attackState.active&&this.player.attackState.type==='finisher'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches?finisherView(this.player.attackState.timer/this.player.attackState.duration):0;
+    const dist=framing.distance*(1-.18*finisher),heightOffset=framing.height;
 
     const sinY = Math.sin(this.camYaw);
     const cosY = Math.cos(this.camYaw);
@@ -1780,7 +1784,7 @@ export class GameEngine {
     this.camLook.y = damp(this.camLook.y, this._desiredLook.y, 16, dt);
     this.camLook.z = damp(this.camLook.z, this._desiredLook.z, 16, dt);
 
-    const targetFov = gameplayFov(speedMph,isDiving,inCombat);
+    const targetFov = gameplayFov(speedMph,isDiving,inCombat)-5*finisher;
     this.camFov = damp(this.camFov, targetFov, 7, dt);
     if (Math.abs(this.camera.fov - this.camFov) > 0.05) {
       this.camera.fov = this.camFov;
@@ -1792,7 +1796,7 @@ export class GameEngine {
 
     const targetRoll = isSwinging ? clamp(this.player.roll * 0.14, -0.09, 0.09) : 0;
     this.camRoll = damp(this.camRoll, targetRoll, 6, dt);
-    const shake = this.combatWorld.cameraTrauma * this.combatWorld.cameraTrauma;
+    const shake = window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:this.combatWorld.cameraTrauma * this.combatWorld.cameraTrauma;
     const shakeX = Math.sin(this.elapsed * 38) * 0.022 * shake;
     const shakeY = Math.cos(this.elapsed * 43) * 0.018 * shake;
     this.camera.rotation.z += this.camRoll + shakeX;
