@@ -981,10 +981,10 @@ test('polish: all replayable challenges place and complete their objectives on b
   const w=createInitialCombatWorld(city,'freeswing'),p=createInitialPlayerState(sideDistrict(city,activity.region),0);
   w.enemies=[];const run=startSideActivity(activity);
   for(let i=0;i<2400&&run.stage!=='completed'&&run.stage!=='failed';i++){
-   p.position={...(run.stage==='active'?run.route[run.index]??run.site:run.site??sideDistrict(city,activity.region))!};
+   p.position={...(run.stage==='active'?run.escort??run.route[run.index]??run.site:run.site??sideDistrict(city,activity.region))!};
    for(const e of w.enemies){e.hp=0;e.aiState='ko';}
    w.elapsedSec+=.1;
-   tickSideActivity(w,run,p,city,.1,createEnemy);
+   p.velocity={x:0,y:0,z:0};tickSideActivity(w,run,p,city,.1,createEnemy,makeInput({scanHeld:true}));
   }
   assert.equal(run.stage,'completed',activity.id+' blocked at '+run.stage);
  }
@@ -1069,4 +1069,26 @@ test('side story conversations alternate contact and hero without accumulating o
  w.commsQueue=[];queueSideStory(w,a,'brief');
  assert.equal(w.commsQueue[0].portrait,'tony');assert.equal(w.commsQueue[1].portrait,'hero');
  queueSideStory(w,a,'complete');assert.equal(w.commsQueue.length,2);assert.ok(w.commsQueue[0].id.endsWith('_complete_contact'));
+});
+
+test('story evidence cannot be collected simply by running through a cache',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const w=createInitialCombatWorld(city,'freeswing'),a=SIDE_STORY_MISSIONS[0],p=createInitialPlayerState(sideDistrict(city,a.region),0),r=startSideActivity(a);
+ tickSideActivity(w,r,p,city,.1,createEnemy);assert.ok(r.site);p.position={...r.site};tickSideActivity(w,r,p,city,.1,createEnemy);
+ assert.equal(r.stage,'active');p.position={...r.route[0]};
+ for(let i=0;i<30;i++)tickSideActivity(w,r,p,city,.1,createEnemy,makeInput());
+ assert.equal(r.index,0);
+ for(let i=0;i<21;i++)tickSideActivity(w,r,p,city,.1,createEnemy,makeInput({scanHeld:true}));
+ assert.equal(r.index,1);
+});
+test('side story witness remains in place when the player leaves the escort corridor',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const w=createInitialCombatWorld(city,'freeswing'),a=SIDE_STORY_MISSIONS.find(m=>m.id==='story_lizard_2')!,p=createInitialPlayerState(sideDistrict(city,a.region),0),r=startSideActivity(a);
+ tickSideActivity(w,r,p,city,.1,createEnemy);assert.ok(r.site);p.position={...r.site};tickSideActivity(w,r,p,city,.1,createEnemy);
+ assert.ok(r.escort&&r.exit);for(const e of w.enemies){e.hp=0;e.aiState='ko';}
+ const start={...r.escort};p.position={...start,x:start.x+30};
+ for(let i=0;i<20;i++)tickSideActivity(w,r,p,city,.1,createEnemy);
+ assert.deepEqual(r.escort,start);assert.equal(r.stage,'active');
+ for(let i=0;i<120&&r.stage==='active';i++){p.position={...r.escort!};tickSideActivity(w,r,p,city,.1,createEnemy);}
+ assert.equal(r.stage,'completed');
 });

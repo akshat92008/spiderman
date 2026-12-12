@@ -1419,7 +1419,7 @@ export class GameEngine {
       stepCombatAndAI(this.player, this.combatWorld, input, this.city, simDt, this._events);
       this.persistCampaignCheckpoint();
       if(this.mode==='freeswing'&&this.sideRun){
-        const r=this.sideRun;tickSideActivity(this.combatWorld,r,this.player,this.city,dt,createEnemy);
+        const r=this.sideRun;tickSideActivity(this.combatWorld,r,this.player,this.city,simDt,createEnemy,input);
         if(r.stage==='completed'&&!r.rewarded){
           const reward=recordSideResult(this.sideRecords,r.activity,r.elapsed);this.sideRecords=reward.records;r.medal=reward.medal;r.xp=reward.xp;r.rewarded=true;
           grantXp(this.combatWorld,reward.xp);this.combatWorld.score+=reward.xp*2;
@@ -1683,7 +1683,7 @@ export class GameEngine {
         civSaved.push(c.completed);
       }
     }
-    if(this.sideRun?.stage==='active'&&this.sideRun.activity.kind==='rescue'&&this.sideRun.site){civPositions.push(this.sideRun.site);civSaved.push(false);}
+    if(this.sideRun?.stage==='active'&&this.sideRun.activity.kind==='rescue'&&this.sideRun.site){civPositions.push(this.sideRun.escort??this.sideRun.site);civSaved.push(false);}
     const operation=this.combatWorld.campaignProgress;
     if(operation?.site&&!operation.finished&&this.combatWorld.mission.operation?.kind==='rescue'){civPositions.push(operation.escort??operation.site);civSaved.push(false);}
     this.actorsMgr.syncCivilians(civPositions, civSaved, this.elapsed,this.player.position);
