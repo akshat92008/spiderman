@@ -11,7 +11,7 @@ function readGlbRig(file:string){
  const b=readFileSync(file),doc=JSON.parse(b.subarray(20,20+b.readUInt32LE(12)).toString());
  const joints=new Set<number>((doc.skins??[]).flatMap((s:any)=>s.joints??[]));
  const nodes:THREE.Object3D[]=(doc.nodes??[]).map((n:any,i:number)=>{
-   const o=joints.has(i)?new THREE.Bone():new THREE.Group();o.name=n.name??'node_'+i;
+   const o=joints.has(i)?new THREE.Bone():new THREE.Group();o.name=THREE.PropertyBinding.sanitizeNodeName(n.name??'node_'+i);
    if(n.matrix)new THREE.Matrix4().fromArray(n.matrix).decompose(o.position,o.quaternion,o.scale);
    else{o.position.fromArray(n.translation??[0,0,0]);o.quaternion.fromArray(n.rotation??[0,0,0,1]);o.scale.fromArray(n.scale??[1,1,1]);}return o;
  });
