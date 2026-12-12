@@ -150,6 +150,10 @@ export function findWebAnchor(
     z: player.position.z,
   };
 
+  // Broad-phase once per ray fan: far-away tile buildings cannot block an 88m web ray.
+  const reach=MAX_WEB_ANCHOR_DIST;
+  const nearby=buildings.filter(b=>b.maxX>=origin.x-reach&&b.minX<=origin.x+reach&&b.maxZ>=origin.z-reach&&b.minZ<=origin.z+reach&&b.maxY>=origin.y&&b.minY<=origin.y+reach);
+  if(!nearby.length)return null;
   const fwd = forwardFromYaw(cameraYaw);
   const right = rightFromYaw(cameraYaw);
   const handSign = preferredHand === 'right' ? 1 : -1;
@@ -191,7 +195,7 @@ export function findWebAnchor(
         z: hz * cosEl,
       });
 
-      const hit = raycastCity(origin, dir, buildings, MAX_WEB_ANCHOR_DIST);
+      const hit = raycastCity(origin, dir, nearby, MAX_WEB_ANCHOR_DIST);
       if (!hit || !hit.building.isSwingable) continue;
       if (hit.distance < MIN_WEB_ANCHOR_DIST) continue;
 
@@ -1008,6 +1012,8 @@ export function stepPlayerPhysics(
       player.pitch = damp(player.pitch, clamp(player.velocity.y * 0.025, -0.45, 0.55), 8, dt);
 
       const col = resolveCityCollisions(player, city);
+      // Collision resolution can push the hero outside the rope sphere; release rather than pull through geometry.
+      if(player.grounded||distVec3(player.position,player.swing.anchor)>player.swing.ropeLength+.25)player.swing.active=false;
       // Smooth transition from swinging directly into wall running when brushing a skyscraper!
       if (col.hitWall && col.hitBuilding?.isClimbable && input.sprintHeld && player.position.y > player.groundY + 2.5) {
         player.swing.active = false;
