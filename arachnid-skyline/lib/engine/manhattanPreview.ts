@@ -82,7 +82,8 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     if(disposed)return;
     city.groundHeightAt=createTerrainSampler(dem as TerrainGrid);
     city.landAt=createLandSampler(outline as LandOutline);
-    city.spawnPos.y=city.groundHeightAt(city.spawnPos.x,city.spawnPos.z);
+    const ground=city.groundHeightAt;
+    for(const point of [city.spawnPos,city.bossArenaCenter,city.harborPlaza.center,city.crimeLocations.armoredHeist,city.crimeLocations.waterfrontHostage])point.y=ground(point.x,point.z);
     document.documentElement.dataset.manhattanTerrain='ready';
     let index:TileIndex;
     try{

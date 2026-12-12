@@ -92,6 +92,10 @@ try {
   if(await page.locator('html').getAttribute('data-manhattan-terrain')!=='ready')throw new Error('Source DEM not ready');
   console.log('NYC PREVIEW',await page.evaluate(()=>({coverage:document.documentElement.dataset.manhattanCoverage,buildings:document.documentElement.dataset.manhattanBuildings,resident:document.documentElement.dataset.manhattanResident})));
   await page.screenshot({path:'asset-verification/midtown-preview.png',timeout:60000});
+  await page.goto(base+'/?map=manhattan&autostart=1&mode=campaign',{waitUntil:'domcontentloaded',timeout:60000});
+  await page.waitForFunction(()=>document.documentElement.dataset.manhattanCampaign==='ready',{timeout:150000});
+  await page.screenshot({path:'asset-verification/nyc-campaign.png',timeout:60000});
+  console.log('NYC CAMPAIGN INITIALIZED');
 } finally {
   await writeFile('asset-verification/diagnostics.json', JSON.stringify({ state, media, diagnostics }, null, 2));
   await browser.close();

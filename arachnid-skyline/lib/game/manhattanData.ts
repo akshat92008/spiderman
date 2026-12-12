@@ -47,6 +47,11 @@ export function createManhattanPreviewLayout(): CityLayout {
     waterlineZ: 1024,
     spawnPos: { ...MANHATTAN_SPAWN },
     spawnYaw: 0,
+    // Surveyed open spaces from the pinned tile dataset. Gameplay locations are fictional.
+    parkRect:{minX:865,maxX:935,minZ:-935,maxZ:-865},
+    bossArenaCenter:{x:-840,y:9,z:84},
+    harborPlaza:{center:{x:-840,y:9,z:84},radius:45},
+    crimeLocations:{armoredHeist:{x:156,y:20.5,z:480},rooftopRaid:{x:227.5,y:106.4,z:269.6},waterfrontHostage:{x:-480,y:11.8,z:900}},
   };
 }
 

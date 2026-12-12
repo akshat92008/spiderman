@@ -500,3 +500,15 @@ test('Source DEM and shoreline match real Midtown spawn and building elevation d
   stepPlayerPhysics(player,makeInput(),city,1/60,[]);
   assert.equal(player.groundY,12);assert.equal(player.position.y,12);
 });
+
+
+test('NYC campaign uses surveyed sites and DEM-adjusted ground encounters',()=>{
+  const city=createManhattanPreviewLayout();city.groundHeightAt=()=>12;
+  const world=createInitialCombatWorld(city,'campaign');
+  assert.equal(world.crimes.length,3);
+  assert.equal(world.enemies.filter(e=>e.crimeId!=='crime_rooftop').every(e=>e.position.y===12),true);
+  assert.equal(world.enemies.filter(e=>e.crimeId==='crime_rooftop').every(e=>e.position.y===city.crimeLocations.rooftopRaid.y),true);
+  const player=createInitialPlayerState(city.spawnPos,0);
+  const dest=jumpToStoryChapter(world,player,city,6);
+  assert.equal(dest.y,12.4);assert.equal(world.boss.kind,'hulk');assert.equal(world.boss.position.y,12);
+});

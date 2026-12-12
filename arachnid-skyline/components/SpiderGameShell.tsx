@@ -212,7 +212,7 @@ export default function SpiderGameShell() {
 
       {manhattanPreview && (
         <div className="fixed bottom-2 left-2 z-[100] bg-slate-950/90 text-white text-[11px] px-2 py-1 rounded">
-          NYC traversal preview · <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · <a className="underline" href="https://github.com/alexandriax/nycroam" target="_blank" rel="noreferrer">NYC Roam</a> · <a className="underline" href="/">Original campaign</a>
+          NYC map preview · <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · <a className="underline" href="https://github.com/alexandriax/nycroam" target="_blank" rel="noreferrer">NYC Roam</a> · <a className="underline" href="/">Original campaign</a>
         </div>
       )}
 
