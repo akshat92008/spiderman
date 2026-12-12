@@ -1199,6 +1199,7 @@ export class GameEngine {
       document.documentElement.dataset.nycHero=this.player.activeHero;
       document.documentElement.dataset.nycBoss=this.combatWorld.boss.active?this.combatWorld.boss.kind:'none';
       document.documentElement.dataset.nycChapter=String(this.combatWorld.mission.chapter);
+      document.documentElement.dataset.nycPatrolAlerts=String(this.combatWorld.streetPatrol?this.combatWorld.crimes.filter(c=>!c.completed).length:0);
       document.documentElement.dataset.nycBossModel=this.combatWorld.boss.active&&this.actorsMgr.isBossModelReady(this.combatWorld.boss.kind)?'ready':'waiting';
     }
 
@@ -1727,7 +1728,7 @@ export class GameEngine {
       bestScore: Math.max(this.bestScore, cw.score),
       elapsedSec: Math.round(cw.elapsedSec),
       mission: { ...cw.mission },
-      activeCrime: cw.mode === 'campaign' ? nearestCrime : null,
+      activeCrime: nearestCrime,
       boss: cw.boss.active
         ? {
             active: cw.boss.active,

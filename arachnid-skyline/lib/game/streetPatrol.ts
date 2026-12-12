@@ -13,10 +13,10 @@ const templates: ReadonlyArray<{title:string;subtitle:string;enemies:EnemyArchet
 ];
 export const PATROL_VARIANT_COUNT=templates.length;
 export const distanceXZ=(a:Vec3,b:Vec3)=>Math.hypot(a.x-b.x,a.z-b.z);
-export function streetIsClear(city:CityLayout,x:number,z:number,r=.65):boolean{
+export function streetIsClear(city:CityLayout,x:number,z:number,r=.65,buildings=city.buildings):boolean{
   if(city.landAt&&!city.landAt(x,z))return false;
   const y=city.groundHeightAt?.(x,z)??0;
-  return Number.isFinite(y)&&!city.buildings.some(b=>b.minY<y+2.5&&b.maxY>y+.1&&x+r>b.minX&&x-r<b.maxX&&z+r>b.minZ&&z-r<b.maxZ&&(!b.footprint||footprintOverlaps(x,z,r,b.footprint)));
+  return Number.isFinite(y)&&!buildings.some(b=>b.minY<y+2.5&&b.maxY>y+.1&&x+r>b.minX&&x-r<b.maxX&&z+r>b.minZ&&z-r<b.maxZ&&(!b.footprint||footprintOverlaps(x,z,r,b.footprint)));
 }
 export interface PatrolPlan {crime:CrimeEvent; spawns:{archetype:EnemyArchetype;position:Vec3}[]}
 export function planStreetPatrol(city:CityLayout,player:Vec3,sequence:number,occupied:Vec3[]):PatrolPlan|null{

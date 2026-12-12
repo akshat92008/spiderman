@@ -562,6 +562,9 @@ test('phase 3: free patrol generates local alerts and preserves campaign isolati
   const cleared=w.crimes[0];for(const e of w.enemies)if(e.crimeId===cleared.id){e.hp=0;e.aiState='ko';}
   stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
   assert.equal(w.mission.crimesCleared,1);assert.equal(w.boss.active,false);
+  w.elapsedSec+=3;stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
+  assert.ok(!w.crimes.some(c=>c.id===cleared.id));assert.equal(w.crimes.length,3);
+  assert.equal(w.mission.crimesCleared,1);
   assert.ok(w.enemies.length<=15);
   const campaign=createInitialCombatWorld(city,'campaign');
   stepCombatAndAI(p,campaign,makeInput(),city,1/60,[]);

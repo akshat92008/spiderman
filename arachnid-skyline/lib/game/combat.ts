@@ -85,6 +85,7 @@ export interface WorldCombatState {
   elapsedSec: number;
   patrolCycle: number;
   streetPatrol?: {sequence:number;completed:number;retryAt:number};
+  streetPatrolAttemptAt?: number;
   topSpeedMph: number;
   maxBlocksSwung: number;
 }
@@ -2578,12 +2579,14 @@ function stepCrimesAndMission(
   events: CombatEvent[]
 ): void {
     if (world.mode === 'freeswing' && city.mapKind === 'manhattan-preview' && !world.crimes.length && !city.activeStreets?.length) return;
-  if(world.mode==='freeswing'&&city.mapKind==='manhattan-preview'&&city.activeStreets?.length&&!world.streetPatrol&&world.mission.crimesCleared===0){
+  if(world.mode==='freeswing'&&city.mapKind==='manhattan-preview'&&city.activeStreets?.length&&!world.streetPatrol&&world.mission.crimesCleared===0&&world.elapsedSec>=(world.streetPatrolAttemptAt??0)){
+    world.streetPatrolAttemptAt=world.elapsedSec+3;
     const plans=[];
     for(let i=0;i<3;i++){const plan=planStreetPatrol(city,player.position,i,plans.map(p=>p.crime.location));if(plan)plans.push(plan);else break;}
     if(plans.length===3){
       world.streetPatrol={sequence:3,completed:0,retryAt:0};
       world.crimes=plans.map(p=>p.crime);
+      world.projectiles=[];
       world.enemies=plans.flatMap(p=>p.spawns.map((s,i)=>createEnemy(p.crime.id+'_'+i,s.archetype,s.position,p.crime.id)));
     }
   }

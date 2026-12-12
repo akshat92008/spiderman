@@ -448,10 +448,10 @@ export default function GameHUD({
             </div>
             <div className="text-xs text-slate-200 truncate">{hud.mission.objective}</div>
             {hud.activeCrime &&
-              (hud.mission.stage === 'stop_crimes' || hud.mission.stage === 'harbor_siege') && (
+              (hud.mission.stage === 'stop_crimes' || hud.mission.stage === 'harbor_siege' || hud.mode==='freeswing') && (
                 <div className="text-[11px] font-mono-tabular text-amber-300 mt-0.5">
                   {hud.activeCrime.title} · {hud.activeCrime.distanceM}m ·{' '}
-                  {hud.activeCrime.enemiesRemaining} Hostiles
+                  {hud.activeCrime.enemiesRemaining} Hostiles{hud.mode==='freeswing'?' · '+hud.mission.crimesCleared+' cleared':''}
                 </div>
               )}
           </div>
