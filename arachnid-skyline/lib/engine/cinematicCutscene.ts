@@ -92,6 +92,8 @@ export class BossCinematicDirector {
   private readonly outCamPos = new THREE.Vector3();
   private readonly outCamLook = new THREE.Vector3();
 
+  public reset():void{this.active=false;this.timer=0;this.waitTimer=0;this.impactFired=false;}
+
   public isActive(): boolean {
     return this.active;
   }
@@ -102,7 +104,7 @@ export class BossCinematicDirector {
     this.kind = kind;
     this.timer = 0;
     this.waitTimer = 0;
-    this.duration = spec.duration;
+    this.duration = typeof window!=='undefined'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches?2.8:spec.duration;
     this.impactFired = false;
     this.anchorPos = { x: boss.position.x, y: groundY, z: boss.position.z };
 
@@ -110,7 +112,9 @@ export class BossCinematicDirector {
     boss.action = 'intro';
     boss.actionTimer = 0;
     boss.actionDuration = spec.duration;
-    boss.position.y = groundY+spec.dropStartHeight;
+    boss.position.y = groundY+(kind==='rhino'?0:kind==='venom'?0:spec.dropStartHeight);
+    if(kind==='rhino')boss.position.z=this.anchorPos.z-14;
+    if(kind==='venom')boss.position.z=this.anchorPos.z-5;
     boss.telegraphType = 'none';
     boss.telegraphProgress = 0;
   }
@@ -184,6 +188,7 @@ export class BossCinematicDirector {
     player.velocity.x = 0;
     player.velocity.y = 0;
     player.velocity.z = 0;
+    player.swing.active=false;player.webZip.active=false;player.wall.active=false;
 
     // Phase A (0 -> impactProgress): Dramatic Sky Dive / Meteor Slam Drop-In
     if (t < spec.impactProgress) {
@@ -198,6 +203,12 @@ export class BossCinematicDirector {
         const arc = (1 - dropT) * 14;
         boss.position.x = bx + Math.sin(dropT * Math.PI * 1.4) * arc;
         boss.position.z = bz - (1 - dropT) * 16;
+      } else if(this.kind==='rhino'||this.kind==='venom'){
+        boss.position.x=bx;boss.position.y=gy;
+        boss.position.z=bz-(1-dropT)*(this.kind==='rhino'?14:5);
+      } else if(this.kind==='doom'){
+        boss.position.x=bx+Math.sin(dropT*Math.PI)*4;boss.position.z=bz;
+        boss.position.y=gy+THREE.MathUtils.lerp(10,2,dropT);
       } else {
         boss.position.x = bx;
         boss.position.z = bz;
@@ -205,7 +216,7 @@ export class BossCinematicDirector {
 
       // Dramatic upward-tilted camera looking up at the descending villain!
       const camLift = THREE.MathUtils.lerp(2.2, 1.5, dropT);
-      this.outCamPos.set(bx + 5.5, gy+camLift, bz + 12.5 - dropT * 3.0);
+      this.outCamPos.set(bx + (this.kind==='rhino'?8:5.5), gy+camLift, bz + 12.5 - dropT * 3.0);
       this.outCamLook.set(boss.position.x, boss.position.y + 1.4, boss.position.z);
     } else {
       // Trigger dramatic impact shockwave once!

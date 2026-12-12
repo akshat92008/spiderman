@@ -49,6 +49,7 @@ import { createHeroRig, type HeroRig } from './characterRig';
 import { createActorsVisualManager, type ActorsVisualManager } from './enemyRig';
 import { createVfxSystem, type VfxSystem } from './vfx';
 import { ProceduralAudio } from './audio';
+import { chooseMusicCue,combatMusicUntil } from '../game/musicDirector';
 import { BossCinematicDirector } from './cinematicCutscene';
 
 export interface GameEngineCallbacks {
@@ -227,6 +228,7 @@ export class GameEngine {
 
   private resizeObserver: ResizeObserver | null = null;
   private readonly cinematic = new BossCinematicDirector();
+  private combatMusicHold=0;
 
   constructor(container: HTMLElement, callbacks: GameEngineCallbacks) {
     this.container = container;
@@ -520,16 +522,16 @@ export class GameEngine {
     this.setPlayableHero(next.id, true);
   }
 
-  private syncMusicForState(): void {
-    if (this.screen !== 'playing') {
-      this.audio.setMusicTrack('none');
-      return;
-    }
-    if (this.combatWorld.boss.active && this.combatWorld.boss.action !== 'defeated') {
-      this.audio.setMusicTrack(this.combatWorld.boss.kind === 'doom' ? 'doom' : 'boss');
-    } else {
-      this.audio.setMusicTrack('manhattan');
-    }
+  private syncMusicForState():void{
+    const w=this.combatWorld,p=this.player;
+    const threat=w.enemies.some(e=>e.hp>0&&e.aiState!=='ko'&&Math.abs(e.position.y-p.position.y)<9&&horizDistVec3(e.position,p.position)<22&&e.aiState!=='patrol');
+    this.combatMusicHold=combatMusicUntil(w.elapsedSec,this.combatMusicHold,threat);
+    const boss=w.boss.active&&w.boss.action!=='defeated'?w.boss:null;
+    // Operation context remains optional so this patch also works with the classic campaign.
+    const objective=(w.mission as typeof w.mission&{operation?:{kind:'recon'|'combat'|'intercept'|'rescue'}}).operation?.kind;
+    const cue=chooseMusicCue({playing:this.screen==='playing',boss:boss?.kind??null,bossPhase:boss?.phase??0,bossMaxPhases:boss?.maxPhases??1,cinematic:this.cinematic.isActive(),threat:threat||w.elapsedSec<this.combatMusicHold,weather:this.weatherMode,swinging:p.swing.active,objective});
+    this.audio.setMusicTrack(cue);
+    document.documentElement.dataset.musicCue=cue;
   }
 
   public unlockSkill(skillId: SkillId): boolean {
@@ -613,6 +615,7 @@ export class GameEngine {
   public skipCinematicIntro(): void {
     if (!this.cinematic.isActive()) return;
     this.cinematic.skip(this.combatWorld.boss);
+    this.clearInputs();this.syncMusicForState();
     this.camFov = 63;
     this.camera.fov = 63;
     this.camera.updateProjectionMatrix();
@@ -667,6 +670,7 @@ export class GameEngine {
 
   public startGame(mode: GameMode): void {
     this.mapWorldInitialized=this.city.mapKind!=='manhattan-preview';
+    this.combatMusicHold=0;this.cinematic.reset();this.audio.stopSpeech();
     this.mapRenderedFrames=0;
     this.queuedChapter=null;
     this.audio.unlock();
@@ -744,6 +748,7 @@ export class GameEngine {
 
   public returnToTitle(): void {
     this.screen = 'title';
+    this.cinematic.reset();this.audio.stopSpeech();
     this.gadgetWheelOpen = false;
     document.body.dataset.state = 'title';
     this.clearInputs();
@@ -944,6 +949,11 @@ export class GameEngine {
         this.pauseGame();
         this.callbacks.onOpenArmory?.();
         return;
+      }
+      if(code==='KeyB'&&!e.repeat){
+        const enabled=this.audio.toggleSpokenComms();
+        this.combatWorld.banner={title:enabled?'SPOKEN COMMS ENABLED':'SPOKEN COMMS DISABLED',subtitle:'Local device voices · subtitles remain enabled',accent:'cyan',timer:2.5};
+        this.emitHud();return;
       }
       if (code === 'KeyM' && !this.keysDown.has(code)) {
         this.toggleMute();
@@ -1163,6 +1173,9 @@ export class GameEngine {
     this.adaptResolution(rawDt);
     const dt = Math.min(rawDt, 0.05);
     this.elapsed += dt;
+    const dialogue=this.screen==='playing'&&!this.cinematic.isActive()?this.combatWorld.activeComms:null;
+    this.audio.syncDialogue(dialogue);
+    this.audio.updateMix(dt,Boolean(dialogue),this.cinematic.isActive());
 
     // Dramatic Storm Rain occasional distant lightning flash
     if (this.weatherMode === 'rain') {
@@ -1259,11 +1272,20 @@ export class GameEngine {
       }
       this.camPos.copy(cut.cameraPos);
       this.camLook.copy(cut.cameraLook);
+      const floor=this.city.groundHeightAt?.(this.camPos.x,this.camPos.z)??0;
+      this.camPos.y=Math.max(floor+.85,this.camPos.y);
+      const delta=this.camPos.clone().sub(this.camLook),dist=delta.length();
+      if(dist>.01){
+        const ray=delta.multiplyScalar(1/dist);
+        const obstruction=raycastCity(this.camLook,ray,this.city.buildings,dist);
+        if(obstruction)this.camPos.copy(this.camLook).addScaledVector(ray,Math.max(.5,obstruction.distance-.5));
+      }
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
       const shake = this.combatWorld.cameraTrauma * this.combatWorld.cameraTrauma;
-      this.camera.rotation.z += Math.sin(this.elapsed * 58) * 0.05 * shake;
-      this.camera.rotation.x += Math.cos(this.elapsed * 64) * 0.05 * shake;
+      this.camera.rotation.z += Math.sin(this.elapsed * 38) * 0.018 * shake;
+      this.camera.rotation.x += Math.cos(this.elapsed * 42) * 0.016 * shake;
+      if(cut.finishedJustNow){this.clearInputs();this.syncMusicForState();}
 
       this.hudEmitAccum += dt;
       if (this.hudEmitAccum >= 0.05 || cut.finishedJustNow) {

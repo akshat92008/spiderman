@@ -6,6 +6,7 @@ import { getSupportHeightAt, raycastCity } from './cityData';
 import { buildingsForTile, zipPointsForBuildings, tilesAround, MANHATTAN_SPAWN, createManhattanPreviewLayout, type TileIndex } from './manhattanData';
 import { decodeTileBinary } from './vendor/nycroam/tileBinary';
 import test from 'node:test';
+import {chooseMusicCue,musicVolume,combatMusicUntil,moveVolume,type MusicContext} from './musicDirector';
 import assert from 'node:assert/strict';
 import { generateCityLayout } from './cityData';
 import { createInitialPlayerState, stepPlayerPhysics } from './physics';
@@ -530,4 +531,25 @@ test('Street population uses actual tile road coordinates, excludes bridges and 
  assert.equal(segs.length,3);assert.equal(segs[0].ax,256);assert.equal(segs[0].az,-256);assert.equal(segs[0].width,12);
  const p=streetPoint(segs[0],.5,3);assert.ok(p.x>256);assert.equal(p.z,-253);
  assert.ok(segs.every(s=>s.length<=80));
+});
+
+
+test('phase 6: adaptive score chooses authored boss, weather and mission cues',()=>{
+ const c:MusicContext={playing:true,boss:null,bossPhase:0,bossMaxPhases:2,cinematic:false,threat:false,weather:'sunset',swinging:true};
+ assert.equal(chooseMusicCue(c),'traversal');
+ assert.equal(chooseMusicCue({...c,weather:'rain'}),'rain');
+ assert.equal(chooseMusicCue({...c,objective:'rescue'}),'rescue');
+ assert.equal(chooseMusicCue({...c,threat:true,objective:'recon'}),'combat');
+ assert.equal(chooseMusicCue({...c,boss:'hulk',bossPhase:1}),'hulk');
+ assert.equal(chooseMusicCue({...c,boss:'hulk',bossPhase:2}),'final');
+ assert.equal(chooseMusicCue({...c,boss:'hulk',bossPhase:2,cinematic:true}),'hulk');
+ assert.equal(chooseMusicCue({...c,playing:false}),'none');
+});
+
+test('phase 6: score ducking and crossfade are bounded and combat has hysteresis',()=>{
+ assert.ok(musicVolume('combat',true,false)<musicVolume('combat',false,false));
+ assert.equal(combatMusicUntil(10,0,true),16);
+ assert.equal(combatMusicUntil(11,16,false),16);
+ let v=0;for(let i=0;i<120;i++)v=moveVolume(v,.23,1/60);assert.equal(v,.23);
+ for(let i=0;i<120;i++)v=moveVolume(v,0,1/60);assert.equal(v,0);
 });

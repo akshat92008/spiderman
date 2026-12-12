@@ -558,6 +558,7 @@ export default function GameHUD({
                 {hud.comms.role}
               </div>
               <p className="mt-1 text-xs leading-snug text-slate-100">{hud.comms.text}</p>
+              <div className="mt-1 text-[10px] text-slate-400">B · toggle local spoken dialogue</div>
             </div>
           </div>
         )}

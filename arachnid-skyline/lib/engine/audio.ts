@@ -4,7 +4,9 @@
  * Web Audio synthesis & velocity-reactive skyline wind.
  */
 
-export type MusicTrackId = 'none' | 'manhattan' | 'boss' | 'doom';
+import { MUSIC_CUES,musicVolume,moveVolume,type MusicCue } from '../game/musicDirector';
+import type {CommsMessage} from '../game/types';
+export type MusicTrackId = MusicCue;
 
 type SfxKey =
   | 'cutscene_sting'
@@ -35,18 +37,6 @@ const SFX_URLS: Record<SfxKey, string> = {
   footstep_2: '/audio/vendor/kenney/footstep_2.ogg',
 };
 
-const MUSIC_URLS: Record<Exclude<MusicTrackId, 'none'>, string> = {
-  manhattan: '/audio/music_manhattan.mp3',
-  boss: '/audio/music_boss.mp3',
-  doom: '/audio/music_doom.mp3',
-};
-
-const MUSIC_VARIANTS: Record<Exclude<MusicTrackId, 'none'>, string[]> = {
-  manhattan: ['traversal', 'night_patrol', 'rain_exploration', 'sunset', 'dawn', 'pursuit', 'rescue', 'stealth', 'manhattan', 'manhattan_alt_1', 'manhattan_alt_2', 'manhattan_alt_3'].map(x => '/audio/music_' + x + '.mp3'),
-  boss: ['street_combat', 'colossus', 'symbiosis', 'talon', 'shockwave', 'final_stand', 'boss'].map(x => '/audio/music_' + x + '.mp3'),
-  doom: ['sovereign', 'doom', 'doom_alt_1', 'doom_alt_2'].map(x => '/audio/music_' + x + '.mp3'),
-};
-
 export class ProceduralAudio {
   private stepTimer = 0;
   private stepIndex = 0;
@@ -62,6 +52,13 @@ export class ProceduralAudio {
   private activeTrack: MusicTrackId = 'none';
   private musicElements: Partial<Record<Exclude<MusicTrackId, 'none'>, HTMLAudioElement>> = {};
   private ambienceEl: HTMLAudioElement | null = null;
+  private dialogueActive=false;
+  private cinematicActive=false;
+  private speechEnabled=false;
+  private speechId='';
+  private utterance:SpeechSynthesisUtterance|null=null;
+  private lastSfx=new Map<SfxKey,number>();
+  private liveSources=new Set<AudioBufferSourceNode>();
 
   public unlock(): void {
     if (typeof window === 'undefined') return;
@@ -112,21 +109,8 @@ export class ProceduralAudio {
       this.ambienceEl.volume = this.muted ? 0 : 0.14;
       this.ambienceEl.preload = 'none';
 
-      (['manhattan', 'boss', 'doom'] as const).forEach((track) => {
-        const variants = MUSIC_VARIANTS[track];
-        let index = 0;
-        const el = new Audio(variants[index] || MUSIC_URLS[track]);
-        el.loop = variants.length === 1;
-        if (variants.length > 1) el.addEventListener('ended', () => {
-          if (this.musicElements[track] !== el) return;
-          index = (index + 1) % variants.length;
-          el.src = variants[index];
-          if (!this.muted && this.activeTrack === track) el.play().catch(() => {});
-        });
-        el.volume = this.muted ? 0 : 0.24;
-        el.preload = 'none';
-        this.musicElements[track] = el;
-      });
+      // Cues are created on demand; only active/fading tracks play.
+      try{this.speechEnabled=window.localStorage.getItem('skyline-spoken-comms')==='1';}catch{}
 
       this.initialized = true;
       if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
@@ -156,6 +140,8 @@ export class ProceduralAudio {
 
   private playBufferSfx(key: SfxKey, volume = 0.7, playbackRate = 1.0): boolean {
     if (!this.ctx || !this.masterGain || this.muted) return false;
+    const now=this.ctx.currentTime;
+    if(this.liveSources.size>=12||now-(this.lastSfx.get(key)??-Infinity)<.045)return true;
     const buffer = this.sfxBuffers.get(key);
     if (!buffer) return false;
     try {
@@ -166,7 +152,8 @@ export class ProceduralAudio {
       gain.gain.value = volume;
       src.connect(gain);
       gain.connect(this.masterGain);
-      src.onended = () => { src.disconnect(); gain.disconnect(); };
+      this.lastSfx.set(key,now);this.liveSources.add(src);
+      src.onended = () => { this.liveSources.delete(src);src.disconnect(); gain.disconnect(); };
       src.start();
       return true;
     } catch {
@@ -174,41 +161,75 @@ export class ProceduralAudio {
     }
   }
 
-  private syncMusicPlayback(): void {
-    if (!this.initialized) return;
-    const wantAmbience = !this.muted && this.activeTrack !== 'none';
-    if (this.ambienceEl) {
-      this.ambienceEl.volume = this.muted ? 0 : 0.13;
-      if (wantAmbience) {
-        this.ambienceEl.play().catch(() => {});
-      } else {
-        this.ambienceEl.pause();
-      }
-    }
-    (['manhattan', 'boss', 'doom'] as const).forEach((track) => {
-      const el = this.musicElements[track];
-      if (!el) return;
-      if (!this.muted && this.activeTrack === track) {
-        el.volume = track === 'doom' ? 0.28 : 0.23;
-        el.play().catch(() => {});
-      } else {
-        el.pause();
-      }
+  private getMusicElement(track:Exclude<MusicCue,'none'>):HTMLAudioElement{
+    const existing=this.musicElements[track];if(existing)return existing;
+    const cues=MUSIC_CUES[track];let index=0;
+    const el=new Audio('/audio/music_'+cues[0]+'.mp3');
+    el.preload='none';el.volume=0;el.loop=cues.length===1;
+    el.addEventListener('ended',()=>{
+      if(this.musicElements[track]!==el)return;
+      index=(index+1)%cues.length;el.src='/audio/music_'+cues[index]+'.mp3';
+      if(this.activeTrack===track&&!this.muted)el.play().catch(()=>{});
     });
+    this.musicElements[track]=el;return el;
   }
-
-  public setMusicTrack(track: MusicTrackId): void {
-    if (this.activeTrack === track) return;
-    this.activeTrack = track;
-    this.syncMusicPlayback();
-  }
-
-  public setMuted(mute: boolean): void {
-    this.muted = mute;
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(mute ? 0 : 0.48, this.ctx.currentTime, 0.04);
+  private syncMusicPlayback():void{
+    if(!this.initialized)return;
+    if(this.muted||this.activeTrack==='none'){
+      this.stopSpeech();
+      for(const el of Object.values(this.musicElements)){if(el){el.pause();el.volume=0;}}
+      this.ambienceEl?.pause();return;
     }
+    const el=this.getMusicElement(this.activeTrack);
+    if(el.paused)el.play().catch(()=>{});
+    if(this.ambienceEl?.paused)this.ambienceEl.play().catch(()=>{});
+  }
+  public setMusicTrack(track:MusicTrackId):void{
+    if(this.activeTrack===track)return;
+    this.activeTrack=track;
     this.syncMusicPlayback();
+  }
+  public updateMix(dt:number,dialogue:boolean,cinematic:boolean):void{
+    this.dialogueActive=dialogue;this.cinematicActive=cinematic;
+    if(!this.initialized||this.muted||this.activeTrack==='none')return;
+    const target=musicVolume(this.activeTrack,dialogue,cinematic);
+    for(const [key,el] of Object.entries(this.musicElements)){
+      if(!el)continue;
+      el.volume=moveVolume(el.volume,key===this.activeTrack?target:0,dt);
+      if(key!==this.activeTrack&&el.volume<.001){el.volume=0;el.pause();}
+    }
+    if(this.ambienceEl)this.ambienceEl.volume=moveVolume(this.ambienceEl.volume,cinematic?.035:dialogue?.07:.13,dt);
+  }
+  public setMuted(mute:boolean):void{
+    this.muted=mute;
+    if(this.masterGain&&this.ctx)this.masterGain.gain.setTargetAtTime(mute?0:.48,this.ctx.currentTime,.04);
+    this.syncMusicPlayback();
+  }
+  public spokenCommsEnabled():boolean{return this.speechEnabled;}
+  public toggleSpokenComms():boolean{
+    this.speechEnabled=!this.speechEnabled;
+    if(!this.speechEnabled)this.stopSpeech();
+    try{window.localStorage.setItem('skyline-spoken-comms',this.speechEnabled?'1':'0');}catch{}
+    return this.speechEnabled;
+  }
+  public stopSpeech():void{
+    if(this.utterance&&typeof window!=='undefined'&&'speechSynthesis' in window)window.speechSynthesis.cancel();
+    this.utterance=null;this.speechId='';
+  }
+  public syncDialogue(message:CommsMessage|null):void{
+    if(!this.speechEnabled||this.muted||this.activeTrack==='none'||!message){this.stopSpeech();return;}
+    if(this.speechId===message.id)return;
+    this.stopSpeech();this.speechId=message.id;
+    if(typeof window==='undefined'||!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return;
+    try{
+      const line=new SpeechSynthesisUtterance(message.text.replace(/\[[^\]]+\]/g,''));
+      line.lang='en-US';line.rate=1.04;line.volume=.65;
+      line.pitch=message.portrait==='hulk'||message.portrait==='doom'||message.portrait==='venom'?.76:message.portrait==='maya'||message.portrait==='captain'?1.1:1;
+      const voices=window.speechSynthesis.getVoices().filter(v=>v.lang.startsWith('en')&&v.localService);
+      if(voices.length)line.voice=voices[0];
+      else return; // Subtitles remain available without a local voice.
+      this.utterance=line;window.speechSynthesis.speak(line);
+    }catch{}
   }
 
   public isMuted(): boolean {
@@ -399,13 +420,9 @@ export class ProceduralAudio {
       this.ambienceEl.pause();
       this.ambienceEl = null;
     }
-    (['manhattan', 'boss', 'doom'] as const).forEach((track) => {
-      const el = this.musicElements[track];
-      if (el) {
-        el.pause();
-        delete this.musicElements[track];
-      }
-    });
+    this.stopSpeech();
+    for(const el of Object.values(this.musicElements)){if(el){el.pause();el.removeAttribute('src');el.load();}}
+    this.musicElements={};this.lastSfx.clear();this.liveSources.clear();
     if (this.ctx) {
       this.ctx.close().catch(() => {});
       this.ctx = null;
