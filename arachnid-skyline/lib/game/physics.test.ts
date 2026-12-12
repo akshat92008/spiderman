@@ -537,3 +537,12 @@ test('streaming collision index preserves closest hits and rooftop support after
  assert.deepEqual(nearbyBuildings(list,5005,5005,1),[replacement]);
  assert.equal(nearbyBuildings(list,0,0,1).length,0);
 });
+
+import {normalizeAudioSettings,audioChannelGain} from './audioSettings';
+test('audio channels clamp invalid settings and preserve independent volume and mute',()=>{
+ const s=normalizeAudioSettings({master:.5,music:.2,effects:2,ambience:-1,dialogue:NaN,localVoice:true});
+ assert.deepEqual(s,{master:.5,music:.2,effects:1,ambience:0,dialogue:1,localVoice:true});
+ assert.equal(audioChannelGain(s,'music'),.1);
+ assert.equal(audioChannelGain(s,'effects'),.5);
+ assert.equal(audioChannelGain(s,'effects',true),0);
+});

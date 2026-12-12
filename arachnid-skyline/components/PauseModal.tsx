@@ -35,7 +35,9 @@ import {
   SUIT_CATALOG,
 } from '@/lib/game/gadgetsAndStory';
 
-export type PauseTab = 'menu' | 'story' | 'suits' | 'model' | 'controls';
+import {loadAudioSettings,saveAudioSettings,DEFAULT_AUDIO_SETTINGS,type AudioSettings} from '@/lib/game/audioSettings';
+
+export type PauseTab = 'menu' | 'story' | 'suits' | 'model' | 'controls' | 'audio';
 
 interface PauseModalProps {
   mode: GameMode;
@@ -55,6 +57,7 @@ interface PauseModalProps {
   onClearModel: () => void;
   onUpdateBindings: (next: KeyBindings) => void;
   isFromTitle?: boolean;
+  onAudioSettings?: (next:AudioSettings)=>void;
 }
 
 const BINDING_LABELS: { key: keyof KeyBindings; label: string }[] = [
@@ -93,8 +96,12 @@ export default function PauseModal({
   onClearModel,
   onUpdateBindings,
   isFromTitle = false,
+  onAudioSettings,
 }: PauseModalProps) {
   const [tab, setTab] = useState<PauseTab>(initialTab);
+  const [audio,setAudio]=useState<AudioSettings>(DEFAULT_AUDIO_SETTINGS);
+  useEffect(()=>{setAudio(loadAudioSettings());},[]);
+  function applyAudio(next:AudioSettings){const saved=saveAudioSettings(next);setAudio(saved);onAudioSettings?.(saved);}
   const [listeningKey, setListeningKey] = useState<keyof KeyBindings | null>(null);
   const [modelStatus, setModelStatus] = useState<string | null>(null);
   const [modelLoading, setModelLoading] = useState(false);
@@ -161,6 +168,7 @@ export default function PauseModal({
           {isFromTitle && (
             <div className="flex gap-2 mb-3">
               <button type="button" onClick={() => setTab('suits')} className="px-4 py-2 border border-sky-500 text-sky-200">Suit Wardrobe</button>
+              <button type="button" onClick={() => setTab('audio')} className="px-4 py-2 border border-slate-600 text-slate-200">Audio</button>
               <button type="button" onClick={() => setTab('controls')} className="px-4 py-2 border border-slate-600 text-slate-200">Controls</button>
             </div>
           )}
@@ -173,6 +181,7 @@ export default function PauseModal({
                   { id: 'suits', label: 'Suits & Skills' },
                   { id: 'model', label: '3D Model' },
                   { id: 'controls', label: 'Controls' },
+                  { id: 'audio', label: 'Audio' },
                 ] as { id: PauseTab; label: string }[]
               ).map((t) => (
                 <button
@@ -584,6 +593,16 @@ export default function PauseModal({
               </div>
             </div>
           )}
+
+          {tab==='audio'&&<div data-testid="audio-settings" className="space-y-4">
+            <p className="text-sm text-slate-300">Adjust the sound mix independently. Settings are saved on this device.</p>
+            {([['master','Master'],['music','Music'],['effects','Combat & effects'],['ambience','Environment'],['dialogue','Dialogue']] as const).map(([key,label])=><label key={key} className="block text-sm">
+              <span className="flex justify-between mb-1"><span>{label}</span><span>{Math.round(audio[key]*100)}%</span></span>
+              <input data-testid={'audio-'+key} className="w-full accent-sky-400" type="range" min={0} max={100} step={5} value={Math.round(audio[key]*100)} onChange={e=>applyAudio({...audio,[key]:Number(e.target.value)/100})}/>
+            </label>)}
+            <label className="flex items-start gap-2 text-sm"><input data-testid="audio-local-voice" type="checkbox" checked={audio.localVoice} onChange={e=>applyAudio({...audio,localVoice:e.target.checked})}/><span>Use device speech for missing recordings. Subtitles remain available.</span></label>
+            <button type="button" onClick={()=>applyAudio({...DEFAULT_AUDIO_SETTINGS})} className="px-4 py-2 border border-slate-600 text-sm">Reset audio defaults</button>
+          </div>}
 
           {tab === 'controls' && (
             <div>

@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Compass, Play, SlidersHorizontal } from 'lucide-react';
 import type { GameMode, KeyBindings } from '@/lib/game/types';
 import { formatKeyCode,loadSaveData } from '@/lib/game/storage';
+import {loadAudioSettings,audioChannelGain} from '@/lib/game/audioSettings';
 
 interface TitleScreenProps {
   bestScore: number;
@@ -33,12 +34,13 @@ export default function TitleScreen({
   }, []);
   useEffect(() => {
     const el = new Audio('/audio/music_menu.mp3');
-    el.loop = true; el.volume = 0.23; el.preload = 'none'; menuAudio.current = el;
+    el.loop = true; el.volume = .23*audioChannelGain(loadAudioSettings(),'music'); el.preload = 'none'; menuAudio.current = el;
     return () => { el.pause(); menuAudio.current = null; };
   }, []);
   const toggleMusic = () => {
     const el = menuAudio.current;
     if (!el) return;
+    el.volume=.23*audioChannelGain(loadAudioSettings(),'music');
     if (el.paused) el.play().then(() => setMusicOn(true)).catch(() => setMusicOn(false));
     else { el.pause(); setMusicOn(false); }
   };
