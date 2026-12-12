@@ -8,12 +8,12 @@ const targetCache=new WeakMap<THREE.Object3D,Rig>();
 const imported=new WeakMap<THREE.AnimationClip,{clip:THREE.AnimationClip; source:Rig}>();
 const CORE=['hips','spine','head',...['left','right'].flatMap(s=>['arm','forearm','hand','upleg','leg','foot'].map(p=>s+p))];
 export function importedBoneKey(name:string):string {
-  const raw=name.split(/::|:|\|/).pop()!.replace(/^mixamorig\d*/i,'');
+  const raw=name.split(/::|:|\|/).pop()!.replace(/^mixamorig\d*/i,'').replace(/^bip0*1[ _]*/i,'');
   const n=raw.replace(/[^a-z0-9]/gi,'').toLowerCase();
-  const aliases:Record<string,string>={pelvis:'hips',spine01:'spine',spine02:'spine1',spine03:'spine2',neck01:'neck'};
+  const aliases:Record<string,string>={pelvis:'hips',spine01:'spine',spine02:'spine1',spine03:'spine2',neck01:'neck',chest:'spine1'};
   if(aliases[n])return aliases[n];
   for(const [side,s] of [['left','l'],['right','r']]){
-    const parts:Record<string,string[]>={shoulder:['clavicle'],arm:['upperarm'],forearm:['lowerarm'],hand:['hand'],upleg:['thigh'],leg:['calf','shin'],foot:['foot'],toebase:['ball','toe']};
+    const parts:Record<string,string[]>={shoulder:['clavicle','shoulder'],arm:['upperarm','arm'],forearm:['lowerarm','forearm'],hand:['hand'],upleg:['thigh','upperleg','upleg'],leg:['calf','shin','lowerleg','leg'],foot:['foot'],toebase:['ball','toe','toe0']};
     for(const [part,variants] of Object.entries(parts))if(variants.some(v=>n===v+s||n===s+v))return side+part;
     const finger=n.match(new RegExp('^(index|middle|pinky|ring|thumb)0([123])'+s+'$'));
     if(finger)return side+'hand'+finger[1]+finger[2];
@@ -69,9 +69,44 @@ function convert(clip:THREE.AnimationClip,source:Rig,target:Rig):THREE.Animation
 export function retargetUploadedClip(clip:THREE.AnimationClip,sourceRoot:THREE.Object3D,target:THREE.Object3D):THREE.AnimationClip|null {
   cacheImportedTargetPose(target);return convert(clip,snapshot(sourceRoot),targetCache.get(target)!);
 }
+// Some imported villains have independent duplicate bone names per skinned mesh.
+// Use unique UUID bindings only for a non-cloned boss instance, and require all
+// body-bearing skeletons to pass. This avoids animating just the first duplicate.
+const multiCache=new WeakMap<THREE.Object3D,Rig[]>();
+function skinRigs(root:THREE.Object3D):Rig[]{
+ const cached=multiCache.get(root);if(cached)return cached;
+ root.updateWorldMatrix(true,true);
+ const rigs:Rig[]=[],seen=new Set<string>();
+ root.traverse(o=>{
+   if(!(o as THREE.SkinnedMesh).isSkinnedMesh)return;
+   const mesh=o as THREE.SkinnedMesh,bones=mesh.skeleton.bones;
+   const hips=bones.filter(b=>importedBoneKey(b.name)==='hips');
+   if(hips.length!==1)return;
+   const anchor=hips[0].parent,inv=anchor?anchor.getWorldQuaternion(new THREE.Quaternion()).invert():new THREE.Quaternion();
+   const rig:Rig=new Map(),dupes=new Set<string>();
+   for(const b of bones){
+     const key=importedBoneKey(b.name);if(!key)continue;
+     if(rig.has(key)){dupes.add(key);continue;}
+     rig.set(key,{name:b.uuid,local:b.quaternion.clone().normalize(),world:inv.clone().multiply(b.getWorldQuaternion(new THREE.Quaternion())).normalize()});
+   }
+   for(const k of dupes)rig.delete(k);
+   const identity=[...rig.values()].map(x=>x.name).sort().join(',');
+   if(!seen.has(identity)){seen.add(identity);rigs.push(rig);}
+ });
+ multiCache.set(root,rigs);return rigs;
+}
 export function prepareRetargetSource(clip:THREE.AnimationClip,root:THREE.Object3D){
   const source=snapshot(root);
-  return (target:THREE.Object3D)=>{cacheImportedTargetPose(target);return convert(clip,source,targetCache.get(target)!);};
+  return (target:THREE.Object3D,allowMultiSkin=false)=>{
+    cacheImportedTargetPose(target);
+    const direct=convert(clip,source,targetCache.get(target)!);if(direct||!allowMultiSkin)return direct;
+    const rigs=skinRigs(target);if(!rigs.length)return null;
+    const converted=rigs.map(r=>convert(clip,source,r));
+    if(converted.some(c=>!c))return null;
+    const tracks=new Map<string,THREE.KeyframeTrack>();
+    for(const c of converted)for(const t of c!.tracks)tracks.set(t.name,t);
+    return new THREE.AnimationClip(clip.name,clip.duration,[...tracks.values()]);
+  };
 }
 export function isUploadedClip(clip:THREE.AnimationClip):boolean{return imported.has(clip);}
 export function retargetUploadedToSuit(clip:THREE.AnimationClip,target:THREE.Object3D):THREE.AnimationClip|null {
