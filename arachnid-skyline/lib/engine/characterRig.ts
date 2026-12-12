@@ -879,13 +879,14 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     // Contact shadow follows hero X/Z at current ground/rooftop Y and fades with altitude
     const alt = Math.max(0, player.position.y - player.groundY);
     contactShadow.position.set(player.position.x, player.groundY + 0.04, player.position.z);
-    const shadowScale = THREE.MathUtils.clamp(1.1 - alt * 0.02, 0.35, 1.15);
+    const shadowScale = THREE.MathUtils.clamp(1.15 - alt * 0.022, 0.35, 1.2)*(player.activeHero==='spiderman'?1:1.7);
     contactShadow.scale.setScalar(shadowScale);
     (contactShadow.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.clamp(
-      0.65 - alt * 0.018,
-      0.08,
-      0.65
+      0.72 - alt * 0.035,
+      0,
+      0.72
     );
+    contactShadow.visible=alt<22;
 
     // Hit flash or Suit Power overdrive glow
     if (player.hitFlashTimer > 0) {

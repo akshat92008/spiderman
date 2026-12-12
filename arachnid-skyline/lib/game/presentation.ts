@@ -30,5 +30,14 @@ export function attackClipProgress(attack: PlayerState['attackState']): number {
 }
 
 export function gameplayFov(speedMph:number,diving:boolean,combat:boolean):number {
-  return clamp(64+Math.max(0,speedMph)*(combat?.10:.18)+(diving?4:0),64,combat?75:82);
+  const base=combat?61:58;
+  return clamp(base+Math.max(0,speedMph)*(combat?.10:.20)+(diving?5:0),base,combat?74:82);
+}
+
+export function cameraFraming(large:boolean,swing:boolean,diving:boolean,boss:boolean,wall:boolean,speedMph:number){
+ if(swing)return {distance:(large?9.2:7.5)+clamp(speedMph*.034,0,3.2),height:large?2.4:1.55,lead:3.1,shoulder:0};
+ if(diving)return {distance:8.7,height:2.8,lead:3.4,shoulder:0};
+ if(boss)return {distance:large?9:7.5,height:large?3.1:2.4,lead:1.8,shoulder:0};
+ if(wall)return {distance:6.8,height:2.2,lead:2.1,shoulder:0};
+ return {distance:large?7:5.6,height:large?2.65:1.8,lead:1.9,shoulder:large?.55:.68};
 }

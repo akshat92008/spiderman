@@ -167,7 +167,7 @@ export default function GameHUD({
       )}
 
       {/* TOP-LEFT: Vitality + Focus + Suit Power + Score/Level/Combo */}
-      <div className="fixed top-4 left-4 sm:top-5 sm:left-6 flex flex-col gap-2 w-[258px] sm:w-[286px]">
+      <div className="fixed top-4 left-4 sm:top-5 sm:left-6 flex flex-col gap-1.5 w-[216px] sm:w-[246px]">
         <div
           className="px-3.5 py-2.5 bg-[#0b101b]/90 border border-slate-700/80"
           style={{ clipPath: 'polygon(0 0, 100% 0, 96% 100%, 0 100%)' }}
@@ -332,7 +332,7 @@ export default function GameHUD({
       </div>
 
       {/* TOP-CENTER: Boss Health Bar OR Story Chapter Objective */}
-      <div className="fixed top-4 left-1/2 -translate-x-1/2 w-[min(470px,54vw)] flex flex-col items-center gap-2">
+      <div className="fixed top-4 left-1/2 -translate-x-1/2 w-[min(430px,46vw)] flex flex-col items-center gap-2">
         {hud.boss && hud.boss.active ? (
           <div
             className={`w-full px-4 py-2.5 bg-[#0b101b]/94 border ${
@@ -471,7 +471,7 @@ export default function GameHUD({
               {hud.sideActivity.stage==='active'&&hud.sideActivity.limit>0&&<div className="mt-1 text-xs font-mono-tabular text-amber-200">{Math.max(0,Math.ceil(hud.sideActivity.limit-hud.sideActivity.elapsed))}s remaining</div>}
               <div className="mt-1 h-1 bg-slate-700"><div className="h-full bg-sky-400" style={{width:`${hud.sideActivity.progress*100}%`}}/></div>
               <div className="mt-1 text-[10px] text-slate-400">{hud.sideActivity.best?'Best '+hud.sideActivity.best.medal.toUpperCase()+' · '+hud.sideActivity.best.bestSeconds.toFixed(1)+'s':''}</div>
-              <div className="mt-2 flex gap-2 pointer-events-auto"><button type="button" data-testid="side-next" onClick={()=>onSideActivity?.('next')} className="border border-slate-600 px-2 py-1 text-[11px] text-white hover:bg-slate-700">Next [ ] ]</button><button type="button" data-testid="side-accept" onClick={()=>onSideActivity?.('accept')} className="border border-sky-700 bg-sky-950 px-2 py-1 text-[11px] text-white hover:bg-sky-800">{hud.sideActivity.stage==='travel'||hud.sideActivity.stage==='active'?'Cancel':hud.sideActivity.stage==='completed'||hud.sideActivity.stage==='failed'?'Replay':'Accept'} [K]</button></div>
+              <div className="mt-2 flex gap-2 pointer-events-auto"><button type="button" data-testid="side-next" onClick={()=>onSideActivity?.('next')} className="border border-slate-600 px-2 py-1 text-[11px] text-white hover:bg-slate-700">Next (])</button><button type="button" data-testid="side-accept" onClick={()=>onSideActivity?.('accept')} className="border border-sky-700 bg-sky-950 px-2 py-1 text-[11px] text-white hover:bg-sky-800">{hud.sideActivity.stage==='travel'||hud.sideActivity.stage==='active'?'Cancel':hud.sideActivity.stage==='completed'||hud.sideActivity.stage==='failed'?'Replay':'Accept'} [K]</button></div>
             </div>}
             {hud.activeCrime && !hud.mission.operation &&
               (hud.mission.stage === 'stop_crimes' || hud.mission.stage === 'harbor_siege' || hud.mode==='freeswing') && (
@@ -639,7 +639,7 @@ export default function GameHUD({
       </div>
 
       {/* BOTTOM-LEFT: Real-Geometry Midtown Harbor Radar Minimap */}
-      <div className="fixed bottom-5 left-14 sm:bottom-6 sm:left-14 hidden sm:block">
+      <div className="fixed bottom-5 left-4 sm:bottom-7 sm:left-6 hidden sm:block">
         <div className="p-1.5 bg-[#0b101b]/90 border border-slate-700/80">
           <svg
             width={radarSize}

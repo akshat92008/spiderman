@@ -12,6 +12,9 @@ interface Slot {police:boolean;node:THREE.Group; segment:StreetSegment|null; off
 export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQuality:boolean){
   const group=new THREE.Group();group.name='Supplied geographic street population';root.add(group);
   const cars:Slot[]=[],peds:Slot[]=[];const templates:THREE.Group[]=[];
+  const shadowCanvas=document.createElement('canvas');shadowCanvas.width=64;shadowCanvas.height=64;
+  const ctx=shadowCanvas.getContext('2d')!;const shade=ctx.createRadialGradient(32,32,4,32,32,31);shade.addColorStop(0,'rgba(10,15,18,.49)');shade.addColorStop(.55,'rgba(10,15,18,.23)');shade.addColorStop(1,'rgba(10,15,18,0)');ctx.fillStyle=shade;ctx.fillRect(0,0,64,64);
+  const shadowTexture=new THREE.CanvasTexture(shadowCanvas),shadowGeometry=new THREE.PlaneGeometry(1,1),shadowMaterial=new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
   let disposed=false,started=false,lastRefresh=-Infinity,ready=false;
   let lastTime=-1,lastDiagnostics=-Infinity,lastSegments:StreetSegment[]|null=null;
   let lastPlayer:Vec3|null=null,playerSpeed=0;
@@ -30,7 +33,9 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       templates.push(...source);
       const make=(g:THREE.Group,arr:Slot[],count:number,i:number,walkClip?:THREE.AnimationClip,idleClip?:THREE.AnimationClip,police=false)=>{
         const node=new THREE.Group(),clone=SkeletonUtils.clone(g);
-        node.add(clone);node.visible=false;group.add(node);
+        node.add(clone);
+        const shadow=new THREE.Mesh(shadowGeometry,shadowMaterial);shadow.rotation.x=-Math.PI/2;shadow.position.y=-.025;shadow.scale.set(arr===cars?3.2:1.05,arr===cars?5.6:1.05,1);node.add(shadow);
+        node.visible=false;group.add(node);
         const slot:Slot={police,node,segment:null,offset:0,phase:(i+.5)/count,speed:1.05+(i%5)*.11};
         if(walkClip||idleClip){
           slot.mixer=new THREE.AnimationMixer(clone);
@@ -187,5 +192,5 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       document.documentElement.dataset.nycPoliceResponse=String(policeResponding);
       lastDiagnostics=elapsed;
     }
-  },dispose(){disposed=true;for(const s of peds){s.mixer?.stopAllAction();if(s.mixer)s.mixer.uncacheRoot(s.mixer.getRoot());}templates.forEach(t=>group.add(t));release(group);root.remove(group);}};
+  },dispose(){disposed=true;for(const s of peds){s.mixer?.stopAllAction();if(s.mixer)s.mixer.uncacheRoot(s.mixer.getRoot());}templates.forEach(t=>group.add(t));release(group);shadowGeometry.dispose();shadowMaterial.dispose();shadowTexture.dispose();root.remove(group);}};
 }

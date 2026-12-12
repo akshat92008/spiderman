@@ -1,6 +1,6 @@
 import test from 'node:test';
 import {actorWithinBudget,renderScaleStep} from './renderBudget';
-import { safeCameraPosition,attackClipProgress,gameplayFov } from './presentation';
+import { safeCameraPosition,attackClipProgress,gameplayFov,cameraFraming } from './presentation';
 import assert from 'node:assert/strict';
 import { generateCityLayout, raycastCity } from './cityData';
 import {
@@ -486,4 +486,16 @@ test('release: render budget reduces resolution under load without rapid oscilla
  const recovered=renderScaleStep(.85,1,2,60,false);assert.ok(recovered.scale>.85);
  assert.equal(renderScaleStep(.6,1,0,20,false).scale,.6);
  assert.equal(renderScaleStep(.5,1,0,20,true).scale,.5);
+});
+
+test('polish: grounded camera frames the hero closely and opens for traversal and large heroes',()=>{
+ const ground=cameraFraming(false,false,false,false,false,0);
+ const swing=cameraFraming(false,true,false,false,false,100);
+ const large=cameraFraming(true,false,false,true,false,0);
+ assert.ok(ground.distance<6);
+ assert.ok(swing.distance>ground.distance+3);
+ assert.ok(large.distance>ground.distance);
+ assert.ok(ground.shoulder>0);
+ assert.equal(gameplayFov(0,false,false),58);
+ assert.ok(gameplayFov(100,false,false)>gameplayFov(0,false,false));
 });

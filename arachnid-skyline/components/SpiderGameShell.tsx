@@ -197,15 +197,17 @@ export default function SpiderGameShell() {
     engineRef.current?.setPlayableHero(heroId, true);
   }, []);
 
+  const debugAssets=typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('debugAssets')==='1';
+  const visibleAssetIssues=Object.entries(assetStatus).filter(([key,a])=>a.state==='error'||a.state==='loading'&&(debugAssets||key==='city'||key==='hero'));
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#0b101b]">
       {/* Dedicated Isolated WebGL Canvas Mount */}
       <div ref={mountRef} className="fixed inset-0 w-full h-full" />
 
-      {(screen === 'playing' || screen === 'title') && Object.values(assetStatus).some(a => a.state !== 'ready') && (
+      {(screen === 'playing' || screen === 'title') && visibleAssetIssues.length>0 && (
         <div data-testid="asset-status" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[90] max-w-[90vw] rounded-md border border-slate-500/80 bg-slate-950/95 px-4 py-2 text-xs text-white shadow-xl pointer-events-none">
           <div className="font-bold tracking-wider text-amber-300">3D ASSET STREAMING</div>
-          {Object.entries(assetStatus).filter(([, a]) => a.state !== 'ready').map(([key, a]) => <div key={key} className={a.state === 'error' ? 'text-red-300' : 'text-slate-300'}>{key}: {a.state} — {a.detail}</div>)}
+          {visibleAssetIssues.map(([key, a]) => <div key={key} className={a.state === 'error' ? 'text-red-300' : 'text-slate-300'}>{key}: {a.state} — {a.detail}</div>)}
           {Object.values(assetStatus).some(a => a.state === 'error') && <div className="text-slate-400">A supplied asset failed to load. Reload to retry; errors are not hidden.</div>}
         </div>
       )}

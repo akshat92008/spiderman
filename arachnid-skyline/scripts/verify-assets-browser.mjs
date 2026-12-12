@@ -125,10 +125,14 @@ try {
   await page.keyboard.down('KeyW');
   try{await page.waitForFunction(p=>{const q=JSON.parse(document.documentElement.dataset.nycPosition||'null');return q&&Math.hypot(q.x-p.x,q.z-p.z)>1;},before,{timeout:30000});}finally{await page.keyboard.up('KeyW');}
   await waitForHealthyNYCFrame();
+  await page.waitForFunction(()=>Boolean(document.documentElement.dataset.skylinePerformance),undefined,{timeout:120000});
   await page.screenshot({path:'asset-verification/nyc-traversal.png',timeout:60000});
   const metrics=await page.evaluate(()=>({streaming:document.documentElement.dataset.nycStreaming,performance:document.documentElement.dataset.skylinePerformance,detail:document.documentElement.dataset.nycVisualDetail,traffic:document.documentElement.dataset.nycConnectedTraffic,walkers:document.documentElement.dataset.nycWalkingPedestrians}));
   console.log('NYC RENDER METRICS',metrics);
   performanceSamples.push({scene:'midtown-traversal',...metrics});
+  if(!metrics.performance)throw new Error('Missing actual renderer performance sample');
+  const renderMetrics=JSON.parse(metrics.performance);
+  if(!Number.isFinite(renderMetrics.fps)||renderMetrics.frameCount<3||!Number.isFinite(renderMetrics.worstFrameMs))throw new Error('Invalid frame timing diagnostics');
   for(const weather of ['night','rain']){
     await page.evaluate(mode=>{const key='arachnid_skyline_save_v1';const save=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...save,weatherMode:mode}));},weather);
     await page.goto(base+'/?map=manhattan&autostart=1&mode=freeswing',{waitUntil:'domcontentloaded',timeout:60000});

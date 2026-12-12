@@ -99,7 +99,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const floorMat=scanMaterial('concrete-aged',0xd7d5cb,.45,true);
   const roadMat=scanMaterial('asphalt-worn',0xb3b3b3,.65,true);
   const stripeMat=new THREE.MeshStandardMaterial({color:0xd3c9a5,roughness:.9,side:THREE.DoubleSide});
-  const parkMat=new THREE.MeshStandardMaterial({color:0xb6bb9d,map:normalized(textures.parkGrass),roughness:1,side:THREE.DoubleSide});
+  const parkMat=new THREE.MeshStandardMaterial({color:0xe0dfc5,map:normalized(textures.parkGrass),roughness:1,side:THREE.DoubleSide,vertexColors:true});
   const roofMat=scanMaterial('roof-gravel',0xb8b9b1,.55);
   const architecture=createArchitecturalMaterials();
   const facades=architecture.facades;
@@ -218,9 +218,9 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));
       if(data.uvs.length)g.setAttribute('uv',new THREE.Float32BufferAttribute(data.uvs,2));
       if(data.colors?.length)g.setAttribute('color',new THREE.Float32BufferAttribute(data.colors,3));
-      if(material===floorMat||material===roadMat){
+      if(material===floorMat||material===roadMat||material===parkMat){
         const colors:number[]=[];
-        for(let i=0;i<data.positions.length;i+=3){const x=data.positions[i],z=data.positions[i+2];const f=.91+.045*Math.sin(x*.17+z*.11)+.035*Math.cos(x*.07-z*.19);colors.push(f,f,f);}
+        for(let i=0;i<data.positions.length;i+=3){const x=data.positions[i],z=data.positions[i+2];const f=material===parkMat?.83+.085*Math.sin(x*.075+z*.11)+.065*Math.cos(x*.13-z*.075):.91+.045*Math.sin(x*.17+z*.11)+.035*Math.cos(x*.07-z*.19);colors.push(f,f,f);}
         g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
       }
       g.computeVertexNormals();g.computeBoundingSphere();geometry.push(g);
@@ -279,7 +279,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     // Distinct ground palettes using existing vertex colours and material batches.
     const tint=profile==='waterfront'?[.88,.93,.95]:profile==='green'?[.91,.95,.87]:profile==='highrise'?[.98,.98,.99]:[.98,.94,.90];
     for(const child of group.children){if(!(child instanceof THREE.Mesh)||child.material!==floorMat)continue;const colors=child.geometry.getAttribute('color');if(!colors)continue;for(let i=0;i<colors.count;i++)colors.setXYZ(i,colors.getX(i)*tint[0],colors.getY(i)*tint[1],colors.getZ(i)*tint[2]);colors.needsUpdate=true;}
-    if(parks.length%9===0){const uv:number[]=[];for(let i=0;i<parks.length;i+=3)uv.push(parks[i]/4,parks[i+2]/4);mesh({positions:parks,uvs:uv},parkMat,false);}
+    if(parks.length%9===0){const uv:number[]=[];for(let i=0;i<parks.length;i+=3)uv.push(parks[i]/2.7,parks[i+2]/2.7);mesh({positions:parks,uvs:uv},parkMat,false);}
     const stride=tile.v>=2?3:2,treePoints=tile.trees??[],total=Math.floor(treePoints.length/stride),count=Math.min(total,280);
     const treeDetails:{x:number;y:number;z:number;h:number}[]=[];
     if(count>0){
@@ -336,6 +336,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       record.farDetail.visible=!record.closeDetail.visible;
     }
     for(const key of tileFailures.keys())if(!keep.has(key))tileFailures.delete(key);
+    const changed=dirty;
     if(dirty){
       for(const t of residents.values())if(t.empireFallback)t.empireFallback.visible=!landmarks.empireReplaced();
       const landmarkBuildings=landmarks.colliders(pos.x,pos.z);
@@ -351,7 +352,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       dirty=false;document.documentElement.dataset.manhattanResident=String(residents.size);
       document.documentElement.dataset.manhattanBuildings=String(buildings.length);
     }
-    if(_elapsed-lastStreamStats>=1){
+    if(changed||_elapsed-lastStreamStats>=1){
       document.documentElement.dataset.nycStreaming=JSON.stringify({resident:residents.size,required:wanted.length,nearDetail:[...residents.values()].filter(t=>t.closeDetail.visible).length,buildCount:streamBuildCount,buildMs:Number(streamBuildMs.toFixed(2)),regionBuffers:regions.size,pending:pending.size});
       lastStreamStats=_elapsed;streamBuildMs=0;streamBuildCount=0;
     }

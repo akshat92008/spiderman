@@ -19,7 +19,7 @@ import type {
   WeatherMode,
 } from '../game/types';
 import { generateCityLayout, raycastCity, type CityLayout } from '../game/cityData';
-import { safeCameraPosition, gameplayFov } from '../game/presentation';
+import { safeCameraPosition, gameplayFov,cameraFraming } from '../game/presentation';
 import {renderScaleStep} from '../game/renderBudget';
 import {
   createInitialPlayerState,
@@ -167,6 +167,8 @@ export class GameEngine {
   private perfSeconds = 0;
   private perfFrames = 0;
   private fastWindows = 0;
+  private perfWorst=0;
+  private perfLongFrames=0;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private hemiLight: THREE.HemisphereLight;
@@ -1180,19 +1182,20 @@ export class GameEngine {
 
   // Hysteresis prevents resolution oscillation; never change the simulation rate.
   private adaptResolution(rawDt: number): void {
-    if (this.screen !== 'playing' || document.hidden || rawDt > 0.5) {
+    if (this.screen !== 'playing' || !this.mapWorldInitialized || document.hidden || rawDt > 30) {
       this.perfSeconds = 0;
       this.perfFrames = 0;
-      this.fastWindows = 0;
+      this.fastWindows = 0;this.perfWorst=0;this.perfLongFrames=0;
       return;
     }
     this.perfSeconds += rawDt;
+    this.perfWorst=Math.max(this.perfWorst,rawDt*1000);if(rawDt>.05)this.perfLongFrames++;
     this.perfFrames++;
-    if (this.perfSeconds < 2) return;
+    if (this.perfSeconds < 2 || this.perfFrames<3) return;
     const fps = this.perfFrames / this.perfSeconds;
-    document.documentElement.dataset.skylinePerformance=JSON.stringify({fps:Number(fps.toFixed(1)),frameMs:Number((1000/fps).toFixed(2)),renderScale:this.renderScale,drawCalls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries,textures:this.renderer.info.memory.textures});
+    document.documentElement.dataset.skylinePerformance=JSON.stringify({fps:Number(fps.toFixed(2)),frameMs:Number((1000/fps).toFixed(2)),worstFrameMs:Number(this.perfWorst.toFixed(1)),longFrames:this.perfLongFrames,frameCount:this.perfFrames,softwareRenderer:this.isSoftwareGl,renderScale:this.renderScale,drawCalls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries,textures:this.renderer.info.memory.textures});
     this.perfSeconds = 0;
-    this.perfFrames = 0;
+    this.perfFrames = 0;this.perfWorst=0;this.perfLongFrames=0;
     const budget=renderScaleStep(this.renderScale,this.maxRenderScale,this.fastWindows,fps,this.isSoftwareGl);
     this.fastWindows=budget.fastWindows;
     const next=budget.scale;
@@ -1397,7 +1400,8 @@ export class GameEngine {
           this._events.push({type:'crime_clear',position:{...this.player.position},intensity:.7});
         }
       }
-      this.cityScene.updateDynamicCity(simDt, this.elapsed, this.player.position);
+      // Geographic tiles were already streamed before this simulation step.
+      if(!this.cityScene.readyAt)this.cityScene.updateDynamicCity(simDt, this.elapsed, this.player.position);
     }
 
     // Handle audio & VFX for emitted gameplay events (and trigger Villain Entrance Cutscene on boss_intro!)
@@ -1622,7 +1626,7 @@ export class GameEngine {
     if(this.sideRun?.stage==='active'&&this.sideRun.activity.kind==='rescue'&&this.sideRun.site){civPositions.push(this.sideRun.site);civSaved.push(false);}
     const operation=this.combatWorld.campaignProgress;
     if(operation?.site&&!operation.finished&&this.combatWorld.mission.operation?.kind==='rescue'){civPositions.push(operation.escort??operation.site);civSaved.push(false);}
-    this.actorsMgr.syncCivilians(civPositions, civSaved, this.elapsed);
+    this.actorsMgr.syncCivilians(civPositions, civSaved, this.elapsed,this.player.position);
 
     this.sunLight.target.position.set(
       this.player.position.x,
@@ -1665,21 +1669,8 @@ export class GameEngine {
     const inCombat=isBoss||this.player.attackState.active||this.combatWorld.comboTimer>0;
 
     const isLargeHero = this.player.activeHero !== 'spiderman';
-    let dist = isLargeHero ? 8.8 : 7.4;
-    let heightOffset = isLargeHero ? 3.1 : 2.3;
-    if (isSwinging || this.player.isFlying) {
-      dist = (isLargeHero ? 10.2 : 8.8) + clamp(speedMph * 0.035, 0, 2.8);
-      heightOffset = isLargeHero ? 2.6 : 1.65;
-    } else if (isDiving) {
-      dist = 9.5;
-      heightOffset = 3.2;
-    } else if (isBoss) {
-      dist = isLargeHero ? 10.4 : 9.2;
-      heightOffset = isLargeHero ? 3.5 : 2.9;
-    } else if (this.player.wall.active) {
-      dist = 8.0;
-      heightOffset = 2.4;
-    }
+    const framing=cameraFraming(isLargeHero,isSwinging||this.player.isFlying,isDiving,isBoss,this.player.wall.active,speedMph);
+    const dist=framing.distance,heightOffset=framing.height;
 
     const sinY = Math.sin(this.camYaw);
     const cosY = Math.cos(this.camYaw);
@@ -1693,24 +1684,25 @@ export class GameEngine {
     };
 
     const rawOffset: Vec3 = {
-      x: sinY * cosP * dist,
+      x: sinY * cosP * dist+cosY*framing.shoulder,
       y: sinP * dist + heightOffset * 0.45,
-      z: cosY * cosP * dist,
+      z: cosY * cosP * dist-sinY*framing.shoulder,
     };
 
     const target=safeCameraPosition(anchor,{x:anchor.x+rawOffset.x,y:anchor.y+rawOffset.y,z:anchor.z+rawOffset.z},this.city);
     this._desiredCamPos.set(target.x,target.y,target.z);
 
     this._desiredLook.set(
-      anchor.x - sinY * 3.5,
-      anchor.y + 0.35 - sinP * 1.4,
-      anchor.z - cosY * 3.5
+      anchor.x - sinY * framing.lead+cosY*framing.shoulder*.5,
+      anchor.y + 0.25 - sinP * 1.4,
+      anchor.z - cosY * framing.lead-sinY*framing.shoulder*.5
     );
     if (isBoss && horizDistVec3(this.player.position, this.combatWorld.boss.position) < 36) {
       const toBoss = subVec3(this.combatWorld.boss.position, this.player.position);
-      this._desiredLook.x += toBoss.x * 0.24;
-      this._desiredLook.y += 0.6;
-      this._desiredLook.z += toBoss.z * 0.24;
+      const influence=Math.min(.2,3.5/Math.max(1,Math.hypot(toBoss.x,toBoss.z)));
+      this._desiredLook.x += toBoss.x * influence;
+      this._desiredLook.y += 0.45;
+      this._desiredLook.z += toBoss.z * influence;
     }
 
     const distanceNow=Math.hypot(this.camPos.x-anchor.x,this.camPos.y-anchor.y,this.camPos.z-anchor.z);

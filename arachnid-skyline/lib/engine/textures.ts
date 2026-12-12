@@ -272,12 +272,21 @@ export function createProceduralTextures(maxAniso: number): ProceduralTextureSet
 
   // 7. Midtown Park Lush Grass
   const grassTex = (() => {
-    const [c, ctx] = makeCanvas(256, 256);
-    ctx.fillStyle = '#3d6b3c';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 2400; i++) {
-      ctx.fillStyle = i % 3 === 0 ? '#4d8247' : '#2f572e';
-      ctx.fillRect((i * 47) % 256, (i * 89) % 256, 3, 5);
+    const [c, ctx] = makeCanvas(512, 512);
+    let seed=42133;
+    const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+    ctx.fillStyle='#53633c';ctx.fillRect(0,0,512,512);
+    // Layered turf, exposed earth, and fine grass strokes; seeded to avoid regular grids.
+    for(let i=0;i<650;i++){
+      const x=rand()*512,y=rand()*512,r=7+rand()*32;
+      const gradient=ctx.createRadialGradient(x,y,0,x,y,r);
+      gradient.addColorStop(0,i%4===0?'rgba(110,97,59,.21)':'rgba(50,76,42,.20)');
+      gradient.addColorStop(1,'rgba(70,80,40,0)');ctx.fillStyle=gradient;ctx.fillRect(x-r,y-r,r*2,r*2);
+    }
+    for(let i=0;i<23000;i++){
+      const x=rand()*512,y=rand()*512;
+      ctx.strokeStyle=['rgba(42,61,33,.40)','rgba(119,130,78,.35)','rgba(81,95,52,.46)','rgba(150,143,89,.23)'][i%4];
+      ctx.lineWidth=.6+rand();ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+(rand()-.5)*3,y-1-rand()*5);ctx.stroke();
     }
     const t = finalizeTexture(c, maxAniso, true, 6, 6);
     textures.push(t);
