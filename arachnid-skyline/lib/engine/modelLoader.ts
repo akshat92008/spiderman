@@ -932,6 +932,7 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
     { kind: 'police', url: '/models/npcs/police_officer.glb' },
     { kind: 'citizen', url: '/models/npcs/citizen_1.glb' },
     { kind: 'citizen', url: '/models/npcs/citizen_2.glb' },
+    { kind: 'citizen', url: '/models/npcs/fire-captain.glb' },
   ];
   const out: NpcTemplateItem[] = [];
   for (const s of specs) {
@@ -970,4 +971,46 @@ export async function loadWarehouseProp(name: string, height: number): Promise<T
   scene.scale.setScalar(scale);scene.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
   scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=false;o.receiveShadow=true;}});
   holder.add(scene);holder.name=name;return holder;
+}
+
+// Supplied same-character Mixamo donor + original Meshy UV/PBR surface.
+export async function loadMeshyEnemyTemplate(kind:'tactical'|'quilted',castShadows:boolean):Promise<EnemyTemplateAsset>{
+  const base='/models/enemies/'+kind+'/';
+  const [donor,surface]=await Promise.all([loadFbxAsync(base+'rig.fbx'),loadFbxAsync(base+'surface.fbx')]);
+  if(!meshCount(donor)||!meshCount(surface))throw new Error(kind+' missing donor/surface mesh');
+  const template=normalizeCharacterModel(donor,kind==='tactical'?1.84:1.9,Math.PI);
+  const uvSurface=normalizeCharacterModel(surface,kind==='tactical'?1.84:1.9,Math.PI);
+  const skin=transferTexturedSurface(template,uvSurface);
+  const [map,normalMap,metalnessMap,roughnessMap]=await Promise.all([
+    loadVerifiedTexture(base+'d.png',true),loadVerifiedTexture(base+'n.png',false),
+    loadVerifiedTexture(base+'m.png',false),loadVerifiedTexture(base+'r.png',false)
+  ]);
+  const params:THREE.MeshStandardMaterialParameters={map,normalMap,metalnessMap,roughnessMap,metalness:.55,roughness:.85};
+  skin.material=new THREE.MeshStandardMaterial(params);skin.castShadow=castShadows;skin.receiveShadow=true;
+  skin.frustumCulled=false;
+  const normalize=(name:string)=>name.split(':').pop()!.replace(/^mixamorig\d*/i,'').replace(/[^a-z0-9]/gi,'').toLowerCase();
+  const bones=new Map<string,string>();
+  template.traverse(o=>{if((o as THREE.Bone).isBone)bones.set(normalize(o.name),o.name);});
+  const clips:Record<string,THREE.AnimationClip>={};
+  for(const key of ['idle','aim','walk','run','strafe','ko']){
+    const anim=await loadFbxAsync(base+'animations/'+key+'.fbx');
+    const source=anim.animations[0];if(!source)continue;
+    const tracks:THREE.KeyframeTrack[]=[];
+    for(const track of source.tracks){
+      if(!track.name.endsWith('.quaternion'))continue;
+      const bone=bones.get(normalize(track.name.slice(0,-'.quaternion'.length)));
+      if(!bone)continue;const mapped=track.clone();mapped.name=bone+'.quaternion';tracks.push(mapped);
+    }
+    if(tracks.length>=8)clips[key]=new THREE.AnimationClip(key,source.duration,tracks);
+  }
+  if(!clips.idle||!clips.walk||!clips.aim)throw new Error(kind+' incomplete animation binding');
+  return {template,clips,cloneInstance:()=>{
+    const group=SkeletonUtils.clone(template) as THREE.Group;
+    const materials:THREE.MeshStandardMaterial[]=[];
+    group.traverse(o=>{if(o instanceof THREE.Mesh&&o.visible&&o.geometry.getAttribute('skinWeight')){
+      const material=new THREE.MeshStandardMaterial(params);o.material=material;materials.push(material);
+      o.castShadow=castShadows;o.receiveShadow=true;o.frustumCulled=false;
+    }});
+    return {group,materials};
+  }};
 }

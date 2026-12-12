@@ -19,11 +19,16 @@ jobs:
       - run: bun x tsc --noEmit
       - run: bun test lib/game/physics.test.ts lib/game/combat.test.ts
       - run: bun run build
+        env:
+          REQUIRE_FULL_MANHATTAN: '1'
+      - run: bun scripts/verify-manhattan-data.ts
       - name: Install browser verification tools
         run: |
           bun add --no-save playwright
           bun x playwright install --with-deps chromium
       - name: Verify real models in WebGL
+        env:
+          REQUIRE_FULL_MANHATTAN: '1'
         run: |
           cp -a public .next/standalone/public
           mkdir -p .next/standalone/.next
