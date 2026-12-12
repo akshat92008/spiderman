@@ -567,6 +567,22 @@ export function loadBruteTemplate(castShadows: boolean): Promise<EnemyTemplateAs
 /**
  * Playable Marvel Rivals Hulk (repacked 8.65MB GLB with 11 real skeletal animations).
  */
+// Retain only motion snapshots, never the previous Hulk's geometry or materials.
+let hulkMotionDonor:Promise<Map<string,ReturnType<typeof prepareRetargetSource>>>|undefined;
+async function supplementHulkMotions(target:THREE.Object3D,clips:Record<string,THREE.AnimationClip>){
+ const donors=await (hulkMotionDonor??=(async()=>{
+   const out=new Map<string,ReturnType<typeof prepareRetargetSource>>();
+   try{const response=await fetch('/models/hulk/motion-donor/manifest.json',{signal:AbortSignal.timeout(5000)});
+     if(!response.ok||!(await response.json()).installed)return out;
+     const gltf=await loadGltfAsync('/models/hulk/motion-donor/motions.glb');
+     for(const clip of gltf.animations)out.set(clip.name,prepareRetargetSource(clip,gltf.scene));
+   }catch(e){console.warn('Supplemental Hulk motions unavailable',e);}return out;
+ })());
+ const spec={jump:'Jump_Start_C',fall:'Jump_Falling_C',land:'Jump_Land_C',slam:'101291_Jump_Attack_Land',grab:'101197_PickUp_End',throw:'101199_Throw_End',clap:'101221_GammaLightning',heavy:'Smashing'};
+ for(const [key,name] of Object.entries(spec)){const clip=donors.get(name)?.(target);if(clip){clip.name=key;clips[key]=clip;}}
+ await addPolishClips(target,clips,{jump:'jump',land:'land'});
+ if(typeof document!=='undefined')document.documentElement.dataset.hulkSupplementalClips=Object.keys(spec).filter(k=>clips[k]).join(',');
+}
 export async function loadHulkHeroModel(castShadows: boolean): Promise<BossModelBundle> {
   try {
     const response=await fetch(BRAND_NEW_DAY_DIR+'manifest.json',{signal:AbortSignal.timeout(5000),cache:'no-store'});
@@ -575,6 +591,7 @@ export async function loadHulkHeroModel(castShadows: boolean): Promise<BossModel
       const clips=nativeHeavyClips(scene.animations);
       if(!meshCount(scene)||!resolveHeavyClip(Object.keys(clips),'idle')||!resolveHeavyClip(Object.keys(clips),'punch'))throw Error('Missing native Hulk renderable mesh or core clips');
       const materials=standardizeHeavyMaterials(scene,castShadows);
+      await supplementHulkMotions(scene,clips);
       const model=normalizeCharacterModel(scene,2.68,Math.PI);
       model.name='Brand New Day Hulk';
       if(typeof document!=='undefined'){document.documentElement.dataset.hulkSource='brand-new-day';document.documentElement.dataset.hulkNativeClips=Object.keys(clips).join(',');}
