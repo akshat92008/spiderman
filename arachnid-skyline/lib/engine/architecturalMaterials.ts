@@ -38,8 +38,8 @@ export function createArchitecturalMaterials(highQuality=true){
     const cols=shop?4:8,rows=shop?1:8,cw=size/cols,ch=size/rows;
     for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
       const x=col*cw,y=row*ch;
-      const inset=isGlass?(index===0?3:6):shop?7:(index===2?14:index===3?9:index===4?12:16);
-      const top=shop?76:isGlass?3:index===2?5:8,bottom=shop?39:isGlass?8:index===3?12:15;
+      const inset=isGlass?(index===0?3:2):shop?7:(index===2?15:index===3?10:index===4?12:8);
+      const top=shop?76:isGlass?(index===1?16:3):index===2?5:index===5?18:8,bottom=shop?39:isGlass?(index===1?19:8):index===3?12:index===5?22:15;
       const wx=x+inset,wy=y+top,ww=cw-inset*2,wh=ch-top-bottom;
       ctx.fillStyle=rgb(p.frame,-24);ctx.fillRect(wx-2,wy-2,ww+4,wh+4);
       b.fillStyle='#666';b.fillRect(wx-2,wy-2,ww+4,wh+4);
@@ -58,7 +58,7 @@ export function createArchitecturalMaterials(highQuality=true){
       }else if(isGlass){
         ctx.fillStyle='rgba(188,207,212,.12)';ctx.beginPath();ctx.moveTo(wx,wy);ctx.lineTo(wx+ww*.45,wy);ctx.lineTo(wx+ww,wy+wh*.7);ctx.lineTo(wx+ww,wy+wh);ctx.closePath();ctx.fill();
       }
-      ctx.fillStyle=rgb(p.frame,-29);ctx.fillRect(wx+ww/2-1,wy,2,wh);ctx.fillRect(wx,wy+wh*.63,ww,1.5);
+      ctx.fillStyle=rgb(p.frame,-29);if(index!==1||shop)ctx.fillRect(wx+ww/2-1,wy,2,wh);if(index!==5||shop)ctx.fillRect(wx,wy+wh*.63,ww,1.5);
       ctx.fillStyle=rgb(p.frame,12);ctx.fillRect(wx-3,wy+wh,ww+6,shop?5:3);
       b.fillStyle='#b9b9b9';b.fillRect(wx-3,wy+wh,ww+6,3);
       // Interior silhouettes and selective illumination instead of uniform glowing panes.
@@ -105,5 +105,8 @@ export function createArchitecturalMaterials(highQuality=true){
   };
   const facades=palettes.map((_,i)=>make(i));
   const storefronts=[make(2,true),make(4,true)];
-  return {facades,storefronts,setWeather(mode:WeatherMode){for(const m of materials){m.emissiveIntensity=mode==='night'?.72:mode==='rain'?.15:0;m.roughness=mode==='rain'?.77:1;}},dispose(){disposed=true;materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());}};
+  const loader=new THREE.TextureLoader();
+  const plain=(name:string,tint:number)=>{const t=loader.load('/textures/nyc/'+name+'_d.jpg');t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;textures.push(t);const m=new THREE.MeshStandardMaterial({color:tint,map:t,roughness:.95,vertexColors:true,side:THREE.DoubleSide});materials.push(m);return m;};
+  const partyWalls=[plain('brick',0xa99787),plain('concrete',0xbbb9b1)];
+  return {facades,storefronts,partyWalls,setWeather(mode:WeatherMode){for(const m of materials){m.emissiveIntensity=mode==='night'?.72:mode==='rain'?.15:0;m.roughness=mode==='rain'?.77:1;}},dispose(){disposed=true;materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());}};
 }

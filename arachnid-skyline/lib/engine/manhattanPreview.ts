@@ -13,7 +13,7 @@ import { loadWarehouseProp } from './modelLoader';
 import { streetSegments,type StreetSegment } from '../game/streetSegments';
 import { createStreetPopulation } from './streetPopulation';
 import { createArchitecturalMaterials,facadeVariant,FACADE_SPANS } from './architecturalMaterials';
-import {facadePhase,facadeRepeat} from '../game/architectureLayout';
+import {facadePhase,facadeRepeat,architecturalFace,architectureHash} from '../game/architectureLayout';
 import { createCityDetailKit } from './cityDetailKit';
 import {urbanInfill} from '../game/urbanInfill';
 import {createFacadeGeometry} from './facadeGeometry';
@@ -32,18 +32,18 @@ type MeshData={positions:number[];uvs:number[];colors?:number[]};
 function triangle(data:MeshData,a:number[],b:number[],c:number[],uvA:number[],uvB:number[],uvC:number[]){
   data.positions.push(...a,...b,...c);data.uvs.push(...uvA,...uvB,...uvC);
 }
-function appendFootprint(b:BuildingAABB,walls:MeshData,roofs:MeshData,shop?:MeshData,ground?: (x:number,z:number)=>number,streets:readonly StreetSegment[]=[]){
+function appendFootprint(b:BuildingAABB,walls:MeshData,roofs:MeshData,shop?:MeshData,ground?: (x:number,z:number)=>number,streets:readonly StreetSegment[]=[],party?:MeshData,adjacent:readonly BuildingAABB[]=[]){
   if(!b.footprint)return;
   const rings=b.footprint;
   for(const ring of rings)for(let i=0;i<ring.length;i+=2){
     const j=(i+2)%ring.length,ax=ring[i],az=ring[i+1],bx=ring[j],bz=ring[j+1];
     const len=Math.hypot(bx-ax,bz-az);if(len<.01)continue;
     const n=edgeNormal(ax,az,bx,bz,rings);
-    const span=FACADE_SPANS[facadeVariant(b.style,b.id)];
+    const face=architecturalFace(b.style,b.id,b.maxY-b.minY,Math.max(b.width,b.depth)),span=FACADE_SPANS[face.variant];
     function section(target:MeshData,lo:number,hi:number,u:number,v:number,isShop=false){
       if(hi-lo<.03)return;
       const a=[ax,lo,az],c=[bx,hi,bz],d=[ax,hi,az],e=[bx,lo,bz];
-      const phase=facadePhase(b.id,i,isShop),u0=phase.u,v0=phase.v;
+      const phase=facadePhase(b.id,i,isShop),u0=target===party?0:phase.u,v0=target===party?0:phase.v;
       const uvA=[u0,v0],uvC=[u0+u,v0+v],uvD=[u0,v0+v],uvE=[u0+u,v0];
       if((bz-az)*n.x-(bx-ax)*n.z>0){
         triangle(target,a,c,e,uvA,uvC,uvE);triangle(target,a,d,c,uvA,uvD,uvC);
@@ -61,7 +61,12 @@ function appendFootprint(b:BuildingAABB,walls:MeshData,roofs:MeshData,shop?:Mesh
     const storefront=shop&&ground&&b.minY<=ground((ax+bx)/2,(az+bz)/2)+1.5&&b.maxY-b.minY>=8&&len>=4&&isStreetFront((ax+bx)/2,(az+bz)/2,n.x,n.z,streets);
     const split=storefront?b.minY+3.8:b.minY;
     if(storefront)section(shop!,b.minY,split,len/13,1,true);
-    section(walls,split,b.maxY,facadeRepeat(len,span[0],8),facadeRepeat(b.maxY-split,span[1],8));
+    const mx=(ax+bx)/2+n.x*.5,mz=(az+bz)/2+n.z*.5;
+    const close=party&&adjacent.find(o=>o!==b&&o.minY<split+2&&o.maxY>split+3&&mx>o.minX-1.5&&mx<o.maxX+1.5&&mz>o.minZ-1.5&&mz<o.maxZ+1.5&&(!o.footprint||footprintOverlaps(mx,mz,1.5,o.footprint)));
+    const partyTop=close?Math.min(b.maxY,close.maxY):party&&face.blank&&!storefront&&architectureHash(b.id+':'+i)%3===0?b.maxY:split;
+    if(party&&partyTop>split+.1)section(party,split,partyTop,len/3,(partyTop-split)/3);
+    const upper=Math.max(split,partyTop);
+    section(walls,upper,b.maxY,facadeRepeat(len,span[0],8),facadeRepeat(b.maxY-upper,span[1],8));
   }
   const contours=rings.map(r=>{
     const out:THREE.Vector2[]=[];
@@ -274,11 +279,12 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       }
     }
     const walls:MeshData[]=facades.map(()=>({positions:[],uvs:[]}));
+    const partyWalls:MeshData[]=architecture.partyWalls.map(()=>({positions:[],uvs:[]}));
     const roofs:MeshData={positions:[],uvs:[]};
     const shops:MeshData[]=architecture.storefronts.map(()=>({positions:[],uvs:[]}));
     const empireFallback=new THREE.Group();
     const empireWalls:MeshData={positions:[],uvs:[]},empireRoofs:MeshData={positions:[],uvs:[]};
-    for(const b of buildings){if(isEmpireSourceBuilding(b.id))appendFootprint(b,empireWalls,empireRoofs);else appendFootprint(b,walls[facadeVariant(b.style,b.id)],roofs,shops[b.style==='brick_midrise'?1:0],ground,localStreets);}
+    for(const b of buildings){if(isEmpireSourceBuilding(b.id))appendFootprint(b,empireWalls,empireRoofs);else {const variant=architecturalFace(b.style,b.id,b.maxY-b.minY,Math.max(b.width,b.depth)).variant;appendFootprint(b,walls[variant],roofs,shops[b.style==='brick_midrise'?1:0],ground,localStreets,partyWalls[variant>=4?0:1],buildings);}}
     function mesh(data:MeshData,material:THREE.Material,shadow:boolean,parent:THREE.Group=group){
       if(!data.positions.length)return;
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));
@@ -304,7 +310,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       triangle(coast,a,c,e,[0,0],[length/3,by/3],[0,ay/3]);shoreline+=length;
     }
     mesh(coast,seawallMat,false);
-    walls.forEach((w,i)=>mesh(w,facades[i],castShadows));shops.forEach((s,i)=>mesh(s,architecture.storefronts[i],castShadows));mesh(roofs,roofMat,castShadows);
+    walls.forEach((w,i)=>mesh(w,facades[i],castShadows));partyWalls.forEach((w,i)=>mesh(w,architecture.partyWalls[i],castShadows));shops.forEach((s,i)=>mesh(s,architecture.storefronts[i],castShadows));mesh(roofs,roofMat,castShadows);
     mesh(empireWalls,facades[2],castShadows,empireFallback);mesh(empireRoofs,roofMat,castShadows,empireFallback);group.add(empireFallback);
     const roadVerts:number[]=[],stripeVerts:number[]=[],curbVerts:number[]=[],crossingVerts:number[]=[],pathVerts:number[]=[],sidewalkVerts:number[]=[],seamVerts:number[]=[];
     let sidewalkMeters=0;
