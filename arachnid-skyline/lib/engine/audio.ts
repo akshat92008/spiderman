@@ -50,6 +50,8 @@ export class ProceduralAudio {
   private windGain: GainNode | null = null;
   private windFilter: BiquadFilterNode | null = null;
   private rainGain: GainNode | null = null;
+  private trafficGain:GainNode|null=null;
+  private crowdGain:GainNode|null=null;
   private streetGain = .14;
   private muted = false;
   private initialized = false;
@@ -118,6 +120,8 @@ export class ProceduralAudio {
       const rainFilter=this.ctx.createBiquadFilter();rainFilter.type='highpass';rainFilter.frequency.value=1600;
       this.rainGain=this.ctx.createGain();this.rainGain.gain.value=0;
       noise.connect(rainFilter);rainFilter.connect(this.rainGain);this.rainGain.connect(this.environmentGain);
+      const tf=this.ctx.createBiquadFilter();tf.type='lowpass';tf.frequency.value=170;const cf=this.ctx.createBiquadFilter();cf.type='bandpass';cf.frequency.value=780;cf.Q.value=.8;
+      this.trafficGain=this.ctx.createGain();this.crowdGain=this.ctx.createGain();this.trafficGain.gain.value=this.crowdGain.gain.value=0;noise.connect(tf);tf.connect(this.trafficGain);this.trafficGain.connect(this.environmentGain);noise.connect(cf);cf.connect(this.crowdGain);this.crowdGain.connect(this.environmentGain);
       noise.start();
 
       // Prepare looping NYC ambience + dynamic orchestral music elements
@@ -208,7 +212,7 @@ export class ProceduralAudio {
   public setMusicTrack(track:MusicTrackId):void{
     if(this.activeTrack===track)return;
     this.activeTrack=track;
-    if(track==='none'&&this.ctx&&this.rainGain)this.rainGain.gain.setTargetAtTime(0,this.ctx.currentTime,.08);
+    if(track==='none'&&this.ctx){this.rainGain?.gain.setTargetAtTime(0,this.ctx.currentTime,.08);this.trafficGain?.gain.setTargetAtTime(0,this.ctx.currentTime,.08);this.crowdGain?.gain.setTargetAtTime(0,this.ctx.currentTime,.08);}
     this.syncMusicPlayback();
   }
   public updateMix(dt:number,dialogue:boolean,cinematic:boolean):void{
@@ -303,9 +307,10 @@ export class ProceduralAudio {
     this.windFilter.frequency.setTargetAtTime(targetFreq, now, 0.08);
   }
 
-  public setCityEnvironment(height:number,rain:boolean,night:boolean,active:boolean):void {
+  public setCityEnvironment(height:number,rain:boolean,night:boolean,active:boolean,traffic=0,crowd=0):void {
     const mix=citySoundMix(height,rain,night);
     this.streetGain=active?mix.street:0;
+    if(this.ctx&&this.trafficGain&&this.crowdGain){const n=active?Math.exp(-Math.max(0,height)/30):0;this.trafficGain.gain.setTargetAtTime(n*Math.min(.045,.003*traffic),this.ctx.currentTime,.25);this.crowdGain.gain.setTargetAtTime(n*Math.min(.021,.0009*crowd),this.ctx.currentTime,.25);}
     // updateMix owns the ambience fade and dialogue ducking.
     if(this.ctx&&this.rainGain)this.rainGain.gain.setTargetAtTime(active?mix.rain:0,this.ctx.currentTime,.18);
   }
@@ -495,7 +500,7 @@ export class ProceduralAudio {
     this.masterGain = null;
     this.windGain = null;
     this.windFilter = null;
-    this.rainGain = null;
+    this.rainGain = null;this.trafficGain=null;this.crowdGain=null;
     this.sfxBuffers.clear();
     this.sfxLoadingStarted = false;
     this.activeTrack = 'none';

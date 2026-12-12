@@ -1612,7 +1612,7 @@ export class GameEngine {
       Math.hypot(this.player.velocity.x, this.player.velocity.y, this.player.velocity.z) * 2.237;
     this.audio.setWindSpeed(speedMph, !this.gadgetWheelOpen);
     const height=this.player.position.y-(this.city.groundHeightAt?.(this.player.position.x,this.player.position.z)??0);
-    this.audio.setCityEnvironment(height,!this.interior&&this.weatherMode==='rain',this.weatherMode==='night',!this.interior);
+    this.audio.setCityEnvironment(height,!this.interior&&this.weatherMode==='rain',this.weatherMode==='night',!this.interior,Number(document.documentElement.dataset.nycVehicles)||0,Number(document.documentElement.dataset.nycPedestrians)||0);
 
     this.combatWorld.cameraTrauma = Math.max(0, this.combatWorld.cameraTrauma - dt * 1.8);
     this.vfx.stepParticles(dt,this.camera.quaternion);

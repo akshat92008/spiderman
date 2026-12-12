@@ -443,7 +443,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     removeDistant(key);root.add(group);residents.set(key,{group,geometry,buildings,streets:localStreets,zipPoints:zipPointsForBuildings(buildings),closeDetail,farDetail,profile,shoreline,detail,infill:infill.length,facadeParts,sidewalkMeters,crosswalkBars,publicSpaceTriangles,empireFallback});dirty=true;
   }
   function removeTile(key:string,record:ResidentTile){
-    root.remove(record.group);record.group.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();});record.geometry.forEach(g=>g.dispose());residents.delete(key);dirty=true;
+    detailKit.detach(record.group);root.remove(record.group);record.group.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();});record.geometry.forEach(g=>g.dispose());residents.delete(key);dirty=true;
   }
   function readyAt(pos:Vec3):boolean{
     const key=`${Math.floor(pos.x/256)}_${Math.floor(pos.z/256)}`;
@@ -451,6 +451,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   }
   function traversalReadyAt(pos:Vec3){return ready&&traversalTilesReady(pos.x,pos.z,known,residents);}
   function updateDynamicCity(_dt:number,_elapsed:number,pos?:Vec3,velocity?:Vec3){
+    detailKit.updateSignals(_elapsed);
     if(disposed||!ready||!pos)return;
     riverNormal.offset.set((_elapsed*.008)%1,(_elapsed*.004)%1);
     landmarks.update(pos.x,pos.z);updateDressing(pos);

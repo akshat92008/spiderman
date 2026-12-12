@@ -34,7 +34,8 @@ import {
   vec3,
   yawFromDir,
 } from './math';
-import { CityLayout, getSupportHeightAt, raycastCity } from './cityData';
+import { CityLayout, getSupportHeightAt, raycastCity, nearbyBuildings } from './cityData';
+import {footprintOverlaps} from './buildingFootprints';
 import { GRAVITY } from './physics';
 import { bossPattern,bossAttackCrossed,bossRecoveryDamage } from './bossPatterns';
 import {attackContactFraction,shieldFacesAttacker,squadAttackAllowed,squadOrbit,sameElevation} from './combatPolish';
@@ -2651,11 +2652,12 @@ function stepEnemiesAI(
       }
     }
 
+    const actorClear=(p:Vec3)=>!(city.landAt&&!city.landAt(p.x,p.z)&&p.y<(city.groundHeightAt?.(p.x,p.z)??0)+2)&&!nearbyBuildings(city.buildings,p.x,p.z,e.radius).some(b=>p.y+e.height>b.minY+.05&&p.y<b.maxY-.1&&p.x+e.radius>b.minX&&p.x-e.radius<b.maxX&&p.z+e.radius>b.minZ&&p.z-e.radius<b.maxZ&&(!b.footprint||footprintOverlaps(p.x,p.z,e.radius,b.footprint)));
     // Slide around building edges rather than crossing solid geometry.
     const nextX={...e.position,x:e.position.x+moveVec.x*dt};
-    if(unobstructed(chest(e.position),chest(nextX),city)) e.position.x=nextX.x;
+    if(actorClear(nextX)&&unobstructed(chest(e.position),chest(nextX),city)) e.position.x=nextX.x;
     const nextZ={...e.position,z:e.position.z+moveVec.z*dt};
-    if(unobstructed(chest(e.position),chest(nextZ),city)) e.position.z=nextZ.z;
+    if(actorClear(nextZ)&&unobstructed(chest(e.position),chest(nextZ),city)) e.position.z=nextZ.z;
 
     // Request an attack token before entering windup telegraph
     if (wantsAttack && e.attackCooldown <= 0 && activeTokens < MAX_TOKENS && canAttack && unobstructed(chest(e.position),chest(player.position),city)) {

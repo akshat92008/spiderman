@@ -4,6 +4,7 @@ import type { StreetSegment } from '../game/streetSegments';
 import {footprintOverlaps,footprintContains} from '../game/buildingFootprints';
 import {streetFurniture,junctionSignals} from '../game/streetVisualLayout';
 import {createUrbanCanopy} from './urbanCanopy';
+import {buildStreetGraph,trafficGreen,type Junction} from '../game/streetGraph';
 type Transform={x:number;y:number;z:number;sx:number;sy:number;sz:number;yaw?:number;tilt?:number;color?:number};
 export function createCityDetailKit(){
   const {geometry:canopy,farGeometry:farCanopy,material:leaf,texture:canopyTexture}=createUrbanCanopy();
@@ -28,6 +29,7 @@ export function createCityDetailKit(){
   const poolMaterial=new THREE.MeshBasicMaterial({map:poolTexture,transparent:true,opacity:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,blending:THREE.AdditiveBlending});poolMaterial.visible=false;
   const poolGeometry=new THREE.PlaneGeometry(2,2);
   const dummy=new THREE.Object3D();
+  const signalBatches=new Map<THREE.Group,{mesh:THREE.InstancedMesh;heads:{j:Junction;s:StreetSegment}[]}>();let signalSecond=-1;const signalColor=new THREE.Color();
   function instances(parent:THREE.Group,g:THREE.BufferGeometry,m:THREE.Material,list:Transform[],flat=false){
     if(!list.length)return;
     const o=new THREE.InstancedMesh(g,m,list.length);
@@ -35,7 +37,7 @@ export function createCityDetailKit(){
       dummy.position.set(v.x,v.y,v.z);dummy.rotation.set(flat?-Math.PI/2:0,v.yaw??0,v.tilt??0,'YXZ');dummy.scale.set(v.sx,v.sy,v.sz);dummy.updateMatrix();o.setMatrixAt(i,dummy.matrix);
       if(v.color!==undefined)o.setColorAt(i,new THREE.Color(v.color));
     }
-    o.instanceMatrix.needsUpdate=true;o.computeBoundingSphere();o.receiveShadow=!flat;o.castShadow=false;parent.add(o);
+    o.instanceMatrix.needsUpdate=true;o.computeBoundingSphere();o.receiveShadow=!flat;o.castShadow=false;parent.add(o);return o;
   }
   function attach(parent:THREE.Group,streets:StreetSegment[],buildings:BuildingAABB[],ground:(x:number,z:number)=>number,land:(x:number,z:number)=>boolean,trees:{x:number;y:number;z:number;h:number}[],high:boolean,closeDetail:THREE.Group=parent,farDetail:THREE.Group=parent){
     const posts:Transform[]=[],arms:Transform[]=[],heads:Transform[]=[],bases:Transform[]=[],vents:Transform[]=[],foliage:Transform[]=[],farFoliage:Transform[]=[],shade:Transform[]=[],branches:Transform[]=[];
@@ -88,7 +90,9 @@ export function createCityDetailKit(){
         piece(bases,0,0,.065,.28,.13,.28);
       }
     }
-    const signals=junctionSignals(streets,(x,z,r)=>clear(x,z,r)&&!posts.some(p=>Math.hypot(p.x-x,p.z-z)<1.3)&&!furniture.some(p=>Math.hypot(p.x-x,p.z-z)<1.8),high?16:8);
+    const graph=buildStreetGraph(streets),signalHeads:{j:Junction;s:StreetSegment}[]=[],signals:{x:number;z:number;yaw:number}[]=[];
+    for(const j of new Set(graph.values())){if(!j.signal)continue;for(const a of j.approaches){if(signals.length>=(high?16:8))break;const s=a.segment,dir=a.end?1:-1,t=a.end?1-Math.min(.3,4/s.length):Math.min(.3,4/s.length),off=dir*(s.width/2+1.15),x=s.ax+(s.bx-s.ax)*t-s.dz*off,z=s.az+(s.bz-s.az)*t+s.dx*off;if(!clear(x,z,.4)||posts.some(p=>Math.hypot(p.x-x,p.z-z)<1.3)||furniture.some(p=>Math.hypot(p.x-x,p.z-z)<1.8)||signals.some(p=>Math.hypot(p.x-x,p.z-z)<2.5))continue;signals.push({x,z,yaw:Math.atan2(-s.dx*dir,-s.dz*dir)});signalHeads.push({j,s});}}
+    
     for(const s of signals){
       const {x,z,yaw}=s,y=ground(x,z);
       signalPosts.push({x,y:y+2.2,z,sx:1,sy:4.4,sz:1});
@@ -130,8 +134,8 @@ export function createCityDetailKit(){
       for(let k=0;k<3;k++){const a=k*2.399963+i*.72,r=h*.15;farFoliage.push({x:x+Math.cos(a)*r,y:y+h*(.72+k*.05),z:z+Math.sin(a)*r,sx:h*.30*spread,sy:h*.25,sz:h*.29*spread,yaw:a,color:[0xb7c4a1,0xc4cba1,0x9fb69d][k]});}
       shade.push({x,y:y+.045,z,sx:h*.4,sy:h*.4,sz:1});
     }
-    instances(closeDetail,poolGeometry,poolMaterial,lampPools,true);instances(parent,pole,metal,posts);instances(parent,box,warmMetal,arms);instances(parent,box,lamp,heads);instances(parent,box,concrete,bases);instances(closeDetail,box,wood,seats);instances(closeDetail,box,metal,frames);instances(closeDetail,box,warmMetal,bins);instances(parent,pole,metal,signalPosts);instances(parent,box,signalHousing,signalBoxes);instances(parent,box,signalLens,signalLenses);instances(closeDetail,vent,roof,vents);instances(closeDetail,box,warmMetal,roofUnits);instances(parent,tankGeo,tankWood,tanks);instances(parent,tankCap,roof,caps);instances(parent,box,metal,supports);instances(closeDetail,canopy,leaf,foliage);if(farDetail!==closeDetail)instances(farDetail,farCanopy,leaf,farFoliage);instances(closeDetail,branchGeo,bark,branches);instances(closeDetail,circle,shadow,shade,true);
+    instances(closeDetail,poolGeometry,poolMaterial,lampPools,true);instances(parent,pole,metal,posts);instances(parent,box,warmMetal,arms);instances(parent,box,lamp,heads);instances(parent,box,concrete,bases);instances(closeDetail,box,wood,seats);instances(closeDetail,box,metal,frames);instances(closeDetail,box,warmMetal,bins);instances(parent,pole,metal,signalPosts);instances(parent,box,signalHousing,signalBoxes);const lenses=instances(parent,box,signalLens,signalLenses);if(lenses){signalBatches.set(parent,{mesh:lenses,heads:signalHeads});signalSecond=-1;}instances(closeDetail,vent,roof,vents);instances(closeDetail,box,warmMetal,roofUnits);instances(parent,tankGeo,tankWood,tanks);instances(parent,tankCap,roof,caps);instances(parent,box,metal,supports);instances(closeDetail,canopy,leaf,foliage);if(farDetail!==closeDetail)instances(farDetail,farCanopy,leaf,farFoliage);instances(closeDetail,branchGeo,bark,branches);instances(closeDetail,circle,shadow,shade,true);
     return {lamps:posts.length,lampPools:lampPools.length,roofDetails:vents.length,leafClusters:foliage.length,streetFurniture:furniture.length,signals:signals.length,roofUnits:Math.floor(roofUnits.length/3),waterTowers:tanks.length};
   }
-  return {attach,setWeather(night:boolean){lamp.emissiveIntensity=night?1.25:0;poolMaterial.opacity=night?.72:0;poolMaterial.visible=night;},dispose(){[box,pole,canopy,farCanopy,vent,circle,branchGeo,tankGeo,tankCap,poolGeometry].forEach(g=>g.dispose());[metal,warmMetal,concrete,leaf,bark,lamp,roof,wood,signalHousing,signalLens,shadow,tankWood,poolMaterial].forEach(m=>m.dispose());canopyTexture.dispose();poolTexture.dispose();}};
+  return {attach,detach(parent:THREE.Group){signalBatches.delete(parent);},updateSignals(elapsed:number){if(Math.floor(elapsed)===signalSecond)return;signalSecond=Math.floor(elapsed);for(const {mesh,heads} of signalBatches.values()){for(let i=0;i<heads.length;i++){const {j,s}=heads[i],green=trafficGreen(j,s,elapsed);for(let k=0;k<3;k++)mesh.setColorAt(i*3+k,signalColor.setHex(k===0?(green?0x552121:0xff4238):k===2?(green?0x49df70:0x23472d):0x80692e));}if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;}},setWeather(night:boolean){lamp.emissiveIntensity=night?1.25:0;poolMaterial.opacity=night?.72:0;poolMaterial.visible=night;},dispose(){signalBatches.clear();[box,pole,canopy,farCanopy,vent,circle,branchGeo,tankGeo,tankCap,poolGeometry].forEach(g=>g.dispose());[metal,warmMetal,concrete,leaf,bark,lamp,roof,wood,signalHousing,signalLens,shadow,tankWood,poolMaterial].forEach(m=>m.dispose());canopyTexture.dispose();poolTexture.dispose();}};
 }

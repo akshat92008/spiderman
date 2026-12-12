@@ -8,10 +8,12 @@ import {loadVehicleTemplates,loadNpcTemplates} from './modelLoader';
 import {createStreetObstacleIndex,pedestrianRoute,laneIsClear} from '../game/streetPopulationLayout';
 import {trafficRoute,sampleTrafficRoute,trafficRouteClear,trafficTargetSpeed,crossingTrafficSpeed,extendTrafficRoute,type TrafficRoute} from '../game/trafficRoutes';
 import {pedestrianYield,mayRecycleTraffic} from '../game/cityImmersion';
-interface Slot {police:boolean;node:THREE.Group; segment:StreetSegment|null; offset:number; phase:number; mixer?:THREE.AnimationMixer; walk?:THREE.AnimationAction; run?:THREE.AnimationAction; idle?:THREE.AnimationAction; playing?:THREE.AnimationAction; speed:number; drive?:TrafficRoute; driveDistance?:number; driveSpeed?:number; walkTime?:number; yieldFactor?:number; nextExtension?:number}
+import {approachKey,buildStreetGraph,trafficGreen,crossingWindow,type StreetGraph} from '../game/streetGraph';
+interface Slot {police:boolean;node:THREE.Group; segment:StreetSegment|null; offset:number; phase:number; mixer?:THREE.AnimationMixer; walk?:THREE.AnimationAction; run?:THREE.AnimationAction; idle?:THREE.AnimationAction; playing?:THREE.AnimationAction; speed:number; drive?:TrafficRoute; driveDistance?:number; driveSpeed?:number; walkTime?:number; yieldFactor?:number; nextExtension?:number;crossTarget?:number;crossAt?:number;crossCooldown?:number;animationDebt?:number}
 export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQuality:boolean){
   const group=new THREE.Group();group.name='Supplied geographic street population';root.add(group);
   const cars:Slot[]=[],peds:Slot[]=[];const templates:THREE.Group[]=[];
+  let graph:StreetGraph=new Map(),roadById=new Map<string,StreetSegment>();
   const shadowCanvas=document.createElement('canvas');shadowCanvas.width=64;shadowCanvas.height=64;
   const ctx=shadowCanvas.getContext('2d')!;const shade=ctx.createRadialGradient(32,32,4,32,32,31);shade.addColorStop(0,'rgba(10,15,18,.49)');shade.addColorStop(.55,'rgba(10,15,18,.23)');shade.addColorStop(1,'rgba(10,15,18,0)');ctx.fillStyle=shade;ctx.fillRect(0,0,64,64);
   const shadowTexture=new THREE.CanvasTexture(shadowCanvas),shadowGeometry=new THREE.PlaneGeometry(1,1),shadowMaterial=new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
@@ -71,7 +73,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
   }
   function refresh(elapsed:number,pos:Vec3,segments:StreetSegment[]){
     const changed=lastSegments!==segments||lastBuildings.length!==city.buildings.length||lastBuildings.some((b,i)=>b!==city.buildings[i]);
-    if(changed){obstacles=createStreetObstacleIndex(city.buildings);lastBuildings=city.buildings.slice();lastSegments=segments;}
+    if(changed){if(lastSegments!==segments){graph=buildStreetGraph(segments);roadById=new Map(segments.map(s=>[s.id,s]));}obstacles=createStreetObstacleIndex(city.buildings);lastBuildings=city.buildings.slice();lastSegments=segments;}
     const list=segments.map(s=>({s,d:Math.hypot((s.ax+s.bx)/2-pos.x,(s.az+s.bz)/2-pos.z)})).filter(o=>o.d<155).sort((a,b)=>a.d-b.d).slice(0,85);
     function assign(slots:Slot[],ped:boolean){
       const taken=new Set<string>();
@@ -79,7 +81,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         if(slot.segment&&list.some(o=>o.s.id===slot.segment!.id&&o.d<125)&&(!changed||laneIsClear(slot.segment,slot.offset,ped?.35:1.15,clear))){
           taken.add(slot.segment.id);continue;
         }
-        slot.segment=null;slot.node.visible=false;slot.walkTime=undefined;slot.yieldFactor=1;
+        slot.segment=null;slot.node.visible=false;slot.walkTime=undefined;slot.yieldFactor=1;slot.crossTarget=undefined;slot.crossAt=undefined;slot.crossCooldown=4;
       }
       for(const slot of slots){
         if(slot.segment)continue;
@@ -143,20 +145,28 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         slot.yieldFactor=(slot.yieldFactor??1)+Math.max(-dt*4,Math.min(dt*2,factor-(slot.yieldFactor??1)));
         slot.walkTime=(slot.walkTime??elapsed)+dt*slot.yieldFactor;
         const route=ped?pedestrianRoute(s,slot.walkTime,slot.phase,slot.speed):null;
-        const t=ped?(route?.t??(.2+.6*slot.phase)):.15+.7*(wave<=1?wave:2-wave);
+        let t=ped?(route?.t??(.2+.6*slot.phase)):.15+.7*(wave<=1?wave:2-wave);
+        slot.crossCooldown=Math.max(0,(slot.crossCooldown??4)-dt);
+        const endpoint:0|1=t<.5?0:1,j=graph.get(approachKey(s,endpoint));
+        if(ped&&slot.walk&&slot.crossTarget===undefined&&!danger&&!route?.moving&&j?.signal&&Math.min(t,1-t)*s.length<7&&(slot.crossCooldown??0)===0){
+          const duration=Math.abs(slot.offset)*2/1.8+1,center=streetPoint(s,t,0);
+          if(crossingWindow(j,s,elapsed)>duration&&laneIsClear(s,-slot.offset,.35,clear)&&!cars.some(c=>c.drive&&Math.hypot(c.node.position.x-center.x,c.node.position.z-center.z)<16)&&[.25,.5,.75].every(v=>{const p=streetPoint(s,t,slot.offset*(1-2*v));return clear(p.x,p.z,.4);})){slot.crossTarget=-slot.offset;slot.crossAt=t;}
+        }
+        const crossing=slot.crossTarget!==undefined;
+        let crossDir=0;if(crossing){t=slot.crossAt!;slot.walkTime-=dt*slot.yieldFactor;crossDir=Math.sign(slot.crossTarget!-slot.offset);slot.offset+=crossDir*Math.min(Math.abs(slot.crossTarget!-slot.offset),1.8*dt);if(Math.abs(slot.offset-slot.crossTarget!)<.02){slot.offset=slot.crossTarget!;slot.crossTarget=undefined;slot.crossAt=undefined;slot.crossCooldown=18;}}
         const p=streetPoint(s,t,slot.offset);
         slot.node.visible=Math.hypot(p.x-pos.x,p.z-pos.z)<160;
         if(!slot.node.visible)continue;
         slot.node.position.set(p.x,city.groundHeightAt!(p.x,p.z)+.075,p.z);
-        const yaw=slot.police&&danger?Math.atan2(danger.x-p.x,danger.z-p.z):Math.atan2(s.dx,s.dz)+((ped?route?.returning:wave>1)?Math.PI:0);
+        const yaw=crossing?Math.atan2(-s.dz*crossDir,s.dx*crossDir):slot.police&&danger?Math.atan2(danger.x-p.x,danger.z-p.z):Math.atan2(s.dx,s.dz)+((ped?route?.returning:wave>1)?Math.PI:0);
         const turn=Math.atan2(Math.sin(yaw-slot.node.rotation.y),Math.cos(yaw-slot.node.rotation.y));
         slot.node.rotation.y+=Math.max(-dt*9,Math.min(dt*9,turn));
         const fleeingRun=!!danger&&!slot.police&&slot.yieldFactor>1.35;
-        const next=route?.moving&&slot.yieldFactor>.12?(fleeingRun?slot.run??slot.walk:slot.walk)??slot.idle:slot.idle??slot.walk;
+        const next=crossing?slot.walk:route?.moving&&slot.yieldFactor>.12?(fleeingRun?slot.run??slot.walk:slot.walk)??slot.idle:slot.idle??slot.walk;
         if(slot.walk)slot.walk.timeScale=Math.max(.15,slot.yieldFactor);
         if(slot.run)slot.run.timeScale=Math.max(.45,Math.min(1.35,slot.speed*slot.yieldFactor/3.2));
         if(next!==slot.playing){slot.playing?.fadeOut(.15);next?.reset().fadeIn(.15).play();slot.playing=next;}
-        if(slot.mixer)slot.mixer.update(dt);
+        if(slot.mixer){slot.animationDebt=(slot.animationDebt??0)+dt;const distance=Math.hypot(p.x-pos.x,p.z-pos.z),interval=distance<30?0:distance<70?1/20:1/8;if(slot.animationDebt>=interval){slot.mixer.update(slot.animationDebt);slot.animationDebt=0;}}
         visible++;
       }
       return visible;
@@ -183,7 +193,11 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       const danger=(city.streetThreats??[]).some(e=>Math.hypot(e.x-here.x,e.z-here.z)<19&&Math.abs(e.y-ground)<4);
       if(danger&&slot.police)policeResponding++;
       const crossing=crossingTrafficSpeed({...here,speed:slot.driveSpeed??0,priority:slot.phase},cruise,positions.filter(p=>p.slot!==slot));
-      const target=Math.min(crossing,danger?(slot.police?0:1.4):cruise,trafficTargetSpeed(here.x,here.z,here.yaw,cruise,blockers),Math.sqrt(Math.max(0,(route.length-distance)*4)));
+      let signalSpeed=cruise;
+      const vx=Math.sin(here.yaw),vz=Math.cos(here.yaw);
+      for(const id of route.segments){const s=roadById.get(id);if(!s)continue;for(const end of [0,1] as const){const j=graph.get(approachKey(s,end));if(!j?.signal||trafficGreen(j,s,elapsed))continue;const dx=j.x-here.x,dz=j.z-here.z,ahead=dx*vx+dz*vz,lateral=Math.abs(dx*vz-dz*vx),alignment=(s.dx*vx+s.dz*vz)*(end?1:-1);if(alignment>.65&&ahead>4.7&&ahead<16&&lateral<s.width*.5+2)signalSpeed=Math.min(signalSpeed,Math.sqrt(Math.max(0,(ahead-5.5)*5)));}}
+      for(const ped of peds){if(ped.crossTarget===undefined||!ped.node.visible)continue;const dx=ped.node.position.x-here.x,dz=ped.node.position.z-here.z,forward=dx*vx+dz*vz;if(forward>0&&forward<15&&Math.abs(dx*vz-dz*vx)<4)signalSpeed=Math.min(signalSpeed,Math.sqrt(Math.max(0,(forward-5)*4)));}
+      const target=Math.min(signalSpeed,crossing,danger?(slot.police?0:1.4):cruise,trafficTargetSpeed(here.x,here.z,here.yaw,cruise,blockers),Math.sqrt(Math.max(0,(route.length-distance)*4)));
       const speed=slot.driveSpeed??0;
       slot.driveSpeed=Math.max(0,speed+Math.max(-dt*5,Math.min(dt*2,target-speed)));
       slot.driveDistance=Math.min(route.length,distance+slot.driveSpeed*dt);
@@ -202,6 +216,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       document.documentElement.dataset.nycWalkingPedestrians=String(peds.filter(s=>s.node.visible&&s.walk&&s.playing===s.walk).length);
       document.documentElement.dataset.nycConnectedTraffic=String(cars.filter(s=>s.node.visible&&(s.drive?.segments.length??0)>1).length);
       document.documentElement.dataset.nycFleeing=String(fleeing);
+      document.documentElement.dataset.nycCrossing=String(peds.filter(p=>p.crossTarget!==undefined).length);document.documentElement.dataset.nycSignals=String([...new Set(graph.values())].filter(j=>j.signal).length);
       document.documentElement.dataset.nycPoliceResponse=String(policeResponding);
       lastDiagnostics=elapsed;
     }
