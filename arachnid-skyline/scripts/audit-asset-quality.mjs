@@ -38,6 +38,23 @@ export function estimateRGBABytes(w,h,mips=true){
   if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>65536||h>65536)return null;
   let bytes=0;for(;;){bytes+=w*h*4;if(!mips||(w===1&&h===1))break;w=Math.max(1,Math.floor(w/2));h=Math.max(1,Math.floor(h/2));}return bytes;
 }
+export function assetBudgets(assets){
+  const runtime=assets.filter(a=>a.scope==='runtime'),byHash=new Map();
+  for(const a of assets)if(a.sha256){const list=byHash.get(a.sha256)??[];list.push(a);byHash.set(a.sha256,list);}
+  const duplicates=[...byHash.values()].filter(a=>a.length>1).map(a=>{
+    const rt=a.filter(x=>x.scope==='runtime');
+    const estimatedTextureBytes=rt[0]?.width?estimateRGBABytes(rt[0].width,rt[0].height):0;
+    return {files:a.map(x=>x.file),runtimeCopies:rt.length,bytes:a[0].bytes??0,redundantRuntimeBytes:Math.max(0,rt.length-1)*(a[0].bytes??0),potentialDecodedTextureSavings:Math.max(0,rt.length-1)*(estimatedTextureBytes??0)};
+  }).sort((a,b)=>b.redundantRuntimeBytes-a.redundantRuntimeBytes||b.bytes-a.bytes);
+  const role=file=>/\/city\/|\/environments\//.test(file)?'environment':/\/vehicles\/|\/car-kit\//.test(file)?'vehicle':/\/npcs\//.test(file)?'civilian':/\/animations\/|\/quaternius-ual\//.test(file)?'animation-source':/\/vendor\//.test(file)?'prop':'character';
+  // Review thresholds, not automatic deletion or mandatory quality levels.
+  const limits={environment:250000,vehicle:35000,civilian:18000,'animation-source':30000,prop:12000,character:75000};
+  const models=runtime.filter(a=>/\.(fbx|glb|gltf)$/i.test(a.file)).map(a=>{
+    const category=role(a.file),limit=limits[category],triangles=Number.isFinite(a.triangles)?a.triangles:null;
+    return {file:a.file,category,triangles,reviewThreshold:limit,overBudget:triangles!==null&&triangles>limit};
+  });
+  return {duplicateGroups:duplicates.length,duplicateRuntimeGroups:duplicates.filter(d=>d.runtimeCopies>1).length,redundantRuntimeBytes:duplicates.reduce((n,d)=>n+d.redundantRuntimeBytes,0),potentialDecodedTextureSavings:duplicates.reduce((n,d)=>n+d.potentialDecodedTextureSavings,0),duplicates,modelsWithTriangles:models.filter(m=>m.triangles!==null).length,modelsOverBudget:models.filter(m=>m.overBudget).length,modelReview:models.filter(m=>m.overBudget).sort((a,b)=>b.triangles-a.triangles),models,notes:'Exact SHA-256 byte matches only. Sharing textures requires compatible color space/sampler/material use. Triangle estimates count stored geometry, not instances or visible triangles; thresholds are review suggestions.'};
+}
 export function makeQualityReport(assets){
   const models=assets.filter(a=>Array.isArray(a.bones)&&a.bones.length);
   const find=path=>models.find(a=>a.file.endsWith(path));
@@ -59,5 +76,5 @@ export function makeQualityReport(assets){
     for(const a of models.filter(a=>a.scope==='runtime'&&a.file.includes('/'+group+'/animations/')))pair(a,target,'enemy clip to rig');
   }
   const textures=assets.filter(a=>a.scope==='runtime'&&a.width&&a.height).map(a=>({file:a.file,width:a.width,height:a.height,estimatedBytes:estimateRGBABytes(a.width,a.height)})).filter(a=>a.estimatedBytes!==null).sort((a,b)=>b.estimatedBytes-a.estimatedBytes);
-  return {skeletonPairs:pairs,textureBudget:{count:textures.length,totalEstimatedBytes:textures.reduce((n,a)=>n+a.estimatedBytes,0),largest:textures.slice(0,30),notes:'Upper-bound RGBA8 mipmapped estimate for separately decoded files, not resident GPU usage; excludes embedded textures, compression, deduplication, and render targets.'}};
+  return {assetBudget:assetBudgets(assets),skeletonPairs:pairs,textureBudget:{count:textures.length,totalEstimatedBytes:textures.reduce((n,a)=>n+a.estimatedBytes,0),largest:textures.slice(0,30),notes:'Upper-bound RGBA8 mipmapped estimate for separately decoded files, not resident GPU usage; excludes embedded textures, compression, deduplication, and render targets.'}};
 }
