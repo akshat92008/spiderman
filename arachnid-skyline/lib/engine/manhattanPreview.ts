@@ -80,7 +80,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const stripeMat=new THREE.MeshStandardMaterial({color:0xd3c9a5,roughness:.9,side:THREE.DoubleSide});
   const parkMat=new THREE.MeshStandardMaterial({color:0x566b3f,roughness:1,side:THREE.DoubleSide});
   const roofMat=new THREE.MeshStandardMaterial({color:0x7b807e,map:normalized(textures.rooftopSurface),roughness:.8,side:THREE.DoubleSide});
-  const architecture=createArchitecturalMaterials();
+  const architecture=createArchitecturalMaterials(castShadows);
   const facades=architecture.facades;
   const detailKit=createCityDetailKit();
   const curbMat=new THREE.MeshStandardMaterial({color:0xb7b4a8,roughness:.96,side:THREE.DoubleSide});

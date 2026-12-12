@@ -24,7 +24,7 @@ export function createCityDetailKit(){
     o.instanceMatrix.needsUpdate=true;o.computeBoundingSphere();o.receiveShadow=!flat;o.castShadow=false;parent.add(o);
   }
   function attach(parent:THREE.Group,streets:StreetSegment[],buildings:BuildingAABB[],ground:(x:number,z:number)=>number,land:(x:number,z:number)=>boolean,trees:{x:number;y:number;z:number;h:number}[],high:boolean){
-    const posts:Transform[]=[],arms:Transform[]=[],heads:Transform[]=[],bases:Transform[]=[],vents:Transform[]=[],foliage:Transform[]=[],shade:Transform[]=[];
+    const posts:Transform[]=[],arms:Transform[]=[],heads:Transform[]=[],bases:Transform[]=[],vents:Transform[]=[],foliage:Transform[]=[],shade:Transform[]=[],cornices:Transform[]=[],hvac:Transform[]=[],streetFurniture:Transform[]=[];
     const occupied=new Set<string>();
     const clear=(x:number,z:number)=>land(x,z)&&!buildings.some(b=>x+.6>b.minX&&x-.6<b.maxX&&z+.6>b.minZ&&z-.6<b.maxZ&&b.minY<ground(x,z)+4&&(!b.footprint||footprintOverlaps(x,z,.6,b.footprint)));
     for(const s of streets){
@@ -40,6 +40,10 @@ export function createCityDetailKit(){
         const ax=x+s.dz*.6,az=z-s.dx*.6;
         arms.push({x:ax,y:y+7.06,z:az,sx:1.3,sy:.12,sz:.13,yaw:yaw+Math.PI/2});
         heads.push({x:x+s.dz*1.12,y:y+7.03,z:z-s.dx*1.12,sx:.42,sy:.17,sz:.25,yaw:yaw+Math.PI/2});
+        if(high&&posts.length%4===0){
+          const fx=x+s.dx*1.8,fz=z+s.dz*1.8;
+          if(clear(fx,fz))streetFurniture.push({x:fx,y:ground(fx,fz)+.45,z:fz,sx:.48,sy:.9,sz:.48,yaw});
+        }
       }
     }
     for(const b of buildings){
@@ -47,6 +51,19 @@ export function createCityDetailKit(){
       if(b.width<9||b.depth<9||b.maxY-b.minY<10||!b.footprint||!footprintContains(b.x,b.z,b.footprint))continue;
       if(![[1,1],[-1,-1],[1,-1],[-1,1]].every(([dx,dz])=>footprintContains(b.x+dx,b.z+dz,b.footprint!)))continue;
       vents.push({x:b.x,y:b.maxY+.19,z:b.z,sx:1.65,sy:.38,sz:1.2});
+      if(high&&b.width>16&&b.depth>16&&vents.length%3===0&&[[2,2],[-2,2],[2,-2],[-2,-2]].every(([dx,dz])=>footprintContains(b.x+dx,b.z+dz,b.footprint!))){
+        hvac.push({x:b.x,y:b.maxY+.63,z:b.z,sx:2.8,sy:1.26,sz:2.2});
+        hvac.push({x:b.x,y:b.maxY+1.29,z:b.z,sx:2.5,sy:.12,sz:1.9});
+      }
+      // Thin coping follows surveyed roof polygons; cap geometry by tile.
+      if(high&&cornices.length<180&&b.maxY-b.minY>12){
+        const ring=b.footprint[0];
+        for(let i=0;i<ring.length&&cornices.length<180;i+=2){
+          const j=(i+2)%ring.length,ax=ring[i],az=ring[i+1],bx=ring[j],bz=ring[j+1];
+          const len=Math.hypot(bx-ax,bz-az);if(len<1.2)continue;
+          cornices.push({x:(ax+bx)/2,y:b.maxY-.13,z:(az+bz)/2,sx:len,sy:.26,sz:.32,yaw:-Math.atan2(bz-az,bx-ax)});
+        }
+      }
     }
     for(const [i,t] of trees.entries()){
       const {x,y,z,h}=t;const count=high?7:4;
@@ -57,8 +74,8 @@ export function createCityDetailKit(){
       }
       shade.push({x,y:y+.045,z,sx:h*.4,sy:h*.4,sz:1});
     }
-    instances(parent,pole,metal,posts);instances(parent,box,warmMetal,arms);instances(parent,box,lamp,heads);instances(parent,box,concrete,bases);instances(parent,vent,roof,vents);instances(parent,canopy,leaf,foliage);instances(parent,circle,shadow,shade,true);
-    return {lamps:posts.length,roofDetails:vents.length,leafClusters:foliage.length};
+    instances(parent,pole,metal,posts);instances(parent,box,warmMetal,arms);instances(parent,box,lamp,heads);instances(parent,box,concrete,bases);instances(parent,vent,roof,vents);instances(parent,box,roof,hvac);instances(parent,box,concrete,cornices);instances(parent,box,metal,streetFurniture);instances(parent,canopy,leaf,foliage);instances(parent,circle,shadow,shade,true);
+    return {lamps:posts.length,roofDetails:vents.length+hvac.length+cornices.length,leafClusters:foliage.length};
   }
   return {attach,setWeather(night:boolean){lamp.emissiveIntensity=night?.65:0;},dispose(){[box,pole,canopy,vent,circle].forEach(g=>g.dispose());[metal,warmMetal,concrete,leaf,lamp,roof,shadow].forEach(m=>m.dispose());}};
 }

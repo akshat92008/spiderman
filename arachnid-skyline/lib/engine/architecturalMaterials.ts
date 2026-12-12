@@ -19,12 +19,12 @@ function rgb(a:RGB,d=0){return 'rgb('+a.map(v=>Math.max(0,Math.min(255,Math.roun
 function canvas(w:number,h:number){const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');if(!ctx)throw Error('Canvas2D unavailable');return {c,ctx};}
 function rng(seed:number){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
 function texture(c:HTMLCanvasElement,color:boolean){const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=4;return t;}
-export function createArchitecturalMaterials(){
+export function createArchitecturalMaterials(highQuality=true){
   const textures:THREE.Texture[]=[],materials:THREE.MeshStandardMaterial[]=[];
   const make=(index:number,shop=false)=>{
     const p=palettes[index],rand=rng(4439+index*313+(shop?111:0));
-    const size=512,resolution=1024,{c,ctx}=canvas(resolution,resolution),{c:bump,ctx:b}=canvas(resolution,resolution),{c:rough,ctx:r}=canvas(resolution,resolution),{c:em,ctx:e}=canvas(size,size);
-    for(const context of [ctx,b,r])context.scale(2,2);
+    const size=512,resolution=highQuality?1024:512,{c,ctx}=canvas(resolution,resolution),{c:bump,ctx:b}=canvas(resolution,resolution),{c:rough,ctx:r}=canvas(resolution,resolution),{c:em,ctx:e}=canvas(size,size);
+    for(const context of [ctx,b,r])context.scale(resolution/size,resolution/size);
     const isGlass=p.style==='glass'&&!shop;
     ctx.fillStyle=rgb(p.wall);ctx.fillRect(0,0,size,size);
     b.fillStyle='#999';b.fillRect(0,0,size,size);r.fillStyle=isGlass?'#8c8c8c':'#d5d5d5';r.fillRect(0,0,size,size);
@@ -35,7 +35,7 @@ export function createArchitecturalMaterials(){
       for(let y=0;y<size;y+=32){ctx.fillStyle=rgb(p.wall,-15);ctx.fillRect(0,y,size,1);b.fillStyle='#777';b.fillRect(0,y,size,1);}
     }
     // Mineral variation, weathering and imperfect window reflections; seeded, no per-frame noise.
-    for(let k=0;k<16000;k++){const x=rand()*size,y=rand()*size;ctx.fillStyle=rand()<.5?'rgba(255,255,255,.045)':'rgba(20,24,29,.055)';ctx.fillRect(x,y,1+rand()*4,1+rand()*2);}
+    for(let k=0;k<(highQuality?16000:6000);k++){const x=rand()*size,y=rand()*size;ctx.fillStyle=rand()<.5?'rgba(255,255,255,.045)':'rgba(20,24,29,.055)';ctx.fillRect(x,y,1+rand()*4,1+rand()*2);}
     const cols=shop?4:8,rows=shop?1:8,cw=size/cols,ch=size/rows;
     for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
       const x=col*cw,y=row*ch;
