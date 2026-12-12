@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { HeavyMotionDriver } from './heavyHeroPlayback';
 import { villainMotion, resolveHeavyClip, isHeavyLoop } from '../game/heavyHeroMotion';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {
   BossKind,
   BossState,
@@ -106,7 +107,23 @@ export function createActorsVisualManager(
   const headGeo = tg(new THREE.SphereGeometry(0.16, 10, 10));
   const armGeo = tg(new THREE.CapsuleGeometry(0.07, 0.36, 4, 6));
   const legGeo = tg(new THREE.CapsuleGeometry(0.08, 0.44, 4, 6));
-  const cocoonGeo = tg(new THREE.CapsuleGeometry(0.42, 1.0, 6, 10));
+  // Open, overlapping strands preserve the original character silhouette instead
+  // of replacing it with an opaque glowing capsule. Shared buffers for all enemies.
+  function webWrapGeometry(){
+    const segments:THREE.BufferGeometry[]=[];
+    for(let strand=0;strand<10;strand++){
+      const points:THREE.Vector3[]=[];
+      for(let i=0;i<=24;i++){
+        const f=i/24,theta=f*Math.PI*2*(strand%2===0?1.2:-1.2)+strand*.79;
+        const y=-.61+1.22*f+.08*Math.sin(theta*2+strand);
+        points.push(new THREE.Vector3(Math.cos(theta)*.47,y,Math.sin(theta)*.29));
+      }
+      segments.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),24,.014+(strand%3)*.003,4,false));
+    }
+    const mesh=mergeGeometries(segments);segments.forEach(g=>g.dispose());
+    if(!mesh)throw Error('Web wrap geometry merge failed');return mesh;
+  }
+  const cocoonGeo=tg(webWrapGeometry());
   const shieldGeo = tg(new THREE.BoxGeometry(0.75, 1.25, 0.08));
   const ringGeo = tg(new THREE.RingGeometry(0.85, 1.05, 24));
   const hpBgGeo = tg(new THREE.PlaneGeometry(1.05, 0.11));
@@ -116,11 +133,10 @@ export function createActorsVisualManager(
 
   const webMat = tm(
     new THREE.MeshStandardMaterial({
-      color: 0xf1f5f9,
-      roughness: 0.75,
-      transparent: true,
-      opacity: 0.86,
-      wireframe: false,
+      color: 0xdfe3dc,
+      roughness: 0.83,
+      metalness:0.0,
+      transparent:false,
     })
   );
   const shieldMat = tm(
@@ -491,7 +507,7 @@ export function createActorsVisualManager(
   const bossWarningEdge=new THREE.Mesh(tg(new THREE.RingGeometry(.97,1,48)),tm(new THREE.MeshBasicMaterial({color:0xffb86c,transparent:true,opacity:.58,side:THREE.DoubleSide,depthWrite:false})));
   bossWarningEdge.rotation.x=-Math.PI/2;bossWarningEdge.visible=false;root.add(bossWarningEdge);
 
-  const bossWebMesh = new THREE.Mesh(tg(new THREE.SphereGeometry(1.35, 12, 10)), webMat);
+  const bossWebMesh = new THREE.Mesh(cocoonGeo, webMat);
   bossWebMesh.position.y = 1.55;
   bossWebMesh.visible = false;
   bossGroup.add(bossWebMesh);
@@ -741,7 +757,7 @@ export function createActorsVisualManager(
     bossWebMesh.visible = boss.webbedAmount > 20;
     if (bossWebMesh.visible) {
       const s = 0.58 + (boss.webbedAmount / 100) * 0.65;
-      bossWebMesh.scale.setScalar(boss.action === 'staggered' ? 1.18 : s);
+      bossWebMesh.scale.set(2.9*s,1.7*s,3.2*s);
     }
 
     // Animate signature 3D villain FX (Venom Symbiote Spikes, Vulture Wing Jets, Dr. Doom Arcane Rings, Shield)
@@ -753,7 +769,7 @@ export function createActorsVisualManager(
         boss.action === 'plasma_sweep');
     symbioteSpikesGroup.visible = showSymSpikes;
     if (showSymSpikes) {
-      const pulse = 0.72 + Math.abs(Math.sin(elapsed * 6.5)) * 0.55;
+      const pulse = boss.action==='leap_slam'?Math.max(.1,boss.telegraphProgress):.7+Math.abs(Math.sin(elapsed*3.8))*.18;
       symbioteSpikesGroup.scale.set(1.0 + pulse * 0.2, pulse, 1.0 + pulse * 0.2);
       symbioteSpikesGroup.rotation.y = elapsed * 0.85;
       symbioteSpikesGroup.position.y = (boss.telegraphGroundY??boss.position.y)-boss.position.y;
@@ -765,7 +781,7 @@ export function createActorsVisualManager(
       vultureJetsGroup.scale.set(1, thrust, 1);
     }
 
-    doomRingsGroup.visible = boss.kind === 'doom' && boss.action !== 'defeated';
+    doomRingsGroup.visible = boss.kind === 'doom' && boss.action !== 'defeated' && (boss.telegraphType!=='none'||boss.action==='phase_transition'||boss.action==='intro');
     if (doomRingsGroup.visible) {
       doomOuterRing.rotation.z = elapsed * 1.4;
       doomInnerRing.rotation.y = -elapsed * 2.2;
@@ -776,7 +792,7 @@ export function createActorsVisualManager(
 
     const hasShield =
       Boolean(activeBundle) &&
-      boss.armorShield > 0 &&
+      boss.armorShield > 0 && boss.kind!=='rhino' &&
       boss.action !== 'staggered' &&
       boss.action !== 'defeated';
     bossShieldMesh.visible = hasShield;
@@ -784,7 +800,7 @@ export function createActorsVisualManager(
       bossShieldMat.color.setHex(
         boss.kind === 'rhino' ? 0xf59e0b : boss.kind === 'doom' ? 0x10b981 : 0xa855f7
       );
-      bossShieldMat.opacity = 0.14 + Math.sin(elapsed * 5.2) * 0.06;
+      bossShieldMat.opacity = 0.085 + Math.sin(elapsed * 3.4) * 0.025;
       bossShieldMesh.rotation.y = elapsed * 0.9;
       bossShieldMesh.rotation.x = Math.sin(elapsed * 1.4) * 0.2;
     }
@@ -859,7 +875,7 @@ export function createActorsVisualManager(
       const animated = Boolean(entry.mixer && entry.clips);
       if (entry.mixer && entry.clips) {
         const armed=e.archetype==='marksman';
-        const desired = e.aiState==='ko'?'ko'
+        const desired = e.aiState==='ko'&&e.walledToBuildingId?'idle':e.aiState==='ko'?'ko'
           :e.aiState==='stagger'||e.aiState==='launched'?'hit'
           :e.aiState==='webbed'?'idle'
           :e.aiState==='attack'?(armed?'aim':'melee')
@@ -889,8 +905,8 @@ export function createActorsVisualManager(
       }
 
       if (e.aiState === 'ko') {
-        const koProgress = 1 - e.koTimer / 0.55;
-        entry.group.rotation.x = entry.clips?.ko ? 0 : -koProgress * (Math.PI * 0.48);
+        const koProgress = clamp(1-e.koTimer/.55,0,1);
+        entry.group.rotation.x = e.walledToBuildingId||entry.clips?.ko ? 0 : -koProgress * (Math.PI * 0.48);
         entry.telegraphRing.visible = false;
       } else {
         entry.group.rotation.x = 0;
@@ -903,7 +919,9 @@ export function createActorsVisualManager(
             : speed > 0.6
             ? Math.sin(elapsed * 9 + i) * 0.06
             : 0;
-        entry.modelRoot.rotation.x = animated ? 0 : e.aiState === 'attack' ? 0.28 : 0;
+        const recoil=e.aiState==='stagger'&&e.hitFlashTimer>0?Math.min(.19,e.hitFlashTimer*2.1):0;
+        entry.modelRoot.rotation.x=animated?-recoil:e.aiState==='attack'?.28:-recoil;
+        if(animated&&e.aiState==='launched')entry.modelRoot.rotation.x=-clamp(e.velocity.y*.022,-.16,.18);
 
         const moveBob = Math.sin(elapsed * 8 + i) * 0.25;
         entry.leftArm.rotation.x = e.aiState === 'windup' ? -1.8 : moveBob;
@@ -924,13 +942,13 @@ export function createActorsVisualManager(
       }
 
       // Hit flash on both real 3D FBX materials & fallback
-      const flash = e.hitFlashTimer > 0 ? 0.38 : 0;
+      const flash = Math.min(.12,e.hitFlashTimer*1.4);
       entry.bodyMat.emissive.setRGB(flash, flash * 0.8, flash * 0.8);
       for (const mm of entry.modelMaterials) {
         mm.emissive.setRGB(flash, flash * 0.45, flash * 0.45);
       }
 
-      entry.webCocoon.visible = e.aiState === 'webbed';
+      entry.webCocoon.visible=e.aiState==='webbed'||(e.aiState==='ko'&&!!e.walledToBuildingId&&e.koTimer>0);
       if (entry.shieldMesh) entry.shieldMesh.visible = e.shieldActive;
 
       if (e.aiState === 'windup' && e.telegraphProgress > 0.02) {

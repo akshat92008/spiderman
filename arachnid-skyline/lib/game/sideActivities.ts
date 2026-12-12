@@ -64,7 +64,7 @@ export function canStartSideActivity(a:SideActivity,records:SideRecords,campaign
  if(a.rematch)return campaignCompleted&&Boolean(records[a.rematch.requires]);
  return !a.story||(!records[a.id]&&(!a.story.requires||Boolean(records[a.story.requires])));
 }
-export interface SideRun {activity:SideActivity;stage:'travel'|'active'|'completed'|'failed';site:Vec3|null;route:Vec3[];index:number;wave:number;elapsed:number;hold:number;retryAt:number;attempt:number;rewarded:boolean;medal:Medal|null;xp:number;boss?:BossState;escort?:Vec3;exit?:Vec3;rescueBeat?:'combat'|'escort'|'extract'}
+export interface SideRun {activity:SideActivity;stage:'travel'|'active'|'completed'|'failed';site:Vec3|null;route:Vec3[];index:number;wave:number;elapsed:number;hold:number;retryAt:number;attempt:number;rewarded:boolean;medal:Medal|null;xp:number;boss?:BossState;escort?:Vec3;exit?:Vec3;syncCharge?:number;rescueBeat?:'combat'|'escort'|'extract'}
 export interface SideHud {selectedId:string;catalog:{id:string;title:string;arc?:string;locked:boolean;done:boolean}[];category:'story'|'challenge';arc?:string;brief?:string;interior?:InteriorKind;locked:boolean;storyDone:boolean;title:string;kind:SideKind;selected:number;total:number;completed:number;stage:SideRun['stage']|'idle';objective:string;elapsed:number;limit:number;progress:number;medal:Medal|null;best:SideRecord|null}
 export function sideMedal(a:SideActivity,seconds:number):Medal{return !a.limit||seconds<=a.gold?'gold':seconds<=a.silver?'silver':'bronze';}
 const rank:Record<Medal,number>={bronze:1,silver:2,gold:3};
@@ -175,15 +175,17 @@ export function tickSideActivity(w:WorldCombatState,r:SideRun,player:PlayerState
  }
  if(a.kind==='collectible'||a.kind==='traversal'){
   const next=r.route[r.index];
-  if(next&&sideDistance(player.position,next)<(a.kind==='traversal'?10:5)&&Math.abs(player.position.y-next.y)<(a.kind==='traversal'?9:5)){
-   r.index++;if(r.index>=r.route.length)r.stage='completed';
-  }
+  const close=Boolean(next&&sideDistance(player.position,next)<(a.kind==='traversal'?10:5)&&Math.abs(player.position.y-next.y)<(a.kind==='traversal'?9:5));
+  const scan=a.story&&a.kind==='collectible';
+  if(scan)r.hold=close&&input?.scanHeld&&Math.hypot(player.velocity.x,player.velocity.z)<4?Math.min(2,r.hold+dt):Math.max(0,r.hold-dt*.5);
+  if(close&&(!scan||r.hold>=2)){r.index++;r.hold=0;if(r.index>=r.route.length)r.stage='completed';else if(scan)w.banner={title:'EVIDENCE RECOVERED',subtitle:'Trace the next signal',accent:'cyan',timer:2};}
   return;
  }
  if(w.enemies.some(e=>e.crimeId===encounterId(r)&&e.hp>0&&e.aiState!=='ko'))return;
+ if(a.story&&a.kind==='combat'){const near=sideDistance(player.position,r.site!)<9&&Math.abs(player.position.y-r.site!.y)<5;r.syncCharge=near?Math.min(4,(r.syncCharge??0)+dt):Math.max(0,(r.syncCharge??0)-dt*.3);if(r.syncCharge<4)return;}
  if(r.wave+1<(a.waves?.length??0)){
   if(w.elapsedSec<r.retryAt)return;r.retryAt=w.elapsedSec+1;r.wave++;
-  if(!spawnWave(w,r,city,spawn)){r.wave--;r.attempt++;}
+  if(!spawnWave(w,r,city,spawn)){r.wave--;r.attempt++;}else r.syncCharge=0;
   return;
  }
  if(a.kind==='rescue'&&a.story&&r.escort&&r.exit){
@@ -215,9 +217,9 @@ export function sideHud(selected:number,run:SideRun|null,records:SideRecords,w:W
    else if(a.kind==='investigation'){const names=['Damaged terminal','Sample containers','Research notes','Serum trace'];objective='Hold scan · '+names[run.index]+' · '+Math.round(run.hold/SCAN_SECONDS*100)+'%';progress=(run.index+run.hold/SCAN_SECONDS)/a.points;}
    else if(a.kind==='rescue'&&run.rescueBeat==='escort'&&run.escort&&run.exit){objective='Escort the witness · '+Math.ceil(sideDistance(run.escort,run.exit))+' m';progress=.55+.35*(1-Math.min(1,sideDistance(run.escort,run.exit)/Math.max(1,sideDistance(run.site!,run.exit))));}
    else if(a.kind==='rescue'&&run.rescueBeat==='extract'){objective='Secure extraction · '+Math.round(Math.min(1,run.hold/3)*100)+'%';progress=.9+.1*Math.min(1,run.hold/3);}
-   else if(a.kind==='collectible'||a.kind==='traversal'){objective=(a.kind==='collectible'?'Recover cache ':'Pass checkpoint ')+(run.index+1)+'/'+a.points;progress=run.index/a.points;}
+   else if(a.kind==='collectible'||a.kind==='traversal'){objective=(a.kind==='collectible'?(a.story?'Hold X to scan evidence ':'Recover cache '):'Pass checkpoint ')+(run.index+1)+'/'+a.points+(a.story&&a.kind==='collectible'?' · '+Math.round(run.hold/2*100)+'%':'');progress=(run.index+(a.story&&a.kind==='collectible'?run.hold/2:0))/a.points;}
    else{const alive=w.enemies.filter(e=>e.crimeId===encounterId(run)&&e.hp>0&&e.aiState!=='ko').length;
-    objective=alive?'Wave '+(run.wave+1)+'/'+a.waves!.length+' · '+alive+' hostiles':a.kind==='rescue'?'Secure evacuation point · '+Math.round(Math.min(1,run.hold/3)*100)+'%':'Preparing reinforcements';
+    objective=alive?'Wave '+(run.wave+1)+'/'+a.waves!.length+' · '+alive+' hostiles':a.kind==='rescue'?'Secure evacuation point · '+Math.round(Math.min(1,run.hold/3)*100)+'%':a.story&&a.kind==='combat'?'Return to terminal and synchronize · '+Math.round((run.syncCharge??0)/4*100)+'%':'Preparing reinforcements';
     progress=a.kind==='rescue'?Math.min(1,run.hold/3):run.wave/a.waves!.length;
    }
   }else if(run.stage==='completed'){objective=a.story?a.story.complete:(run.medal??'gold').toUpperCase()+' · '+(run.xp? '+'+run.xp+' XP':'Personal best challenge')+' · K: replay / ]: next';progress=1;}
@@ -234,4 +236,4 @@ export function sideStoryLines(a:SideActivity,beat:'brief'|'complete'):CommsMess
  return [{id:a.id+'_'+beat,...contact,text,duration:radioLineDuration(text)},{id:a.id+'_'+beat+'_hero',speaker:'SPIDER-MAN',role:'PETER PARKER',portrait:'hero',text:reply,duration:radioLineDuration(reply)}];
 }
 export function clearSideStoryRadio(w:WorldCombatState){w.commsQueue=w.commsQueue.filter(q=>!q.id.startsWith('story_'));if(w.activeComms?.id.startsWith('story_')){w.activeComms=null;w.activeCommsTimer=0;}}
-export function queueSideStory(w:WorldCombatState,a:SideActivity,beat:'brief'|'complete'){const lines=sideStoryLines(a,beat);for(const line of lines)if(!w.commsQueue.some(q=>q.id===line.id)&&w.activeComms?.id!==line.id)w.commsQueue.push(line);}
+export function queueSideStory(w:WorldCombatState,a:SideActivity,beat:'brief'|'complete'){const lines=sideStoryLines(a,beat);if(!lines.length)return;clearSideStoryRadio(w);w.commsQueue.push(...lines);}

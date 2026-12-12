@@ -365,6 +365,7 @@ export interface Projectile {
   damage: number;
   life: number;
   targetId?: string;
+  source?:BossKind|PlayableHeroId;
 }
 
 export interface ThrowCrate {
@@ -375,6 +376,7 @@ export interface ThrowCrate {
   thrown: boolean;
   active: boolean;
   respawnTimer: number;
+  home?:Vec3;
 }
 
 export type CrimeType = 'armored_heist' | 'rooftop_raid' | 'waterfront_hostage';
@@ -517,6 +519,11 @@ export interface CombatEvent {
     | 'boss_slam'
     | 'boss_beam'
     | 'boss_stagger'
+    | 'crate_break'
+    | 'bullet_muzzle'
+    | 'projectile_impact'
+    | 'boss_claw'
+    | 'boss_charge'
     | 'hulk_smash'
     | 'hulk_clap'
     | 'hulk_roar'
@@ -528,6 +535,11 @@ export interface CombatEvent {
   position: Vec3;
   intensity?: number;
   label?: string;
+  source?:BossKind|PlayableHeroId;
+  direction?:Vec3;
+  radius?:number;
+  surface?:'ground'|'wall'|'actor';
+  projectileKind?:Projectile['type'];
 }
 
 export interface HudSnapshot {

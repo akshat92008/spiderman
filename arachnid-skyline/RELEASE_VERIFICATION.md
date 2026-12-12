@@ -31,3 +31,6 @@ Run `bun scripts/dialogue-catalog.ts --export` for the exact recording script, f
 
 ## Consolidated narrative QA
 The former nine-mission three-arc branch is superseded by the 18 story missions and 20 replayable challenges on main. The city selector now supports direct selection, locked prerequisites, mission briefing/completion radio and campaign hero replies. Validate saved prerequisites and interior missions after reload.
+
+## Combat polish consolidation
+Authored CC0 effect sprites, decal pools, directional shields, timed finisher contacts, squad roles, swept projectile/crate collision and side-story scan/synchronization are integrated; the expanded campaign and seven-boss story graph take precedence over the former nine-story branch. Verify all these effects in production and confirm no placeholder or regression.

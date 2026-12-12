@@ -26,6 +26,7 @@ import {footprintContains} from '../game/buildingFootprints';
 import { generateCityLayout, raycastCity, type CityLayout } from '../game/cityData';
 import { safeCameraPosition, gameplayFov,cameraFraming } from '../game/presentation';
 import {renderScaleStep} from '../game/renderBudget';
+import {finisherView} from '../game/combatPolish';
 import {
   createInitialPlayerState,
   getTraversalLabel,
@@ -385,7 +386,7 @@ export class GameEngine {
     this.actorsMgr = createActorsVisualManager(this.textures, this.highQuality);
     this.scene.add(this.actorsMgr.root);
 
-    this.vfx = createVfxSystem();
+    this.vfx = createVfxSystem(this.highQuality,window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     this.scene.add(this.vfx.root);
 
     // Apply persisted weather/time-of-day preset
@@ -765,6 +766,7 @@ export class GameEngine {
   }
 
   private createWorld(mode: GameMode): WorldCombatState {
+    this.vfx.clearDecals();
     const world = createInitialCombatWorld(this.city, mode);
     if(this.interior){world.enemies=[];world.crimes=[];world.crates=[];world.mission.title=INTERIOR_NAMES[this.interior].toUpperCase();world.mission.objective=this.sideRun?'Complete the story objective. Use the exit link after extraction.':'Explore the interior. Return to Manhattan using the exit link.';world.mission.waypoint=null;world.mission.crimesRequired=0;this.interiorScan=0;this.interiorCleared=false;if(this.interiorEncounter){const op=INTERIOR_OBJECTIVES[this.interior];world.enemies=op.spawns.map((s,i)=>createEnemy('interior_'+i,s.archetype,{x:s.x,y:s.y,z:s.z},'interior_encounter'));world.mission.title=op.title.toUpperCase();world.mission.objective='Clear the guards, then scan the evidence.';world.mission.waypoint={...op.target};}return world;}
     if(this.city.mapKind==='manhattan-preview'&&mode==='campaign')world.campaignProgress=createCampaignProgress();
@@ -1036,7 +1038,7 @@ export class GameEngine {
 
     const code = e.code;
     // Menu controls retain native keyboard accessibility; Escape still closes the pause menu.
-    if(this.screen!=='playing'&&code!=='Escape'&&((e.target as HTMLElement)?.closest?.('input,select,textarea,button,[contenteditable=true]')))return;
+    if(code!=='Escape'&&((e.target as HTMLElement)?.closest?.('input,select,textarea,[contenteditable=true]')||this.screen!=='playing'&&(e.target as HTMLElement)?.closest?.('button')))return;
     if (
       code === 'Space' ||
       code === 'Tab' ||
@@ -1345,7 +1347,7 @@ export class GameEngine {
       this.stepPlayingFrame(dt);
     } else if (this.screen === 'gameover') {
       this.cityScene.updateDynamicCity(dt * 0.35, this.elapsed, this.player.position);
-      this.vfx.stepParticles(dt);
+      this.vfx.stepParticles(dt,this.camera.quaternion);
     }
 
     this.cityRain.update(dt,this.camera.position,!this.interior&&this.weatherMode==='rain'&&this.screen==='playing');
@@ -1471,7 +1473,7 @@ export class GameEngine {
         this.audio.playImpact(true);
       }
       this.combatWorld.cameraTrauma = Math.max(0, this.combatWorld.cameraTrauma - dt * 1.7);
-      this.vfx.stepParticles(dt);
+      this.vfx.stepParticles(dt,this.camera.quaternion);
       this.syncVisuals(dt);
 
       if (Math.abs(this.camera.fov - cut.fov) > 0.05) {
@@ -1527,6 +1529,8 @@ export class GameEngine {
       }
 
       const previousPosition = this.cityScene.readyAt ? { ...this.player.position } : null;
+      const finishing=this.player.attackState.active&&this.player.attackState.type==='finisher';
+      if(finishing){input.moveX=0;input.moveZ=0;input.jumpPressed=false;input.jumpHeld=false;input.swingPressed=false;input.swingHeld=false;input.webZipPressed=false;input.dodgePressed=false;this.player.velocity.x=0;this.player.velocity.z=0;}
       stepPlayerPhysics(this.player, input, this.city, simDt, this._events);
       if(this.interior&&this.player.position.y>ROOM_CEILING-2.4){this.player.position.y=ROOM_CEILING-2.4;this.player.velocity.y=Math.min(0,this.player.velocity.y);}
       if (previousPosition && (!(this.cityScene.traversalReadyAt??this.cityScene.readyAt)?.(this.player.position) || (this.city.landAt && !this.city.landAt(this.player.position.x,this.player.position.z) && this.player.position.y<1.5))) {
@@ -1590,7 +1594,12 @@ export class GameEngine {
         this.syncMusicForState();
       }
       if(ev.type==='boss_phase'&&this.combatWorld.boss.active){const b=this.combatWorld.boss;appendRadioLine(this.combatWorld.commsQueue,this.combatWorld.activeComms,bossPhaseLine(b.kind,b.phase),this.radioSeen);}
-      this.vfx.spawnFromEvent(ev);
+      const bossFx=ev.type.startsWith('boss_')||ev.type.startsWith('doom_');
+      const source=ev.source??(bossFx?this.combatWorld.boss.kind:this.player.activeHero);
+      const groundY=this.city.groundHeightAt?.(ev.position.x,ev.position.z)??0;
+      // Avoid projecting horizontal marks across rooftops or steep terrain.
+      const ground=Math.abs(ev.position.y-groundY)<.75?{x:ev.position.x,y:groundY,z:ev.position.z}:null;
+      this.vfx.spawnFromEvent({...ev,source,direction:ev.direction??{x:Math.sin(this.player.yaw)*-1,y:0,z:Math.cos(this.player.yaw)*-1}},ground);
       this.handleAudioEvent(ev);
     }
     if(this.mode==='campaign'&&this.combatWorld.mission.chapter!==this.radioChapter){
@@ -1606,7 +1615,7 @@ export class GameEngine {
     this.audio.setCityEnvironment(height,!this.interior&&this.weatherMode==='rain',this.weatherMode==='night',!this.interior);
 
     this.combatWorld.cameraTrauma = Math.max(0, this.combatWorld.cameraTrauma - dt * 1.8);
-    this.vfx.stepParticles(dt);
+    this.vfx.stepParticles(dt,this.camera.quaternion);
 
     this.syncVisuals(visualDt);
     this.updateGameplayCamera(dt, speedMph);
@@ -1644,7 +1653,7 @@ export class GameEngine {
     w.mission.objective='The city is safe. Space or Enter to continue.';
     w.mission.waypoint=null;
     this.camYaw+=dt*.075;
-    this.vfx.stepParticles(dt);this.syncVisuals(dt);this.updateGameplayCamera(dt,0);
+    this.vfx.stepParticles(dt,this.camera.quaternion);this.syncVisuals(dt);this.updateGameplayCamera(dt,0);
     this.hudEmitAccum+=dt;
     if(this.hudEmitAccum>=.1){this.hudEmitAccum=0;this.emitHud();}
     if(this.epilogueElapsed>=EPILOGUE_DURATION)this.finishRun('victory');
@@ -1731,6 +1740,9 @@ export class GameEngine {
       case 'electric_arc':
         this.audio.playImpact(false);
         break;
+      case 'crate_break':
+      case 'boss_claw':
+      case 'boss_charge':
       case 'heavy_hit':
       case 'finisher':
       case 'boss_slam':
@@ -1762,6 +1774,9 @@ export class GameEngine {
         break;
       case 'repulsor_blast':
         this.audio.playRepulsor(ev.intensity ?? 1.0);
+        break;
+      case 'boss_beam':
+        if(ev.source==='venom')this.audio.playImpact(true);else this.audio.playWebThwip(.7);
         break;
       case 'doom_blast':
         this.audio.playDoomBlast();
@@ -1875,7 +1890,8 @@ export class GameEngine {
 
     const isLargeHero = this.player.activeHero !== 'spiderman';
     const framing=cameraFraming(isLargeHero,isSwinging||this.player.isFlying,isDiving,isBoss,this.player.wall.active,speedMph);
-    const dist=framing.distance,heightOffset=framing.height;
+    const finisher=this.player.attackState.active&&this.player.attackState.type==='finisher'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches?finisherView(this.player.attackState.timer/this.player.attackState.duration):0;
+    const dist=framing.distance*(1-.18*finisher),heightOffset=framing.height;
 
     const sinY = Math.sin(this.camYaw);
     const cosY = Math.cos(this.camYaw);
@@ -1926,7 +1942,7 @@ export class GameEngine {
     this.camLook.y = damp(this.camLook.y, this._desiredLook.y, 16, dt);
     this.camLook.z = damp(this.camLook.z, this._desiredLook.z, 16, dt);
 
-    const targetFov = gameplayFov(speedMph,isDiving,inCombat);
+    const targetFov = gameplayFov(speedMph,isDiving,inCombat)-5*finisher;
     this.camFov = damp(this.camFov, targetFov, 7, dt);
     if (Math.abs(this.camera.fov - this.camFov) > 0.05) {
       this.camera.fov = this.camFov;
@@ -1938,7 +1954,7 @@ export class GameEngine {
 
     const targetRoll = isSwinging ? clamp(this.player.roll * 0.14, -0.09, 0.09) : 0;
     this.camRoll = damp(this.camRoll, targetRoll, 6, dt);
-    const shake = this.combatWorld.cameraTrauma * this.combatWorld.cameraTrauma;
+    const shake = window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:this.combatWorld.cameraTrauma * this.combatWorld.cameraTrauma;
     const shakeX = Math.sin(this.elapsed * 38) * 0.022 * shake;
     const shakeY = Math.cos(this.elapsed * 43) * 0.018 * shake;
     this.camera.rotation.z += this.camRoll + shakeX;

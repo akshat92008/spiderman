@@ -546,3 +546,28 @@ test('audio channels clamp invalid settings and preserve independent volume and 
  assert.equal(audioChannelGain(s,'effects'),.5);
  assert.equal(audioChannelGain(s,'effects',true),0);
 });
+
+import {BOSS_FX,combatFxStyle,projectileFx,combatFxBudget} from './combatVfx';
+test('combat FX profiles distinguish the five villains and use the actual damage radius',()=>{
+ const colors=Object.values(BOSS_FX).map(s=>s.primary);assert.equal(new Set(colors).size,5);
+ for(const source of ['vulture','rhino','venom','hulk','doom'] as const){
+  const fx=combatFxStyle({type:'boss_slam',source,position:{x:0,y:0,z:0},radius:11});
+  assert.equal(fx?.primary,BOSS_FX[source].primary);assert.equal(fx?.ring,11);
+ }
+ assert.equal(combatFxStyle({type:'crime_clear',position:{x:0,y:0,z:0}}),null);
+ assert.notEqual(projectileFx({type:'plasma',source:'venom'}).color,projectileFx({type:'plasma',source:'doom'}).color);
+ assert.ok(combatFxBudget(false,true).sparks<combatFxBudget(false,false).sparks);
+ assert.equal(combatFxBudget(false,true).dust,0);
+});
+
+import {FX_ARTWORK,artworkLayers,artworkFrameIndex} from './vfxArtwork';
+test('authored VFX sequences use supplied artwork for each playable hero and boss',()=>{
+ assert.equal(new Set(FX_ARTWORK).size,32);
+ const pos={x:0,y:0,z:0};
+ for(const source of ['vulture','rhino','venom','hulk','doom','spiderman','hulkbuster'] as const){
+  const layers=artworkLayers({type:source==='spiderman'?'melee_hit':source==='hulkbuster'?'repulsor_blast':'boss_claw',source,position:pos});
+  assert.ok(layers.length>=1);for(const l of layers){assert.ok(l.frames.length>=2);assert.ok(l.frames.every(n=>FX_ARTWORK.includes(n)));assert.ok(l.duration>0);}
+ }
+ assert.equal(artworkFrameIndex(1,4),3);assert.equal(artworkFrameIndex(-1,4),0);
+ assert.equal(artworkLayers({type:'boss_slam',source:'rhino',radius:8,position:pos})[0].size,16);
+});

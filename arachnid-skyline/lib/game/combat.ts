@@ -37,6 +37,7 @@ import {
 import { CityLayout, getSupportHeightAt, raycastCity } from './cityData';
 import { GRAVITY } from './physics';
 import { bossPattern,bossAttackCrossed,bossRecoveryDamage } from './bossPatterns';
+import {attackContactFraction,shieldFacesAttacker,squadAttackAllowed,squadOrbit,sameElevation} from './combatPolish';
 import { planStreetPatrol, distanceXZ } from './streetPatrol';
 import { stepCampaignOperations,type CampaignProgress } from './campaignOperations';
 import {
@@ -433,6 +434,7 @@ export function createInitialCombatWorld(
       cr.position.y=city.groundHeightAt(cr.position.x,cr.position.z)+.7;
     }
   }
+  for(const cr of crates)cr.home={...cr.position};
   const mission: MissionState =
     mode === 'freeswing'
       ? {
@@ -865,20 +867,20 @@ export function stepCombatAndAI(
     const target = acquireCombatTarget(player, world, input.cameraYaw, 14, city);
     if (target) {
       if (target.kind === 'boss' && bossVulnerable(target.boss) && (target.boss.finisherReady || player.focus >= 60)) {
-        triggerFinisherOnBoss(player, target.boss, world, events);
+        triggerFinisherOnBoss(player, target.boss, world, city, events);
       } else if (target.kind === 'enemy' && player.focus >= 50) {
-        triggerFinisherOnEnemy(player, target.enemy, world, events);
+        triggerFinisherOnEnemy(player, target.enemy, world, city, events);
       }
     }
   }
 
   // --- 2. PLAYER 6-GADGET ARSENAL / WEB PULL / CRATE THROW (Q key) ---
-  if (input.webAttackPressed && !(world.mission.operation?.kind==='pursuit'&&world.campaignProgress?.stage==='active')) {
-    handleWebAttackOrPull(player, world, input, events);
+  if (input.webAttackPressed && !(world.mission.operation?.kind==='pursuit'&&world.campaignProgress?.stage==='active') && !(player.attackState.active&&player.attackState.type==='finisher')) {
+    handleWebAttackOrPull(player, world, input, city,events);
   }
 
   // --- 3. PLAYER MELEE COMBAT (Left Click — Contextual Light/Heavy/Uppercut/Air/Slam/Web-Strike) ---
-  if (player.attackBufferTimer > 0 && (!player.attackState.active || player.attackState.timer > player.attackState.duration * 0.62)) {
+  if (player.attackBufferTimer > 0 && (!player.attackState.active || (player.attackState.type!=='finisher'&&player.attackState.timer > player.attackState.duration * 0.62))) {
     player.attackBufferTimer = 0;
     startPlayerMeleeAttack(player, world, input, city, events);
   }
@@ -1238,6 +1240,22 @@ function stepPlayerActiveAttack(
   const atk = player.attackState;
   atk.timer += dt;
 
+  if(atk.type==='finisher'){
+    if(!atk.hitApplied&&atk.timer>=atk.duration*attackContactFraction('finisher')){
+      atk.hitApplied=true;
+      const target=atk.targetId==='boss'?world.boss:world.enemies.find(e=>e.id===atk.targetId);
+      const valid=target&&target.hp>0&&distVec3(player.position,target.position)<(atk.targetId==='boss'?5.5:3.8)&&unobstructed(chest(player.position),chest(target.position),city);
+      if(valid&&target){
+        const impact={...target.position};
+        if(atk.targetId==='boss'){
+          const b=world.boss;if(bossVulnerable(b)){const final=b.finisherReady;applyDamageToBoss(b,final?b.hp+100:120,player,world,true,events);player.hp=Math.min(player.maxHp,player.hp+20);events.push({type:'finisher',position:impact,intensity:2,label:final?'FINAL TAKEDOWN!':'EXO-BREAKER FINISHER!'});}
+        }else{const e=target as EnemyState;e.shieldActive=false;applyDamageToEnemy(e,e.maxHp+50,player,world,true,events);player.hp=Math.min(player.maxHp,player.hp+15);events.push({type:'finisher',position:impact,intensity:1.6,label:'ARACHNID FINISHER!'});}
+        world.hitstopTimer=.085;world.cameraTrauma=Math.min(1,world.cameraTrauma+.52);
+      }
+    }
+    if(atk.timer>=atk.duration)atk.active=false;
+    return;
+  }
   // Ground slam waits until landing
   if (atk.type === 'ground_slam') {
     if (!atk.hitApplied && player.grounded) {
@@ -1248,7 +1266,7 @@ function stepPlayerActiveAttack(
         type: 'heavy_hit',
         position: { ...player.position },
         intensity: 1.6,
-        label: 'GROUND SLAM',
+        label: 'GROUND SLAM', radius:8.5,
       });
 
       // AoE shockwave damage + knock-up to all nearby enemies & boss
@@ -1256,7 +1274,7 @@ function stepPlayerActiveAttack(
         const e = world.enemies[i];
         if (e.aiState === 'ko') continue;
         const d = distVec3(player.position, e.position);
-        if (d < 8.5) {
+        if (d < 8.5 && unobstructed(chest(player.position),chest(e.position),city)) {
           applyDamageToEnemy(e, 34, player, world, true, events);
           if (e.hp <= 0) continue;
           e.velocity.y = 11.5;
@@ -1264,7 +1282,7 @@ function stepPlayerActiveAttack(
           e.shieldActive = false;
         }
       }
-      if (world.boss.active && distVec3(player.position, world.boss.position) < 9.5) {
+      if (world.boss.active && distVec3(player.position, world.boss.position) < 9.5 && unobstructed(chest(player.position),chest(world.boss.position),city)) {
         applyDamageToBoss(world.boss, 42, player, world, true, events);
       }
     }
@@ -1281,14 +1299,13 @@ function stepPlayerActiveAttack(
     if (target && target.hp>0 && distVec3(player.position,target.position)>4.4) return;
   }
   // Active hit window at ~38% of animation
-  if (!atk.hitApplied && atk.timer >= atk.duration * 0.36) {
+  if (!atk.hitApplied && atk.timer >= atk.duration * attackContactFraction(atk.type)) {
     atk.hitApplied = true;
     const isHeavy =
       atk.type === 'light_4' ||
       atk.type === 'heavy' ||
       atk.type === 'uppercut' ||
-      atk.type === 'web_strike' ||
-      atk.type === 'finisher';
+      atk.type === 'web_strike';
 
     const counterBonus = player.perfectDodgeTimer > 0 ? 1.55 : 1.0;
     const skillBonus = hasSkill(world, 'impact_mastery') ? 1.25 : 1.0;
@@ -1299,9 +1316,7 @@ function stepPlayerActiveAttack(
         ? 1.35
         : 1.0;
     const baseDmg =
-      atk.type === 'finisher'
-        ? 999
-        : atk.type === 'light_4'
+      atk.type === 'light_4'
         ? 28
         : atk.type === 'uppercut'
         ? 22
@@ -1342,7 +1357,7 @@ function stepPlayerActiveAttack(
 
       hitSomething = true;
       // Shielded Enforcer blocks light front attacks unless webbed, launched, or hit with heavy/uppercut/perfect dodge
-      if (e.shieldActive && !isHeavy && e.aiState !== 'webbed' && player.perfectDodgeTimer <= 0) {
+      if (e.shieldActive && !isHeavy && e.aiState !== 'webbed' && player.perfectDodgeTimer <= 0 && shieldFacesAttacker(e,player.position)) {
         e.hitFlashTimer = 0.08;
         e.staggerTimer = 0.15;
         player.velocity.x = -fwd.x * 5;
@@ -1410,10 +1425,11 @@ function handleWebAttackOrPull(
   player: PlayerState,
   world: WorldCombatState,
   input: InputState,
+  city:CityLayout,
   events: CombatEvent[]
 ): void {
   const fwd = forwardFromYaw(input.cameraYaw);
-  const directTarget = acquireCombatTarget(player, world, input.cameraYaw, 34);
+  const directTarget = acquireCombatTarget(player, world, input.cameraYaw, 34,city);
 
   // --- HULK SIGNATURE SPECIAL [Q]: SONIC THUNDERCLAP ---
   if (player.activeHero === 'hulk') {
@@ -1529,7 +1545,7 @@ function handleWebAttackOrPull(
         const toCrate = normalizeVec3(subVec3(cr.position, player.position));
         const crateAlign = toCrate.x * fwd.x + toCrate.z * fwd.z;
         const minAlign = directEnemyVeryClose && !input.sprintHeld ? 0.92 : 0.6;
-        if (crateAlign > minAlign && directTarget) {
+        if (crateAlign > minAlign && directTarget && unobstructed(chest(player.position),cr.position,city)) {
           player.webFluid = Math.max(0, player.webFluid - 14);
           const tPos =
             directTarget.kind === 'enemy'
@@ -1538,6 +1554,7 @@ function handleWebAttackOrPull(
           const throwDir = normalizeVec3(
             subVec3({ x: tPos.x, y: tPos.y + 1.2, z: tPos.z }, cr.position)
           );
+          cr.home??={...cr.position};
           cr.thrown = true;
           cr.pulled = true;
           cr.velocity = scaleVec3(throwDir, 38);
@@ -1677,80 +1694,27 @@ function handleWebAttackOrPull(
   });
 }
 
-function triggerFinisherOnEnemy(
-  player: PlayerState,
-  enemy: EnemyState,
-  world: WorldCombatState,
-  events: CombatEvent[]
-): void {
-  player.focus = Math.max(0, player.focus - 50);
-  player.invulnTimer = 0.85;
-  player.hp = Math.min(player.maxHp, player.hp + 15); // Heroic heal on finisher!
-  const toE = normalizeVec3(subVec3(enemy.position, player.position));
-  player.position.x = enemy.position.x - toE.x * 1.4;
-  player.position.z = enemy.position.z - toE.z * 1.4;
-  player.position.y = enemy.position.y;
-  player.yaw = yawFromDir(toE.x, toE.z);
-
-  player.attackState = {
-    active: true,
-    type: 'finisher',
-    timer: 0,
-    duration: 0.62,
-    hitApplied: true,
-    comboStep: 0,
-    comboResetTimer: 2,
-    targetId: enemy.id,
-  };
-
-  enemy.shieldActive = false;
-  applyDamageToEnemy(enemy, enemy.maxHp + 50, player, world, true, events);
-  world.hitstopTimer = 0.08;
-  world.cameraTrauma = Math.min(1, world.cameraTrauma + 0.65);
-  events.push({
-    type: 'finisher',
-    position: { ...enemy.position },
-    intensity: 1.6,
-    label: 'ARACHNID FINISHER!',
-  });
+function beginFinisher(player:PlayerState,target:EnemyState|BossState,world:WorldCombatState,city:CityLayout,cost:number,boss:boolean):boolean{
+ const p=player.position,t=target.position;
+ if(!sameElevation(p,t,2.5)||(!boss&&distVec3(p,t)>6.5)||(boss&&distVec3(p,t)>8))return false;
+ const dir=normalizeVec3({x:t.x-p.x,y:0,z:t.z-p.z});const gap=boss?2.6:1.7;
+ const candidate={x:t.x-dir.x*gap,y:p.y,z:t.z-dir.z*gap};
+ const ground=Math.max(city.groundHeightAt?.(candidate.x,candidate.z)??0,getSupportHeightAt(candidate.x,candidate.z,p.y,player.radius,city.buildings));
+ if(Math.abs(ground-p.y)>1.2||!unobstructed(chest(p),chest(candidate),city)||!unobstructed(chest(candidate),chest(t),city))return false;
+ // Avoid a snap through geometry; only move when already in a clear close-range corridor.
+ player.position={...candidate,y:ground};player.velocity=vec3();player.swing.active=false;player.webZip.active=false;player.wall.active=false;player.dodging=false;
+ player.yaw=yawFromDir(dir.x,dir.z);player.focus=Math.max(0,player.focus-cost);
+ player.invulnTimer=Math.max(player.invulnTimer,boss?1.12:.92);
+ player.attackState={active:true,type:'finisher',timer:0,duration:boss?.96:.78,hitApplied:false,comboStep:0,comboResetTimer:2,targetId:boss?'boss':(target as EnemyState).id};
+ return true;
 }
-
-function triggerFinisherOnBoss(
-  player: PlayerState,
-  boss: BossState,
-  world: WorldCombatState,
-  events: CombatEvent[]
-): void {
-  player.focus = Math.max(0, player.focus - 60);
-  player.invulnTimer = 1.0;
-  player.hp = Math.min(player.maxHp, player.hp + 20);
-  const toB = normalizeVec3(subVec3(boss.position, player.position));
-  player.position.x = boss.position.x - toB.x * 2.2;
-  player.position.z = boss.position.z - toB.z * 2.2;
-  player.yaw = yawFromDir(toB.x, toB.z);
-
-  player.attackState = {
-    active: true,
-    type: 'finisher',
-    timer: 0,
-    duration: 0.72,
-    hitApplied: true,
-    comboStep: 0,
-    comboResetTimer: 2,
-    targetId: 'boss',
-  };
-
-  const finalTakedown=boss.finisherReady;
-  const dmg = finalTakedown ? boss.hp + 100 : 120;
-  applyDamageToBoss(boss, dmg, player, world, true, events);
-  world.hitstopTimer = 0.09;
-  world.cameraTrauma = Math.min(1, world.cameraTrauma + 0.85);
-  events.push({
-    type: 'finisher',
-    position: { ...boss.position },
-    intensity: 2.0,
-    label: finalTakedown ? 'FINAL TAKEDOWN!' : 'EXO-BREAKER FINISHER!',
-  });
+function triggerFinisherOnEnemy(player:PlayerState,enemy:EnemyState,world:WorldCombatState,city:CityLayout,events:CombatEvent[]):void{
+ if(!beginFinisher(player,enemy,world,city,50,false))return;
+ enemy.hasAttackToken=false;enemy.aimTarget=null;enemy.telegraphProgress=0;enemy.aiState='stagger';enemy.staggerTimer=.85;enemy.velocity=vec3();
+}
+function triggerFinisherOnBoss(player:PlayerState,boss:BossState,world:WorldCombatState,city:CityLayout,events:CombatEvent[]):void{
+ if(!beginFinisher(player,boss,world,city,60,true))return;
+ boss.action='staggered';boss.staggerTimer=Math.max(boss.staggerTimer,.9);boss.telegraphType='none';boss.telegraphProgress=0;
 }
 
 function applyDamageToEnemy(
@@ -2295,20 +2259,17 @@ function stepProjectiles(
             if (e.webStacks >= 2 || e.archetype !== 'brute') {
               e.aiState = 'webbed';
               e.webbedTimer = 4.5;
+              e.velocity.x=0;e.velocity.z=0;e.aimTarget=null;
               e.hasAttackToken = false;
               e.telegraphProgress = 0;
-              for (const b of city.buildings) {
-                if (
-                  e.position.x >= b.minX - 1.6 &&
-                  e.position.x <= b.maxX + 1.6 &&
-                  e.position.z >= b.minZ - 1.6 &&
-                  e.position.z <= b.maxZ + 1.6
-                ) {
-                  e.walledToBuildingId = b.id;
-                  e.webbedTimer = 8.0;
-                  applyDamageToEnemy(e, e.hp + 10, player, world, true, events);
-                  break;
-                }
+              const direction=normalizeVec3({x:p.velocity.x,y:0,z:p.velocity.z});
+              const pin=Math.hypot(direction.x,direction.z)>.1?raycastCity(chest(e.position),direction,city.buildings,1.8):null;
+              if(pin&&Math.abs(pin.normal.y)<.2){
+                e.walledToBuildingId=pin.building.id;
+                e.webbedTimer=8;e.velocity=vec3();
+                applyDamageToEnemy(e,e.hp+10,player,world,true,events);
+                e.koTimer=8;
+                events.push({type:'web_shot',position:pin.point,direction:pin.normal,intensity:1.15,label:'WALL PIN!'});
               }
             } else {
               e.staggerTimer = 0.55;
@@ -2355,6 +2316,7 @@ function stepProjectiles(
 
       if (hit || wall) {
         if (!hit && wall && p.type==='web_bomb') detonateWebBomb(wall.point,player,world,events);
+        else if(!hit&&wall)events.push({type:'projectile_impact',position:wall.point,direction:wall.normal,projectileKind:p.type,source:p.source,surface:'wall',intensity:.5});
         world.projectiles.splice(i, 1);
       }
     } else if (p.fromEnemy) {
@@ -2366,78 +2328,48 @@ function stepProjectiles(
         }
         world.projectiles.splice(i, 1);
       } else if(wall) {
+        events.push({type:'projectile_impact',position:wall.point,direction:wall.normal,projectileKind:p.type,source:p.source,surface:'wall',intensity:.5});
         world.projectiles.splice(i,1);
       }
     }
   }
 }
 
-function stepThrowCrates(
-  player: PlayerState,
-  world: WorldCombatState,
-  city:CityLayout,
-  dt: number,
-  events: CombatEvent[]
-): void {
-  for (let i = 0; i < world.crates.length; i++) {
-    const cr = world.crates[i];
+function stepThrowCrates(player:PlayerState,world:WorldCombatState,city:CityLayout,dt:number,events:CombatEvent[]):void{
+ for(const cr of world.crates){
     if(player.heldCrateId===cr.id){
       if(player.activeHero!=='hulk'||player.hp<=0||!cr.active){player.heldCrateId=undefined;cr.pulled=false;}
       else {const forward=forwardFromYaw(player.yaw);cr.position={x:player.position.x+forward.x*1.15,y:player.position.y+1.65,z:player.position.z+forward.z*1.15};cr.velocity=vec3();continue;}
     }
-    if (!cr.active) {
-      cr.respawnTimer -= dt;
-      if (cr.respawnTimer <= 0) {
-        cr.active = true;
-        cr.thrown = false;
-        cr.pulled = false;
-        cr.velocity = vec3();
-      }
-      continue;
-    }
-    if (!cr.thrown) continue;
-
-    cr.velocity.y += GRAVITY * 0.35 * dt;
-    cr.position.x += cr.velocity.x * dt;
-    cr.position.y += cr.velocity.y * dt;
-    cr.position.z += cr.velocity.z * dt;
-
-    const ground=city.groundHeightAt?.(cr.position.x,cr.position.z)??0;
-    let exploded = cr.position.y <= ground+0.4;
-
-    for (const e of world.enemies) {
-      if (e.aiState === 'ko') continue;
-      if (distVec3(cr.position, e.position) < 2.2) {
-        applyDamageToEnemy(e, 60, player, world, true, events);
-        exploded = true;
-      }
-    }
-
-    if (world.boss.active && distVec3(cr.position, world.boss.position) < 2.8) {
-      const hitBoss=world.boss;
-      applyDamageToBoss(hitBoss, 65, player, world, true, events);
-      if(bossVulnerable(hitBoss)&&world.boss===hitBoss){
-      world.boss.action = 'staggered';
-      world.boss.staggerTimer = 3.5;
-      world.boss.telegraphType = 'none';
-      events.push({
-        type: 'boss_stagger',
-        position: { ...world.boss.position },
-        intensity: 1.5,
-        label: 'CRATE IMPACT — STAGGERED!',
-      });
-      }
-      exploded = true;
-    }
-
-    if (exploded) {
-      world.cameraTrauma = Math.min(1, world.cameraTrauma + 0.5);
-      cr.active = false;
-      cr.thrown = false;
-      cr.respawnTimer = 14;
-      cr.position.y = ground+0.7;
-    }
+  if(!cr.active){
+   cr.respawnTimer-=dt;
+   if(cr.respawnTimer<=0){cr.active=true;cr.thrown=false;cr.pulled=false;cr.velocity=vec3();if(cr.home)cr.position={...cr.home};}
+   continue;
   }
+  if(!cr.thrown)continue;
+  const previous={...cr.position};cr.velocity.y+=GRAVITY*.35*dt;
+  const next=addVec3(previous,scaleVec3(cr.velocity,dt)),delta=subVec3(next,previous),length=lenVec3(delta);
+  const wall=length>.001?raycastCity(previous,scaleVec3(delta,1/length),city.buildings,length):null;
+  let first=wall?wall.distance/length:Infinity,enemy:EnemyState|null=null,boss=false,surface:CombatEvent['surface']=wall?'wall':undefined;
+  const ground=Math.max(city.groundHeightAt?.(next.x,next.z)??0,getSupportHeightAt(next.x,next.z,previous.y,.4,city.buildings))+.4;
+  if(next.y<=ground){const groundTime=previous.y<=ground?0:Math.max(0,Math.min(1,(previous.y-ground)/Math.max(.0001,previous.y-next.y)));if(groundTime<first){first=groundTime;surface='ground';}}
+  for(const e of world.enemies){
+   if(e.hp<=0||e.aiState==='ko')continue;const t=sweptHitTime(previous,next,chest(e.position),e.radius+.65);
+   if(t!==null&&t<first){first=t;enemy=e;boss=false;surface='actor';}
+  }
+  if(bossVulnerable(world.boss)){
+   const t=sweptHitTime(previous,next,chest(world.boss.position,1.5),2.5);
+   if(t!==null&&t<first){first=t;enemy=null;boss=true;surface='actor';}
+  }
+  if(first>1){cr.position=next;continue;}
+  cr.position=addVec3(previous,scaleVec3(delta,first));
+  if(enemy)applyDamageToEnemy(enemy,60,player,world,true,events);
+  else if(boss){const hit=world.boss;applyDamageToBoss(hit,65,player,world,true,events);
+   if(world.boss===hit&&bossVulnerable(hit)){hit.action='staggered';hit.staggerTimer=3.5;hit.telegraphType='none';events.push({type:'boss_stagger',source:hit.kind,position:{...hit.position},intensity:1.5,label:'CRATE IMPACT — STAGGERED!'});}
+  }
+  events.push({type:'crate_break',position:{...cr.position},intensity:1.4,surface,direction:normalizeVec3(cr.velocity)});
+  world.cameraTrauma=Math.min(1,world.cameraTrauma+.35);cr.active=false;cr.thrown=false;cr.respawnTimer=14;cr.velocity=vec3();
+ }
 }
 
 function damagePlayer(
@@ -2533,8 +2465,8 @@ function stepEnemiesAI(
 
     if (e.aiState === 'stagger' || e.aiState === 'launched') {
       e.staggerTimer -= dt;
-      e.position.x += e.velocity.x * dt;
-      e.position.z += e.velocity.z * dt;
+      const displaced={...e.position,x:e.position.x+e.velocity.x*dt,z:e.position.z+e.velocity.z*dt};
+      if(unobstructed(chest(e.position),chest(displaced),city)){e.position.x=displaced.x;e.position.z=displaced.z;}else{e.velocity.x=0;e.velocity.z=0;}
       e.velocity.x = damp(e.velocity.x, 0, 6, dt);
       e.velocity.z = damp(e.velocity.z, 0, 6, dt);
       if (e.staggerTimer <= 0 && e.aiState === 'stagger') {
@@ -2591,6 +2523,7 @@ function stepEnemiesAI(
             damage: spec.damage,
             life: 2.0,
           });
+          events.push({type:'bullet_muzzle',position:{x:e.position.x+aimDir.x*.75,y:e.position.y+1.35+aimDir.y*.75,z:e.position.z+aimDir.z*.75},direction:aimDir,intensity:.65});
         } else {
           // Melee / Charge / Dash lunge
           const lungeSpeed = e.archetype === 'brute' ? 16 : e.archetype === 'acrobat' ? 19 : 11;
@@ -2696,6 +2629,14 @@ function stepEnemiesAI(
       }
     }
 
+    const bossPressure=world.boss.active&&horizDistVec3(world.boss.position,player.position)<16&&world.boss.action!=='staggered'&&world.boss.action!=='defeated';
+    const canAttack=squadAttackAllowed(e,world.enemies,bossPressure);
+    // Enemies without an attack slot reposition instead of crowding the hero.
+    if(wantsAttack&&!canAttack&&e.archetype!=='marksman'){moveVec=squadOrbit(e,player.position,i);wantsAttack=false;}
+    // Ranged enemies with blocked line of sight search laterally for a clear angle.
+    if(e.archetype==='marksman'&&hDist<24&&!unobstructed(chest(e.position),chest(player.position),city)){
+      const sign=i%2===0?1:-1;moveVec={x:-dirToPlayer.z*sign*spec.speed,y:0,z:dirToPlayer.x*sign*spec.speed};wantsAttack=false;
+    }
     // Soft enemy-enemy separation so crowds never stack into one blob
     for (let j = 0; j < world.enemies.length; j++) {
       if (i === j) continue;
@@ -2717,7 +2658,7 @@ function stepEnemiesAI(
     if(unobstructed(chest(e.position),chest(nextZ),city)) e.position.z=nextZ.z;
 
     // Request an attack token before entering windup telegraph
-    if (wantsAttack && e.attackCooldown <= 0 && activeTokens < MAX_TOKENS && unobstructed(chest(e.position),chest(player.position),city)) {
+    if (wantsAttack && e.attackCooldown <= 0 && activeTokens < MAX_TOKENS && canAttack && unobstructed(chest(e.position),chest(player.position),city)) {
       e.hasAttackToken = true;
       activeTokens++;
       e.aiState = 'windup';
@@ -2998,7 +2939,7 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
  const before=b.actionTimer/Math.max(.001,b.actionDuration);
  const damage=b.attackDamage??20;
  const impact=(pos:Vec3,radius:number,amount:number,altitude=2.8)=>{
-   events.push({type:b.kind==='hulk'?'hulk_smash':'boss_slam',position:{...pos},intensity:1.5,label:b.attackLabel});
+   events.push({type:b.kind==='hulk'?(b.action==='hover_barrage'?'hulk_clap':'hulk_smash'):'boss_slam',source:b.kind,position:{...pos},radius,intensity:1.5,label:b.attackLabel});
    world.cameraTrauma=Math.min(1,world.cameraTrauma+.55);
    if(horizDistVec3(player.position,pos)<radius&&player.position.y-ground(player.position.x,player.position.z)<altitude)hit(amount);
  };
@@ -3028,6 +2969,7 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
    b.actionTimer+=dt;const t=clamp(b.actionTimer/b.actionDuration,0,1);
    b.telegraphProgress=t<.43?t/.43:0;
    if(t<.28)b.yaw=yawFromDir(dir.x,dir.z);
+   if(bossAttackCrossed(before,t,.43))events.push({type:'boss_claw',source:b.kind,position:{...b.position},direction:forwardFromYaw(b.yaw),radius:b.telegraphRadius,intensity:1,label:b.attackLabel});
    if(t>=.43&&t<.77){
      const f=forwardFromYaw(b.yaw);move(b.position.x+f.x*10*dt,b.position.z+f.z*10*dt);
      const to=normalizeVec3(subVec3(player.position,b.position));
@@ -3041,11 +2983,12 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
    b.actionTimer+=dt;const t=clamp(b.actionTimer/b.actionDuration,0,1);
    if(t<.38){b.telegraphProgress=t/.38;b.yaw=yawFromDir(dir.x,dir.z);b.targetPos=safeTarget(player.position);}
    else if(t<.84){
+     if(bossAttackCrossed(before,t,.38))events.push({type:'boss_charge',source:b.kind,position:{...b.position},direction:forwardFromYaw(b.yaw),intensity:1.2,label:b.attackLabel});
      if(b.kind==='vulture')b.position.y=damp(b.position.y,baseY+.6,18,dt);
      b.telegraphProgress=0;const f=forwardFromYaw(b.yaw),speed=b.action==='volt_blink'?33:b.kind==='hulk'?26:29;
      if(!move(b.position.x+f.x*speed*dt,b.position.z+f.z*speed*dt)){
        if(b.kind==='rhino')b.armorShield=Math.max(0,b.armorShield-55);
-       events.push({type:'boss_slam',position:{...b.position},intensity:1.5,label:'COLLISION — COUNTER!'});recover(true,2.8);return;
+       events.push({type:'boss_slam',source:b.kind,position:{...b.position,y:ground(b.position.x,b.position.z)},radius:3.2,intensity:1.5,label:'COLLISION — COUNTER!'});recover(true,2.8);return;
      }
      if(!(b.attackHits??0)&&horizDistVec3(player.position,b.position)<b.telegraphRadius&&Math.abs(player.position.y-b.position.y)<3.3){b.attackHits=1;hit(damage);}
    }
@@ -3064,8 +3007,8 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
      const aim=normalizeVec3(subVec3({...b.targetPos,y:b.targetPos.y+1},origin));
      const spread=(i-(shots-1)/2)*.15,cs=Math.cos(spread),sn=Math.sin(spread);
      const v={x:aim.x*cs-aim.z*sn,y:aim.y,z:aim.x*sn+aim.z*cs};
-     world.projectiles.push({id:'boss_'+b.kind+'_'+(b.attackIndex??0)+'_'+i,fromEnemy:true,type:b.action==='volt_storm'?'volt_bolt':'plasma',position:origin,velocity:scaleVec3(v,32),radius:.6,damage,life:2});
-     events.push({type:b.kind==='doom'?'doom_blast':b.action==='volt_storm'?'electric_arc':'boss_beam',position:{...b.position},intensity:.85});
+     world.projectiles.push({id:'boss_'+b.kind+'_'+(b.attackIndex??0)+'_'+i,fromEnemy:true,type:b.action==='volt_storm'?'volt_bolt':'plasma',source:b.kind,position:origin,velocity:scaleVec3(v,32),radius:.6,damage,life:2});
+     events.push({type:b.kind==='doom'?'doom_blast':'boss_beam',source:b.kind,position:origin,direction:v,intensity:.85,label:b.attackLabel});
    }
    if(t>=1)recover(true);return;
  }

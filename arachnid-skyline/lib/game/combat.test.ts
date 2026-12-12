@@ -647,7 +647,7 @@ test('phase 4: Hulk thunderclap impacts exactly once and opens a counter window'
   Object.assign(b,{action:'hover_barrage',phase:2,actionTimer:0,actionDuration:1.4,telegraphType:'ring',telegraphRadius:15,attackDamage:25,attackRecovery:1.7});
   const events:CombatEvent[]=[];
   for(let i=0;i<90;i++){player.invulnTimer=0;stepCombatAndAI(player,world,makeInput(),city,1/60,events);}
-  assert.equal(events.filter(e=>e.type==='hulk_smash').length,1);
+  assert.equal(events.filter(e=>e.type==='hulk_clap').length,1);assert.equal(events.find(e=>e.type==='hulk_clap')?.radius,15);assert.equal(events.filter(e=>e.type==='hulk_smash').length,0);
   assert.equal(b.action,'staggered');assert.equal(b.telegraphType,'none');
   assert.ok(player.hp<player.maxHp);
 });
@@ -1103,6 +1103,7 @@ test('side bosses use distinct phases and cannot trigger campaign victory',()=>{
   const b=w.boss;b.position={x:0,y:0,z:3};Object.assign(b,{active:true,phase:1,action:'staggered',staggerTimer:4,hp:1,armorShield:0,finisherReady:true});
   p.focus=100;const chapter=w.mission.chapter;
   stepCombatAndAI(p,w,makeInput({finisherPressed:true}),city,1/60,[]);
+  for(let frame=0;frame<75&&b.hp>0;frame++)stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
   assert.equal(b.hp,0);assert.equal(b.active,false);assert.equal(b.action,'defeated');assert.equal(w.outcome,'none');assert.equal(w.mission.chapter,chapter);
  }
  assert.equal(bossPattern('shocker',1,0).label,'VIBRO SHOCKWAVE');
@@ -1252,4 +1253,51 @@ test('Hulkbuster repulsor action requests a bounded cast pose',()=>{
  assert.equal(player.heavyPose?.motion,'cast');assert.ok(events.some(e=>e.type==='repulsor_blast'));
  for(let i=0;i<30;i++)stepCombatAndAI(player,world,makeInput(),city,1/60,events);
  assert.equal(player.heavyPose,undefined);
+});
+
+import {attackContactFraction,shieldFacesAttacker,squadAttackAllowed,finisherView} from './combatPolish';
+test('level 4: finisher waits for contact, applies one KO and spends focus once',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const world=createInitialCombatWorld(city,'freeswing');world.boss.active=false;
+ const e=createEnemy('finish-target','thug',{x:0,y:0,z:-2},'test');world.enemies=[e];
+ const p=createInitialPlayerState({x:0,y:0,z:0},0);p.focus=100;
+ const events:CombatEvent[]=[];
+ stepCombatAndAI(p,world,makeInput({finisherPressed:true}),city,.016,events);
+ assert.equal(p.attackState.type,'finisher');assert.equal(e.hp,e.maxHp);assert.equal(p.focus,50);
+ for(let i=0;i<55;i++)stepCombatAndAI(p,world,makeInput(),city,.016,events);
+ assert.equal(e.hp,0);assert.equal(events.filter(e=>e.type==='finisher').length,1);
+});
+test('level 4: shield direction, squad role caps and attack contact timings',()=>{
+ const e=createEnemy('shield','enforcer',{x:0,y:0,z:0},'test');e.yaw=0;
+ assert.equal(shieldFacesAttacker(e,{x:0,y:0,z:-3}),true);
+ assert.equal(shieldFacesAttacker(e,{x:0,y:0,z:3}),false);
+ const m=createEnemy('m','marksman',{x:0,y:0,z:0},'test');m.hasAttackToken=true;m.aiState='windup';
+ const other=createEnemy('other','marksman',{x:1,y:0,z:0},'test');
+ assert.equal(squadAttackAllowed(other,[m],false),false);
+ assert.ok(attackContactFraction('finisher')>attackContactFraction('light_1'));
+ assert.equal(finisherView(0),0);assert.ok(finisherView(.5)>.99);
+});
+
+test('level 4: thrown crate strikes only nearest actor, breaks once, and returns to its original spawn',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const w=createInitialCombatWorld(city,'freeswing');w.boss.active=false;
+ const p=createInitialPlayerState({x:0,y:0,z:20},0);
+ const a=createEnemy('nearest','thug',{x:0,y:0,z:0},'test'),b=createEnemy('farther','thug',{x:0,y:0,z:-3},'test');w.enemies=[a,b];
+ const home={x:0,y:1,z:3};w.crates=[{id:'test-crate',position:{...home},home,velocity:{x:0,y:0,z:-120},active:true,thrown:true,pulled:true,respawnTimer:0}];
+ const events:CombatEvent[]=[];stepCombatAndAI(p,w,makeInput(),city,.05,events);
+ assert.ok(a.hp<a.maxHp);assert.equal(b.hp,b.maxHp);assert.equal(w.crates[0].active,false);
+ assert.equal(events.filter(e=>e.type==='crate_break').length,1);
+ w.crates[0].respawnTimer=.01;stepCombatAndAI(p,w,makeInput(),city,.05,events);
+ assert.deepEqual(w.crates[0].position,home);assert.equal(w.crates[0].active,true);
+});
+
+test('level 4: a web pin requires a real vertical wall behind the struck enemy',()=>{
+ const city=generateCityLayout(),template=city.buildings[0];
+ city.buildings=[{...template,id:'pin-wall',footprint:undefined,minX:-3,maxX:3,minZ:-3.5,maxZ:-2.5,minY:0,maxY:6,x:0,z:-3,width:6,depth:1,height:6}];
+ const w=createInitialCombatWorld(city,'freeswing');w.boss.active=false;w.crates=[];
+ const e=createEnemy('pin','thug',{x:0,y:0,z:-1.3},'test');w.enemies=[e];
+ const p=createInitialPlayerState({x:0,y:0,z:5},0),events:CombatEvent[]=[];
+ w.projectiles=[{id:'pin-web',fromEnemy:false,type:'web',position:{x:0,y:1,z:0},velocity:{x:0,y:0,z:-30},radius:.2,damage:0,life:1}];
+ stepCombatAndAI(p,w,makeInput(),city,.05,events);
+ assert.equal(e.walledToBuildingId,'pin-wall');assert.equal(e.hp,0);assert.ok(e.koTimer>7);
 });
