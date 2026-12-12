@@ -1,0 +1,46 @@
+name: Independent vehicle LOD generation
+on:
+  push:
+    branches: [qa/asset-animation-audit-dec13]
+    paths:
+      - 'arachnid-skyline/scripts/qa-vehicle-lod.mjs'
+      - '.github/workflows/independent-vehicle-lod.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: qa
+          sparse-checkout: arachnid-skyline/scripts
+          lfs: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 07fe19b399e0b4e185a33715d6d552cd5d53c14d
+          path: candidate
+          sparse-checkout: |
+            arachnid-skyline/public/models/vehicles
+            models/vehicles
+          lfs: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install isolated offline tools
+        run: |
+          mkdir lod-tool
+          cd lod-tool
+          npm init -y
+          npm install --no-audit --no-fund --save-exact @gltf-transform/core@4.1.1 @gltf-transform/extensions@4.1.1 @gltf-transform/functions@4.1.1 meshoptimizer@0.22.0 draco3dgltf@1.5.7
+          cp ../qa/arachnid-skyline/scripts/qa-vehicle-lod.mjs .
+      - name: Generate and validate candidate GLBs
+        run: node lod-tool/qa-vehicle-lod.mjs candidate "${{ github.workspace }}/vehicle-lod-review"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vehicle-lod-review
+          path: vehicle-lod-review/
+          if-no-files-found: warn
