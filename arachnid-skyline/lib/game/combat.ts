@@ -2924,7 +2924,7 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
  const before=b.actionTimer/Math.max(.001,b.actionDuration);
  const damage=b.attackDamage??20;
  const impact=(pos:Vec3,radius:number,amount:number,altitude=2.8)=>{
-   events.push({type:b.kind==='hulk'?'hulk_smash':'boss_slam',position:{...pos},intensity:1.5,label:b.attackLabel});
+   events.push({type:b.kind==='hulk'?(b.action==='hover_barrage'?'hulk_clap':'hulk_smash'):'boss_slam',source:b.kind,position:{...pos},radius,intensity:1.5,label:b.attackLabel});
    world.cameraTrauma=Math.min(1,world.cameraTrauma+.55);
    if(horizDistVec3(player.position,pos)<radius&&player.position.y-ground(player.position.x,player.position.z)<altitude)hit(amount);
  };
@@ -2954,6 +2954,7 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
    b.actionTimer+=dt;const t=clamp(b.actionTimer/b.actionDuration,0,1);
    b.telegraphProgress=t<.43?t/.43:0;
    if(t<.28)b.yaw=yawFromDir(dir.x,dir.z);
+   if(bossAttackCrossed(before,t,.43))events.push({type:'boss_claw',source:b.kind,position:{...b.position},direction:forwardFromYaw(b.yaw),radius:b.telegraphRadius,intensity:1,label:b.attackLabel});
    if(t>=.43&&t<.77){
      const f=forwardFromYaw(b.yaw);move(b.position.x+f.x*10*dt,b.position.z+f.z*10*dt);
      const to=normalizeVec3(subVec3(player.position,b.position));
@@ -2967,11 +2968,12 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
    b.actionTimer+=dt;const t=clamp(b.actionTimer/b.actionDuration,0,1);
    if(t<.38){b.telegraphProgress=t/.38;b.yaw=yawFromDir(dir.x,dir.z);b.targetPos=safeTarget(player.position);}
    else if(t<.84){
+     if(bossAttackCrossed(before,t,.38))events.push({type:'boss_charge',source:b.kind,position:{...b.position},direction:forwardFromYaw(b.yaw),intensity:1.2,label:b.attackLabel});
      if(b.kind==='vulture')b.position.y=damp(b.position.y,baseY+.6,18,dt);
      b.telegraphProgress=0;const f=forwardFromYaw(b.yaw),speed=b.action==='volt_blink'?33:b.kind==='hulk'?26:29;
      if(!move(b.position.x+f.x*speed*dt,b.position.z+f.z*speed*dt)){
        if(b.kind==='rhino')b.armorShield=Math.max(0,b.armorShield-55);
-       events.push({type:'boss_slam',position:{...b.position},intensity:1.5,label:'COLLISION — COUNTER!'});recover(true,2.8);return;
+       events.push({type:'boss_slam',source:b.kind,position:{...b.position,y:ground(b.position.x,b.position.z)},radius:3.2,intensity:1.5,label:'COLLISION — COUNTER!'});recover(true,2.8);return;
      }
      if(!(b.attackHits??0)&&horizDistVec3(player.position,b.position)<b.telegraphRadius&&Math.abs(player.position.y-b.position.y)<3.3){b.attackHits=1;hit(damage);}
    }
@@ -2990,8 +2992,8 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
      const aim=normalizeVec3(subVec3({...b.targetPos,y:b.targetPos.y+1},origin));
      const spread=(i-(shots-1)/2)*.15,cs=Math.cos(spread),sn=Math.sin(spread);
      const v={x:aim.x*cs-aim.z*sn,y:aim.y,z:aim.x*sn+aim.z*cs};
-     world.projectiles.push({id:'boss_'+b.kind+'_'+(b.attackIndex??0)+'_'+i,fromEnemy:true,type:b.action==='volt_storm'?'volt_bolt':'plasma',position:origin,velocity:scaleVec3(v,32),radius:.6,damage,life:2});
-     events.push({type:b.kind==='doom'?'doom_blast':b.action==='volt_storm'?'electric_arc':'boss_beam',position:{...b.position},intensity:.85});
+     world.projectiles.push({id:'boss_'+b.kind+'_'+(b.attackIndex??0)+'_'+i,fromEnemy:true,type:b.action==='volt_storm'?'volt_bolt':'plasma',source:b.kind,position:origin,velocity:scaleVec3(v,32),radius:.6,damage,life:2});
+     events.push({type:b.kind==='doom'?'doom_blast':'boss_beam',source:b.kind,position:origin,direction:v,intensity:.85,label:b.attackLabel});
    }
    if(t>=1)recover(true);return;
  }

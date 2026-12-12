@@ -362,6 +362,7 @@ export interface Projectile {
   damage: number;
   life: number;
   targetId?: string;
+  source?:BossKind|PlayableHeroId;
 }
 
 export interface ThrowCrate {
@@ -511,6 +512,8 @@ export interface CombatEvent {
     | 'boss_intro'
     | 'boss_phase'
     | 'boss_slam'
+    | 'boss_claw'
+    | 'boss_charge'
     | 'boss_beam'
     | 'boss_stagger'
     | 'hulk_smash'
@@ -524,6 +527,9 @@ export interface CombatEvent {
   position: Vec3;
   intensity?: number;
   label?: string;
+  source?:BossKind|PlayableHeroId;
+  direction?:Vec3;
+  radius?:number;
 }
 
 export interface HudSnapshot {

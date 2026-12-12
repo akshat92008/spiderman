@@ -365,7 +365,7 @@ export class GameEngine {
     this.actorsMgr = createActorsVisualManager(this.textures, this.highQuality);
     this.scene.add(this.actorsMgr.root);
 
-    this.vfx = createVfxSystem();
+    this.vfx = createVfxSystem(this.highQuality,window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     this.scene.add(this.vfx.root);
 
     // Apply persisted weather/time-of-day preset
@@ -1263,7 +1263,7 @@ export class GameEngine {
       this.stepPlayingFrame(dt);
     } else if (this.screen === 'gameover') {
       this.cityScene.updateDynamicCity(dt * 0.35, this.elapsed, this.player.position);
-      this.vfx.stepParticles(dt);
+      this.vfx.stepParticles(dt,this.camera.quaternion);
     }
 
     this.renderScene();
@@ -1334,7 +1334,7 @@ export class GameEngine {
         this.audio.playImpact(true);
       }
       this.combatWorld.cameraTrauma = Math.max(0, this.combatWorld.cameraTrauma - dt * 1.7);
-      this.vfx.stepParticles(dt);
+      this.vfx.stepParticles(dt,this.camera.quaternion);
       this.syncVisuals(dt);
 
       if (Math.abs(this.camera.fov - cut.fov) > 0.05) {
@@ -1442,7 +1442,9 @@ export class GameEngine {
         this.syncMusicForState();
       }
       if(ev.type==='boss_phase'&&this.combatWorld.boss.active){const b=this.combatWorld.boss;appendRadioLine(this.combatWorld.commsQueue,this.combatWorld.activeComms,bossPhaseLine(b.kind,b.phase),this.radioSeen);}
-      this.vfx.spawnFromEvent(ev);
+      const bossFx=ev.type.startsWith('boss_')||ev.type.startsWith('doom_');
+      const source=ev.source??(bossFx?this.combatWorld.boss.kind:this.player.activeHero);
+      this.vfx.spawnFromEvent({...ev,source,direction:ev.direction??{x:Math.sin(this.player.yaw)*-1,y:0,z:Math.cos(this.player.yaw)*-1}});
       this.handleAudioEvent(ev);
     }
     if(this.mode==='campaign'&&this.combatWorld.mission.chapter!==this.radioChapter){
@@ -1458,7 +1460,7 @@ export class GameEngine {
     this.audio.setCityEnvironment(height,this.weatherMode==='rain',this.weatherMode==='night',true);
 
     this.combatWorld.cameraTrauma = Math.max(0, this.combatWorld.cameraTrauma - dt * 1.8);
-    this.vfx.stepParticles(dt);
+    this.vfx.stepParticles(dt,this.camera.quaternion);
 
     this.syncVisuals(visualDt);
     this.updateGameplayCamera(dt, speedMph);
@@ -1495,7 +1497,7 @@ export class GameEngine {
     w.mission.objective='The city is safe. Space or Enter to continue.';
     w.mission.waypoint=null;
     this.camYaw+=dt*.075;
-    this.vfx.stepParticles(dt);this.syncVisuals(dt);this.updateGameplayCamera(dt,0);
+    this.vfx.stepParticles(dt,this.camera.quaternion);this.syncVisuals(dt);this.updateGameplayCamera(dt,0);
     this.hudEmitAccum+=dt;
     if(this.hudEmitAccum>=.1){this.hudEmitAccum=0;this.emitHud();}
     if(this.epilogueElapsed>=EPILOGUE_DURATION)this.finishRun('victory');
@@ -1582,6 +1584,8 @@ export class GameEngine {
       case 'electric_arc':
         this.audio.playImpact(false);
         break;
+      case 'boss_claw':
+      case 'boss_charge':
       case 'heavy_hit':
       case 'finisher':
       case 'boss_slam':
@@ -1613,6 +1617,9 @@ export class GameEngine {
         break;
       case 'repulsor_blast':
         this.audio.playRepulsor(ev.intensity ?? 1.0);
+        break;
+      case 'boss_beam':
+        if(ev.source==='venom')this.audio.playImpact(true);else this.audio.playWebThwip(.7);
         break;
       case 'doom_blast':
         this.audio.playDoomBlast();
