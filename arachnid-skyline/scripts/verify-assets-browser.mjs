@@ -20,6 +20,7 @@ page.on('console', message => {
 page.on('pageerror', error => { diagnostics.push('PAGE ERROR: ' + error); console.log(diagnostics.at(-1)); });
 page.on('response', response => { if (response.url().includes('/models/') && response.status() >= 400) { diagnostics.push('ASSET HTTP ' + response.status() + ': ' + response.url()); console.log(diagnostics.at(-1)); } });
 let state;
+let media;
 try {
   await page.goto(base + '/?autostart=1&chapter=1&suit=iron_arachnid', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForSelector('[data-testid="game-canvas"]', { timeout: 90000 });
@@ -29,7 +30,38 @@ try {
   console.log('ACTUAL ASSET STATUS', JSON.stringify(state));
   if (state.city.status !== 'ready' || !state.city.detail?.includes('original') || state.hero.status !== 'ready' || !state.hero.detail?.includes('Meshy') || state.gangster.status !== 'ready' || state['armed-enemy'].status !== 'ready') throw new Error('Required original city, Meshy hero or armed enemy failed to mount');
   if (state.empire.status !== 'ready') throw new Error('Original Empire State Building failed to mount; inspect the LFS retrieval log');
+  // Validate actual browser decoding, not just the presence of files or HTTP 200 responses.
+  media = await page.evaluate(async () => {
+    const sounds = ['ambience_nyc', 'music_manhattan', 'music_boss', 'music_doom', 'sfx_cutscene_sting', 'sfx_web_thwip', 'sfx_repulsor', 'sfx_hulk_smash', 'sfx_hulk_roar', 'sfx_hulk_clap', 'sfx_doom_blast', 'sfx_doom_shield'];
+    const results = [];
+    const ctx = new OfflineAudioContext(1, 44100, 44100);
+    for (const name of sounds) {
+      const path = '/audio/' + name + '.mp3';
+      try {
+        const response = await fetch(path);
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const decoded = await ctx.decodeAudioData(await response.arrayBuffer());
+        if (!(decoded.duration > 0 && decoded.numberOfChannels > 0)) throw new Error('Empty decoded audio');
+        results.push({ path, ok: true, duration: decoded.duration, channels: decoded.numberOfChannels });
+      } catch (error) { results.push({ path, ok: false, error: String(error) }); }
+    }
+    for (const suit of ['advanced_suit', 'iron_spider', 'symbiote_suit']) {
+      for (const channel of ['d', 'n', 'm', 'r']) {
+        const path = '/models/suits/' + suit + '_' + channel + '_original.png';
+        try {
+          const response = await fetch(path);
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          const bitmap = await createImageBitmap(await response.blob());
+          results.push({ path, ok: bitmap.width > 0 && bitmap.height > 0, width: bitmap.width, height: bitmap.height });
+          bitmap.close();
+        } catch (error) { results.push({ path, ok: false, error: String(error) }); }
+      }
+    }
+    return results;
+  });
+  console.log('MEDIA DECODE STATUS', JSON.stringify(media));
+  if (media.some(result => !result.ok)) throw new Error('Supplied audio or PBR texture failed browser decoding');
 } finally {
-  await writeFile('asset-verification/diagnostics.json', JSON.stringify({ state, diagnostics }, null, 2));
+  await writeFile('asset-verification/diagnostics.json', JSON.stringify({ state, media, diagnostics }, null, 2));
   await browser.close();
 }

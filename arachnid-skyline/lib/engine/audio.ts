@@ -105,6 +105,7 @@ export class ProceduralAudio {
       });
 
       this.initialized = true;
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
       this.preloadSfxBuffers();
       this.syncMusicPlayback();
     } catch {
@@ -121,7 +122,7 @@ export class ProceduralAudio {
         .then((res) => (res.ok ? res.arrayBuffer() : null))
         .then((buf) => (buf && this.ctx === ctx ? ctx.decodeAudioData(buf) : null))
         .then((decoded) => {
-          if (decoded) this.sfxBuffers.set(key, decoded);
+          if (decoded && this.ctx === ctx) this.sfxBuffers.set(key, decoded);
         })
         .catch(() => {
           // Graceful procedural fallback if audio decoding is unavailable
@@ -141,6 +142,7 @@ export class ProceduralAudio {
       gain.gain.value = volume;
       src.connect(gain);
       gain.connect(this.masterGain);
+      src.onended = () => { src.disconnect(); gain.disconnect(); };
       src.start();
       return true;
     } catch {
@@ -374,6 +376,12 @@ export class ProceduralAudio {
       this.ctx.close().catch(() => {});
       this.ctx = null;
     }
+    this.masterGain = null;
+    this.windGain = null;
+    this.windFilter = null;
+    this.sfxBuffers.clear();
+    this.sfxLoadingStarted = false;
+    this.activeTrack = 'none';
     this.initialized = false;
   }
 }
