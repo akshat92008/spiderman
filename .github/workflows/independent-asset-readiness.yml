@@ -33,7 +33,7 @@ jobs:
       matrix:
         include:
           - label: release-phase8
-            ref: 77e6b1f81359efd15b605adf36e5c63fd940a6ea
+            ref: 18450250808b2b2e5c6c47130d6c24676407d3e0
           - label: visual-overhaul
             ref: 0d45a3e890b1a0bacd5831d9586712ffa3a4bfe6
           - label: stability
@@ -62,3 +62,10 @@ jobs:
         with:
           name: asset-readiness-${{ matrix.label }}
           path: candidate/arachnid-skyline/asset-verification/asset-readiness.json
+
+      - name: Independent candidate simulation regression
+        working-directory: candidate/arachnid-skyline
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          npx tsc --noEmit
+          npx --yes tsx --test lib/game/*.test.ts
