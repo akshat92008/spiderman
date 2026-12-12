@@ -134,6 +134,10 @@ export default function TitleScreen({
             <Compass className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
           </button>
 
+          <a href="?map=manhattan&amp;autostart=1&amp;mode=freeswing" className="flex items-center justify-between px-6 py-2.5 bg-[#11192a]/90 hover:bg-[#1a263e] text-slate-100 border border-slate-600/70 font-sans text-sm font-semibold tracking-wide">
+            <span>Explore real Midtown (preview)</span>
+            <Compass className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
+          </a>
           <button
             type="button"
             onClick={onOpenControls}

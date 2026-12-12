@@ -336,8 +336,8 @@ export function resolveCityCollisions(
   if (player.position.z < -maxBound) {
     player.position.z = -maxBound;
     if (player.velocity.z < 0) player.velocity.z = 0;
-  } else if (player.position.z > city.waterlineZ + 26) {
-    player.position.z = city.waterlineZ + 26;
+  } else if (player.position.z > (city.mapKind === 'manhattan-preview' ? maxBound : city.waterlineZ + 26)) {
+    player.position.z = city.mapKind === 'manhattan-preview' ? maxBound : city.waterlineZ + 26;
     if (player.velocity.z > 0) player.velocity.z = 0;
   }
 
@@ -400,7 +400,7 @@ export function resolveCityCollisions(
   if (extraSupport > supportY) supportY = extraSupport;
 
   // Waterline safety bounce if player drops into harbor water south of seawall
-  if (player.position.z > city.waterlineZ + 2 && supportY === 0 && player.position.y <= 0.3) {
+  if (city.mapKind !== 'manhattan-preview' && player.position.z > city.waterlineZ + 2 && supportY === 0 && player.position.y <= 0.3) {
     player.position.y = 0.6;
     player.velocity.y = 14.5; // acrobatic water-skim bounce!
     player.velocity.z = Math.min(player.velocity.z, -10);

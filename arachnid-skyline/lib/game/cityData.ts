@@ -2,6 +2,7 @@ import type { BuildingAABB, BuildingStyle, Vec3, ZipPoint } from './types';
 import { NYC_REAL_BUILDINGS } from './nycBuildingsData';
 
 export interface CityLayout {
+  mapKind?: 'legacy' | 'manhattan-preview';
   buildings: BuildingAABB[];
   zipPoints: ZipPoint[];
   avenueXs: number[]; // north-south roads (center X)

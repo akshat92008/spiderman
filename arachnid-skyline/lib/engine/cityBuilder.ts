@@ -35,6 +35,7 @@ export interface PedestrianAgent {
 export interface CitySceneHandle {
   root: THREE.Group;
   waterMesh: THREE.Mesh;
+  readyAt?: (position: Vec3) => boolean;
   setWeatherMode: (mode: WeatherMode) => void;
   updateDynamicCity: (dt: number, elapsed: number, focusPos?: Vec3) => void;
   dispose: () => void;

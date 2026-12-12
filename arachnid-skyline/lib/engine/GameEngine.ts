@@ -43,6 +43,8 @@ import { clamp, damp, horizDistVec3, normalizeVec3, subVec3 } from '../game/math
 import { loadKeyBindings, loadSaveData, saveProgress } from '../game/storage';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures';
 import { buildCityScene, type CitySceneHandle } from './cityBuilder';
+import { buildManhattanPreviewScene } from './manhattanPreview';
+import { createManhattanPreviewLayout } from '../game/manhattanData';
 import { createHeroRig, type HeroRig } from './characterRig';
 import { createActorsVisualManager, type ActorsVisualManager } from './enemyRig';
 import { createVfxSystem, type VfxSystem } from './vfx';
@@ -303,12 +305,16 @@ export class GameEngine {
 
     // --- Build Midtown Harbor District, Hero, Enemies, Dual Bosses & VFX ---
     this.textures = createProceduralTextures(Math.min(4, this.renderer.capabilities.getMaxAnisotropy()));
-    this.city = generateCityLayout();
-    this.cityScene = buildCityScene(this.city, this.textures, this.highQuality, this.highQuality);
+    const manhattan = new URLSearchParams(window.location.search).get('map') === 'manhattan';
+    this.city = manhattan ? createManhattanPreviewLayout() : generateCityLayout();
+    if (manhattan) this.mode = 'freeswing';
+    this.cityScene = manhattan
+      ? buildManhattanPreviewScene(this.city, this.textures, this.highQuality)
+      : buildCityScene(this.city, this.textures, this.highQuality, this.highQuality);
     this.scene.add(this.cityScene.root);
 
     this.player = createInitialPlayerState(this.city.spawnPos, this.city.spawnYaw);
-    this.combatWorld = createInitialCombatWorld(this.city, this.mode);
+    this.combatWorld = this.createWorld(this.mode);
     applyProgressionToWorld(this.combatWorld, this.player, {
       xp: initialSave.xp,
       skillPoints: initialSave.skillPoints,
@@ -559,6 +565,7 @@ export class GameEngine {
   }
 
   public jumpToChapter(chapterId: StoryChapterId, skipIntro = false): void {
+    if (this.city.mapKind === 'manhattan-preview') return;
     if (this.screen !== 'playing' && this.screen !== 'paused') return;
     this.mode = 'campaign';
     this.combatWorld.mode = 'campaign';
@@ -634,7 +641,22 @@ export class GameEngine {
     this.bindings = { ...next };
   }
 
+  private createWorld(mode: GameMode): WorldCombatState {
+    const world = createInitialCombatWorld(this.city, mode);
+    if (this.city.mapKind === 'manhattan-preview') {
+      world.enemies = [];
+      world.crimes = [];
+      world.crates = [];
+      world.mission.title = 'MANHATTAN · TRAVERSAL PREVIEW';
+      world.mission.objective = 'Explore real Midtown street geometry. Campaign missions remain on the original map.';
+      world.mission.waypoint = null;
+      world.mission.crimesRequired = 0;
+    }
+    return world;
+  }
+
   public startGame(mode: GameMode): void {
+    if (this.city.mapKind === 'manhattan-preview') mode = 'freeswing';
     this.audio.unlock();
     this.mode = mode;
     this.screen = 'playing';
@@ -643,7 +665,7 @@ export class GameEngine {
 
     const saved = loadSaveData();
     this.player = createInitialPlayerState(this.city.spawnPos, this.city.spawnYaw);
-    this.combatWorld = createInitialCombatWorld(this.city, mode);
+    this.combatWorld = this.createWorld(mode);
     applyProgressionToWorld(this.combatWorld, this.player, {
       xp: saved.xp,
       skillPoints: saved.skillPoints,
@@ -1165,6 +1187,16 @@ export class GameEngine {
 
   private stepPlayingFrame(dt: number): void {
     this._events.length = 0;
+    if (this.cityScene.readyAt) {
+      this.cityScene.updateDynamicCity(dt, this.elapsed, this.player.position);
+      if (!this.cityScene.readyAt(this.player.position)) {
+        this.player.velocity.x = this.player.velocity.y = this.player.velocity.z = 0;
+        this.syncVisuals(dt);
+        this.updateGameplayCamera(dt, 0);
+        this.emitHud();
+        return;
+      }
+    }
 
     // --- PLAYSTATION CINEMATIC VILLAIN ENTRANCE CUTSCENE MODE ---
     if (this.cinematic.isActive() && this.combatWorld.boss.active) {
@@ -1224,7 +1256,12 @@ export class GameEngine {
         input.swingPressed = false;
       }
 
+      const previousPosition = this.cityScene.readyAt ? { ...this.player.position } : null;
       stepPlayerPhysics(this.player, input, this.city, simDt, this._events);
+      if (previousPosition && !this.cityScene.readyAt?.(this.player.position)) {
+        this.player.position = previousPosition;
+        this.player.velocity.x = this.player.velocity.y = this.player.velocity.z = 0;
+      }
 
       // Apply Velocity Webs skill (+18% swing momentum) & Velocity MK-II Bio-Surge (+25% speed)
       if (this.player.swing.active && input.sprintHeld) {
