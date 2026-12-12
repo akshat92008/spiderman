@@ -54,6 +54,7 @@ export function loadSaveData(): SaveData {
     return {
       ...fallback,
       ...parsed,
+      activeSuit: (['advanced_scarlet', 'advanced_suit', 'stealth_noir', 'iron_arachnid', 'velocity_mk2'] as const).some(id => id === parsed.activeSuit) ? parsed.activeSuit! : fallback.activeSuit,
       unlockedSkills: Array.isArray(parsed.unlockedSkills) ? parsed.unlockedSkills : [],
     };
   } catch {

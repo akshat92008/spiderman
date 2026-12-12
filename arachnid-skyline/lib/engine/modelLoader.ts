@@ -711,7 +711,7 @@ const SUIT_FBX_SPECS: Partial<
     }
   >
 > = {
-  advanced_scarlet: {
+  advanced_suit: {
     fbx: '/models/suits/advanced_suit.fbx',
     surface: '/models/suits/advanced_suit_textured.fbx',
     d: '/models/suits/advanced_suit_d_original.png',
@@ -741,33 +741,7 @@ const SUIT_FBX_SPECS: Partial<
     metalness: 0.36,
     roughness: 0.22,
   },
-  meshy_classic: {
-    fbx: '/models/spiderman/animations/stand.fbx',
-    surface: '/models/suits/meshy_classic_textured.fbx',
-    d: '/models/suits/meshy_classic_d_original.png',
-    n: '/models/suits/meshy_classic_n_original.png',
-    m: '/models/suits/meshy_classic_m_original.png',
-    r: '/models/suits/meshy_classic_r_original.png',
-    metalness: 0.2, roughness: 0.45,
-  },
-  meshy_variant_1: {
-    fbx: '/models/spiderman/animations/stand.fbx',
-    surface: '/models/suits/meshy_variant_1_textured.fbx',
-    d: '/models/suits/meshy_variant_1_d_original.png',
-    n: '/models/suits/meshy_variant_1_n_original.png',
-    m: '/models/suits/meshy_variant_1_m_original.png',
-    r: '/models/suits/meshy_variant_1_r_original.png',
-    metalness: 0.2, roughness: 0.45,
-  },
-  meshy_variant_2: {
-    fbx: '/models/spiderman/animations/stand.fbx',
-    surface: '/models/suits/meshy_variant_2_textured.fbx',
-    d: '/models/suits/meshy_variant_2_d_original.png',
-    n: '/models/suits/meshy_variant_2_n_original.png',
-    m: '/models/suits/meshy_variant_2_m_original.png',
-    r: '/models/suits/meshy_variant_2_r_original.png',
-    metalness: 0.2, roughness: 0.45,
-  },
+
 };
 
 /**
@@ -822,7 +796,7 @@ export async function loadSpiderManSuitModel(
     }
   });
 
-  model.name = 'Supplied Meshy Mixamo suit: ' + suitId + ' · UV/PBR skin transfer';
+  model.name = 'Supplied Mixamo suit: ' + suitId + ' · UV/PBR skin transfer';
   return { suitId, model, materials, leftHandBone, rightHandBone, spineBone };
 }
 

@@ -453,7 +453,7 @@ export default function PauseModal({
                           {equipped ? loadState === 'loading' ? 'Loading model…' : loadState === 'error' ? 'Retry model' : 'Equipped' : 'Equip Suit'}
                         </button>
                         {equipped && loadState === 'error' && <div className="text-xs text-red-300 break-words">{suitAssetStatus?.detail}</div>}
-                        {suit.id === 'velocity_mk2' && <div className="text-xs text-slate-400">Legacy recolor, not a separate Meshy model.</div>}
+                        {suit.id === 'velocity_mk2' && <div className="text-xs text-slate-400">Recolor of the original animated Stark rig.</div>}
                       </div>
                     );
                   })}

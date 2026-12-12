@@ -27,7 +27,7 @@ if (!bytes) {
   } catch (error) { console.warn('[asset] Empire State LFS hydration unavailable:', String(error)); }
 }
 if (bytes) { await writeFile(dest, bytes); console.log('[asset] Original Empire State Building verified and hydrated'); }
-for (const filename of ['city/nyc_original.glb', 'city/nyc_manhattan.glb', 'suits/iron_spider.fbx', 'suits/advanced_suit.fbx', 'suits/symbiote_suit.fbx', 'gangster/gangster.fbx', 'gangster/animations/idle-aiming.fbx']) {
+for (const filename of ['city/nyc_original.glb', 'city/nyc_manhattan.glb', 'spiderman/animations/stand.fbx', 'spiderman/body_d.png', 'spiderman/animations/swingStart.fbx', 'spiderman/animations/swingEnd.fbx', 'spiderman/animations/hanging.fbx', 'suits/iron_spider.fbx', 'suits/advanced_suit.fbx', 'suits/symbiote_suit.fbx', 'gangster/gangster.fbx', 'gangster/animations/idle-aiming.fbx']) {
   const file = path.join(publicDir, filename);
   const info = await stat(file);
   if (info.size < 1000) throw new Error('Asset missing or pointer only: ' + filename);
@@ -35,10 +35,10 @@ for (const filename of ['city/nyc_original.glb', 'city/nyc_manhattan.glb', 'suit
 }
 
 // Reject missing or pointer-only source surfaces and their separate texture packs.
-for (const suit of ["advanced_suit","iron_spider","symbiote_suit","meshy_classic","meshy_variant_1","meshy_variant_2"]) {
+for (const suit of ["advanced_suit","iron_spider","symbiote_suit"]) {
   for (const suffix of ['_textured.fbx','_d_original.png','_n_original.png','_m_original.png','_r_original.png']) {
     const file = path.join(publicDir,'suits',suit+suffix);
     const info = await stat(file);
-    if (info.size < 1000) throw new Error('Missing Meshy suit asset: '+file);
+    if (info.size < 1000) throw new Error('Missing suit asset: '+file);
   }
 }

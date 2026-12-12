@@ -22,23 +22,26 @@ page.on('response', response => { if (response.url().includes('/models/') && res
 let state;
 let media;
 try {
-  await page.goto(base + '/?autostart=1&chapter=1&suit=iron_arachnid', { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.goto(base + '/?autostart=1&chapter=1', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForSelector('[data-testid="game-canvas"]', { timeout: 90000 });
   await page.waitForFunction(() => ['city', 'hero', 'gangster', 'empire'].every(k => ['ready','error'].includes(document.documentElement.getAttribute('data-asset-' + k) || '')), { timeout: 180000 }).catch(e => console.log('Asset wait:', String(e)));
   state = await page.evaluate(() => Object.fromEntries(['city', 'hero', 'gangster', 'empire', 'armed-enemy'].map(k => [k, { status: document.documentElement.getAttribute('data-asset-' + k), detail: document.documentElement.getAttribute('data-asset-' + k + '-detail') }])));
   await page.screenshot({ path: 'asset-verification/gameplay.png', timeout: 60000 });
   console.log('ACTUAL ASSET STATUS', JSON.stringify(state));
-  if (state.city.status !== 'ready' || !/(original|optimized)/i.test(state.city.detail || '') || state.hero.status !== 'ready' || !state.hero.detail?.includes('Meshy') || state.gangster.status !== 'ready' || state['armed-enemy'].status !== 'ready') throw new Error('Required original city, Meshy hero or armed enemy failed to mount');
+  if (state.city.status !== 'ready' || !/(original|optimized)/i.test(state.city.detail || '') || state.hero.status !== 'ready' || !state.hero.detail?.includes('advanced_scarlet · original Stark FBX rig') || state.gangster.status !== 'ready' || state['armed-enemy'].status !== 'ready') throw new Error('Required original city, original Stark hero or armed enemy failed to mount');
   if (state.empire.status !== 'ready') throw new Error('Original Empire State Building failed to mount; inspect the LFS retrieval log');
   // Exercise the real wardrobe and require each selected source mesh to mount.
   // A successful texture fetch alone does not prove that a suit rendered.
   await page.keyboard.press('KeyU');
   await page.waitForSelector('[data-testid="equip-suit-advanced_scarlet"]', { timeout: 30000 });
-  for (const suit of ['advanced_scarlet','stealth_noir','meshy_classic','meshy_variant_1','meshy_variant_2']) {
+  for (const removed of ['meshy_classic','meshy_variant_1','meshy_variant_2']) {
+    if (await page.getByTestId('equip-suit-' + removed).count()) throw new Error('Removed suit is still selectable: ' + removed);
+  }
+  for (const suit of ['advanced_suit','stealth_noir','iron_arachnid','velocity_mk2','advanced_scarlet']) {
     await page.getByTestId('equip-suit-' + suit).click({ timeout: 30000 });
     await page.waitForFunction(id => {
       const el = document.documentElement;
-      return el.getAttribute('data-asset-hero') === 'ready' && (el.getAttribute('data-asset-hero-detail') || '').includes(id + ' · UV/PBR skin transfer');
+      return el.getAttribute('data-asset-hero') === 'ready' && (el.getAttribute('data-asset-hero-detail') || '').includes(id + (id === 'advanced_scarlet' || id === 'velocity_mk2' ? ' · original Stark FBX rig' : ' · UV/PBR skin transfer'));
     }, suit, { timeout: 120000 });
     console.log('Verified suit mount:', suit);
     await page.screenshot({ path: 'asset-verification/suit-' + suit + '.png', timeout: 60000 });
@@ -58,7 +61,7 @@ try {
         results.push({ path, ok: true, duration: decoded.duration, channels: decoded.numberOfChannels });
       } catch (error) { results.push({ path, ok: false, error: String(error) }); }
     }
-    for (const suit of ['advanced_suit', 'iron_spider', 'symbiote_suit', 'meshy_classic', 'meshy_variant_1', 'meshy_variant_2', 'hulkbuster']) {
+    for (const suit of ['advanced_suit', 'iron_spider', 'symbiote_suit', 'hulkbuster']) {
       for (const channel of ['d', 'n', 'm', 'r']) {
         const path = suit === 'hulkbuster' ? '/models/hulkbuster/' + channel + '_original.png' : '/models/suits/' + suit + '_' + channel + '_original.png';
         try {

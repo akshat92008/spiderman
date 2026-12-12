@@ -223,18 +223,13 @@ export const SUIT_CATALOG: SuitMetadata[] = [
   },
 ];
 
-// These are distinct supplied Meshy models, not palette swaps.
-SUIT_CATALOG.push(...([
-  ['meshy_classic', 'Meshy Spider-Man · Original'],
-  ['meshy_variant_1', 'Meshy Spider-Man · Variant 1'],
-  ['meshy_variant_2', 'Meshy Spider-Man · Variant 2'],
-] as const).map(([id, name]) => ({
+// Preserve the separate supplied Advanced Suit alongside the original Stark rig.
+SUIT_CATALOG.push({
   ...SUIT_CATALOG[0],
-  id, name,
-  tagline: 'Your original UV-textured Meshy model with transferred Mixamo skin weights.',
-  unlockLevel: 1,
-  hasIronArms: false,
-})));
+  id: 'advanced_suit',
+  name: 'Advanced Suit',
+  tagline: 'Separate supplied Advanced Suit model with its original PBR textures.',
+});
 
 export interface SkillMetadata {
   id: SkillId;

@@ -412,7 +412,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   const applySuitToSpiderMesh = (suitId: SuitId) => {
     if (!spiderAsset) return;
     for (const mat of spiderAsset.materials) {
-      if (suitId === 'advanced_scarlet' || suitId.startsWith('meshy_')) {
+      if (suitId === 'advanced_scarlet' || suitId === 'advanced_suit') {
         // Authentic Stark Enhanced Spider-Man texture
         mat.map = spiderAsset.diffuseMap;
         mat.color.setHex(0xffffff);
@@ -542,15 +542,18 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     // Never represent the player as the block-shaped procedural rig while a real Spider-Man asset loads.
     proceduralRoot.visible = !hasLoadedActiveMesh && !isSpider;
     if (isSpider && activeSuitRig) reportAsset('hero', 'ready', activeSuitRig.bundle.model.name + ' · ' + meshCount(activeSuitRig.bundle.model) + ' meshes');
+    if (isSpider && !customModelGroup && spiderAsset && (activeSuitId === 'advanced_scarlet' || activeSuitId === 'velocity_mk2')) {
+      reportAsset('hero', 'ready', activeSuitId + ' · original Stark FBX rig · ' + meshCount(spiderAsset.model) + ' meshes');
+    }
     ironArmsGroup.visible = false;
     hulkbusterFxGroup.visible = isBuster;
   };
 
   const ensureSuitModelLoaded = (suitId: SuitId) => {
     if (suitRigs[suitId] || suitLoading[suitId]) return;
-    if (suitId === 'velocity_mk2') return;
+    if (suitId === 'advanced_scarlet' || suitId === 'velocity_mk2') return;
     suitLoading[suitId] = true;
-    if (suitId === activeSuitId) reportAsset('hero', 'loading', 'Meshy suit: ' + suitId);
+    if (suitId === activeSuitId) reportAsset('hero', 'loading', 'Suit: ' + suitId);
     loadSpiderManSuitModel(suitId, castShadows)
       .then((bundle) => {
         if (disposed || !bundle) return;
@@ -588,7 +591,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       })
       .catch((error) => {
         suitLoading[suitId] = false;
-        console.error('Meshy suit failed:', suitId, error);
+        console.error('Suit failed:', suitId, error);
         if (suitId === activeSuitId) reportAsset('hero', 'error', suitId + ': ' + String(error));
       });
   };
@@ -639,7 +642,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     eyeLensMat.emissive.setHex(meta.emissiveHex);
     eyeLensMat.emissiveIntensity = meta.emissiveIntensity;
     applySuitToSpiderMesh(suitId);
-    if (suitId === 'velocity_mk2') reportAsset('hero', 'ready', 'Velocity: recolored original rig (not a separate Meshy model)');
+    if ((suitId === 'advanced_scarlet' || suitId === 'velocity_mk2') && !spiderAsset) reportAsset('hero', 'loading', 'Original Stark FBX rig');
     ensureSuitModelLoaded(suitId);
     syncActiveHeroVisibility();
   };
@@ -685,6 +688,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       syncActiveHeroVisibility();
     })
     .catch((error) => {
+      if (!disposed && (activeSuitId === 'advanced_scarlet' || activeSuitId === 'velocity_mk2')) reportAsset('hero', 'error', 'Original Stark FBX: ' + String(error));
       console.error('Base Spider-Man and animation stream failed:', error);
     });
 
