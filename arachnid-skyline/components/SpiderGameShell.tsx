@@ -278,7 +278,7 @@ export default function SpiderGameShell() {
           buildings={buildings}
           bindings={bindings}
           onPause={handlePause}
-          onSideActivity={(action)=>engineRef.current?.controlSideActivity(action)}
+          onSideActivity={(action,id)=>engineRef.current?.controlSideActivity(action,id)}
           onOpenArmory={handleOpenArmory}
           onOpenWheel={handleOpenWheel}
           onRestart={handleRestart}

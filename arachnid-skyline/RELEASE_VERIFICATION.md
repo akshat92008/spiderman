@@ -28,3 +28,6 @@ Run `bun scripts/dialogue-catalog.ts --export` for the exact recording script, f
 ## Campaign and audio acceptance
 - In Chapter 4 Dockyard Siege and Chapter 6 Latverian Advance, clear each wave, move back to the terminal and remain within 10 m until synchronization finishes. Verify leaving the terminal does not complete the wave or award progression.
 - Pause → Audio: verify master, music, effects, ambience and dialogue each change only their intended channel, with preferences restored after reload. Local device speech is optional and is not recorded voice acting.
+
+## Consolidated narrative QA
+The former nine-mission three-arc branch is superseded by the 18 story missions and 20 replayable challenges on main. The city selector now supports direct selection, locked prerequisites, mission briefing/completion radio and campaign hero replies. Validate saved prerequisites and interior missions after reload.

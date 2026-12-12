@@ -1,9 +1,10 @@
 import {nearbyBuildings,type CityLayout} from './cityData';
 import {footprintOverlaps} from './buildingFootprints';
-import type {BossState,CombatEvent,EnemyArchetype,EnemyState,PlayerState,Vec3} from './types';
+import type {BossState,CombatEvent,CommsMessage,EnemyArchetype,EnemyState,PlayerState,Vec3} from './types';
 import {createBossState,type WorldCombatState} from './combat';
 import {advanceEscort,chooseEvacuationExit,SCAN_SECONDS} from './campaignOperations';
 import type {InteriorKind} from './interiorLayout';
+import {radioLineDuration} from './storyRadio';
 
 export type SideKind='collectible'|'traversal'|'combat'|'rescue'|'boss'|'investigation';
 export type Medal='bronze'|'silver'|'gold';
@@ -64,7 +65,7 @@ export function canStartSideActivity(a:SideActivity,records:SideRecords,campaign
  return !a.story||(!records[a.id]&&(!a.story.requires||Boolean(records[a.story.requires])));
 }
 export interface SideRun {activity:SideActivity;stage:'travel'|'active'|'completed'|'failed';site:Vec3|null;route:Vec3[];index:number;wave:number;elapsed:number;hold:number;retryAt:number;attempt:number;rewarded:boolean;medal:Medal|null;xp:number;boss?:BossState;escort?:Vec3;exit?:Vec3;rescueBeat?:'combat'|'escort'|'extract'}
-export interface SideHud {category:'story'|'challenge';arc?:string;brief?:string;interior?:InteriorKind;locked:boolean;storyDone:boolean;title:string;kind:SideKind;selected:number;total:number;completed:number;stage:SideRun['stage']|'idle';objective:string;elapsed:number;limit:number;progress:number;medal:Medal|null;best:SideRecord|null}
+export interface SideHud {selectedId:string;catalog:{id:string;title:string;arc?:string;locked:boolean;done:boolean}[];category:'story'|'challenge';arc?:string;brief?:string;interior?:InteriorKind;locked:boolean;storyDone:boolean;title:string;kind:SideKind;selected:number;total:number;completed:number;stage:SideRun['stage']|'idle';objective:string;elapsed:number;limit:number;progress:number;medal:Medal|null;best:SideRecord|null}
 export function sideMedal(a:SideActivity,seconds:number):Medal{return !a.limit||seconds<=a.gold?'gold':seconds<=a.silver?'silver':'bronze';}
 const rank:Record<Medal,number>={bronze:1,silver:2,gold:3};
 export function normalizeSideRecords(value:unknown):SideRecords{
@@ -222,5 +223,15 @@ export function sideHud(selected:number,run:SideRun|null,records:SideRecords,w:W
   }else if(run.stage==='completed'){objective=a.story?a.story.complete:(run.medal??'gold').toUpperCase()+' · '+(run.xp? '+'+run.xp+' XP':'Personal best challenge')+' · K: replay / ]: next';progress=1;}
   else objective=a.kind==='boss'?(a.limit&&run.elapsed>=a.limit?'Time expired · K: retry / ]: next':'Encounter abandoned · K: retry / ]: next'):'Time expired · K: retry / ]: next';
  }
- return {category:a.story?'story':'challenge',arc:a.story?.arc,brief:a.story?.brief,interior:a.story?.interior,locked,storyDone,title:a.title,kind:a.kind,selected:catalog.indexOf(a)+1,total:catalog.length,completed,stage:run?.stage??'idle',objective,elapsed:run?.elapsed??0,limit:a.limit,progress,medal:run?.medal??null,best:a.story?null:records[a.id]??null};
+ return {selectedId:a.id,catalog:CITY_ACTIVITIES.map(x=>({id:x.id,title:x.title,arc:x.story?.arc,locked:!canStartSideActivity(x,records,campaignCompleted)&&!records[x.id],done:Boolean(records[x.id])})),category:a.story?'story':'challenge',arc:a.story?.arc,brief:a.story?.brief,interior:a.story?.interior,locked,storyDone,title:a.title,kind:a.kind,selected:catalog.indexOf(a)+1,total:catalog.length,completed,stage:run?.stage??'idle',objective,elapsed:run?.elapsed??0,limit:a.limit,progress,medal:run?.medal??null,best:a.story?null:records[a.id]??null};
 }
+
+export function sideStoryLines(a:SideActivity,beat:'brief'|'complete'):CommsMessage[]{
+ if(!a.story)return [];
+ const contact:Pick<CommsMessage,'speaker'|'role'|'portrait'>=a.id.startsWith('story_latverian')?{speaker:'TONY STARK',role:'STARK FIELD SUPPORT',portrait:'tony'}:{speaker:'MJ WATSON',role:'FIELD SUPPORT',portrait:'maya'};
+ const text=beat==='brief'?a.story.brief:a.story.complete;
+ const reply=beat==='brief'?'I am on it. I will keep the area clear.':'Understood. I will follow the next lead.';
+ return [{id:a.id+'_'+beat,...contact,text,duration:radioLineDuration(text)},{id:a.id+'_'+beat+'_hero',speaker:'SPIDER-MAN',role:'PETER PARKER',portrait:'hero',text:reply,duration:radioLineDuration(reply)}];
+}
+export function clearSideStoryRadio(w:WorldCombatState){w.commsQueue=w.commsQueue.filter(q=>!q.id.startsWith('story_'));if(w.activeComms?.id.startsWith('story_')){w.activeComms=null;w.activeCommsTimer=0;}}
+export function queueSideStory(w:WorldCombatState,a:SideActivity,beat:'brief'|'complete'){const lines=sideStoryLines(a,beat);for(const line of lines)if(!w.commsQueue.some(q=>q.id===line.id)&&w.activeComms?.id!==line.id)w.commsQueue.push(line);}

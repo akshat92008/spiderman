@@ -32,7 +32,7 @@ interface GameHUDProps {
   buildings: BuildingAABB[];
   bindings: KeyBindings;
   onPause: () => void;
-  onSideActivity?: (action:'next'|'accept')=>void;
+  onSideActivity?: (action:'next'|'accept'|'select',id?:string)=>void;
   onOpenArmory: () => void;
   onOpenWheel: () => void;
   onRestart: () => void;
@@ -41,6 +41,7 @@ interface GameHUDProps {
 }
 
 function CommsPortrait({ portrait }: { portrait: CommsMessage['portrait'] }) {
+  if(portrait==='tony')return <Image src="/images/portraits/tony.jpg" alt="Tony Stark" width={44} height={44} className="w-11 h-11 shrink-0 object-cover border border-sky-500/80"/>;
   if (portrait === 'hero') {
     return (
       <Image
@@ -468,6 +469,7 @@ export default function GameHUD({
             </div>}
             {hud.sideActivity&&<div data-testid="side-activity" className="mt-3 border-t border-slate-600 pt-2 text-left">
               <div className="flex justify-between gap-3 text-[10px] uppercase tracking-wider text-sky-300"><span>{hud.sideActivity.category==='story'?'Story missions':'Replay challenges'} · {hud.sideActivity.selected}/{hud.sideActivity.total}</span><span>{hud.sideActivity.completed}/{hud.sideActivity.total} {hud.sideActivity.category==='story'?'completed':'mastered'}</span></div>
+              <select aria-label="Select city mission" data-testid="side-mission-select" className="w-full my-1 bg-slate-950 border border-slate-600 text-xs text-white pointer-events-auto p-1" value={hud.sideActivity.selectedId} disabled={hud.sideActivity.stage==='active'||hud.sideActivity.stage==='travel'} onChange={e=>{onSideActivity?.('select',e.target.value);e.currentTarget.blur();}}>{hud.sideActivity.catalog.map(a=><option key={a.id} value={a.id}>{a.arc?a.arc+' · ':''}{a.title}{a.locked?' · Locked':a.done?' · Complete':''}</option>)}</select>
               <div className="text-sm font-bold text-white">{hud.sideActivity.title}</div>
               {hud.sideActivity.arc&&<div className="text-[11px] text-sky-300">{hud.sideActivity.arc}{hud.sideActivity.interior?' · '+hud.sideActivity.interior.toUpperCase():''}</div>}
               {hud.sideActivity.brief&&hud.sideActivity.stage!=='completed'&&<div className="text-[11px] text-slate-300">{hud.sideActivity.brief}</div>}

@@ -62,7 +62,7 @@ import { ProceduralAudio } from './audio';
 import type {AudioSettings} from '../game/audioSettings';
 import { chooseMusicCue,combatMusicUntil,stabilizeMusicCue,type MusicCue } from '../game/musicDirector';
 import {appendRadioLine,bossPhaseLine,chapterBridgeLine,EPILOGUE_DURATION,epilogueLineAt} from '../game/storyRadio';
-import {CITY_ACTIVITIES,canStartSideActivity,resolveInteriorActivity,startSideActivity,tickSideActivity,recordSideResult,sideWaypoint,sideHud,clearSideEnemies,type SideRun,type SideRecords} from '../game/sideActivities';
+import {CITY_ACTIVITIES,canStartSideActivity,resolveInteriorActivity,queueSideStory,clearSideStoryRadio,startSideActivity,tickSideActivity,recordSideResult,sideWaypoint,sideHud,clearSideEnemies,type SideRun,type SideRecords} from '../game/sideActivities';
 import { BossCinematicDirector } from './cinematicCutscene';
 
 export interface GameEngineCallbacks {
@@ -1015,18 +1015,20 @@ export class GameEngine {
     this.emitHud();
   };
 
-  public controlSideActivity(action:'next'|'accept'):void{
+  public controlSideActivity(action:'next'|'accept'|'select',id?:string):void{
     if(this.screen!=='playing'||this.mode!=='freeswing'||this.cinematic.isActive()||!this.mapWorldInitialized)return;
     if(this.interior){if(action==='accept'&&this.sideRun?.stage==='failed'&&canStartSideActivity(this.sideRun.activity,this.sideRecords,this.campaignCompleted))this.sideRun=startSideActivity(this.sideRun.activity);this.emitHud();return;}
     const running=this.sideRun&&(this.sideRun.stage==='active'||this.sideRun.stage==='travel');
-    if(action==='next'){
+    if(action==='select'){const i=CITY_ACTIVITIES.findIndex(a=>a.id===id);if(i<0||running)return;this.sideSelected=i;this.sideRun=null;clearSideStoryRadio(this.combatWorld);}
+    else if(action==='next'){
+      clearSideStoryRadio(this.combatWorld);
       if(running&&this.sideRun)clearSideEnemies(this.combatWorld,this.sideRun);
       this.sideRun=null;this.sideSelected=(this.sideSelected+1)%CITY_ACTIVITIES.length;
     }else if(!running){const a=CITY_ACTIVITIES[this.sideSelected];if(canStartSideActivity(a,this.sideRecords,this.campaignCompleted)){
       if(a.story?.interior){saveProgress({xp:this.combatWorld.xp,skillPoints:this.combatWorld.skillPoints,unlockedSkills:this.combatWorld.unlockedSkills,sideRecords:this.sideRecords});this.clearInputs();window.location.assign('/?autostart=1&mode=freeswing&interior='+a.story.interior+'&mission='+encodeURIComponent(a.id));return;}
-      this.sideRun=startSideActivity(a);
+      this.sideRun=startSideActivity(a);queueSideStory(this.combatWorld,a,'brief');
     }}
-    else if(this.sideRun){clearSideEnemies(this.combatWorld,this.sideRun);this.sideRun=null;}
+    else if(this.sideRun){clearSideEnemies(this.combatWorld,this.sideRun);clearSideStoryRadio(this.combatWorld);this.sideRun=null;}
     this.emitHud();
   }
   private onKeyDown = (e: KeyboardEvent) => {
@@ -1444,6 +1446,7 @@ export class GameEngine {
       this.updateGameplayCamera(1,0);
       this.syncVisuals(0);
       const saved=loadSaveData();this.combatWorld=this.createWorld(this.mode);
+      if(this.sideRun?.activity.story)queueSideStory(this.combatWorld,this.sideRun.activity,'brief');
       applyProgressionToWorld(this.combatWorld,this.player,{xp:saved.xp,skillPoints:saved.skillPoints,unlockedSkills:saved.unlockedSkills,activeSuit:saved.activeSuit});
       this.mapWorldInitialized=true;
       document.documentElement.dataset.manhattanCampaign=this.mode==='campaign'?'ready':'explore';
@@ -1566,6 +1569,7 @@ export class GameEngine {
       if(this.mode==='freeswing'&&this.sideRun){
         const r=this.sideRun;tickSideActivity(this.combatWorld,r,this.player,this.city,simDt,createEnemy,this._events,input);
         if(r.stage==='completed'&&!r.rewarded){
+          queueSideStory(this.combatWorld,r.activity,'complete');
           const reward=recordSideResult(this.sideRecords,r.activity,r.elapsed);this.sideRecords=reward.records;r.medal=reward.medal;r.xp=reward.xp;r.rewarded=true;
           grantXp(this.combatWorld,reward.xp);this.combatWorld.score+=reward.xp*2;
           saveProgress({sideRecords:this.sideRecords,xp:this.combatWorld.xp,skillPoints:this.combatWorld.skillPoints,unlockedSkills:this.combatWorld.unlockedSkills});

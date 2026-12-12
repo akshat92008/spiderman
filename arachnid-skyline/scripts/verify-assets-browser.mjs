@@ -125,6 +125,10 @@ try {
   await page.waitForFunction(()=>{const raw=document.documentElement.dataset.nycVisualDetail;if(!raw)return false;const v=JSON.parse(raw);return v.facades===6&&v.storefronts===2&&v.lamps>0&&v.leafClusters>0&&v.roofDetails>0;},undefined,{timeout:90000});
   await page.waitForFunction(()=>Number(document.documentElement.dataset.nycGroundScans)===9&&Number(document.documentElement.dataset.nycFacadeScans)===6,undefined,{timeout:120000});
   console.log('NYC PHOTOGRAPHIC MATERIALS VERIFIED',await page.evaluate(()=>({ground:document.documentElement.dataset.nycGroundScans,facades:document.documentElement.dataset.nycFacadeScans})));
+  const missionSelect=page.getByTestId('side-mission-select');await missionSelect.waitFor({timeout:60000});
+  await missionSelect.selectOption('story_shocker_2');if(!(await page.getByTestId('side-accept').isDisabled()))throw Error('Side story prerequisite not enforced');
+  await missionSelect.selectOption('story_shocker_1');if(await page.getByTestId('side-accept').isDisabled())throw Error('First story mission locked unexpectedly');
+  await missionSelect.selectOption('cache_midtown');
   console.log('NYC ARCHITECTURAL DETAIL VERIFIED',await page.locator('html').getAttribute('data-nyc-visual-detail'));
   console.log('NYC STREET POPULATION VERIFIED',await page.evaluate(()=>({vehicles:document.documentElement.dataset.nycVehicles,pedestrians:document.documentElement.dataset.nycPedestrians})));
   await page.screenshot({path:'asset-verification/midtown-preview.png',timeout:60000});
