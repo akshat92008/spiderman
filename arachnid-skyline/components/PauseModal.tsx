@@ -92,7 +92,7 @@ export default function PauseModal({
   onUpdateBindings,
   isFromTitle = false,
 }: PauseModalProps) {
-  const [tab, setTab] = useState<PauseTab>(isFromTitle ? 'controls' : initialTab);
+  const [tab, setTab] = useState<PauseTab>(initialTab);
   const [listeningKey, setListeningKey] = useState<keyof KeyBindings | null>(null);
   const [modelStatus, setModelStatus] = useState<string | null>(null);
   const [modelLoading, setModelLoading] = useState(false);
@@ -113,7 +113,7 @@ export default function PauseModal({
   }, [listeningKey, bindings, onUpdateBindings]);
 
   const weatherMode: WeatherMode = hud?.weatherMode ?? 'sunset';
-  const activeSuit: SuitId = hud?.activeSuit ?? 'iron_arachnid';
+  const activeSuit: SuitId = hud?.activeSuit ?? 'advanced_scarlet';
   const unlockedSkills: SkillId[] = hud?.unlockedSkills ?? [];
   const skillPoints = hud?.skillPoints ?? 0;
   const level = hud?.level ?? 1;
@@ -147,7 +147,7 @@ export default function PauseModal({
         <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-slate-800">
           <div>
             <h2 className="font-display text-3xl font-extrabold tracking-wider uppercase text-white leading-none">
-              {isFromTitle ? 'Controls & Keybinds' : 'Hero Command Hub'}
+              {isFromTitle ? 'Suit Wardrobe & Controls' : 'Hero Command Hub'}
             </h2>
             {!isFromTitle && hud && (
               <div className="mt-1 text-xs font-mono-tabular text-slate-400">
@@ -156,6 +156,12 @@ export default function PauseModal({
             )}
           </div>
 
+          {isFromTitle && (
+            <div className="flex gap-2 mb-3">
+              <button type="button" onClick={() => setTab('suits')} className="px-4 py-2 border border-sky-500 text-sky-200">Suit Wardrobe</button>
+              <button type="button" onClick={() => setTab('controls')} className="px-4 py-2 border border-slate-600 text-slate-200">Controls</button>
+            </div>
+          )}
           {!isFromTitle && (
             <div className="flex flex-wrap items-center gap-1 bg-slate-900 p-1 border border-slate-800">
               {(
@@ -388,13 +394,13 @@ export default function PauseModal({
             </div>
           )}
 
-          {tab === 'suits' && !isFromTitle && (
+          {tab === 'suits' && (
             <div className="flex flex-col gap-5">
-              {/* 4 Playable Suits */}
+              {/* Supplied playable suit models and legacy Velocity recolor */}
               <div>
                 <div className="flex items-center justify-between mb-2.5">
                   <span className="text-xs font-semibold uppercase tracking-wider text-sky-300">
-                    Arachnid Suit Wardrobe (Instant Swap + Unique Suit Power [V])
+                    Spider-Man Suit Wardrobe · Select a model
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -574,7 +580,7 @@ export default function PauseModal({
             </div>
           )}
 
-          {(tab === 'controls' || isFromTitle) && (
+          {tab === 'controls' && (
             <div>
               <div className="mb-3 text-xs text-slate-300 flex items-center gap-2">
                 <SlidersHorizontal className="w-4 h-4 text-sky-400 shrink-0" />

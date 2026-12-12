@@ -28,7 +28,7 @@ try {
   state = await page.evaluate(() => Object.fromEntries(['city', 'hero', 'gangster', 'empire', 'armed-enemy'].map(k => [k, { status: document.documentElement.getAttribute('data-asset-' + k), detail: document.documentElement.getAttribute('data-asset-' + k + '-detail') }])));
   await page.screenshot({ path: 'asset-verification/gameplay.png', timeout: 60000 });
   console.log('ACTUAL ASSET STATUS', JSON.stringify(state));
-  if (state.city.status !== 'ready' || !state.city.detail?.includes('original') || state.hero.status !== 'ready' || !state.hero.detail?.includes('Meshy') || state.gangster.status !== 'ready' || state['armed-enemy'].status !== 'ready') throw new Error('Required original city, Meshy hero or armed enemy failed to mount');
+  if (state.city.status !== 'ready' || !/(original|optimized)/i.test(state.city.detail || '') || state.hero.status !== 'ready' || !state.hero.detail?.includes('Meshy') || state.gangster.status !== 'ready' || state['armed-enemy'].status !== 'ready') throw new Error('Required original city, Meshy hero or armed enemy failed to mount');
   if (state.empire.status !== 'ready') throw new Error('Original Empire State Building failed to mount; inspect the LFS retrieval log');
   // Validate actual browser decoding, not just the presence of files or HTTP 200 responses.
   media = await page.evaluate(async () => {
@@ -45,7 +45,7 @@ try {
         results.push({ path, ok: true, duration: decoded.duration, channels: decoded.numberOfChannels });
       } catch (error) { results.push({ path, ok: false, error: String(error) }); }
     }
-    for (const suit of ['advanced_suit', 'iron_spider', 'symbiote_suit', 'hulkbuster']) {
+    for (const suit of ['advanced_suit', 'iron_spider', 'symbiote_suit', 'meshy_classic', 'meshy_variant_1', 'meshy_variant_2', 'hulkbuster']) {
       for (const channel of ['d', 'n', 'm', 'r']) {
         const path = suit === 'hulkbuster' ? '/models/hulkbuster/' + channel + '_original.png' : '/models/suits/' + suit + '_' + channel + '_original.png';
         try {

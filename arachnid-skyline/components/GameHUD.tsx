@@ -511,7 +511,7 @@ export default function GameHUD({
             type="button"
             tabIndex={-1}
             aria-label="Open Suits, Story and Armory"
-            title="Suits, Story & Weather [U]"
+            title={`Switch Suit [U] · ${activeSuitMeta.name}`}
             onClick={(e) => {
               e.currentTarget.blur();
               onOpenArmory();
@@ -519,7 +519,7 @@ export default function GameHUD({
             className="h-10 px-3 flex items-center gap-1.5 bg-[#0b101b]/90 hover:bg-[#1e293b] border border-sky-500/60 text-sky-200 hover:text-white text-xs font-display font-bold uppercase tracking-wider transition-colors cursor-pointer"
           >
             <Shield className="w-4 h-4 text-sky-400" />
-            <span className="hidden md:inline">Armory [U]</span>
+            <span className="inline">Switch Suit [U]</span>
           </button>
 
           <button

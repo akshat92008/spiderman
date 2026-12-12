@@ -223,6 +223,19 @@ export const SUIT_CATALOG: SuitMetadata[] = [
   },
 ];
 
+// These are distinct supplied Meshy models, not palette swaps.
+SUIT_CATALOG.push(...([
+  ['meshy_classic', 'Meshy Spider-Man · Original'],
+  ['meshy_variant_1', 'Meshy Spider-Man · Variant 1'],
+  ['meshy_variant_2', 'Meshy Spider-Man · Variant 2'],
+] as const).map(([id, name]) => ({
+  ...SUIT_CATALOG[0],
+  id, name,
+  tagline: 'Your original UV-textured Meshy model with transferred Mixamo skin weights.',
+  unlockLevel: 1,
+  hasIronArms: false,
+})));
+
 export interface SkillMetadata {
   id: SkillId;
   name: string;

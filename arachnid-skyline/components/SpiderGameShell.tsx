@@ -17,6 +17,7 @@ import type {
   WeatherMode,
 } from '@/lib/game/types';
 import { DEFAULT_KEY_BINDINGS } from '@/lib/game/types';
+import { SUIT_CATALOG } from '@/lib/game/gadgetsAndStory';
 import { loadKeyBindings, loadSaveData } from '@/lib/game/storage';
 import TitleScreen from './TitleScreen';
 import GameHUD from './GameHUD';
@@ -84,14 +85,8 @@ export default function SpiderGameShell() {
         engine.setWeatherMode(weatherParam);
       }
       const suitParam = params.get('suit');
-      if (
-        suitParam === 'advanced_scarlet' ||
-        suitParam === 'stealth_noir' ||
-        suitParam === 'iron_arachnid' ||
-        suitParam === 'velocity_mk2'
-      ) {
-        engine.equipSuit(suitParam);
-      }
+      const selectedSuit = SUIT_CATALOG.find(s => s.id === suitParam);
+      if (selectedSuit) engine.equipSuit(selectedSuit.id);
       const heroParam = params.get('hero');
       if (heroParam === 'spiderman' || heroParam === 'hulk' || heroParam === 'hulkbuster') {
         engine.setPlayableHero(heroParam, false);
@@ -229,14 +224,14 @@ export default function SpiderGameShell() {
           mode="campaign"
           hud={hud}
           bindings={bindings}
-          initialTab="controls"
+          initialTab="suits"
           isFromTitle
           onResume={() => setTitleControlsOpen(false)}
           onRestart={() => {}}
           onTitle={() => setTitleControlsOpen(false)}
           onSave={() => {}}
           onJumpToChapter={() => {}}
-          onEquipSuit={() => {}}
+          onEquipSuit={handleEquipSuit}
           onUnlockSkill={() => {}}
           onSetWeather={() => {}}
           onUploadModel={async () => {}}

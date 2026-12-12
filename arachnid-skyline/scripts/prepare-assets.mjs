@@ -33,3 +33,12 @@ for (const filename of ['city/nyc_original.glb', 'city/nyc_manhattan.glb', 'suit
   if (info.size < 1000) throw new Error('Asset missing or pointer only: ' + filename);
   console.log('[asset] ' + filename + ' ' + info.size + ' bytes');
 }
+
+// Reject missing or pointer-only source surfaces and their separate texture packs.
+for (const suit of ["advanced_suit","iron_spider","symbiote_suit","meshy_classic","meshy_variant_1","meshy_variant_2"]) {
+  for (const suffix of ['_textured.fbx','_d_original.png','_n_original.png','_m_original.png','_r_original.png']) {
+    const file = path.join(publicDir,'suits',suit+suffix);
+    const info = await stat(file);
+    if (info.size < 1000) throw new Error('Missing Meshy suit asset: '+file);
+  }
+}

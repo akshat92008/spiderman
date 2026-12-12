@@ -20,7 +20,10 @@ export type SuitId =
   | 'advanced_scarlet'
   | 'stealth_noir'
   | 'iron_arachnid'
-  | 'velocity_mk2';
+  | 'velocity_mk2'
+  | 'meshy_classic'
+  | 'meshy_variant_1'
+  | 'meshy_variant_2';
 
 export type SkillId =
   | 'velocity_webs'

@@ -6,6 +6,7 @@ import { reportAsset } from './assetStatus';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { SuitId } from '../game/types';
+import { transferTexturedSurface } from './suitSkinTransfer';
 import { NYC_GLB_OFFSET_X, NYC_GLB_OFFSET_Z } from '../game/nycBuildingsData';
 
 // 1x1 neutral white PNG data URI so broken embedded FBX Windows paths never trigger 404 console errors
@@ -700,6 +701,7 @@ const SUIT_FBX_SPECS: Partial<
     SuitId,
     {
       fbx: string;
+      surface: string;
       d: string;
       n: string;
       m: string;
@@ -711,6 +713,7 @@ const SUIT_FBX_SPECS: Partial<
 > = {
   advanced_scarlet: {
     fbx: '/models/suits/advanced_suit.fbx',
+    surface: '/models/suits/advanced_suit_textured.fbx',
     d: '/models/suits/advanced_suit_d_original.png',
     n: '/models/suits/advanced_suit_n_original.png',
     m: '/models/suits/advanced_suit_m_original.png',
@@ -720,6 +723,7 @@ const SUIT_FBX_SPECS: Partial<
   },
   iron_arachnid: {
     fbx: '/models/suits/iron_spider.fbx',
+    surface: '/models/suits/iron_spider_textured.fbx',
     d: '/models/suits/iron_spider_d_original.png',
     n: '/models/suits/iron_spider_n_original.png',
     m: '/models/suits/iron_spider_m_original.png',
@@ -729,12 +733,40 @@ const SUIT_FBX_SPECS: Partial<
   },
   stealth_noir: {
     fbx: '/models/suits/symbiote_suit.fbx',
+    surface: '/models/suits/symbiote_suit_textured.fbx',
     d: '/models/suits/symbiote_suit_d_original.png',
     n: '/models/suits/symbiote_suit_n_original.png',
     m: '/models/suits/symbiote_suit_m_original.png',
     r: '/models/suits/symbiote_suit_r_original.png',
     metalness: 0.36,
     roughness: 0.22,
+  },
+  meshy_classic: {
+    fbx: '/models/spiderman/animations/stand.fbx',
+    surface: '/models/suits/meshy_classic_textured.fbx',
+    d: '/models/suits/meshy_classic_d_original.png',
+    n: '/models/suits/meshy_classic_n_original.png',
+    m: '/models/suits/meshy_classic_m_original.png',
+    r: '/models/suits/meshy_classic_r_original.png',
+    metalness: 0.2, roughness: 0.45,
+  },
+  meshy_variant_1: {
+    fbx: '/models/spiderman/animations/stand.fbx',
+    surface: '/models/suits/meshy_variant_1_textured.fbx',
+    d: '/models/suits/meshy_variant_1_d_original.png',
+    n: '/models/suits/meshy_variant_1_n_original.png',
+    m: '/models/suits/meshy_variant_1_m_original.png',
+    r: '/models/suits/meshy_variant_1_r_original.png',
+    metalness: 0.2, roughness: 0.45,
+  },
+  meshy_variant_2: {
+    fbx: '/models/spiderman/animations/stand.fbx',
+    surface: '/models/suits/meshy_variant_2_textured.fbx',
+    d: '/models/suits/meshy_variant_2_d_original.png',
+    n: '/models/suits/meshy_variant_2_n_original.png',
+    m: '/models/suits/meshy_variant_2_m_original.png',
+    r: '/models/suits/meshy_variant_2_r_original.png',
+    metalness: 0.2, roughness: 0.45,
   },
 };
 
@@ -749,8 +781,11 @@ export async function loadSpiderManSuitModel(
   const spec = SUIT_FBX_SPECS[suitId];
   if (!spec) return null;
 
-  const fbx = await loadFbxAsync(spec.fbx);
-  if (!meshCount(fbx)) throw new Error('Suit FBX has no renderable mesh: ' + spec.fbx);
+  const [fbx, originalSurface] = await Promise.all([loadFbxAsync(spec.fbx), loadFbxAsync(spec.surface)]);
+  if (!meshCount(fbx) || !meshCount(originalSurface)) throw new Error('Suit donor or surface is empty: ' + suitId);
+  const model = normalizeCharacterModel(fbx, 1.84, Math.PI);
+  const surface = normalizeCharacterModel(originalSurface, 1.84, Math.PI);
+  const skinned = transferTexturedSurface(model, surface);
   const [mapD, mapN, mapM, mapR] = await Promise.all([
     loadVerifiedTexture(spec.d, true),
     loadVerifiedTexture(spec.n, false),
@@ -770,7 +805,7 @@ export async function loadSpiderManSuitModel(
       if (!rightHandBone && (n.includes('righthand') || n.includes('hand_r'))) rightHandBone = obj;
       if (!spineBone && (n.includes('spine2') || n.includes('spine1'))) spineBone = obj;
     }
-    if (obj instanceof THREE.Mesh) {
+    if (obj === skinned && obj instanceof THREE.Mesh) {
       obj.castShadow = castShadows;
       obj.receiveShadow = true;
       obj.frustumCulled = false;
@@ -787,8 +822,7 @@ export async function loadSpiderManSuitModel(
     }
   });
 
-  const model = normalizeCharacterModel(fbx, 1.84, Math.PI);
-  model.name = 'Supplied Meshy Mixamo suit: ' + suitId;
+  model.name = 'Supplied Meshy Mixamo suit: ' + suitId + ' · UV/PBR skin transfer';
   return { suitId, model, materials, leftHandBone, rightHandBone, spineBone };
 }
 

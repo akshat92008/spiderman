@@ -443,7 +443,7 @@ export function createInitialCombatWorld(
     mission,
     activeGadget: 'web_shooter',
     gadgets: createInitialGadgetSlots(false),
-    activeSuit: 'iron_arachnid',
+    activeSuit: 'advanced_scarlet',
     suitPowerCharge: 100, // Start charged so players can test Suit Power immediately!
     suitPowerActiveTimer: 0,
     xp: 0,
@@ -921,7 +921,7 @@ function triggerActiveSuitPower(
     label: suit.powerName.toUpperCase(),
   });
 
-  if (world.activeSuit === 'advanced_scarlet') {
+  if (world.activeSuit === 'advanced_scarlet' || world.activeSuit.startsWith('meshy_')) {
     // Web Blossom: 360° web hurricane immobilizing all nearby enemies & staggering Boss
     for (const e of world.enemies) {
       if (e.aiState === 'ko') continue;
