@@ -3,6 +3,8 @@
 // object for browser image decoding so native assignments can be checked in Node.
 import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {prepareRetargetSource} from '../lib/engine/uploadedTraversal';
 import assert from 'node:assert/strict';
 import {parseBrandNewDay,standardizeHeavyMaterials,nativeHeavyClips} from '../lib/engine/heavyHeroAssets';
 import {resolveHeavyClip, type HeavyMotion} from '../lib/game/heavyHeroMotion';
@@ -34,4 +36,18 @@ try{
  }
  console.log('NATIVE HULK VERIFIED',JSON.stringify({meshes,skinned,materials:mats.length,mapped,clips:Object.values(clips).map(c=>({name:c.name,duration:c.duration,tracks:c.tracks.length})),selected}));
  driver.reset(bundle);
+ const donorBytes=Uint8Array.from(readFileSync('public/models/hulk/motion-donor/motions.glb'));
+ const gltf=await new GLTFLoader().parseAsync(donorBytes.buffer,'');
+ const accepted:string[]=[],rejected:string[]=[];
+ for(const c of gltf.animations){
+   const mapped=prepareRetargetSource(c,gltf.scene)(root);
+   if(!mapped){rejected.push(c.name);continue;}
+   const m=new THREE.AnimationMixer(root),bindings=mapped.tracks.map(t=>THREE.PropertyBinding.findNode(root,t.name.slice(0,-11)));
+   if(bindings.some(b=>!b)){rejected.push(c.name);continue;}
+   const before=bindings.map(b=>(b as THREE.Object3D).quaternion.clone());
+   m.clipAction(mapped).play();m.update(mapped.duration*.4);root.updateMatrixWorld(true);
+   const changed=bindings.some((b,i)=>before[i].angleTo((b as THREE.Object3D).quaternion)>.001);
+   m.stopAllAction();if(changed)accepted.push(c.name);else rejected.push(c.name);
+ }
+ console.log('HULK SUPPLEMENTAL VERIFIED',JSON.stringify({clips:gltf.animations.length,accepted,rejected,bytes:donorBytes.length}));
 }finally{THREE.TextureLoader.prototype.load=original;}
