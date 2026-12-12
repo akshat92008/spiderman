@@ -49,6 +49,7 @@ export default function SpiderGameShell() {
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [buildings, setBuildings] = useState<BuildingAABB[]>([]);
   const [manhattanPreview, setManhattanPreview] = useState(false);
+  const [interiorMode,setInteriorMode]=useState(false);
   const [bindings, setBindings] = useState<KeyBindings>(DEFAULT_KEY_BINDINGS);
   const [bestScore, setBestScore] = useState<number>(0);
   const [summary, setSummary] = useState<RunSummary | null>(null);
@@ -86,6 +87,7 @@ export default function SpiderGameShell() {
     // Support ?autostart=1 and optional ?weather=night|rain & ?chapter=3|5 for instant launches
     const params = new URLSearchParams(window.location.search);
     setManhattanPreview(engine.getCityLayout().mapKind==='manhattan-preview');
+    setInteriorMode(['warehouse','laboratory','sewer','hideout'].includes(params.get('interior')||''));
     if (params.get('autostart') === '1') {
       const modeParam = params.get('mode') === 'freeswing' ? 'freeswing' : 'campaign';
       engine.startGame(modeParam);
@@ -223,7 +225,9 @@ export default function SpiderGameShell() {
 
       {manhattanPreview && (
         <div className="fixed bottom-2 left-2 z-[100] bg-slate-950/90 text-white text-[11px] px-2 py-1 rounded">
+          {interiorMode&&<><a className="underline" href="/?autostart=1&mode=freeswing">Return to Manhattan</a> · </>}
           NYC · <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · <a className="underline" href="https://github.com/alexandriax/nycroam" target="_blank" rel="noreferrer">NYC Roam</a> · <a className="underline" href="/?map=legacy">Original campaign</a>
+          {' · '}<a className="underline" href="/?autostart=1&mode=freeswing&interior=warehouse">Warehouse</a>{' · '}<a className="underline" href="/?autostart=1&mode=freeswing&interior=laboratory">Lab</a>{' · '}<a className="underline" href="/?autostart=1&mode=freeswing&interior=sewer">Sewer</a>{' · '}<a className="underline" href="/?autostart=1&mode=freeswing&interior=hideout">Hideout</a>
         </div>
       )}
 

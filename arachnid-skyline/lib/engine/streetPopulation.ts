@@ -46,8 +46,11 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         }
         arr.push(slot);
       };
-      if(vehicles.templates.length)for(let i=0,count=highQuality?28:14;i<count;i++){
-        const tpl=(i%4===0?vehicles.taxiTemplate:i%7===0?vehicles.policeTemplate:null)??vehicles.templates[i%vehicles.templates.length];make(tpl,cars,count,i,undefined,undefined,tpl===vehicles.policeTemplate);
+      const civilian=vehicles.templates.filter(g=>g!==vehicles.taxiTemplate&&g!==vehicles.policeTemplate);
+      const fleet=civilian.length?civilian:vehicles.templates;
+      document.documentElement.dataset.nycVehicleTemplates=String(vehicles.templates.length);
+      if(fleet.length)for(let i=0,count=highQuality?28:14;i<count;i++){
+        const tpl=(i%5===0?vehicles.taxiTemplate:i%11===0?vehicles.policeTemplate:null)??fleet[i%fleet.length];make(tpl,cars,count,i,undefined,undefined,tpl===vehicles.policeTemplate);
       }
       const walkers=npcs.filter(n=>n.walkClip);
       const population=walkers.length?walkers:npcs;

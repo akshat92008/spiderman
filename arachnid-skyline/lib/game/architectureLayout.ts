@@ -20,3 +20,9 @@ export function facadeRepeat(length:number,span:number,units:number){
   const count=Math.max(1,Math.round(length/(span/units)));
   return count/units;
 }
+
+export type FacadeFamily='curtain'|'ribbon'|'limestone'|'deco'|'brownstone'|'warehouse';
+export function architecturalFace(style:string,id:string,height:number,width:number){
+ const hash=architectureHash(id);const family:FacadeFamily=style==='glass_tower'?(hash%2?'curtain':'ribbon'):style==='art_deco'||style==='spire_landmark'?(hash%2?'deco':'limestone'):style==='warehouse'||(height<13&&width>=20)?'warehouse':height>32&&hash%3===0?'limestone':'brownstone';
+ return {family,variant:family==='curtain'?0:family==='ribbon'?1:family==='deco'?2:family==='limestone'?3:family==='warehouse'?5:4,blank:family==='warehouse'};
+}

@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import {createOutdoorReflections} from './outdoorReflections';
+import {createCityRain} from './cityRain';
+import {buildInteriorScene} from './interiorScene';
+import {createInteriorLayout,INTERIOR_NAMES,parseInterior,ROOM_CEILING,type InteriorKind} from '../game/interiorLayout';
 import type {
   CombatEvent,
   CampaignCheckpoint,
@@ -18,6 +21,7 @@ import type {
   Vec3,
   WeatherMode,
 } from '../game/types';
+import {footprintContains} from '../game/buildingFootprints';
 import { generateCityLayout, raycastCity, type CityLayout } from '../game/cityData';
 import { safeCameraPosition, gameplayFov,cameraFraming } from '../game/presentation';
 import {renderScaleStep} from '../game/renderBudget';
@@ -173,12 +177,16 @@ export class GameEngine {
   private perfFrameTimes:number[]=[];
   private perfSampleId=0;
   private scene: THREE.Scene;
+  private interior:InteriorKind|null=null;
   private outdoorReflections:ReturnType<typeof createOutdoorReflections>;
   private camera: THREE.PerspectiveCamera;
   private hemiLight: THREE.HemisphereLight;
   private sunLight: THREE.DirectionalLight;
   private rimLight: THREE.DirectionalLight;
   private skyDome: THREE.Mesh;
+  private cityRain:ReturnType<typeof createCityRain>;
+  private weatherBlendRemaining=0;
+  private weatherStart:WeatherPreset|null=null;
 
   private textures: ProceduralTextureSet;
   private city: CityLayout;
@@ -307,6 +315,7 @@ export class GameEngine {
     // Procedural Sky Dome (dynamically tinted by WeatherMode)
     this.skyDome = this.createSkyDome();
     this.scene.add(this.skyDome);
+    this.cityRain=createCityRain(this.highQuality);this.scene.add(this.cityRain.root);
 
     // --- 3-Point Warm/Cool Lighting Rig ---
     this.hemiLight = new THREE.HemisphereLight(0x88bae8, 0x45352d, 0.92);
@@ -339,14 +348,15 @@ export class GameEngine {
     // --- Build Midtown Harbor District, Hero, Enemies, Dual Bosses & VFX ---
     this.textures = createProceduralTextures(Math.min(4, this.renderer.capabilities.getMaxAnisotropy()));
     const mapParams=new URLSearchParams(window.location.search);
+    this.interior=parseInterior(mapParams.get('interior'));
     const manhattan=mapParams.get('map')!=='legacy';
-    this.city = manhattan ? createManhattanPreviewLayout() : generateCityLayout();
+    this.city = this.interior?createInteriorLayout(this.interior):manhattan ? createManhattanPreviewLayout() : generateCityLayout();
     if (manhattan){
       this.mode='freeswing';
       // Explicit free-roam landmark tour entry, on a surveyed open street location.
-      if(mapParams.get('landmark')==='empire'&&mapParams.get('mode')==='freeswing')this.city.spawnPos={x:-480,y:0,z:900};
+      if(!this.interior&&mapParams.get('landmark')==='empire'&&mapParams.get('mode')==='freeswing')this.city.spawnPos={x:-480,y:0,z:900};
     }
-    this.cityScene = manhattan
+    this.cityScene = this.interior?buildInteriorScene(this.interior,this.highQuality):manhattan
       ? buildManhattanPreviewScene(this.city, this.textures, this.highQuality)
       : buildCityScene(this.city, this.textures, this.highQuality, this.highQuality);
     this.scene.add(this.cityScene.root);
@@ -443,8 +453,13 @@ export class GameEngine {
   }
 
   private applyWeatherPreset(mode: WeatherMode, persist: boolean): void {
+    const previous=this.weatherMode;
     this.weatherMode = mode;
     document.documentElement.dataset.nycWeather=mode;
+    this.weatherStart=persist&&!this.interior&&previous!==mode?WEATHER_PRESETS[previous]:null;
+    this.weatherBlendRemaining=this.weatherStart?2.4:0;
+    this.lightningFlash=0;
+    document.documentElement.dataset.nycWeatherSettled=this.weatherStart?'false':'true';
     const p = WEATHER_PRESETS[mode];
     this.scene.background = new THREE.Color(p.bg);
     this.scene.fog = new THREE.FogExp2(p.fogColor, p.fogDensity);
@@ -469,12 +484,26 @@ export class GameEngine {
     skyMat.uniforms.cloudCover.value=mode==='rain'?.76:mode==='night'?.24:.36;
     skyMat.uniforms.cloudTint.value.setHex(mode==='rain'?0x647586:mode==='night'?0x142039:0xe9d7c3);
 
+    if(this.interior){this.skyDome.visible=false;this.scene.background=new THREE.Color(0x161e24);this.scene.fog=new THREE.FogExp2(0x161e24,.009);this.hemiLight.color.setHex(0xc4d0d9);this.hemiLight.groundColor.setHex(0x6d695e);this.hemiLight.intensity=.75;this.sunLight.intensity=.25;this.sunLight.castShadow=false;this.rimLight.intensity=.12;this.scene.environmentIntensity=.32;this.renderer.toneMappingExposure=1.13;}
     this.cityScene.setWeatherMode(mode);
 
     if (persist) {
       saveProgress({ weatherMode: mode });
       this.emitHud();
     }
+  }
+
+  private updateWeatherBlend(dt:number):void{
+    if(!this.weatherStart||this.interior)return;
+    const a=this.weatherStart,b=WEATHER_PRESETS[this.weatherMode];this.weatherBlendRemaining=Math.max(0,this.weatherBlendRemaining-dt);
+    const t=1-this.weatherBlendRemaining/2.4,k=t*t*(3-2*t),mix=(x:number,y:number)=>x+(y-x)*k;
+    const color=(out:THREE.Color,x:number,y:number)=>out.setHex(x).lerp(new THREE.Color(y),k);
+    const sky=(this.skyDome.material as THREE.ShaderMaterial).uniforms;
+    color(sky.topColor.value,a.topColor,b.topColor);color(sky.midColor.value,a.midColor,b.midColor);color(sky.horizonColor.value,a.horizonColor,b.horizonColor);
+    if(this.scene.fog instanceof THREE.FogExp2){color(this.scene.fog.color,a.fogColor,b.fogColor);this.scene.fog.density=mix(a.fogDensity,b.fogDensity);}
+    color(this.hemiLight.color,a.hemiSky,b.hemiSky);color(this.hemiLight.groundColor,a.hemiGround,b.hemiGround);this.hemiLight.intensity=mix(a.hemiIntensity,b.hemiIntensity);
+    color(this.sunLight.color,a.sunColor,b.sunColor);this.sunLight.intensity=mix(a.sunIntensity,b.sunIntensity);color(this.rimLight.color,a.rimColor,b.rimColor);this.rimLight.intensity=mix(a.rimIntensity,b.rimIntensity);this.renderer.toneMappingExposure=mix(a.exposure,b.exposure);
+    if(this.weatherBlendRemaining<=0){this.weatherStart=null;document.documentElement.dataset.nycWeatherSettled='true';}
   }
 
   public setWeatherMode(mode: WeatherMode): void {
@@ -627,6 +656,7 @@ export class GameEngine {
   }
 
   public jumpToChapter(chapterId: StoryChapterId, skipIntro = false,encounter?:'doom'): void {
+    if(this.interior)return;
     if(this.city.mapKind==='manhattan-preview'&&!this.mapWorldInitialized){this.queuedChapter={id:chapterId,skipIntro};return;}
     if (this.screen !== 'playing' && this.screen !== 'paused') return;
     this.mode = 'campaign';
@@ -714,6 +744,7 @@ export class GameEngine {
 
   private createWorld(mode: GameMode): WorldCombatState {
     const world = createInitialCombatWorld(this.city, mode);
+    if(this.interior){world.enemies=[];world.crimes=[];world.crates=[];world.mission.title=INTERIOR_NAMES[this.interior].toUpperCase();world.mission.objective='Explore the interior. Return to Manhattan using the exit link.';world.mission.waypoint=null;world.mission.crimesRequired=0;return world;}
     if(this.city.mapKind==='manhattan-preview'&&mode==='campaign')world.campaignProgress=createCampaignProgress();
     if(this.city.mapKind==='manhattan-preview'&&mode==='freeswing'){
       world.mission.title='MANHATTAN · FREE PATROL';
@@ -722,6 +753,7 @@ export class GameEngine {
   }
 
   public startGame(mode: GameMode,resume=false): void {
+    if(this.interior){mode='freeswing';resume=false;}
     this.resumeCheckpoint=resume&&mode==='campaign'&&this.city.mapKind==='manhattan-preview'?loadSaveData().campaignCheckpoint??null:null;
     this.lastCheckpointKey='';
     if(mode==='campaign'&&!resume&&this.city.mapKind==='manhattan-preview')saveProgress({campaignCheckpoint:{chapter:1,index:0}});
@@ -959,7 +991,7 @@ export class GameEngine {
   };
 
   public controlSideActivity(action:'next'|'accept'):void{
-    if(this.screen!=='playing'||this.mode!=='freeswing'||this.cinematic.isActive()||!this.mapWorldInitialized)return;
+    if(this.interior||this.screen!=='playing'||this.mode!=='freeswing'||this.cinematic.isActive()||!this.mapWorldInitialized)return;
     const running=this.sideRun&&(this.sideRun.stage==='active'||this.sideRun.stage==='travel');
     if(action==='next'){
       if(running&&this.sideRun)clearSideEnemies(this.combatWorld,this.sideRun);
@@ -1260,8 +1292,9 @@ export class GameEngine {
     this.audio.syncDialogue(dialogue);
     this.audio.updateMix(dt,Boolean(dialogue),this.cinematic.isActive());
 
+    this.updateWeatherBlend(dt);
     // Dramatic Storm Rain occasional distant lightning flash
-    if (this.weatherMode === 'rain') {
+    if (!this.interior&&!this.weatherStart&&this.weatherMode === 'rain') {
       this.nextLightningTimer -= dt;
       if (this.nextLightningTimer <= 0) {
         this.lightningFlash = 1.0;
@@ -1284,6 +1317,7 @@ export class GameEngine {
       this.vfx.stepParticles(dt);
     }
 
+    this.cityRain.update(dt,this.camera.position,!this.interior&&this.weatherMode==='rain'&&this.screen==='playing');
     if(this.screen!=='title')this.renderScene();
     if(this.city.mapKind==='manhattan-preview'&&this.screen==='playing'&&this.mapWorldInitialized&&this.city.groundHeightAt){
       const p=this.player.position,c=this.camera.position;
@@ -1325,6 +1359,23 @@ export class GameEngine {
     if(this.city.mapKind==='manhattan-preview'&&!this.mapWorldInitialized){
       this.player.position.y=this.city.spawnPos.y;this.player.groundY=this.city.spawnPos.y;
       this.player.grounded=true;this.player.velocity.x=this.player.velocity.y=this.player.velocity.z=0;
+      // Explicit free-roam rooftop tour. It never changes campaign starts or normal gameplay.
+      if(!this.interior&&this.mode==='freeswing'&&new URLSearchParams(window.location.search).get('view')==='roof'){
+        const origin=this.city.spawnPos;
+        const candidates=this.city.buildings.filter(b=>b.footprint&&b.maxY-b.minY>=24&&b.maxY-b.minY<=110&&b.width>=12&&b.depth>=12&&Math.hypot(b.x-origin.x,b.z-origin.z)<105)
+          .sort((a,b)=>Math.abs(a.maxY-origin.y-55)-Math.abs(b.maxY-origin.y-55));
+        for(const b of candidates){
+          const point=[[4,4],[-4,4],[4,-4],[-4,-4],[0,0]].map(([dx,dz])=>({x:b.x+dx,z:b.z+dz})).find(q=>
+            [[-1.5,-1.5],[1.5,-1.5],[-1.5,1.5],[1.5,1.5],[0,0]].every(([dx,dz])=>footprintContains(q.x+dx,q.z+dz,b.footprint!))&&
+            !this.city.buildings.some(o=>o!==b&&o.maxY>b.maxY+.1&&q.x+1>o.minX&&q.x-1<o.maxX&&q.z+1>o.minZ&&q.z-1<o.maxZ&&(!o.footprint||footprintContains(q.x,q.z,o.footprint))));
+          if(!point)continue;
+          this.player.position={...point,y:b.maxY+.02};this.player.groundY=b.maxY;this.player.grounded=true;
+          this.camYaw=Math.atan2(point.x-origin.x,point.z-origin.z);this.camPitch=.26;
+          this.camPos.set(point.x+Math.sin(this.camYaw)*7,b.maxY+5,point.z+Math.cos(this.camYaw)*7);
+          this.camLook.set(point.x,b.maxY+1.6,point.z);
+          document.documentElement.dataset.nycRoofView=b.id;break;
+        }
+      }
       this.updateGameplayCamera(1,0);
       this.syncVisuals(0);
       const saved=loadSaveData();this.combatWorld=this.createWorld(this.mode);
@@ -1409,6 +1460,7 @@ export class GameEngine {
 
       const previousPosition = this.cityScene.readyAt ? { ...this.player.position } : null;
       stepPlayerPhysics(this.player, input, this.city, simDt, this._events);
+      if(this.interior&&this.player.position.y>ROOM_CEILING-2.4){this.player.position.y=ROOM_CEILING-2.4;this.player.velocity.y=Math.min(0,this.player.velocity.y);}
       if (previousPosition && (!(this.cityScene.traversalReadyAt??this.cityScene.readyAt)?.(this.player.position) || (this.city.landAt && !this.city.landAt(this.player.position.x,this.player.position.z) && this.player.position.y<1.5))) {
         if(!(this.cityScene.traversalReadyAt??this.cityScene.readyAt)?.(this.player.position)){this.streamHoldFrames++;this.streamHoldSeconds+=dt;}
         this.player.position = previousPosition;
@@ -1472,7 +1524,7 @@ export class GameEngine {
       Math.hypot(this.player.velocity.x, this.player.velocity.y, this.player.velocity.z) * 2.237;
     this.audio.setWindSpeed(speedMph, !this.gadgetWheelOpen);
     const height=this.player.position.y-(this.city.groundHeightAt?.(this.player.position.x,this.player.position.z)??0);
-    this.audio.setCityEnvironment(height,this.weatherMode==='rain',this.weatherMode==='night',true);
+    this.audio.setCityEnvironment(height,!this.interior&&this.weatherMode==='rain',this.weatherMode==='night',!this.interior);
 
     this.combatWorld.cameraTrauma = Math.max(0, this.combatWorld.cameraTrauma - dt * 1.8);
     this.vfx.stepParticles(dt);
@@ -1787,6 +1839,7 @@ export class GameEngine {
     const safe=safeCameraPosition(anchor,this.camPos,this.city);
     this.camPos.set(safe.x,safe.y,safe.z);
     if(this.city.groundHeightAt)this.camPos.y=Math.max(this.camPos.y,this.city.groundHeightAt(this.camPos.x,this.camPos.z)+.85);
+    if(this.interior)this.camPos.y=Math.min(ROOM_CEILING-.6,this.camPos.y);
 
     this.camLook.x = damp(this.camLook.x, this._desiredLook.x, 16, dt);
     this.camLook.y = damp(this.camLook.y, this._desiredLook.y, 16, dt);
@@ -1855,7 +1908,7 @@ export class GameEngine {
     const sideTarget=this.sideRun&&this.mode==='freeswing'?sideWaypoint(this.city,this.sideRun,cw,p.position):null;
     const waypoint=sideTarget??cw.mission.waypoint;
     const snapshot: HudSnapshot = {
-      sideActivity:this.mode==='freeswing'?sideHud(this.sideSelected,this.sideRun,this.sideRecords,cw):undefined,
+      sideActivity:!this.interior&&this.mode==='freeswing'?sideHud(this.sideSelected,this.sideRun,this.sideRecords,cw):undefined,
       screen: this.screen,
       mode: this.mode,
       activeHero: p.activeHero,
@@ -1957,6 +2010,7 @@ export class GameEngine {
     this.heroRig.dispose();
     this.cityScene.dispose();
     this.textures.dispose();
+    this.cityRain.dispose();
     this.skyDome.geometry.dispose();
     (this.skyDome.material as THREE.Material).dispose();
     this.outdoorReflections.dispose();

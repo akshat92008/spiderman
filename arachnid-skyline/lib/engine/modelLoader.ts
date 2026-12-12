@@ -830,7 +830,7 @@ function normalizeVehicleMesh(raw: THREE.Object3D, targetLength: number): THREE.
   return wrapper;
 }
 
-/** Dedicated getaway car, loaded once on demand from a supplied production GLB. */
+/** Dedicated getaway car, loaded once on demand from a supplied GLB. */
 export async function loadPursuitVehicle():Promise<THREE.Group>{
  const {scene}=await loadGltfAsync('/models/vehicles/sport_sedan.glb');
  if(!meshCount(scene))throw Error('Getaway vehicle has no meshes');
@@ -906,6 +906,10 @@ export async function loadVehicleTemplates(castShadows: boolean): Promise<Vehicl
     { url: '/models/vehicles/sport_sedan.glb', len: 4.7 },
     { url: '/models/vehicles/muscle_coupe.glb', len: 4.75 },
     { url: '/models/vehicles/luxury_suv.glb', len: 5.05 },
+    { url: '/models/vehicles/boxy-off-roader.glb', len: 4.85 },
+    { url: '/models/vehicles/electric-fastback.glb', len: 4.65 },
+    { url: '/models/vehicles/executive-sedan.glb', len: 4.95 },
+    { url: '/models/vehicles/hot-hatchback.glb', len: 4.1 },
   ];
 
   for (let i = 0; i < urls.length; i++) {
@@ -920,8 +924,7 @@ export async function loadVehicleTemplates(castShadows: boolean): Promise<Vehicl
       });
       const norm = normalizeVehicleMesh(scene, urls[i].len);
       templates.push(norm);
-      if (!taxiTemplate && i === 0) taxiTemplate = norm;
-      if (!policeTemplate && i === 1) policeTemplate = norm;
+
     } catch {
       // Non-fatal fallback
     }
