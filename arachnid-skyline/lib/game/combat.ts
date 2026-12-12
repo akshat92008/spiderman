@@ -821,7 +821,7 @@ export function stepCombatAndAI(
   if (input.finisherPressed && !player.attackState.active) {
     const target = acquireCombatTarget(player, world, input.cameraYaw, 14);
     if (target) {
-      if (target.kind === 'boss' && (target.boss.finisherReady || player.focus >= 60)) {
+      if (target.kind === 'boss' && bossVulnerable(target.boss) && (target.boss.finisherReady || player.focus >= 60)) {
         triggerFinisherOnBoss(player, target.boss, world, events);
       } else if (target.kind === 'enemy' && player.focus >= 50) {
         triggerFinisherOnEnemy(player, target.enemy, world, events);
@@ -1384,7 +1384,7 @@ function handleWebAttackOrPull(
     if (world.boss.active && distVec3(player.position, world.boss.position) < 18) {
       applyDamageToBoss(world.boss, 58, player, world, true, events);
       world.boss.webbedAmount = clamp(world.boss.webbedAmount + 38, 0, 100);
-      if (world.boss.webbedAmount >= 100 && world.boss.action !== 'staggered') {
+      if (world.boss.webbedAmount >= 100 && bossVulnerable(world.boss) && world.boss.action !== 'staggered') {
         world.boss.webbedAmount = 0;
         world.boss.action = 'staggered';
         world.boss.staggerTimer = 3.8;
@@ -1708,6 +1708,8 @@ function applyDamageToEnemy(
   }
 }
 
+function bossVulnerable(b:BossState):boolean{return b.active&&b.hp>0&&b.action!=='intro'&&b.action!=='phase_transition'&&b.action!=='defeated';}
+
 function applyDamageToBoss(
   boss: BossState,
   damage: number,
@@ -1716,7 +1718,7 @@ function applyDamageToBoss(
   heavy: boolean,
   events: CombatEvent[]
 ): void {
-  if (boss.action === 'defeated' || boss.action==='intro' || boss.action==='phase_transition') return;
+  if (!bossVulnerable(boss)) return;
   // PlayStation Spider-Man Armor / Symbiote Shield mechanic!
   // Heavy hits, gadgets, crates, and suit powers shatter shields rapidly; staggered bosses take 1.45x damage.
   let mult = bossRecoveryDamage(boss.kind,boss.action==='staggered',heavy);
@@ -2074,7 +2076,7 @@ function detonateWebBomb(
   if (world.boss.active && distVec3(origin, world.boss.position) < 10.5) {
     world.boss.webbedAmount = clamp(world.boss.webbedAmount + 48, 0, 100);
     applyDamageToBoss(world.boss, 24, player, world, false, events);
-    if (world.boss.webbedAmount >= 100 && world.boss.action !== 'staggered') {
+    if (world.boss.webbedAmount >= 100 && bossVulnerable(world.boss) && world.boss.action !== 'staggered') {
       world.boss.webbedAmount = 0;
       world.boss.action = 'staggered';
       world.boss.staggerTimer = 3.8;
@@ -2210,7 +2212,7 @@ function stepProjectiles(
             if (p.type !== 'drone_bolt') {
               world.boss.webbedAmount = clamp(world.boss.webbedAmount + arcBoost, 0, 100);
               world.boss.hitFlashTimer = 0.07;
-              if (world.boss.webbedAmount >= 100 && world.boss.action !== 'staggered') {
+              if (world.boss.webbedAmount >= 100 && bossVulnerable(world.boss) && world.boss.action !== 'staggered') {
                 world.boss.webbedAmount = 0;
                 world.boss.action = 'staggered';
                 world.boss.staggerTimer = 3.8;
@@ -2285,7 +2287,9 @@ function stepThrowCrates(
     }
 
     if (world.boss.active && distVec3(cr.position, world.boss.position) < 2.8) {
-      applyDamageToBoss(world.boss, 65, player, world, true, events);
+      const hitBoss=world.boss;
+      applyDamageToBoss(hitBoss, 65, player, world, true, events);
+      if(bossVulnerable(hitBoss)&&world.boss===hitBoss){
       world.boss.action = 'staggered';
       world.boss.staggerTimer = 3.5;
       world.boss.telegraphType = 'none';
@@ -2295,6 +2299,7 @@ function stepThrowCrates(
         intensity: 1.5,
         label: 'CRATE IMPACT — STAGGERED!',
       });
+      }
       exploded = true;
     }
 
@@ -2833,6 +2838,7 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
    b.actionTimer+=dt;const t=clamp(b.actionTimer/b.actionDuration,0,1);
    if(t<.38){b.telegraphProgress=t/.38;b.yaw=yawFromDir(dir.x,dir.z);b.targetPos=safeTarget(player.position);}
    else if(t<.84){
+     if(b.kind==='vulture')b.position.y=damp(b.position.y,baseY+.6,18,dt);
      b.telegraphProgress=0;const f=forwardFromYaw(b.yaw),speed=b.action==='volt_blink'?33:b.kind==='hulk'?26:29;
      if(!move(b.position.x+f.x*speed*dt,b.position.z+f.z*speed*dt)){
        if(b.kind==='rhino')b.armorShield=Math.max(0,b.armorShield-55);
@@ -2874,6 +2880,7 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
  const index=b.attackIndex??0,pattern=bossPattern(b.kind,b.phase,index);
  b.attackIndex=index+1;b.action=pattern.action;b.actionTimer=0;b.actionDuration=pattern.duration;
  b.telegraphType=pattern.telegraph;b.telegraphProgress=.03;b.telegraphRadius=pattern.radius;
+ if(pattern.action==='leap_slam')b.telegraphGroundY=ground(player.position.x,player.position.z);
  b.targetPos=pattern.action==='leap_slam'?safeTarget(player.position):{...player.position};
  b.attackOrigin={...b.position};b.attackLabel=pattern.label;b.attackDamage=pattern.damage;b.attackRecovery=pattern.recovery;b.attackHits=0;b.recoveryExposed=false;
 }

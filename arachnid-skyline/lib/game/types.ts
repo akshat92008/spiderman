@@ -573,6 +573,9 @@ export interface HudSnapshot {
     staggered: boolean;
     finisherReady: boolean;
     webbedPercent: number;
+    attackLabel?: string;
+    telegraphProgress?: number;
+    recoverySeconds?: number;
   } | null;
   cinematicIntro: CinematicIntroState | null;
   banner: {
