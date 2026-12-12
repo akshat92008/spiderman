@@ -40,6 +40,8 @@ export interface EnemyMeshEntry {
   mixer?: THREE.AnimationMixer;
   clips?: Record<string, THREE.AnimationClip>;
   currentClip?: string;
+  lastAiState?: EnemyState['aiState'];
+  lastAnimTime?: number;
   lastPosition?: THREE.Vector3;
   rifle?: THREE.Group;
   rifleHands?: [THREE.Object3D, THREE.Object3D];
@@ -762,7 +764,7 @@ export function createActorsVisualManager(
   const civSafeMat=tm(new THREE.MeshBasicMaterial({color:0x84c7a4,opacity:.60,transparent:true,depthWrite:false,side:THREE.DoubleSide}));
   const civShadowMat=tm(new THREE.MeshBasicMaterial({map:textures.contactShadow,opacity:.58,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
   const civBodyGeo=tg(new THREE.CapsuleGeometry(.24,.9,4,8)),civMarkerGeo=tg(new THREE.RingGeometry(.53,.60,24)),civShadowGeo=tg(new THREE.PlaneGeometry(1.4,1.4));
-  type CivilianEntry={group:THREE.Group;fallback:THREE.Group;marker:THREE.Mesh;model?:THREE.Object3D;mixer?:THREE.AnimationMixer;walk?:THREE.AnimationAction;idle?:THREE.AnimationAction;playing?:THREE.AnimationAction;last?:Vec3};
+  type CivilianEntry={group:THREE.Group;fallback:THREE.Group;marker:THREE.Mesh;model?:THREE.Object3D;mixer?:THREE.AnimationMixer;walk?:THREE.AnimationAction;run?:THREE.AnimationAction;idle?:THREE.AnimationAction;playing?:THREE.AnimationAction;last?:Vec3};
   const civGroups:CivilianEntry[]=[];
   let citizenTemplate:NpcTemplateItem|null=null,citizenLoading=false,lastCivFrame=0,citizenRetryAt=0;
   function disposeCitizenAsset(node:THREE.Object3D){
@@ -809,24 +811,30 @@ export function createActorsVisualManager(
       entry.lastPosition.set(e.position.x, e.position.y, e.position.z);
       const animated = Boolean(entry.mixer && entry.clips);
       if (entry.mixer && entry.clips) {
-        const desired = e.aiState === 'ko' ? 'ko'
-          : e.aiState==='webbed'||e.aiState==='stagger'||e.aiState==='launched'?'idle'
-          : e.aiState==='windup'||e.aiState==='attack'?'aim'
-          : moving > 3 ? 'run' : moving > 0.5 ? (e.aiState === 'strafe' ? 'strafe' : 'walk') : 'idle';
-        const key=entry.clips[desired]?desired:'idle';
-        const clip=entry.clips[key];
-        if(clip&&entry.currentClip!==key){
-          const previous=entry.currentClip&&entry.clips[entry.currentClip];
-          if(previous)entry.mixer.clipAction(previous).fadeOut(.10);
-          const next=entry.mixer.clipAction(clip).reset().fadeIn(.10);
-          next.setLoop(key==='ko'?THREE.LoopOnce:THREE.LoopRepeat,key==='ko'?1:Infinity);
-          next.clampWhenFinished=key==='ko';
-          next.play();entry.currentClip=key;
-        }
-        if(clip){
+        const armed=e.archetype==='marksman';
+        const desired = e.aiState==='ko'?'ko'
+          :e.aiState==='stagger'||e.aiState==='launched'?'hit'
+          :e.aiState==='webbed'?'idle'
+          :e.aiState==='attack'?(armed?'aim':'melee')
+          :e.aiState==='windup'?(armed?'aim':'idle')
+          :armed&&e.aiState==='recover'?'cover'
+          :moving>3?'run':moving>.5?(e.aiState==='strafe'?'strafe':'walk'):'idle';
+        const fallbacks:Record<string,string[]>={hit:['idle'],melee:['aim'],cover:['aim','idle'],strafe:['walk'],run:['walk'],ko:['idle']};
+        const key=[desired,...(fallbacks[desired]??[]),'idle'].find(k=>entry.clips?.[k]);
+        const clip=key?entry.clips[key]:undefined;
+        if(clip&&key){
+          const once=key==='ko'||key==='hit'||key==='melee';
+          const restart=once&&(entry.lastAiState!==e.aiState||e.animTime+.03<(entry.lastAnimTime??0));
+          if(entry.currentClip!==key||restart){
+            const previous=entry.currentClip&&entry.clips[entry.currentClip];
+            if(previous&&entry.currentClip!==key)entry.mixer.clipAction(previous).fadeOut(.13);
+            const next=entry.mixer.clipAction(clip).reset().setLoop(once?THREE.LoopOnce:THREE.LoopRepeat,once?1:Infinity);
+            next.clampWhenFinished=once;next.setEffectiveWeight(1).fadeIn(.13).play();entry.currentClip=key;
+          }
           const action=entry.mixer.clipAction(clip);
-          action.setEffectiveTimeScale(key==='run'?clamp(moving/6,.65,1.6):key==='walk'?clamp(moving/2,.65,1.5):1);
+          action.setEffectiveTimeScale(key==='run'?clamp(moving/6,.65,1.6):key==='walk'||key==='strafe'?clamp(moving/2,.5,1.65):1);
         }
+        entry.lastAiState=e.aiState;entry.lastAnimTime=e.animTime;
         entry.mixer.update(dt);
       }
 
@@ -860,7 +868,7 @@ export function createActorsVisualManager(
         entry.modelRoot.worldToLocal(handA);
         entry.modelRoot.worldToLocal(handB);
         rifleDir.subVectors(handB, handA);
-        if (rifleDir.lengthSq() < 0.001 || (e.aiState !== 'windup' && e.aiState !== 'attack')) rifleDir.set(0, -0.15, -1);
+        if (rifleDir.lengthSq() < 0.001) rifleDir.set(0, -0.15, -1);
         entry.rifle.position.copy(handA);
         entry.rifle.quaternion.setFromUnitVectors(rifleForward, rifleDir.normalize());
       }
@@ -939,9 +947,10 @@ export function createActorsVisualManager(
     g.visible=true;
     if(citizenTemplate&&!entry.model){
      const model=SkeletonUtils.clone(citizenTemplate.group);g.add(model);entry.model=model;entry.fallback.visible=false;
-     if(citizenTemplate.walkClip||citizenTemplate.idleClip){
+     if(citizenTemplate.walkClip||citizenTemplate.idleClip||citizenTemplate.runClip){
       entry.mixer=new THREE.AnimationMixer(model);
       if(citizenTemplate.walkClip)entry.walk=entry.mixer.clipAction(citizenTemplate.walkClip);
+      if(citizenTemplate.runClip)entry.run=entry.mixer.clipAction(citizenTemplate.runClip);
       if(citizenTemplate.idleClip)entry.idle=entry.mixer.clipAction(citizenTemplate.idleClip);
      }
     }
@@ -949,9 +958,10 @@ export function createActorsVisualManager(
     const speed=dt>.001?Math.hypot(dx,dz)/dt:0,moving=speed>.18&&speed<12;
     if(moving)g.rotation.y=dampAngle(g.rotation.y,Math.atan2(dx,dz),12,dt);
     g.position.set(p.x,p.y,p.z);entry.last={...p};entry.marker.material=savedFlags[i]?civSafeMat:civMarkerMat;
-    const action=moving?entry.walk??entry.idle:entry.idle;
+    const action=moving?(speed>2.6?entry.run??entry.walk:entry.walk)??entry.idle:entry.idle??entry.walk;
     if(action!==entry.playing){entry.playing?.fadeOut(.16);action?.reset().fadeIn(.16).play();entry.playing=action;}
     if(entry.walk)entry.walk.setEffectiveTimeScale(clamp(speed/1.5,.65,1.7));
+    if(entry.run)entry.run.setEffectiveTimeScale(clamp(speed/3.2,.65,1.5));
     entry.mixer?.update(dt);
     if(entry.model){
      mounted++;
