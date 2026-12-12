@@ -7,6 +7,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { SuitId } from '../game/types';
 import { transferTexturedSurface } from './suitSkinTransfer';
+import { cacheImportedTargetPose, isUploadedClip, retargetUploadedToSuit, retargetUploadedClip, UPLOADED_FBX, UPLOADED_UAL2 } from './uploadedTraversal';
 import { NYC_GLB_OFFSET_X, NYC_GLB_OFFSET_Z } from '../game/nycBuildingsData';
 
 // 1x1 neutral white PNG data URI so broken embedded FBX Windows paths never trigger 404 console errors
@@ -80,6 +81,7 @@ export function meshCount(root: THREE.Object3D): number {
 }
 
 export function retargetClipToRig(clip: THREE.AnimationClip, root: THREE.Object3D): THREE.AnimationClip | null {
+  if (isUploadedClip(clip)) return retargetUploadedToSuit(clip, root);
   const normalize = (name: string) => name.split(':').pop()!.replace(/^mixamorig\d*/i, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
   const bones = new Map<string, string>();
   root.traverse(obj => { if ((obj as THREE.Bone).isBone) bones.set(normalize(obj.name), obj.name); });
@@ -211,6 +213,8 @@ export async function loadSpiderManAssets(
 
   const model = normalizeCharacterModel(baseFbx, 1.84, Math.PI);
 
+  cacheImportedTargetPose(model);
+
   // Stream remaining 16 FBX traversal & Mixamo martial-arts fighting/kicking clips in the background!
   const animFiles: [string, string][] = [
     ['run', '/models/spiderman/animations/run.fbx'],
@@ -251,6 +255,9 @@ export async function loadSpiderManAssets(
     }
   })();
 
+  // Optional local import. An explicit manifest prevents probing absent licensed files.
+  void streamUploadedTraversal(model, (name, clip) => { clips[name] = clip; onClipLoaded?.(name, clip); });
+
   return {
     model,
     clips,
@@ -260,6 +267,39 @@ export async function loadSpiderManAssets(
     rightHandBone,
     spineBone,
   };
+}
+
+async function streamUploadedTraversal(target: THREE.Group, publish: (name:string, clip:THREE.AnimationClip)=>void): Promise<void> {
+  const dir='/models/spiderman/user-traversal/';
+  const accepted:string[]=[], rejected:string[]=[];
+  const emit=()=>{if(typeof document!=='undefined'){document.documentElement.dataset.importedTraversalReady=accepted.join(',');document.documentElement.dataset.importedTraversalRejected=rejected.join(',');}};
+  function disposeDonor(root:THREE.Object3D) {
+    const geometries=new Set<THREE.BufferGeometry>(), mats=new Set<THREE.Material>(), maps=new Set<THREE.Texture>(), skeletons=new Set<THREE.Skeleton>();
+    root.traverse(o=>{const m=o as THREE.Mesh;if(m.isMesh){geometries.add(m.geometry);for(const mat of Array.isArray(m.material)?m.material:[m.material]){mats.add(mat);for(const v of Object.values(mat))if(v instanceof THREE.Texture)maps.add(v);}if((m as THREE.SkinnedMesh).isSkinnedMesh)skeletons.add((m as THREE.SkinnedMesh).skeleton);}});
+    geometries.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());maps.forEach(t=>t.dispose());skeletons.forEach(s=>s.dispose());
+  }
+  function register(name:string,clip:THREE.AnimationClip|undefined,root:THREE.Object3D){
+    const converted=clip&&retargetUploadedClip(clip,root,target);
+    if(converted){converted.name=name;publish(name,converted);accepted.push(name);}else rejected.push(name);
+    emit();
+  }
+  try{
+    const manifest=await fetch(dir+'manifest.json',{signal:AbortSignal.timeout(5000),cache:'no-store'});
+    if(!manifest.ok)return;
+    const installed=await manifest.json();if(installed?.schema!==1||installed?.installed!==true)return;
+  }catch{return;}
+  for(const [name,file] of UPLOADED_FBX){
+    let source:THREE.Group|undefined;
+    try{source=await loadFbxAsync(dir+file);register(name,source.animations[0],source);}
+    catch{rejected.push(name);emit();}
+    finally{if(source)disposeDonor(source);}
+  }
+  let source:THREE.Group|undefined;
+  try{
+    const gltf=await loadGltfAsync(dir+'ual2-standard.glb');source=gltf.scene;
+    for(const [original,name] of Object.entries(UPLOADED_UAL2))register(name,gltf.animations.find(c=>c.name===original),source);
+  }catch{rejected.push('UAL2');emit();}
+  finally{if(source)disposeDonor(source);}
 }
 
 export interface BossModelBundle {
