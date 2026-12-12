@@ -5,7 +5,7 @@ import type {Vec3} from '../game/types';
 import {footprintOverlaps} from '../game/buildingFootprints';
 import {streetPoint,type StreetSegment} from '../game/streetSegments';
 import {loadVehicleTemplates,loadNpcTemplates} from './modelLoader';
-interface Slot {node:THREE.Group; segment:StreetSegment|null; offset:number; phase:number}
+interface Slot {node:THREE.Group; segment:StreetSegment|null; offset:number; phase:number; mixer?:THREE.AnimationMixer}
 export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQuality:boolean){
   const group=new THREE.Group();group.name='Supplied geographic street population';root.add(group);
   const cars:Slot[]=[],peds:Slot[]=[];const templates:THREE.Group[]=[];
@@ -23,13 +23,16 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       const source=[...vehicles.templates,...npcs.map(n=>n.group)];
       if(disposed){const tmp=new THREE.Group();source.forEach(g=>tmp.add(g));release(tmp);return;}
       templates.push(...source);
-      const make=(g:THREE.Group,arr:Slot[],count:number,i:number)=>{
-        const node=new THREE.Group();node.add(SkeletonUtils.clone(g));node.visible=false;group.add(node);arr.push({node,segment:null,offset:0,phase:(i+.5)/count});
+      const make=(g:THREE.Group,arr:Slot[],count:number,i:number,walkClip?:THREE.AnimationClip)=>{
+        const node=new THREE.Group();const clone=SkeletonUtils.clone(g);node.add(clone);node.visible=false;group.add(node);
+        const phase=(i+.5)/count;const mixer=walkClip?new THREE.AnimationMixer(clone):undefined;
+        if(mixer&&walkClip){const action=mixer.clipAction(walkClip).play();action.time=phase*walkClip.duration;}
+        arr.push({node,segment:null,offset:0,phase,mixer});
       };
-      if(vehicles.templates.length)for(let i=0,count=highQuality?12:8;i<count;i++){
+      if(vehicles.templates.length)for(let i=0,count=highQuality?24:14;i<count;i++){
         const tpl=(i%4===0?vehicles.taxiTemplate:i%7===0?vehicles.policeTemplate:null)??vehicles.templates[i%vehicles.templates.length];make(tpl,cars,count,i);
       }
-      if(npcs.length)for(let i=0,count=highQuality?18:10;i<count;i++)make(npcs[i%npcs.length].group,peds,count,i);
+      if(npcs.length)for(let i=0,count=highQuality?36:20;i<count;i++){const npc=npcs[i%npcs.length];make(npc.group,peds,count,i,npc.walkClip);}
       ready=cars.length>0||peds.length>0;lastRefresh=-Infinity;
       document.documentElement.dataset.nycStreetAssets=cars.length&&peds.length?'ready':ready?'partial':'error';
     }).catch(e=>{if(!disposed){document.documentElement.dataset.nycStreetAssets='error';console.warn('Street asset population unavailable',e);}});
@@ -67,25 +70,31 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
     assign(cars,false);assign(peds,true);lastRefresh=elapsed;
   }
   let previousSegments:StreetSegment[]|null=null;
+  let previousElapsed:number|null=null;
   return {update(elapsed:number,pos:Vec3,segments:StreetSegment[]){
     if(disposed||!city.groundHeightAt)return;start();if(!ready)return;
+    const dt=previousElapsed===null?0:Math.max(0,Math.min(.05,elapsed-previousElapsed));previousElapsed=elapsed;
     if(previousSegments!==segments||elapsed-lastRefresh>.8){refresh(elapsed,pos,segments);previousSegments=segments;}
     function place(slots:Slot[],ped:boolean){
       let visible=0;
       for(const slot of slots){
         const s=slot.segment;if(!s){slot.node.visible=false;continue;}
         // Short, bounded ambient routes, not a full road-graph traffic simulation.
-        const wave=ped?slot.phase:(elapsed*5.5/Math.max(14,s.length)+slot.phase)%2;
-        const t=ped?.2+.6*wave:.15+.7*(wave<=1?wave:2-wave);
+        const moving=!ped||Boolean(slot.mixer);
+        const speed=ped?1.35:7.8;
+        const wave=moving?(elapsed*speed/(.7*s.length)+slot.phase)%2:slot.phase;
+        const t=.15+.7*(wave<=1?wave:2-wave);
         const p=streetPoint(s,t,slot.offset);
         slot.node.visible=Math.hypot(p.x-pos.x,p.z-pos.z)<160;
         if(!slot.node.visible)continue;
         slot.node.position.set(p.x,city.groundHeightAt!(p.x,p.z)+.075,p.z);
-        slot.node.rotation.y=Math.atan2(s.dx,s.dz)+(!ped&&wave>1?Math.PI:0);visible++;
+        slot.node.rotation.y=Math.atan2(s.dx,s.dz)+(moving&&wave>1?Math.PI:0);
+        if(slot.mixer)slot.mixer.update(dt);
+        visible++;
       }
       return visible;
     }
     document.documentElement.dataset.nycVehicles=String(place(cars,false));
     document.documentElement.dataset.nycPedestrians=String(place(peds,true));
-  },dispose(){if(disposed)return;disposed=true;templates.forEach(t=>group.add(t));release(group);root.remove(group);cars.length=0;peds.length=0;templates.length=0;previousSegments=null;}};
+  },dispose(){if(disposed)return;disposed=true;for(const slot of peds){slot.mixer?.stopAllAction();if(slot.mixer)slot.mixer.uncacheRoot(slot.mixer.getRoot());}templates.forEach(t=>group.add(t));release(group);root.remove(group);cars.length=0;peds.length=0;templates.length=0;previousSegments=null;}};
 }
