@@ -1,0 +1,64 @@
+name: Independent asset readiness audit
+on:
+  push:
+    branches: [qa/asset-animation-audit-dec13]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          sparse-checkout: arachnid-skyline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test arachnid-skyline/scripts/audit-asset-readiness.test.mjs
+      - run: node arachnid-skyline/scripts/audit-asset-readiness.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: asset-readiness
+          path: arachnid-skyline/asset-verification/asset-readiness.json
+
+  candidate-comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: release-phase8
+            ref: 77e6b1f81359efd15b605adf36e5c63fd940a6ea
+          - label: visual-overhaul
+            ref: 0d45a3e890b1a0bacd5831d9586712ffa3a4bfe6
+          - label: stability
+            ref: a016af72b7cb3f6f8b0006b2bd2ab36ad19abf13
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: qa
+          sparse-checkout: arachnid-skyline/scripts
+          lfs: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          path: candidate
+          sparse-checkout: arachnid-skyline
+          lfs: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Audit pinned candidate without changing its branch
+        run: |
+          cp qa/arachnid-skyline/scripts/audit-asset*.mjs candidate/arachnid-skyline/scripts/
+          node candidate/arachnid-skyline/scripts/audit-asset-readiness.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: asset-readiness-${{ matrix.label }}
+          path: candidate/arachnid-skyline/asset-verification/asset-readiness.json
