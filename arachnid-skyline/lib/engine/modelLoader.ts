@@ -925,6 +925,8 @@ export async function loadVehicleTemplates(castShadows: boolean): Promise<Vehicl
 export interface NpcTemplateItem {
   kind: 'police' | 'citizen';
   group: THREE.Group;
+  walkClip?: THREE.AnimationClip;
+  idleClip?: THREE.AnimationClip;
 }
 
 export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplateItem[]> {
@@ -937,7 +939,9 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
   const out: NpcTemplateItem[] = [];
   for (const s of specs) {
     try {
-      const { scene } = await loadGltfAsync(s.url);
+      const { scene, animations } = await loadGltfAsync(s.url);
+      const walk=animations.find(c=>/walk/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name)&&c.duration>0);
+      const idle=animations.find(c=>/idle|stand/i.test(c.name)&&c.duration>0);
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
           obj.castShadow = castShadows;
@@ -948,6 +952,8 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
       out.push({
         kind: s.kind,
         group: normalizeCharacterModel(scene, 1.78, Math.PI),
+        walkClip: walk ? stripRootHorizontalMotion(walk) : undefined,
+        idleClip: idle ? stripRootHorizontalMotion(idle) : undefined,
       });
     } catch {
       // Non-fatal fallback

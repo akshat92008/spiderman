@@ -269,3 +269,25 @@ test('NYC street furniture is deterministic, bounded and outside lanes and block
   const atJunction=streetFurniture([visualStreet,cross],()=>true,10);
   assert.ok(atJunction.every(p=>[visualStreet,cross].every(s=>streetDistance(s,p.x,p.z)>s.width/2)));
 });
+
+import {createStreetObstacleIndex,pedestrianRoute,laneIsClear} from './streetPopulationLayout';
+test('street obstacle index covers cell boundaries and large buildings',()=>{
+  const b={minX:31,maxX:35,minZ:-3,maxZ:3} as import('./types').BuildingAABB;
+  const large={minX:-1000,maxX:1000,minZ:-1000,maxZ:1000} as import('./types').BuildingAABB;
+  const lookup=createStreetObstacleIndex([b,large]);
+  assert.ok(lookup(30,0,2).has(b));
+  assert.ok(lookup(35,0,1).has(b));
+  assert.ok(!lookup(300,300,1).has(b));
+  assert.ok(lookup(300,300,1).has(large));
+});
+test('pedestrian routes are bounded, maintain walking speed and reverse after a pause',()=>{
+  const speed=1.2,a=pedestrianRoute(visualStreet,1,0,speed),b=pedestrianRoute(visualStreet,2,0,speed);
+  assert.ok(Math.abs((b.t-a.t)*visualStreet.length-speed)<1e-8);
+  assert.equal(pedestrianRoute(visualStreet,30.3,0,speed).moving,false);
+  assert.equal(pedestrianRoute(visualStreet,31,0,speed).returning,true);
+  for(let t=0;t<120;t+=.17){const p=pedestrianRoute(visualStreet,t,.7,speed);assert.ok(p.t>=.2-1e-8&&p.t<=.8+1e-8);}
+});
+test('lane validation rejects obstructions between original checkpoints',()=>{
+  assert.equal(laneIsClear(visualStreet,2,.5,()=>true),true);
+  assert.equal(laneIsClear(visualStreet,2,.5,(x)=>Math.abs(x-15)>1.1),false);
+});
