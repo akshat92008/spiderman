@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { BuildingAABB } from '../game/types';
 import type { StreetSegment } from '../game/streetSegments';
 import {footprintOverlaps,footprintContains} from '../game/buildingFootprints';
-import {streetFurniture,junctionSignals} from '../game/streetVisualLayout';
+import {streetFurniture,junctionSignals,isStreetFront} from '../game/streetVisualLayout';
+import {edgeNormal} from '../game/buildingFootprints';
 import {createUrbanCanopy} from './urbanCanopy';
 type Transform={x:number;y:number;z:number;sx:number;sy:number;sz:number;yaw?:number;tilt?:number;color?:number};
 export function createCityDetailKit(){
@@ -20,6 +21,8 @@ export function createCityDetailKit(){
   const signalLens=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.48});
   const wood=new THREE.MeshStandardMaterial({color:0x795b40,roughness:.91});
   const tankWood=new THREE.MeshStandardMaterial({color:0x756453,roughness:.94});
+  const doorGlass=new THREE.MeshStandardMaterial({color:0x35454c,roughness:.35,metalness:.15});
+  const awningMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.94});
   const shadow=new THREE.MeshBasicMaterial({color:0x252725,transparent:true,opacity:.14,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
   const circle=new THREE.CircleGeometry(1,18);
   const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
@@ -39,7 +42,7 @@ export function createCityDetailKit(){
   }
   function attach(parent:THREE.Group,streets:StreetSegment[],buildings:BuildingAABB[],ground:(x:number,z:number)=>number,land:(x:number,z:number)=>boolean,trees:{x:number;y:number;z:number;h:number}[],high:boolean,closeDetail:THREE.Group=parent,farDetail:THREE.Group=parent){
     const posts:Transform[]=[],arms:Transform[]=[],heads:Transform[]=[],bases:Transform[]=[],vents:Transform[]=[],foliage:Transform[]=[],farFoliage:Transform[]=[],shade:Transform[]=[],branches:Transform[]=[],pools:Transform[]=[];
-    const seats:Transform[]=[],frames:Transform[]=[],bins:Transform[]=[],signalPosts:Transform[]=[],signalBoxes:Transform[]=[],signalLenses:Transform[]=[],roofUnits:Transform[]=[],tanks:Transform[]=[],caps:Transform[]=[],supports:Transform[]=[];
+    const seats:Transform[]=[],frames:Transform[]=[],bins:Transform[]=[],signalPosts:Transform[]=[],signalBoxes:Transform[]=[],signalLenses:Transform[]=[],roofUnits:Transform[]=[],tanks:Transform[]=[],caps:Transform[]=[],supports:Transform[]=[],doors:Transform[]=[],doorFrames:Transform[]=[],awnings:Transform[]=[];
     const occupied=new Set<string>();
     const clear=(x:number,z:number,r=.6)=>{
       if(!land(x,z))return false;
@@ -86,6 +89,27 @@ export function createCityDetailKit(){
         piece(bases,0,0,.065,.28,.13,.28);
       }
     }
+    let entrances=0;
+    for(const b of buildings){
+      if(entrances>=(high?34:18))break;
+      if(!b.footprint||b.maxY-b.minY<8||b.style==='glass_tower')continue;
+      const ring=b.footprint[0];
+      for(let i=0;i<ring.length;i+=2){
+        const j=(i+2)%ring.length,ax=ring[i],az=ring[i+1],bx=ring[j],bz=ring[j+1],len=Math.hypot(bx-ax,bz-az);
+        if(len<7)continue;
+        const n=edgeNormal(ax,az,bx,bz,b.footprint),wx=(ax+bx)/2,wz=(az+bz)/2,x=wx+n.x*.65,z=wz+n.z*.65,y=ground(x,z);
+        if(Math.abs(y-b.minY)>1||!isStreetFront(wx,wz,n.x,n.z,streets)||!clear(x+n.x*.8,z+n.z*.8,.45))continue;
+        const width=Math.min(3.4,len*.38),yaw=Math.atan2(n.x,n.z),tx=n.z,tz=-n.x;
+        const piece=(list:Transform[],u:number,h:number,depth:number,sx:number,sy:number,sz:number,color?:number)=>{
+          list.push({x:x+tx*u+n.x*depth,y:y+h,z:z+tz*u+n.z*depth,sx,sy,sz,yaw,color});
+        };
+        piece(doors,0,1.25,-.52,width*.68,2.35,.08);
+        for(const u of [-width*.36,0,width*.36])piece(doorFrames,u,1.26,-.47,.065,2.55,.09);
+        piece(doorFrames,0,2.52,-.47,width*.75,.12,.1);
+        if(entrances%3!==0){const palette=[0x526553,0x665249,0x4c5d6b];piece(awnings,0,2.85,.05,width,.16,1.35,palette[entrances%3]);}
+        entrances++;break;
+      }
+    }
     const signals=junctionSignals(streets,(x,z,r)=>clear(x,z,r)&&!posts.some(p=>Math.hypot(p.x-x,p.z-z)<1.3)&&!furniture.some(p=>Math.hypot(p.x-x,p.z-z)<1.8),high?16:8);
     for(const s of signals){
       const {x,z,yaw}=s,y=ground(x,z);
@@ -128,8 +152,8 @@ export function createCityDetailKit(){
       for(let k=0;k<3;k++){const a=k*2.399963+i*.72,r=h*.15;farFoliage.push({x:x+Math.cos(a)*r,y:y+h*(.72+k*.05),z:z+Math.sin(a)*r,sx:h*.30*spread,sy:h*.25,sz:h*.29*spread,yaw:a,color:[0xb7c4a1,0xc4cba1,0x9fb69d][k]});}
       shade.push({x,y:y+.045,z,sx:h*.4,sy:h*.4,sz:1});
     }
-    instances(parent,pole,metal,posts);instances(parent,box,warmMetal,arms);instances(parent,box,lamp,heads);instances(parent,box,concrete,bases);instances(closeDetail,box,wood,seats);instances(closeDetail,box,metal,frames);instances(closeDetail,box,warmMetal,bins);instances(parent,pole,metal,signalPosts);instances(parent,box,signalHousing,signalBoxes);instances(parent,box,signalLens,signalLenses);instances(closeDetail,vent,roof,vents);instances(closeDetail,box,warmMetal,roofUnits);instances(parent,tankGeo,tankWood,tanks);instances(parent,tankCap,roof,caps);instances(parent,box,metal,supports);instances(closeDetail,canopy,leaf,foliage);if(farDetail!==closeDetail)instances(farDetail,farCanopy,leaf,farFoliage);instances(closeDetail,branchGeo,bark,branches);instances(closeDetail,circle,shadow,shade,true);instances(closeDetail,circle,lightPool,pools,true);
+    instances(parent,pole,metal,posts);instances(parent,box,warmMetal,arms);instances(parent,box,lamp,heads);instances(parent,box,concrete,bases);instances(closeDetail,box,doorGlass,doors);instances(closeDetail,box,metal,doorFrames);instances(closeDetail,box,awningMat,awnings);instances(closeDetail,box,wood,seats);instances(closeDetail,box,metal,frames);instances(closeDetail,box,warmMetal,bins);instances(parent,pole,metal,signalPosts);instances(parent,box,signalHousing,signalBoxes);instances(parent,box,signalLens,signalLenses);instances(closeDetail,vent,roof,vents);instances(closeDetail,box,warmMetal,roofUnits);instances(parent,tankGeo,tankWood,tanks);instances(parent,tankCap,roof,caps);instances(parent,box,metal,supports);instances(closeDetail,canopy,leaf,foliage);if(farDetail!==closeDetail)instances(farDetail,farCanopy,leaf,farFoliage);instances(closeDetail,branchGeo,bark,branches);instances(closeDetail,circle,shadow,shade,true);instances(closeDetail,circle,lightPool,pools,true);
     return {lamps:posts.length,roofDetails:vents.length,leafClusters:foliage.length,streetFurniture:furniture.length,signals:signals.length,roofUnits:Math.floor(roofUnits.length/3),waterTowers:tanks.length};
   }
-  return {attach,setWeather(night:boolean){lamp.emissiveIntensity=night?.85:0;lightPool.visible=night;},dispose(){[box,pole,canopy,farCanopy,vent,circle,branchGeo,tankGeo,tankCap].forEach(g=>g.dispose());[metal,warmMetal,concrete,leaf,bark,lamp,roof,wood,signalHousing,signalLens,shadow,tankWood,lightPool].forEach(m=>m.dispose());canopyTexture.dispose();lightTexture.dispose();}};
+  return {attach,setWeather(night:boolean){lamp.emissiveIntensity=night?.85:0;lightPool.visible=night;},dispose(){[box,pole,canopy,farCanopy,vent,circle,branchGeo,tankGeo,tankCap].forEach(g=>g.dispose());[metal,warmMetal,concrete,leaf,bark,lamp,roof,wood,signalHousing,signalLens,shadow,tankWood,lightPool,doorGlass,awningMat].forEach(m=>m.dispose());canopyTexture.dispose();lightTexture.dispose();}};
 }
