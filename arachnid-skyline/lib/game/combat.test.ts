@@ -570,3 +570,28 @@ test('phase 4: Rhino collides with architecture and loses armor instead of cross
   for(let i=0;i<30&&b.action==='overdrive_charge';i++)stepCombatAndAI(player,world,makeInput(),city,1/60,[]);
   assert.equal(b.action,'staggered');assert.ok(b.position.z>-4);assert.equal(b.armorShield,45);
 });
+
+
+test('phase 4: suit powers cannot interrupt a boss phase transition',()=>{
+  const city=generateCityLayout();city.buildings=[];
+  const world=createInitialCombatWorld(city,'campaign'),player=createInitialPlayerState({x:0,y:0,z:0},0);
+  jumpToStoryChapter(world,player,city,6);world.enemies=[];
+  const b=world.boss;b.position={x:0,y:0,z:0};player.position={x:0,y:0,z:4};
+  Object.assign(b,{action:'phase_transition',actionTimer:0,actionDuration:1.4,phase:2});
+  world.suitPowerCharge=100;
+  player.activeHero='hulk';
+  const hp=b.hp;
+  stepCombatAndAI(player,world,makeInput({suitPowerPressed:true}),city,1/60,[]);
+  assert.equal(b.hp,hp);assert.equal(b.action,'phase_transition');
+});
+
+test('phase 4: airborne Hulkbuster avoids ground shockwaves',()=>{
+  const city=generateCityLayout();city.buildings=[];
+  const world=createInitialCombatWorld(city,'campaign'),player=createInitialPlayerState({x:0,y:0,z:0},0);
+  jumpToStoryChapter(world,player,city,6);world.enemies=[];
+  const b=world.boss;b.position={x:0,y:0,z:0};b.arenaCenter={...b.position};player.position={x:0,y:8,z:4};player.activeHero='hulkbuster';
+  Object.assign(b,{action:'hover_barrage',phase:2,actionTimer:.85,actionDuration:1.4,telegraphType:'ring',telegraphRadius:15,attackDamage:25});
+  const hp=player.hp;
+  stepCombatAndAI(player,world,makeInput(),city,.05,[]);
+  assert.equal(player.hp,hp);
+});

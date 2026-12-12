@@ -665,7 +665,7 @@ export function createActorsVisualManager(
     if(line){
       const length=boss.telegraphType==='charge'?boss.actionDuration*.46*(boss.action==='volt_blink'?33:29):24;
       bossWarningLane.position.set(boss.position.x-Math.sin(boss.yaw)*length/2,floor,boss.position.z-Math.cos(boss.yaw)*length/2);
-      bossWarningLane.rotation.set(-Math.PI/2,0,-boss.yaw);
+      bossWarningLane.rotation.set(-Math.PI/2,0,boss.yaw);
       bossWarningLane.scale.set(boss.telegraphRadius*1.4,length,1);
       const mat=bossWarningLane.material as THREE.MeshBasicMaterial;mat.opacity=.13+boss.telegraphProgress*.20;mat.color.copy(ringMat.color);
     }else if(warning){

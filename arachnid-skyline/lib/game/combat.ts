@@ -901,7 +901,7 @@ function triggerActiveSuitPower(
         applyDamageToEnemy(e, 68, player, world, true, events);
       }
     }
-    if (world.boss.active && distVec3(player.position, world.boss.position) < 20) {
+    if (bossVulnerable(world.boss) && distVec3(player.position, world.boss.position) < 20) {
       world.boss.action = 'staggered';
       world.boss.staggerTimer = 3.6;
       applyDamageToBoss(world.boss, 95, player, world, true, events);
@@ -966,7 +966,7 @@ function triggerActiveSuitPower(
         applyDamageToEnemy(e, 26, player, world, true, events);
       }
     }
-    if (world.boss.active && distVec3(player.position, world.boss.position) < 18) {
+    if (bossVulnerable(world.boss) && distVec3(player.position, world.boss.position) < 18) {
       world.boss.webbedAmount = 100;
       world.boss.action = 'staggered';
       world.boss.staggerTimer = 3.8;
@@ -1655,7 +1655,8 @@ function triggerFinisherOnBoss(
     targetId: 'boss',
   };
 
-  const dmg = boss.finisherReady ? boss.hp + 100 : 120;
+  const finalTakedown=boss.finisherReady;
+  const dmg = finalTakedown ? boss.hp + 100 : 120;
   applyDamageToBoss(boss, dmg, player, world, true, events);
   world.hitstopTimer = 0.09;
   world.cameraTrauma = Math.min(1, world.cameraTrauma + 0.85);
@@ -1663,7 +1664,7 @@ function triggerFinisherOnBoss(
     type: 'finisher',
     position: { ...boss.position },
     intensity: 2.0,
-    label: boss.finisherReady ? 'FINAL TAKEDOWN!' : 'EXO-BREAKER FINISHER!',
+    label: finalTakedown ? 'FINAL TAKEDOWN!' : 'EXO-BREAKER FINISHER!',
   });
 }
 
@@ -2762,7 +2763,15 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
  const hit=(amount:number)=>damagePlayer(player,amount,world,events);
  const safeTarget=(p:Vec3)=>{
    const dx=p.x-arena.x,dz=p.z-arena.z,d=Math.hypot(dx,dz),f=d>33?33/d:1;
-   const x=arena.x+dx*f,z=arena.z+dz*f;return {x,y:ground(x,z),z};
+   const x=arena.x+dx*f,z=arena.z+dz*f;
+   // Landing warnings and impacts must refer to a traversable ground point.
+   for(let i=0;i<=12;i++){
+     const u=1-i/12,tx=b.position.x+(x-b.position.x)*u,tz=b.position.z+(z-b.position.z)*u,y=ground(tx,tz);
+     if(city.landAt&&!city.landAt(tx,tz))continue;
+     if(city.buildings.some(w=>tx+1.5>w.minX&&tx-1.5<w.maxX&&tz+1.5>w.minZ&&tz-1.5<w.maxZ&&w.minY<y+2&&w.maxY>y+.2))continue;
+     return {x:tx,y,z:tz};
+   }
+   return {...b.position,y:ground(b.position.x,b.position.z)};
  };
  const move=(x:number,z:number):boolean=>{
    const delta={x:x-b.position.x,y:0,z:z-b.position.z},length=lenVec3(delta);
