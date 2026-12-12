@@ -49,6 +49,9 @@ const sewerMeta=JSON.parse(await readFile(path.join(publicDir,'environments','se
 if(sewer.subarray(0,4).toString()!=='glTF'||sewer.length!==sewerMeta.bytes||createHash('sha256').update(sewer).digest('hex')!==sewerMeta.output_sha256)throw Error('Sewer export integrity check failed');
 console.log('[asset] Verified modular sewer GLB:',sewerMeta.meshes,'meshes /',sewerMeta.images,'embedded images');
 // Hydrate the pinned source snapshot; the checked-in Midtown subset remains a fallback.
+await import('./prepare-heavy-heroes.mjs');
+await import('./prepare-animation-polish.mjs');
+await import('./prepare-hulk-motion-donor.mjs');
 await import('./prepare-manhattan.mjs');
 
 await import('./prepare-detail-assets.mjs');

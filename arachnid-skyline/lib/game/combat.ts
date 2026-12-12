@@ -783,6 +783,7 @@ export function stepCombatAndAI(
   events: CombatEvent[]
 ): void {
   world.elapsedSec += dt;
+  if(player.heavyPose){player.heavyPose.remaining=Math.max(0,player.heavyPose.remaining-dt);if(player.heavyPose.remaining<=0)player.heavyPose=undefined;}
   if (world.banner) {
     world.banner.timer -= dt;
     if (world.banner.timer <= 0) world.banner = null;
@@ -921,6 +922,7 @@ function triggerActiveSuitPower(
   world.cameraTrauma = Math.min(1, world.cameraTrauma + 0.65);
 
   if (player.activeHero === 'hulk') {
+    player.heavyPose={motion:'roar',remaining:1.15,duration:1.15};
     player.hp = Math.min(player.maxHp, player.hp + 70);
     player.invulnTimer = 2.8;
     world.banner = {
@@ -1415,7 +1417,33 @@ function handleWebAttackOrPull(
 
   // --- HULK SIGNATURE SPECIAL [Q]: SONIC THUNDERCLAP ---
   if (player.activeHero === 'hulk') {
+    // Shift+Q picks up a nearby environmental crate; the next Q throws it.
+    // Regular Q remains thunderclap. Never attach defeated or already thrown objects.
+    const held=world.crates.find(cr=>cr.id===player.heldCrateId&&cr.active&&!cr.thrown);
+    if(held){
+      if(player.heroSpecialCooldown>0)return;
+      player.heldCrateId=undefined;
+      player.heavyPose={motion:'throw',remaining:1.0,duration:1.0};
+      player.heroSpecialCooldown=.55;
+      const target=directTarget?.kind==='enemy'?directTarget.enemy.position:directTarget?.kind==='boss'?directTarget.boss.position:null;
+      const direction=target?normalizeVec3(subVec3({x:target.x,y:target.y+1.2,z:target.z},held.position)):normalizeVec3({x:fwd.x,y:.18,z:fwd.z});
+      held.thrown=true;held.pulled=true;held.velocity=scaleVec3(direction,38);
+      events.push({type:'web_pull',position:{...held.position},intensity:1.2,label:'HULK THROW!'});
+      return;
+    }
+    player.heldCrateId=undefined;
     if (player.heroSpecialCooldown > 0) return;
+    if(input.sprintHeld&&player.grounded){
+      const candidate=world.crates.filter(cr=>cr.active&&!cr.thrown&&distVec3(player.position,cr.position)<4.2)
+        .sort((a,b)=>distVec3(player.position,a.position)-distVec3(player.position,b.position))[0];
+      if(candidate){
+        player.heldCrateId=candidate.id;candidate.velocity=vec3();candidate.pulled=true;
+        player.heavyPose={motion:'grab',remaining:.55,duration:.55};player.heroSpecialCooldown=.45;
+        events.push({type:'web_pull',position:{...candidate.position},intensity:.8,label:'HULK GRAB · Q TO THROW!'});
+        return;
+      }
+    }
+    player.heavyPose={motion:'clap',remaining:1.05,duration:1.05};
     player.heroSpecialCooldown = 1.65;
     world.cameraTrauma = Math.min(1, world.cameraTrauma + 0.65);
     world.hitstopTimer = 0.05;
@@ -1455,6 +1483,7 @@ function handleWebAttackOrPull(
   if (player.activeHero === 'hulkbuster') {
     if (player.heroSpecialCooldown > 0) return;
     player.heroSpecialCooldown = 0.36;
+    player.heavyPose={motion:'cast',remaining:.36,duration:.36};
     let shootDir = normalizeVec3({ x: fwd.x, y: 0.03, z: fwd.z });
     if (directTarget) {
       const tPos =
@@ -2352,6 +2381,10 @@ function stepThrowCrates(
 ): void {
   for (let i = 0; i < world.crates.length; i++) {
     const cr = world.crates[i];
+    if(player.heldCrateId===cr.id){
+      if(player.activeHero!=='hulk'||player.hp<=0||!cr.active){player.heldCrateId=undefined;cr.pulled=false;}
+      else {const forward=forwardFromYaw(player.yaw);cr.position={x:player.position.x+forward.x*1.15,y:player.position.y+1.65,z:player.position.z+forward.z*1.15};cr.velocity=vec3();continue;}
+    }
     if (!cr.active) {
       cr.respawnTimer -= dt;
       if (cr.respawnTimer <= 0) {

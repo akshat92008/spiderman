@@ -1226,3 +1226,30 @@ test('post-campaign boss challenge times out and cleans the encounter without aw
  r.elapsed=a.limit;tickSideActivity(w,r,p,city,.1,createEnemy);
  assert.equal(r.stage,'failed');assert.equal(w.boss.active,false);assert.equal(w.outcome,'none');assert.equal(r.rewarded,false);
 });
+
+test('Hulk can grab and carry a nearby crate, release it with Q, and retain ordinary thunderclap',()=>{
+ const city=generateCityLayout(),world=createInitialCombatWorld(city,'campaign');
+ const player=createInitialPlayerState({x:0,y:0,z:0},0);
+ player.activeHero='hulk';player.grounded=true;world.enemies=[];world.boss.active=false;
+ const crate={id:'test-heavy-crate',position:{x:0,y:0,z:-2},velocity:{x:0,y:0,z:0},pulled:false,thrown:false,active:true,respawnTimer:0};
+ world.crates=[crate];const events:CombatEvent[]=[];
+ stepCombatAndAI(player,world,makeInput({sprintHeld:true,webAttackPressed:true}),city,1/60,events);
+ assert.equal(player.heldCrateId,crate.id);assert.equal(player.heavyPose?.motion,'grab');assert.equal(crate.thrown,false);
+ player.position.x=5;player.heroSpecialCooldown=0;
+ stepCombatAndAI(player,world,makeInput(),city,1/60,events);
+ assert.ok(Math.abs(crate.position.x-5)<1.3);assert.ok(crate.position.y>1);
+ stepCombatAndAI(player,world,makeInput({webAttackPressed:true}),city,1/60,events);
+ assert.equal(player.heldCrateId,undefined);assert.equal(player.heavyPose?.motion,'throw');assert.equal(crate.thrown,true);
+ assert.ok(Math.hypot(crate.velocity.x,crate.velocity.z)>20);
+ player.heroSpecialCooldown=0;
+ stepCombatAndAI(player,world,makeInput({webAttackPressed:true}),city,1/60,events);
+ assert.equal(player.heavyPose?.motion,'clap');assert.ok(events.some(e=>e.type==='hulk_clap'));
+});
+test('Hulkbuster repulsor action requests a bounded cast pose',()=>{
+ const city=generateCityLayout(),world=createInitialCombatWorld(city,'campaign'),player=createInitialPlayerState(city.spawnPos,0);
+ player.activeHero='hulkbuster';const events:CombatEvent[]=[];
+ stepCombatAndAI(player,world,makeInput({webAttackPressed:true}),city,1/60,events);
+ assert.equal(player.heavyPose?.motion,'cast');assert.ok(events.some(e=>e.type==='repulsor_blast'));
+ for(let i=0;i<30;i++)stepCombatAndAI(player,world,makeInput(),city,1/60,events);
+ assert.equal(player.heavyPose,undefined);
+});

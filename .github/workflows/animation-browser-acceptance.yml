@@ -1,0 +1,45 @@
+name: Animation browser acceptance
+on:
+  push:
+    branches: [phase/heavy-hero-animation-dec13]
+    paths:
+      - '.github/workflows/animation-browser-acceptance.yml'
+      - 'arachnid-skyline/scripts/verify-animation-browser.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: arachnid-skyline
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          sparse-checkout: |
+            arachnid-skyline
+            models/characters/hulk-brand-new-day
+            models/animations/pro-magic-pack
+            models/props/pro-rifle-pack-1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/prepare-assets.mjs
+      - name: Start isolated local game
+        run: |
+          npx next dev --hostname 127.0.0.1 --port 3100 > /tmp/animation-next.log 2>&1 &
+      - run: node scripts/verify-animation-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: animation-browser-evidence
+          path: |
+            arachnid-skyline/asset-verification/animation/
+            /tmp/animation-next.log
+          if-no-files-found: warn

@@ -7,6 +7,9 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { SuitId } from '../game/types';
 import { transferTexturedSurface } from './suitSkinTransfer';
+import { cacheImportedTargetPose, isUploadedClip, retargetUploadedToSuit, retargetUploadedClip, prepareRetargetSource, UPLOADED_FBX, UPLOADED_UAL2 } from './uploadedTraversal';
+import { BRAND_NEW_DAY_DIR, parseBrandNewDay, nativeHeavyClips, standardizeHeavyMaterials } from './heavyHeroAssets';
+import { resolveHeavyClip } from '../game/heavyHeroMotion';
 import { NYC_GLB_OFFSET_X, NYC_GLB_OFFSET_Z } from '../game/nycBuildingsData';
 
 // 1x1 neutral white PNG data URI so broken embedded FBX Windows paths never trigger 404 console errors
@@ -80,6 +83,7 @@ export function meshCount(root: THREE.Object3D): number {
 }
 
 export function retargetClipToRig(clip: THREE.AnimationClip, root: THREE.Object3D): THREE.AnimationClip | null {
+  if (isUploadedClip(clip)) return retargetUploadedToSuit(clip, root);
   const normalize = (name: string) => name.split(':').pop()!.replace(/^mixamorig\d*/i, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
   const bones = new Map<string, string>();
   root.traverse(obj => { if ((obj as THREE.Bone).isBone) bones.set(normalize(obj.name), obj.name); });
@@ -211,6 +215,8 @@ export async function loadSpiderManAssets(
 
   const model = normalizeCharacterModel(baseFbx, 1.84, Math.PI);
 
+  cacheImportedTargetPose(model);
+
   // Stream remaining 16 FBX traversal & Mixamo martial-arts fighting/kicking clips in the background!
   const animFiles: [string, string][] = [
     ['run', '/models/spiderman/animations/run.fbx'],
@@ -251,6 +257,8 @@ export async function loadSpiderManAssets(
     }
   })();
 
+  void streamUploadedTraversal(model, (name, clip) => { clips[name] = clip; onClipLoaded?.(name, clip); });
+  void (async()=>{for(const [key,donor] of Object.entries({walk:'walk',sprint:'sprint',importedHit:'hit',importedJump:'jump',importedLand:'land'})){const clip=await polishClip(donor,model);if(clip&&!clips[key]){clips[key]=clip;onClipLoaded?.(key,clip);}}})();
   return {
     model,
     clips,
@@ -262,6 +270,69 @@ export async function loadSpiderManAssets(
   };
 }
 
+async function streamUploadedTraversal(target: THREE.Group, publish: (name:string, clip:THREE.AnimationClip)=>void): Promise<void> {
+  const dir='/models/spiderman/user-traversal/';
+  const accepted:string[]=[], rejected:string[]=[];
+  const emit=()=>{if(typeof document!=='undefined'){document.documentElement.dataset.importedTraversalReady=accepted.join(',');document.documentElement.dataset.importedTraversalRejected=rejected.join(',');}};
+  function disposeDonor(root:THREE.Object3D) {
+    const geometries=new Set<THREE.BufferGeometry>(), mats=new Set<THREE.Material>(), maps=new Set<THREE.Texture>(), skeletons=new Set<THREE.Skeleton>();
+    root.traverse(o=>{const m=o as THREE.Mesh;if(m.isMesh){geometries.add(m.geometry);for(const mat of Array.isArray(m.material)?m.material:[m.material]){mats.add(mat);for(const v of Object.values(mat))if(v instanceof THREE.Texture)maps.add(v);}if((m as THREE.SkinnedMesh).isSkinnedMesh)skeletons.add((m as THREE.SkinnedMesh).skeleton);}});
+    geometries.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());maps.forEach(t=>t.dispose());skeletons.forEach(s=>s.dispose());
+  }
+  function register(name:string,clip:THREE.AnimationClip|undefined,root:THREE.Object3D){
+    const converted=clip&&retargetUploadedClip(clip,root,target);
+    if(converted){converted.name=name;publish(name,converted);accepted.push(name);}else rejected.push(name);
+    emit();
+  }
+  let installedFiles:Set<string>;
+  try{
+    const manifest=await fetch(dir+'manifest.json',{signal:AbortSignal.timeout(5000),cache:'no-store'});
+    if(!manifest.ok)return;
+    const installed=await manifest.json();if(installed?.schema!==1||installed?.installed!==true)return;
+    const entries=installed.files??installed.assets;
+    installedFiles=new Set(Array.isArray(entries)?entries.map((f:{file?:string;name?:string;path?:string}|string)=>typeof f==='string'?f:f.file??f.name??f.path??''):[]);
+    // Legacy complete bundle manifest remains supported.
+    if(!installedFiles.size)installedFiles=new Set([...UPLOADED_FBX.map(([,file])=>file),'ual2-standard.glb']);
+  }catch{return;}
+  for(const [name,file] of UPLOADED_FBX){
+    if(!installedFiles.has(file))continue;
+    let source:THREE.Group|undefined;
+    try{source=await loadFbxAsync(dir+file);register(name,source.animations[0],source);}
+    catch{rejected.push(name);emit();}
+    finally{if(source)disposeDonor(source);}
+  }
+  if(!installedFiles.has('ual2-standard.glb'))return;
+  let source:THREE.Group|undefined;
+  try{
+    const gltf=await loadGltfAsync(dir+'ual2-standard.glb');source=gltf.scene;
+    for(const [original,name] of Object.entries(UPLOADED_UAL2))register(name,gltf.animations.find(c=>c.name===original),source);
+  }catch{rejected.push('UAL2');emit();}
+  finally{if(source)disposeDonor(source);}
+}
+
+// Lazy, shared donor parsing. Only rotation tracks and rest snapshots survive.
+const polishDonors=new Map<string,Promise<ReturnType<typeof prepareRetargetSource>|null>>();
+let polishManifest:Promise<Set<string>>|undefined;
+function availablePolish(){
+ return polishManifest??=(async()=>{
+   try{const r=await fetch('/models/animation-polish/manifest.json',{signal:AbortSignal.timeout(5000)});if(!r.ok)return new Set<string>();const j=await r.json();return new Set<string>(j.schema===1&&Array.isArray(j.files)?j.files.map((x:{key:string})=>x.key):[]);}catch{return new Set<string>();}
+ })();
+}
+async function polishClip(name:string,target:THREE.Object3D,allowMultiSkin=false):Promise<THREE.AnimationClip|undefined>{
+ if(!(await availablePolish()).has(name))return;
+ let job=polishDonors.get(name);
+ if(!job){job=(async()=>{try{
+   const f=await loadFbxAsync('/models/animation-polish/'+name+'.fbx');
+   const clip=f.animations[0];const result=clip?prepareRetargetSource(clip,f):null;
+   f.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();}if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});
+   return result;
+ }catch{return null;}})();polishDonors.set(name,job);}
+ const mapped=(await job)?.(target,allowMultiSkin);if(mapped){mapped.name=name;return mapped;}return undefined;
+}
+async function addPolishClips(target:THREE.Object3D,clips:Record<string,THREE.AnimationClip>,spec:Record<string,string>,allowMultiSkin=false){
+ cacheImportedTargetPose(target);
+ for(const [key,donor] of Object.entries(spec)){if(clips[key])continue;const c=await polishClip(donor,target,allowMultiSkin);if(c)clips[key]=c;}
+}
 export interface BossModelBundle {
   model: THREE.Group;
   mixer: THREE.AnimationMixer | null;
@@ -299,6 +370,7 @@ export async function loadVultureModel(castShadows: boolean): Promise<BossModelB
   if (fbx.animations && fbx.animations.length > 0) {
     clips.idle = fbx.animations[0];
   }
+  await addPolishClips(fbx,clips,{run:'run',hit:'hit',defeat:'defeat',melee:'melee'});
   const model = normalizeCharacterModel(fbx, 2.65, Math.PI);
   const mixer = Object.keys(clips).length > 0 ? new THREE.AnimationMixer(fbx) : null;
   return { model, mixer, clips, materials };
@@ -340,6 +412,7 @@ export async function loadRhinoModel(castShadows: boolean): Promise<BossModelBun
   if (fbx.animations && fbx.animations.length > 0) {
     clips.idle = fbx.animations[0];
   }
+  await addPolishClips(fbx,clips,{run:'run',hit:'hit',defeat:'defeat',melee:'melee',jump:'jump',land:'land'});
   const model = normalizeCharacterModel(fbx, 2.95, Math.PI);
   const mixer = Object.keys(clips).length > 0 ? new THREE.AnimationMixer(fbx) : null;
   return { model, mixer, clips, materials };
@@ -482,6 +555,7 @@ export async function loadGangsterTemplate(castShadows: boolean): Promise<EnemyT
       console.warn('Gangster animation unavailable:', key, error);
     }
   }));
+  await addPolishClips(template.template,clips,{cover:'cover',coverWalk:'coverWalk',hit:'hit',melee:'melee'});
   template.clips = clips;
   reportAsset('gangster', clips.idle && clips.aim ? 'ready' : 'error', 'Gangster 2255 · ' + Object.keys(clips).length + ' matched rifle animations' + (clips.idle && clips.aim ? '' : ' (idle/aim missing)'));
   return template;
@@ -500,8 +574,39 @@ export function loadBruteTemplate(castShadows: boolean): Promise<EnemyTemplateAs
 /**
  * Playable Marvel Rivals Hulk (repacked 8.65MB GLB with 11 real skeletal animations).
  */
+// Retain only motion snapshots, never the previous Hulk's geometry or materials.
+let hulkMotionDonor:Promise<Map<string,ReturnType<typeof prepareRetargetSource>>>|undefined;
+async function supplementHulkMotions(target:THREE.Object3D,clips:Record<string,THREE.AnimationClip>){
+ const donors=await (hulkMotionDonor??=(async()=>{
+   const out=new Map<string,ReturnType<typeof prepareRetargetSource>>();
+   try{const response=await fetch('/models/hulk/motion-donor/manifest.json',{signal:AbortSignal.timeout(5000)});
+     if(!response.ok||!(await response.json()).installed)return out;
+     const gltf=await loadGltfAsync('/models/hulk/motion-donor/motions.glb');
+     for(const clip of gltf.animations)out.set(clip.name,prepareRetargetSource(clip,gltf.scene));
+   }catch(e){console.warn('Supplemental Hulk motions unavailable',e);}return out;
+ })());
+ const spec={jump:'Jump_Start_C',fall:'Jump_Falling_C',land:'Jump_Land_C',slam:'101291_Jump_Attack_Land',grab:'101197_PickUp_End',throw:'101199_Throw_End',clap:'101221_GammaLightning',heavy:'Smashing'};
+ for(const [key,name] of Object.entries(spec)){const clip=donors.get(name)?.(target,true);if(clip){clip.name=key;clips[key]=clip;}}
+ await addPolishClips(target,clips,{jump:'jump',land:'land'},true);
+ if(typeof document!=='undefined')document.documentElement.dataset.hulkSupplementalClips=Object.keys(spec).filter(k=>clips[k]).join(',');
+}
 export async function loadHulkHeroModel(castShadows: boolean): Promise<BossModelBundle> {
+  try {
+    const response=await fetch(BRAND_NEW_DAY_DIR+'manifest.json',{signal:AbortSignal.timeout(5000),cache:'no-store'});
+    if(response.ok&&(await response.json()).installed===true){
+      const scene=parseBrandNewDay(await modelBytes(BRAND_NEW_DAY_DIR+'hulk.fbx','fbx'));
+      const clips=nativeHeavyClips(scene.animations,scene);
+      if(!meshCount(scene)||!resolveHeavyClip(Object.keys(clips),'idle')||!resolveHeavyClip(Object.keys(clips),'punch'))throw Error('Missing native Hulk renderable mesh or core clips');
+      const materials=standardizeHeavyMaterials(scene,castShadows);
+      await supplementHulkMotions(scene,clips);
+      const model=normalizeCharacterModel(scene,2.68,Math.PI);
+      model.name='Brand New Day Hulk';
+      if(typeof document!=='undefined'){document.documentElement.dataset.hulkSource='brand-new-day';document.documentElement.dataset.hulkNativeClips=Object.keys(clips).join(',');}
+      return {model,mixer:new THREE.AnimationMixer(scene),clips,materials};
+    }
+  }catch(error){console.warn('Brand New Day Hulk unavailable; using original Rivals Hulk',error);}
   const { scene, animations } = await loadGltfAsync('/models/hulk/hulk.glb');
+  if(typeof document!=='undefined')document.documentElement.dataset.hulkSource='marvel-rivals-fallback';
   const materials: THREE.MeshStandardMaterial[] = [];
 
   scene.traverse((obj) => {
@@ -533,6 +638,20 @@ export async function loadHulkHeroModel(castShadows: boolean): Promise<BossModel
  * Playable Hulkbuster Mark 44 Veronica Heavy Armor (real PBR textured 3D FBX + procedural thruster rig).
  */
 export async function loadHulkbusterHeroModel(castShadows: boolean): Promise<BossModelBundle> {
+  // Optional native animated replacement. Keep the known original armor if no
+  // verified replacement has been installed.
+  try{
+    const manifest=await fetch('/models/hulkbuster/animated/manifest.json',{signal:AbortSignal.timeout(5000),cache:'no-store'});
+    if(manifest.ok&&(await manifest.json()).installed===true){
+      const {scene,animations}=await loadGltfAsync('/models/hulkbuster/animated/hulkbuster.glb');
+      const clips=nativeHeavyClips(animations);
+      if(!meshCount(scene)||!resolveHeavyClip(Object.keys(clips),'idle')||!Object.keys(clips).length)throw Error('Invalid animated Hulkbuster bundle');
+      const materials=standardizeHeavyMaterials(scene,castShadows);
+      const model=normalizeCharacterModel(scene,2.95,Math.PI);model.name='Animated Hulkbuster';
+      if(typeof document!=='undefined'){document.documentElement.dataset.hulkbusterSource='animated';document.documentElement.dataset.hulkbusterNativeClips=Object.keys(clips).join(',');}
+      return {model,mixer:new THREE.AnimationMixer(scene),clips,materials};
+    }
+  }catch(error){console.warn('Animated Hulkbuster unavailable; preserving original armor',error);}
   const fbx = await loadFbxAsync('/models/hulkbuster/hulkbuster.fbx');
   if (!meshCount(fbx)) throw new Error('Hulkbuster FBX has no renderable mesh');
   const [mapD, mapN, mapR, mapM] = await Promise.all([
@@ -562,7 +681,9 @@ export async function loadHulkbusterHeroModel(castShadows: boolean): Promise<Bos
   });
 
   const model = normalizeCharacterModel(fbx, 2.95, Math.PI);
-  return { model, mixer: null, clips: {}, materials };
+  const clips=nativeHeavyClips(fbx.animations);
+  if(typeof document!=='undefined')document.documentElement.dataset.hulkbusterSource=Object.keys(clips).length?'native-fbx':'static-fbx';
+  return { model, mixer: Object.keys(clips).length?new THREE.AnimationMixer(fbx):null, clips, materials };
 }
 
 /**
@@ -601,6 +722,7 @@ export async function loadDrDoomModel(castShadows: boolean): Promise<BossModelBu
   if (fbx.animations && fbx.animations.length > 0) {
     clips.idle = stripRootHorizontalMotion(fbx.animations[0]);
   }
+  await addPolishClips(fbx,clips,{run:'run',hit:'hit',defeat:'defeat',cast:'cast',area:'area',block:'block'},true);
   const model = normalizeCharacterModel(fbx, 2.38, Math.PI);
   const mixer = Object.keys(clips).length > 0 ? new THREE.AnimationMixer(fbx) : null;
   return { model, mixer, clips, materials };
@@ -938,6 +1060,7 @@ export interface NpcTemplateItem {
   clips: THREE.AnimationClip[];
   walkClip?: THREE.AnimationClip;
   idleClip?: THREE.AnimationClip;
+  runClip?: THREE.AnimationClip;
 }
 
 export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplateItem[]> {
@@ -975,11 +1098,13 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
       let idle=animations.find(c=>/idle|stand/i.test(c.name)&&c.duration>0);
       if(!walk){const clip=await shared('walk');if(clip)walk=retargetClipToRig(clip,scene)??undefined;}
       if(!idle){const clip=await shared('idle');if(clip)idle=retargetClipToRig(clip,scene)??undefined;}
+      const run=animations.find(c=>/run|sprint|jog/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name)&&c.duration>0)??await polishClip('run',scene);
       out.push({
         kind:s.kind,group:normalizeCharacterModel(scene,1.78,Math.PI),
         clips:animations.map(stripRootHorizontalMotion),
         walkClip:walk?stripRootHorizontalMotion(walk):undefined,
-        idleClip:idle?stripRootHorizontalMotion(idle):undefined
+        idleClip:idle?stripRootHorizontalMotion(idle):undefined,
+        runClip:run?stripRootHorizontalMotion(run):undefined
       });
     } catch {
       // Non-fatal fallback
@@ -996,7 +1121,8 @@ export async function loadMissionCivilian(castShadows:boolean):Promise<NpcTempla
  if(!meshCount(scene))throw Error('Mission citizen mesh is empty');
  scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=castShadows;o.receiveShadow=true;o.frustumCulled=!(o instanceof THREE.SkinnedMesh);}});
  const clips=animations.map(stripRootHorizontalMotion);
- return {kind:'citizen',group:normalizeCharacterModel(scene,1.78,Math.PI),clips,
+ const run=clips.find(c=>/run|sprint|jog/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name))??await polishClip('run',scene);
+ return {kind:'citizen',group:normalizeCharacterModel(scene,1.78,Math.PI),clips,runClip:run?stripRootHorizontalMotion(run):undefined,
   walkClip:clips.find(c=>/walk|locomotion/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name)&&c.duration>0),
   idleClip:clips.find(c=>/idle|stand/i.test(c.name)&&c.duration>0)};
 }
@@ -1049,6 +1175,7 @@ export async function loadMeshyEnemyTemplate(kind:'tactical'|'quilted'|'brawler'
     }
     if(tracks.length>=8)clips[key]=new THREE.AnimationClip(key,source.duration,tracks);
   }
+  await addPolishClips(template,clips,kind==='brawler'?{hit:'hit',melee:'melee'}:{cover:'cover',coverWalk:'coverWalk',hit:'hit',melee:'melee'});
   if(!clips.idle||!clips.walk||!clips.aim)throw new Error(kind+' incomplete animation binding');
   return {template,clips,cloneInstance:()=>{
     const group=SkeletonUtils.clone(template) as THREE.Group;
