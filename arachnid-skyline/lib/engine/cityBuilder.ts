@@ -7,6 +7,7 @@ import { seededRandom } from '../game/math';
 import { buildManhattanLandmarks } from './manhattanLandmarks';
 import {
   loadNpcTemplates,
+  loadCityBackdrop,
   loadRealNycCity,
   loadVehicleTemplates,
   type RealNycCityBundle,
@@ -35,6 +36,7 @@ export interface CitySceneHandle {
   waterMesh: THREE.Mesh;
   setWeatherMode: (mode: WeatherMode) => void;
   updateDynamicCity: (dt: number, elapsed: number, focusPos?: Vec3) => void;
+  getAssetStatus: () => { city: string; collisionMatches: number; vehicles: number; pedestrians: number; skyline: string };
   dispose: () => void;
 }
 
@@ -656,7 +658,7 @@ export function buildCityScene(
     // Arc around North, West, and East horizon (keep South harbor open water!)
     const t = i / (skylineCount - 1);
     const angle = -Math.PI * 0.08 - t * Math.PI * 1.15;
-    const dist = 245 + (i % 3) * 44;
+    const dist = 345 + (i % 3) * 44;
     const sx = Math.cos(angle) * dist;
     const sz = Math.sin(angle) * dist - 20;
     const sh = 46 + ((i * 37) % 115);
@@ -670,10 +672,10 @@ export function buildCityScene(
   }
   skylineInst.instanceMatrix.needsUpdate = true;
   skylineInst.computeBoundingSphere();
-  root.add(skylineInst);
+  outerRoot.add(skylineInst);
 
   // Build Iconic PlayStation Manhattan Landmarks (Avengers Tower, Oscorp Tower, Crosswalks, Subways, Steam Vents!)
-  const landmarks = buildManhattanLandmarks(root, city);
+  const landmarks = buildManhattanLandmarks(outerRoot, city);
 
   // --- 9. MOVING STREET TRAFFIC (Aligned to Real NYC Manhattan Avenues & Cross-Streets!) ---
   const cars: TrafficCar[] = [];
@@ -749,7 +751,7 @@ export function buildCityScene(
     carBodyInst.setColorAt(idx, carColor);
   });
   if (carBodyInst.instanceColor) carBodyInst.instanceColor.needsUpdate = true;
-  root.add(carBodyInst, carCabinInst, carHeadInst, carTailInst);
+  outerRoot.add(carBodyInst, carCabinInst, carHeadInst, carTailInst);
 
   // --- 9B. MIDTOWN NEON SKYSCRAPER BILLBOARDS (Times-Square Style Visual Depth!) ---
   const billboardMatA = trackMat(
@@ -934,11 +936,13 @@ export function buildCityScene(
     pedInst.setColorAt(idx, carColor);
   });
   if (pedInst.instanceColor) pedInst.instanceColor.needsUpdate = true;
-  root.add(pedInst);
+  outerRoot.add(pedInst);
 
   // --- 11. REAL 3D NYC MANHATTAN CITY + 100% REAL 3D VEHICLES & RIGGED NYPD / CITIZEN NPCs ---
   const realCarMap = new Map<number, { mesh: THREE.Object3D; sirenRed?: THREE.Mesh; sirenBlue?: THREE.Mesh }>();
-  const realPedMap = new Map<number, THREE.Object3D>();
+  const realPedMap = new Map<number, { holder: THREE.Object3D; joints: { bone: THREE.Object3D; rest: THREE.Quaternion; kind: string }[] }>();
+  let skylineState = 'loading';
+  let cityState = 'loading';
   const realAssetsGroup = new THREE.Group();
   outerRoot.add(realAssetsGroup);
   let disposed = false;
@@ -948,14 +952,21 @@ export function buildCityScene(
     .then((bundle) => {
       if (disposed) return;
       realNycBundle = bundle;
+      cityState = 'manhattan';
       realCityGroup.add(bundle.scene);
       // Hide procedural fallback city boxes completely so 100% of Manhattan is the user's real 3D NYC model!
       root.visible = false;
       applyWeatherToRealNyc(activeWeather);
     })
     .catch(() => {
-      // Procedural fallback remains visible seamlessly if network fails
+      cityState = 'fallback';
     });
+  loadCityBackdrop().then(group => {
+    if (disposed) return;
+    outerRoot.add(group);
+    skylineState = 'provided-fbx';
+    // Keep the remaining horizon silhouette for side views.
+  }).catch(() => { skylineState = 'fallback'; });
 
   // Replace 100% of street traffic with real 3D GLB vehicles (NYPD Crown Vic, NYC Yellow Taxi, Sport Sedan, Muscle Coupe, SUV, Retro Car!)
   loadVehicleTemplates(castShadows).then((vehicleSet) => {
@@ -1021,7 +1032,14 @@ export function buildCityScene(
       const clone = SkeletonUtils.clone(tpl.group);
       holder.add(clone);
       realAssetsGroup.add(holder);
-      realPedMap.set(pedIdx, holder);
+      const joints: { bone: THREE.Object3D; rest: THREE.Quaternion; kind: string }[] = [];
+      clone.traverse(bone => {
+        if (bone.type !== 'Bone') return;
+        const name = bone.name.toLowerCase().replace(/[^a-z]/g, '');
+        const kind = ['leftupleg', 'rightupleg', 'leftleg', 'rightleg', 'leftarm', 'rightarm'].find(k => name.endsWith(k));
+        if (kind) joints.push({ bone, rest: bone.quaternion.clone(), kind });
+      });
+      realPedMap.set(pedIdx, { holder, joints });
     });
     pedInst.visible = false;
   });
@@ -1032,6 +1050,8 @@ export function buildCityScene(
   const _scale = new THREE.Vector3();
   const _zeroScale = new THREE.Vector3(0, 0, 0);
   const _yAxis = new THREE.Vector3(0, 1, 0);
+  const _xAxis = new THREE.Vector3(1, 0, 0);
+  const _gaitQuat = new THREE.Quaternion();
 
   const updateDynamicCity = (dt: number, elapsed: number, focusPos?: Vec3) => {
     // Update moving street traffic + real 3D vehicles + headlights & taillights
@@ -1142,9 +1162,17 @@ export function buildCityScene(
 
       const realPed = realPedMap.get(i);
       if (realPed) {
-        realPed.position.set(p.x, 0.16 + bob, p.z);
-        realPed.rotation.y = p.dir > 0 ? 0 : Math.PI;
-        realPed.rotation.z = Math.sin(elapsed * 5.2 + p.phase) * 0.04;
+        realPed.holder.position.set(p.x, 0.04 + bob * 0.5, p.z);
+        realPed.holder.rotation.y = p.dir > 0 ? 0 : Math.PI;
+        const phase = elapsed * p.speed * 4.1 + p.phase;
+        const stride = Math.sin(phase);
+        for (const joint of realPed.joints) {
+          const sign = joint.kind.startsWith('left') ? 1 : -1;
+          const angle = joint.kind.endsWith('upleg') ? sign * stride * 0.38
+            : joint.kind.endsWith('leg') ? Math.max(0, -sign * stride) * 0.48
+            : -sign * stride * 0.22;
+          joint.bone.quaternion.copy(joint.rest).multiply(_gaitQuat.setFromAxisAngle(_xAxis, angle));
+        }
         continue;
       }
 
@@ -1167,6 +1195,7 @@ export function buildCityScene(
     waterMesh,
     setWeatherMode,
     updateDynamicCity,
+    getAssetStatus: () => ({ city: cityState, collisionMatches: realNycBundle?.collisionMatches ?? 0, vehicles: realCarMap.size, pedestrians: realPedMap.size, skyline: skylineState }),
     dispose: () => {
       disposed = true;
       landmarks.dispose();

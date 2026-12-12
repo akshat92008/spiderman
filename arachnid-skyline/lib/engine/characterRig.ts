@@ -9,6 +9,7 @@ import {
   loadHulkbusterHeroModel,
   loadSpiderManAssets,
   loadSpiderManSuitModel,
+  compatibleSuitClip,
   type BossModelBundle,
   type SpiderManAssetBundle,
   type SpiderSuitModelBundle,
@@ -504,7 +505,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
 
   const getActiveSuitRig = (): LoadedSuitRig | null => {
     if (activeHeroId !== 'spiderman' || customModelGroup) return null;
-    return suitRigs[activeSuitId] ?? null;
+    const rig = suitRigs[activeSuitId];
+    return rig?.actions.stand && rig.actions.run ? rig : null;
   };
 
   const syncActiveHeroVisibility = () => {
@@ -519,7 +521,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     for (const key of Object.keys(suitRigs) as SuitId[]) {
       const rig = suitRigs[key];
       if (rig) {
-        rig.bundle.model.visible = isSpider && !customModelGroup && key === activeSuitId;
+        rig.bundle.model.visible = isSpider && !customModelGroup && rig === activeSuitRig;
       }
     }
     if (spiderAsset) {
@@ -552,7 +554,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         const actions: Record<string, THREE.AnimationAction> = {};
         if (spiderAsset) {
           for (const [clipName, clip] of Object.entries(spiderAsset.clips)) {
-            actions[clipName] = mixer.clipAction(clip);
+            const compatible = compatibleSuitClip(clip, bundle.model);
+            if (compatible) actions[clipName] = mixer.clipAction(compatible);
           }
         }
         let currentClip = '';
@@ -628,9 +631,11 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     }
     for (const rig of Object.values(suitRigs)) {
       if (rig) {
-        rig.actions[name] = rig.mixer.clipAction(clip);
+        const compatible = compatibleSuitClip(clip, rig.bundle.model);
+        if (compatible) rig.actions[name] = rig.mixer.clipAction(compatible);
       }
     }
+    syncActiveHeroVisibility();
   })
     .then((bundle) => {
       if (disposed) return;
@@ -640,7 +645,9 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         spiderActions[key] = spiderMixer.clipAction(clip);
         for (const rig of Object.values(suitRigs)) {
           if (rig && !rig.actions[key]) {
-            rig.actions[key] = rig.mixer.clipAction(clip);
+            const compatible = compatibleSuitClip(clip, rig.bundle.model);
+            if (!compatible) continue;
+            rig.actions[key] = rig.mixer.clipAction(compatible);
             if (key === 'stand' && !rig.currentClip) {
               rig.actions[key].play();
               rig.currentClip = 'stand';
@@ -1440,7 +1447,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         ? 'The Hulk (Marvel Rivals 3D · 11 Anims)'
         : activeHeroId === 'hulkbuster'
         ? 'Hulkbuster Mark 44 (Veronica PBR 3D)'
-        : suitRigs[activeSuitId]
+        : getActiveSuitRig()
         ? `Spider-Man ${getSuitMeta(activeSuitId).name} (3D FBX + 17 Clips)`
         : spiderAsset
         ? 'Spider-Man Stark Enhanced (FBX + 17 Combat Clips)'

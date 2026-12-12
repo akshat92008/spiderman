@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { SuitId } from '../game/types';
-import { NYC_GLB_OFFSET_X, NYC_GLB_OFFSET_Z } from '../game/nycBuildingsData';
+import { NYC_GLB_OFFSET_X, NYC_GLB_OFFSET_Z, NYC_REAL_BUILDINGS } from '../game/nycBuildingsData';
 
 // 1x1 neutral white PNG data URI so broken embedded FBX Windows paths never trigger 404 console errors
 const TRANSPARENT_PIXEL =
@@ -97,7 +97,7 @@ function stripRootHorizontalMotion(clip: THREE.AnimationClip): THREE.AnimationCl
   for (const track of cloned.tracks) {
     if (
       track.name.endsWith('.position') &&
-      /hips|root|pelvis|mixamorig/i.test(track.name)
+      /hips|root|pelvis/i.test(track.name)
     ) {
       const vals = track.values;
       if (vals.length >= 3) {
@@ -111,6 +111,27 @@ function stripRootHorizontalMotion(clip: THREE.AnimationClip): THREE.AnimationCl
     }
   }
   return cloned;
+}
+
+// Reject incompatible clips instead of displaying a static, unanimated suit.
+export function compatibleSuitClip(clip: THREE.AnimationClip, model: THREE.Object3D): THREE.AnimationClip | null {
+  const tracks: THREE.KeyframeTrack[] = [];
+  const canonical = (name: string) => name.toLowerCase().replace(/^mixamorig[:_]?/, '').replace(/[^a-z0-9]/g, '');
+  const bones = new Map<string, THREE.Object3D>();
+  model.traverse(obj => { if (obj.type === 'Bone') bones.set(canonical(obj.name), obj); });
+  let rotationTracks = 0;
+  for (const original of clip.tracks) {
+    const parsed = THREE.PropertyBinding.parseTrackName(original.name);
+    const source = parsed.nodeName || '';
+    const exact = THREE.PropertyBinding.findNode(model, source);
+    const node = exact?.type === 'Bone' ? exact : bones.get(canonical(source));
+    if (!node || parsed.propertyName !== 'quaternion') continue;
+    const track = original.clone();
+    track.name = node.name + '.quaternion';
+    tracks.push(track);
+    rotationTracks++;
+  }
+  return rotationTracks >= 12 ? new THREE.AnimationClip(clip.name, clip.duration, tracks) : null;
 }
 
 export interface SpiderManAssetBundle {
@@ -533,6 +554,7 @@ export interface RealNycCityBundle {
   scene: THREE.Group;
   roadMaterials: THREE.MeshStandardMaterial[];
   buildingMaterials: THREE.MeshStandardMaterial[];
+  collisionMatches: number;
 }
 
 /**
@@ -542,6 +564,22 @@ export interface RealNycCityBundle {
 export async function loadRealNycCity(castShadows: boolean): Promise<RealNycCityBundle> {
   const { scene } = await loadGltfAsync('/models/city/nyc_manhattan.glb');
   scene.position.set(NYC_GLB_OFFSET_X, 0, NYC_GLB_OFFSET_Z);
+  scene.updateMatrixWorld(true);
+  let collisionMatches = 0;
+  const actual = new THREE.Box3();
+  for (const [id, minX, maxX, minY, maxY, minZ, maxZ] of NYC_REAL_BUILDINGS) {
+    const node = scene.getObjectByName('CITY_Bldg_' + id);
+    if (!node) continue;
+    actual.setFromObject(node, true);
+    if (!actual.isEmpty() && Math.max(
+      Math.abs(actual.min.x - minX), Math.abs(actual.max.x - maxX),
+      Math.abs(actual.min.y - minY), Math.abs(actual.max.y - maxY),
+      Math.abs(actual.min.z - minZ), Math.abs(actual.max.z - maxZ)
+    ) <= 3) collisionMatches++;
+  }
+  if (collisionMatches !== NYC_REAL_BUILDINGS.length) {
+    console.warn('Manhattan collision alignment:', collisionMatches, '/', NYC_REAL_BUILDINGS.length);
+  }
 
   const roadMaterials: THREE.MeshStandardMaterial[] = [];
   const buildingMaterials: THREE.MeshStandardMaterial[] = [];
@@ -576,7 +614,33 @@ export async function loadRealNycCity(castShadows: boolean): Promise<RealNycCity
     }
   });
 
-  return { scene, roadMaterials, buildingMaterials };
+  return { scene, roadMaterials, buildingMaterials, collisionMatches };
+}
+
+// The additional supplied city FBX is a distant backdrop, outside the playable AABB grid.
+export async function loadCityBackdrop(): Promise<THREE.Group> {
+  const raw = await loadFbxAsync('/models/city/nyc_skyline.fbx');
+  const group = new THREE.Group();
+  group.add(raw);
+  const bounds = new THREE.Box3().setFromObject(raw);
+  const size = bounds.getSize(new THREE.Vector3());
+  if (!Number.isFinite(size.x + size.y + size.z) || Math.max(size.x, size.z) < 0.001) throw new Error('Invalid skyline extent');
+  raw.scale.multiplyScalar(260 / Math.max(size.x, size.z));
+  raw.updateMatrixWorld(true);
+  const scaled = new THREE.Box3().setFromObject(raw);
+  const center = scaled.getCenter(new THREE.Vector3());
+  raw.position.x -= center.x;
+  raw.position.z -= center.z;
+  raw.position.y -= scaled.min.y;
+  group.position.set(0, 0, -430);
+  group.traverse(obj => {
+    if (obj instanceof THREE.Mesh) {
+      obj.castShadow = false;
+      obj.receiveShadow = false;
+      obj.frustumCulled = true;
+    }
+  });
+  return group;
 }
 
 export interface SpiderSuitModelBundle {

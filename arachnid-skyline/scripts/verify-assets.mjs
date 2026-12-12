@@ -33,3 +33,16 @@ for (const ref of refs) {
 }
 console.log('Checked ' + refs.size + ' literal runtime asset references');
 if (failures.length) { console.error(failures.join('\n')); process.exitCode = 1; }
+
+
+// The playable city is the optimized source of truth for the collision grid.
+const cityBytes = await readFile(join(root, 'public/models/city/nyc_manhattan.glb'));
+const cityJson = JSON.parse(cityBytes.toString('utf8', 20, 20 + cityBytes.readUInt32LE(12)));
+const data = await readFile(join(root, 'lib/game/nycBuildingsData.ts'), 'utf8');
+const expected = [...data.matchAll(/\[\s*"([^"]+)",/g)].map(m => 'CITY_Bldg_' + m[1]);
+const names = new Set(cityJson.nodes.map(n => n.name));
+const missing = expected.filter(n => !names.has(n));
+if (expected.length !== 81 || missing.length) {
+  console.error('City/collision mismatch: ', missing);
+  process.exitCode = 1;
+} else console.log('All 81 Manhattan collision building names match the supplied GLB');

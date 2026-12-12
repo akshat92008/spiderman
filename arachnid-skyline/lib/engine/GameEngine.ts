@@ -1156,6 +1156,17 @@ export class GameEngine {
     }
 
     this.renderScene();
+    const assets = this.cityScene.getAssetStatus();
+    const data = this.renderer.domElement.dataset;
+    data.city = assets.city;
+    data.cityBuildings = String(assets.collisionMatches);
+    data.vehicles = String(assets.vehicles);
+    data.pedestrians = String(assets.pedestrians);
+    data.skyline = assets.skyline;
+    data.heroModel = this.heroRig.getCustomModelName() || '';
+    data.chapter = String(this.combatWorld.mission.chapter);
+    data.boss = this.combatWorld.boss.active ? this.combatWorld.boss.kind : '';
+    data.bossReady = this.combatWorld.boss.active && this.actorsMgr.isBossModelReady(this.combatWorld.boss.kind) ? 'true' : 'false';
 
     if (this.isSoftwareGl) {
       this.afterDraw(this.tick);
