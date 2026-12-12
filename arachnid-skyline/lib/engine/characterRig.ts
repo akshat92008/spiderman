@@ -622,6 +622,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
           hulkbusterAsset = bundle;
           bodyPivot.add(bundle.model);
           syncActiveHeroVisibility();
+          document.documentElement.dataset.assetHulkbuster='ready';
+          document.documentElement.dataset.assetHulkbusterMeshes=String(meshCount(bundle.model));
         })
         .catch(() => {
           hulkbusterLoading = false;

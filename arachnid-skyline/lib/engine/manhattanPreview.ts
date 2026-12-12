@@ -28,7 +28,8 @@ function appendFootprint(b:BuildingAABB,walls:MeshData,roofs:MeshData){
     const len=Math.hypot(bx-ax,bz-az);if(len<.01)continue;
     const n=edgeNormal(ax,az,bx,bz,rings);
     const a=[ax,b.minY,az],c=[bx,b.maxY,bz],d=[ax,b.maxY,az],e=[bx,b.minY,bz];
-    const u=len/12,v=(b.maxY-b.minY)/12;
+    const span=b.style==='glass_tower'?[20,37.2]:b.style==='art_deco'?[21.6,32]:[15,25.6];
+    const u=len/span[0],v=(b.maxY-b.minY)/span[1];
     // Orient the vertical quad toward the real exterior (including courtyard walls).
     if((bz-az)*n.x-(bx-ax)*n.z>0){
       triangle(walls,a,c,e,[0,0],[u,v],[u,0]);triangle(walls,a,d,c,[0,0],[0,v],[u,v]);
@@ -62,15 +63,20 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const trunkMat=new THREE.MeshStandardMaterial({color:0x685541,roughness:.95});
   const canopyMat=new THREE.MeshStandardMaterial({color:0x587447,roughness:.95});
   const treeTransform=new THREE.Object3D();
-  const floorMat=new THREE.MeshStandardMaterial({color:0x999b98,map:textures.nycSidewalkDiffuse,roughness:.9});
-  const roadMat=new THREE.MeshStandardMaterial({color:0x34383d,roughness:.93,side:THREE.DoubleSide});
+  // Geographic geometry has meter-based UVs, not the legacy grid's normalized UVs.
+  const ownedTextures:THREE.Texture[]=[];
+  const normalized=(source:THREE.Texture)=>{const t=source.clone();t.repeat.set(1,1);t.needsUpdate=true;ownedTextures.push(t);return t;};
+  const streetTextureLoader=new THREE.TextureLoader();
+  const surface=(name:string,color:boolean)=>{const t=streetTextureLoader.load('/textures/nyc/'+name+'.jpg');t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=4;ownedTextures.push(t);return t;};
+  const floorMat=new THREE.MeshStandardMaterial({color:0xd4d3ce,map:surface('sidewalk_d',true),roughness:.94});
+  const roadMat=new THREE.MeshStandardMaterial({color:0xbabfc2,map:surface('asphalt_d',true),normalMap:surface('asphalt_n',false),normalScale:new THREE.Vector2(.55,.55),roughness:.91,side:THREE.DoubleSide});
   const stripeMat=new THREE.MeshStandardMaterial({color:0xd3c9a5,roughness:.9,side:THREE.DoubleSide});
   const parkMat=new THREE.MeshStandardMaterial({color:0x566b3f,roughness:1,side:THREE.DoubleSide});
-  const roofMat=new THREE.MeshStandardMaterial({color:0x7b807e,map:textures.rooftopSurface,roughness:.8,side:THREE.DoubleSide});
+  const roofMat=new THREE.MeshStandardMaterial({color:0x7b807e,map:normalized(textures.rooftopSurface),roughness:.8,side:THREE.DoubleSide});
   const facades=[
-    new THREE.MeshStandardMaterial({color:0xc2c4c5,map:textures.glassFacade,roughness:.45,metalness:.25,side:THREE.DoubleSide}),
-    new THREE.MeshStandardMaterial({color:0xd2c6b5,map:textures.artDecoFacade,roughness:.8,side:THREE.DoubleSide}),
-    new THREE.MeshStandardMaterial({color:0xbaa193,map:textures.brickFacade,roughness:.85,side:THREE.DoubleSide})
+    new THREE.MeshStandardMaterial({color:0xc2c4c5,map:normalized(textures.glassFacade),roughness:.45,metalness:.25,side:THREE.DoubleSide}),
+    new THREE.MeshStandardMaterial({color:0xd2c6b5,map:normalized(textures.artDecoFacade),roughness:.8,side:THREE.DoubleSide}),
+    new THREE.MeshStandardMaterial({color:0xbaa193,map:normalized(textures.brickFacade),roughness:.85,side:THREE.DoubleSide})
   ];
   const baseGeo=new THREE.PlaneGeometry(40000,40000);
   const baseMat=new THREE.MeshStandardMaterial({color:0x314c5b,roughness:.8});
@@ -157,7 +163,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     const step=8;
     function landTri(a:number[],b:number[],c:number[]){
       if(!land((a[0]+b[0]+c[0])/3,(a[1]+b[1]+c[1])/3))return;
-      for(const [x,z] of [a,b,c]){groundVerts.push(x,ground(x,z),z);groundUV.push(x/12,z/12);}
+      for(const [x,z] of [a,b,c]){groundVerts.push(x,ground(x,z),z);groundUV.push(x/2.5,z/2.5);}
     }
     for(let x=ox;x<ox+256;x+=step)for(let z=oz;z<oz+256;z+=step){
       landTri([x,z],[x,z+step],[x+step,z]);landTri([x+step,z],[x,z+step],[x+step,z+step]);
@@ -196,7 +202,8 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
         if(half>=3&&/^(primary|secondary|tertiary|residential|unclassified)$/.test(road.c))for(let k=1;k+2<len;k+=7){ribbon(stripeVerts,ax+dx*k/len,az+dz*k/len,ax+dx*(k+2)/len,az+dz*(k+2)/len,.075,.085);}
       }
     }
-    mesh({positions:roadVerts,uvs:[]},roadMat,false);mesh({positions:stripeVerts,uvs:[]},stripeMat,false);
+    const roadUV:number[]=[];for(let i=0;i<roadVerts.length;i+=3)roadUV.push(roadVerts[i]/3,roadVerts[i+2]/3);
+    mesh({positions:roadVerts,uvs:roadUV},roadMat,false);mesh({positions:stripeVerts,uvs:[]},stripeMat,false);
     const parks:number[]=[];
     for(const [kind,verts] of Object.entries(tile.areas??{})){
       if(!/park|grass|forest|garden|green|recreation/i.test(kind))continue;
@@ -262,6 +269,6 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   return {root,waterMesh,readyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
     disposed=true;controller.abort();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);
     regions.clear();pending.clear();trunkGeo.dispose();canopyGeo.dispose();baseGeo.dispose();
-    [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,canopyMat,...facades].forEach(m=>m.dispose());
+    [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,canopyMat,...facades].forEach(m=>m.dispose());ownedTextures.forEach(t=>t.dispose());
   }};
 }

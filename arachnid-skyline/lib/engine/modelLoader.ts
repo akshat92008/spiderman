@@ -1017,3 +1017,12 @@ export async function loadMeshyEnemyTemplate(kind:'tactical'|'quilted'|'brawler'
     return {group,materials};
   }};
 }
+
+/** Exact Blender-exported modular kit. Keep original transforms and materials for future level assembly. */
+export async function loadSewerKit(castShadows=true):Promise<THREE.Group>{
+  const {scene}=await loadGltfAsync('/models/environments/sewer.glb');
+  if(meshCount(scene)<53)throw Error('Supplied sewer kit is incomplete');
+  scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=castShadows;o.receiveShadow=true;}});
+  scene.name='Supplied modular sewer kit';
+  return scene;
+}

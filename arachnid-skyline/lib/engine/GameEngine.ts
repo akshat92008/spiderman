@@ -309,7 +309,7 @@ export class GameEngine {
     // --- Build Midtown Harbor District, Hero, Enemies, Dual Bosses & VFX ---
     this.textures = createProceduralTextures(Math.min(4, this.renderer.capabilities.getMaxAnisotropy()));
     const mapParams=new URLSearchParams(window.location.search);
-    const manhattan=mapParams.get('map')==='manhattan';
+    const manhattan=mapParams.get('map')!=='legacy';
     this.city = manhattan ? createManhattanPreviewLayout() : generateCityLayout();
     if (manhattan){
       this.mode='freeswing';
@@ -1194,6 +1194,8 @@ export class GameEngine {
       document.documentElement.dataset.nycPlayerClearance=(p.y-ground(p.x,p.z)).toFixed(3);
       document.documentElement.dataset.nycRenderedFrames=String(++this.mapRenderedFrames);
       document.documentElement.dataset.nycPosition=JSON.stringify(p);
+      document.documentElement.dataset.nycHero=this.player.activeHero;
+      document.documentElement.dataset.nycBoss=this.combatWorld.boss.active?this.combatWorld.boss.kind:'none';
     }
 
     if (this.isSoftwareGl) {
@@ -1533,6 +1535,12 @@ export class GameEngine {
   }
 
   private updateTitleCamera(dt: number): void {
+    if(this.city.mapKind==='manhattan-preview'){
+      const p=this.player.position;const ground=this.city.groundHeightAt;
+      if(ground){p.y=ground(p.x,p.z);this.player.groundY=p.y;}
+      this.camPos.set(p.x-4,p.y+5,p.z+8);this.camLook.set(p.x,p.y+2,p.z);
+      this.camera.position.copy(this.camPos);this.camera.lookAt(this.camLook);return;
+    }
     const sway = Math.sin(this.elapsed * 0.28);
     const tx = 14.8 + sway * 1.1;
     const ty = 45.7 + Math.sin(this.elapsed * 0.45) * 0.2;

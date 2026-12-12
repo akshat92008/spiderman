@@ -1,0 +1,12 @@
+{
+  "source": "models/environments/sewer modular.blend",
+  "source_sha256": "ade5740d05adaf500b40f6ed5de1944d92cf3e8de3cf5ba3bf38d145ea8dd1c9",
+  "output": "sewer.glb",
+  "output_sha256": "cb92174effd5a36e05d04e7bb28329bb237af2b15b983578bcc41554eeaeffcc",
+  "bytes": 31189672,
+  "meshes": 53,
+  "primitives": 67,
+  "materials": 6,
+  "images": 17,
+  "blender": "5.0.1"
+}

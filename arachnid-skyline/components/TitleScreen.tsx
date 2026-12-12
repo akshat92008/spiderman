@@ -7,6 +7,7 @@ import { formatKeyCode } from '@/lib/game/storage';
 
 interface TitleScreenProps {
   bestScore: number;
+  legacyMap?:boolean;
   bindings: KeyBindings;
   onStart: (mode: GameMode) => void;
   onOpenControls: () => void;
@@ -14,6 +15,7 @@ interface TitleScreenProps {
 
 export default function TitleScreen({
   bestScore,
+  legacyMap=false,
   bindings,
   onStart,
   onOpenControls,
@@ -156,10 +158,8 @@ export default function TitleScreen({
             <Compass className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
           </button>
 
-          <a href="?map=manhattan&amp;autostart=1&amp;mode=campaign" className="flex items-center justify-between px-6 py-2.5 bg-[#11192a]/90 hover:bg-[#1a263e] text-slate-100 border border-slate-600/70 font-sans text-sm font-semibold tracking-wide"><span>NYC campaign (experimental)</span><Play className="w-4 h-4 text-sky-400" aria-hidden="true" /></a>
-          <a href="?map=manhattan&amp;autostart=1&amp;mode=freeswing" className="flex items-center justify-between px-6 py-2.5 bg-[#11192a]/90 hover:bg-[#1a263e] text-slate-100 border border-slate-600/70 font-sans text-sm font-semibold tracking-wide">
-            <span>Explore real NYC (preview)</span>
-            <Compass className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
+          <a href={legacyMap?'/?map=manhattan':'/?map=legacy'} className="text-sm text-slate-300 underline underline-offset-4 hover:text-white">
+            {legacyMap?'Return to geographic NYC':'Original Midtown campaign (fallback)'}
           </a>
           <button
             type="button"

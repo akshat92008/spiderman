@@ -26,7 +26,7 @@ async function waitForHealthyNYCFrame(){
   console.log('NYC CAMERA VERIFIED',await page.evaluate(()=>({cameraClearance:document.documentElement.dataset.nycCameraClearance,playerClearance:document.documentElement.dataset.nycPlayerClearance,frames:document.documentElement.dataset.nycRenderedFrames})));
 }
 try {
-  await page.goto(base + '/?autostart=1&chapter=1', { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.goto(base + '/?map=legacy&autostart=1&chapter=1', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForSelector('[data-testid="game-canvas"]', { timeout: 90000 });
   await page.waitForFunction(() => ['city', 'hero', 'gangster', 'empire'].every(k => ['ready','error'].includes(document.documentElement.getAttribute('data-asset-' + k) || '')), { timeout: 180000 }).catch(e => console.log('Asset wait:', String(e)));
   state = await page.evaluate(() => Object.fromEntries(['city', 'hero', 'gangster', 'empire', 'armed-enemy'].map(k => [k, { status: document.documentElement.getAttribute('data-asset-' + k), detail: document.documentElement.getAttribute('data-asset-' + k + '-detail') }])));
@@ -103,7 +103,7 @@ try {
   try{await page.waitForFunction(p=>{const q=JSON.parse(document.documentElement.dataset.nycPosition||'null');return q&&Math.hypot(q.x-p.x,q.z-p.z)>1;},before,{timeout:30000});}finally{await page.keyboard.up('KeyW');}
   await waitForHealthyNYCFrame();
   await page.screenshot({path:'asset-verification/nyc-traversal.png',timeout:60000});
-  await page.goto(base+'/?map=manhattan&autostart=1&mode=campaign',{waitUntil:'domcontentloaded',timeout:60000});
+  await page.goto(base+'/?autostart=1&mode=campaign',{waitUntil:'domcontentloaded',timeout:60000});
   await page.waitForFunction(()=>document.documentElement.dataset.manhattanCampaign==='ready',{timeout:150000});
   await waitForHealthyNYCFrame();
   await page.screenshot({path:'asset-verification/nyc-campaign.png',timeout:60000});
@@ -116,6 +116,14 @@ try {
   await waitForHealthyNYCFrame();
   console.log('NYC ORIGINAL EMPIRE AND WAREHOUSE MOUNTED');
   await page.screenshot({path:'asset-verification/nyc-empire.png',timeout:60000});
+  await page.goto(base+'/?map=manhattan&autostart=1&chapter=6&skipintro=1',{waitUntil:'domcontentloaded',timeout:60000});
+  await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycHero==='hulkbuster'&&d.nycBoss==='hulk'&&d.assetHulkbuster==='ready'&&Number(d.assetHulkbusterMeshes)>0;},{timeout:180000});
+  await waitForHealthyNYCFrame();
+  await page.screenshot({path:'asset-verification/hulkbuster-vs-hulk.png',timeout:60000});
+  await page.goto(base+'/asset-lab/sewer',{waitUntil:'domcontentloaded',timeout:60000});
+  await page.waitForFunction(()=>document.documentElement.dataset.sewerKit==='ready',{timeout:120000});
+  await page.screenshot({path:'asset-verification/sewer-kit.png',timeout:60000});
+  console.log('NYC HULKBUSTER SHOWDOWN AND SEWER KIT VERIFIED');
 } finally {
   await writeFile('asset-verification/diagnostics.json', JSON.stringify({ state, media, diagnostics }, null, 2));
   await browser.close();
