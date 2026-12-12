@@ -42,3 +42,6 @@ for (const suit of ["advanced_suit","iron_spider","symbiote_suit"]) {
     if (info.size < 1000) throw new Error('Missing suit asset: '+file);
   }
 }
+
+// Hydrate the pinned source snapshot; the checked-in Midtown subset remains a fallback.
+await import('./prepare-manhattan.mjs');

@@ -163,6 +163,8 @@ export type BuildingStyle =
 
 export interface BuildingAABB {
   id: string;
+  /** Optional world-space footprint rings, flat x/z pairs: outer followed by holes. */
+  footprint?: number[][];
   x: number; // center X
   z: number; // center Z
   width: number; // full X extent

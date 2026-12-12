@@ -1,5 +1,6 @@
 import { generateCityLayout, type CityLayout } from './cityData';
 import type { BuildingAABB, ZipPoint } from './types';
+import { edgeNormal, footprintContains } from './buildingFootprints';
 
 export const MANHATTAN_TILE_SIZE = 256;
 export const MANHATTAN_MIN_TILE = -4;
@@ -48,9 +49,7 @@ export function createManhattanPreviewLayout(): CityLayout {
   };
 }
 
-// AABB massing intentionally matches the existing physics exactly. Original polygon
-// rings remain in the attributed source files for a later polygon-collision upgrade.
-// Terrain is flattened in this compatibility preview, not in the source database.
+// Real source footprints (including courtyards) use a flattened terrain datum in this preview.
 export function buildingsForTile(tile: TileJson): BuildingAABB[] {
   const result: BuildingAABB[] = [];
   for (let i = 0; i < (tile.buildings?.length ?? 0); i++) {
@@ -68,7 +67,9 @@ export function buildingsForTile(tile: TileJson): BuildingAABB[] {
     const width = maxX - minX, depth = maxZ - minZ;
     if (!(width >= 1 && depth >= 1 && Number.isFinite(maxY))) continue;
     const style: BuildingAABB['style'] = b.a === 1 || maxY >= 100 ? 'glass_tower' : b.a === 10 ? 'art_deco' : 'brick_midrise';
-    result.push({ id: `osm_${tile.x}_${tile.z}_${i}`, x: (minX+maxX)/2, z: (minZ+maxZ)/2,
+    const footprint=b.p.filter(r=>r.length>=6&&r.length%2===0&&r.every(Number.isFinite)).map(r=>r.map((v,k)=>v/10+(k%2===0?tile.x:tile.z)*MANHATTAN_TILE_SIZE));
+    if(!footprint.length)continue;
+    result.push({ footprint,id: `osm_${tile.x}_${tile.z}_${i}`, x: (minX+maxX)/2, z: (minZ+maxZ)/2,
       minX,maxX,minZ,maxZ,minY,maxY,width,depth,height:maxY,style,colorIndex:i%4,
       hasSpire:false,hasHelipad:false,hasWaterTower:false,isClimbable:true,isSwingable:true });
   }
@@ -78,6 +79,19 @@ export function zipPointsForBuildings(buildings: BuildingAABB[]): ZipPoint[] {
   const points: ZipPoint[] = [];
   for (const b of buildings) {
     if (b.maxY < 12 || b.width < 3 || b.depth < 3) continue;
+    if(b.footprint){
+      const ring=b.footprint[0];
+      let count=0;
+      for(let i=0;i<ring.length&&count<6;i+=2){
+        const j=(i+2)%ring.length;
+        if(Math.hypot(ring[j]-ring[i],ring[j+1]-ring[i+1])<2)continue;
+        const n=edgeNormal(ring[i],ring[i+1],ring[j],ring[j+1],b.footprint);
+        const x=(ring[i]+ring[j])/2-n.x*.5,z=(ring[i+1]+ring[j+1])/2-n.z*.5;
+        if(!footprintContains(x,z,b.footprint))continue;
+        points.push({id:`${b.id}_zip_${count++}`,buildingId:b.id,type:'ledge',position:{x,y:b.maxY+.25,z}});
+      }
+      continue;
+    }
     const inset = Math.min(1, b.width / 4, b.depth / 4);
     for (const [i, x, z] of [[0,b.minX+inset,b.minZ+inset],[1,b.maxX-inset,b.minZ+inset],
       [2,b.minX+inset,b.maxZ-inset],[3,b.maxX-inset,b.maxZ-inset]]) {
@@ -93,6 +107,15 @@ export function tilesAround(x: number, z: number, radius: number): string[] {
     for(let tz=Math.max(MANHATTAN_MIN_TILE,cz-radius);tz<=Math.min(MANHATTAN_MAX_TILE,cz+radius);tz++) {
       keys.push([`${tx}_${tz}`,(tx-cx)**2+(tz-cz)**2]);
     }
+  }
+  return keys.sort((a,b)=>a[1]-b[1]).map(k=>k[0]);
+}
+
+export function indexedTilesAround(x:number,z:number,radius:number,known:ReadonlySet<string>):string[]{
+  const cx=Math.floor(x/MANHATTAN_TILE_SIZE),cz=Math.floor(z/MANHATTAN_TILE_SIZE);
+  const keys:[string,number][]=[];
+  for(let tx=cx-radius;tx<=cx+radius;tx++)for(let tz=cz-radius;tz<=cz+radius;tz++){
+    const key=`${tx}_${tz}`;if(known.has(key))keys.push([key,(tx-cx)**2+(tz-cz)**2]);
   }
   return keys.sort((a,b)=>a[1]-b[1]).map(k=>k[0]);
 }

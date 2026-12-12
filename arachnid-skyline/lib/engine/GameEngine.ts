@@ -648,7 +648,7 @@ export class GameEngine {
       world.crimes = [];
       world.crates = [];
       world.mission.title = 'MANHATTAN · TRAVERSAL PREVIEW';
-      world.mission.objective = 'Explore real Midtown street geometry. Campaign missions remain on the original map.';
+      world.mission.objective = 'Explore real NYC street geometry. Campaign missions remain on the original map.';
       world.mission.waypoint = null;
       world.mission.crimesRequired = 0;
     }

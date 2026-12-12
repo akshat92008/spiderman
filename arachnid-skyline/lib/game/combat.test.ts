@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { footprintContains, nearestFootprintEdge, rayFootprint } from './buildingFootprints';
+import { getSupportHeightAt, raycastCity } from './cityData';
 import { buildingsForTile, zipPointsForBuildings, tilesAround, MANHATTAN_SPAWN, createManhattanPreviewLayout, type TileIndex } from './manhattanData';
 import { decodeTileBinary } from './vendor/nycroam/tileBinary';
 import test from 'node:test';
@@ -448,4 +450,34 @@ test('Imported Midtown region binaries contain all 64 indexed tiles and valid co
   assert.equal(tilesAround(0,0,2).length,25);
   assert.equal(tilesAround(-1020,-1020,2).length,9);
   assert.equal(createManhattanPreviewLayout().buildings.length,0);
+});
+
+
+test('Polygon footprints preserve courtyard voids and real wall and roof ray hits', () => {
+  const b=buildingsForTile({v:3,x:0,z:0,buildings:[{h:30,p:[[0,0,100,0,100,100,0,100],[30,30,70,30,70,70,30,70]]}]})[0];
+  assert.ok(b.footprint);
+  assert.equal(footprintContains(1,1,b.footprint),true);
+  assert.equal(footprintContains(5,5,b.footprint),false);
+  assert.equal(getSupportHeightAt(5,5,30,.1,[b]),0);
+  assert.equal(getSupportHeightAt(1,1,30,.1,[b]),30);
+  assert.equal(raycastCity({x:5,y:40,z:5},{x:0,y:-1,z:0},[b],50),null);
+  const hit=rayFootprint({x:5,y:5,z:5},{x:1,y:0,z:0},b,20);
+  assert.ok(hit);assert.ok(Math.abs(hit.distance-2)<.001);
+  assert.ok(hit.normal.x<-.9);
+  assert.ok(nearestFootprintEdge(2,5,b.footprint).inside);
+  assert.ok(zipPointsForBuildings([b]).every(p=>footprintContains(p.position.x,p.position.z,b.footprint!)));
+});
+
+test('Pinned full city manifest covers all 3237 indexed source tiles',()=>{
+  const idx=JSON.parse(readFileSync(new URL('../../manhattan-full-index.json',import.meta.url),'utf8')) as TileIndex;
+  const manifest=JSON.parse(readFileSync(new URL('../../manhattan-source-manifest.json',import.meta.url),'utf8'));
+  assert.equal(idx.tiles.length,3237);assert.equal(Object.keys(idx.regions).length,259);
+  assert.equal(manifest.regions.length,259);
+  const files=new Set(manifest.regions.map((r:{file:string})=>r.file));
+  const keys=new Set<string>();
+  for(const region of Object.values(idx.regions)){
+    assert.ok(files.has(region.f));
+    for(const key of Object.keys(region.t)){assert.ok(!keys.has(key));keys.add(key);}
+  }
+  assert.equal(keys.size,3237);
 });
