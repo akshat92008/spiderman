@@ -258,7 +258,7 @@ export async function loadSpiderManAssets(
   })();
 
   void streamUploadedTraversal(model, (name, clip) => { clips[name] = clip; onClipLoaded?.(name, clip); });
-  void (async()=>{for(const [key,donor] of Object.entries({walk:'walk',sprint:'sprint',importedHit:'hit'})){const clip=await polishClip(donor,model);if(clip&&!clips[key]){clips[key]=clip;onClipLoaded?.(key,clip);}}})();
+  void (async()=>{for(const [key,donor] of Object.entries({walk:'walk',sprint:'sprint',importedHit:'hit',importedJump:'jump',importedLand:'land'})){const clip=await polishClip(donor,model);if(clip&&!clips[key]){clips[key]=clip;onClipLoaded?.(key,clip);}}})();
   return {
     model,
     clips,
@@ -311,7 +311,7 @@ function availablePolish(){
    try{const r=await fetch('/models/animation-polish/manifest.json',{signal:AbortSignal.timeout(5000)});if(!r.ok)return new Set<string>();const j=await r.json();return new Set<string>(j.schema===1&&Array.isArray(j.files)?j.files.map((x:{key:string})=>x.key):[]);}catch{return new Set<string>();}
  })();
 }
-async function polishClip(name:string,target:THREE.Object3D):Promise<THREE.AnimationClip|undefined>{
+async function polishClip(name:string,target:THREE.Object3D,allowMultiSkin=false):Promise<THREE.AnimationClip|undefined>{
  if(!(await availablePolish()).has(name))return;
  let job=polishDonors.get(name);
  if(!job){job=(async()=>{try{
@@ -320,11 +320,11 @@ async function polishClip(name:string,target:THREE.Object3D):Promise<THREE.Anima
    f.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();}if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});
    return result;
  }catch{return null;}})();polishDonors.set(name,job);}
- const mapped=(await job)?.(target);if(mapped){mapped.name=name;return mapped;}return undefined;
+ const mapped=(await job)?.(target,allowMultiSkin);if(mapped){mapped.name=name;return mapped;}return undefined;
 }
-async function addPolishClips(target:THREE.Object3D,clips:Record<string,THREE.AnimationClip>,spec:Record<string,string>){
+async function addPolishClips(target:THREE.Object3D,clips:Record<string,THREE.AnimationClip>,spec:Record<string,string>,allowMultiSkin=false){
  cacheImportedTargetPose(target);
- for(const [key,donor] of Object.entries(spec)){if(clips[key])continue;const c=await polishClip(donor,target);if(c)clips[key]=c;}
+ for(const [key,donor] of Object.entries(spec)){if(clips[key])continue;const c=await polishClip(donor,target,allowMultiSkin);if(c)clips[key]=c;}
 }
 export interface BossModelBundle {
   model: THREE.Group;
@@ -698,7 +698,7 @@ export async function loadDrDoomModel(castShadows: boolean): Promise<BossModelBu
   if (fbx.animations && fbx.animations.length > 0) {
     clips.idle = stripRootHorizontalMotion(fbx.animations[0]);
   }
-  await addPolishClips(fbx,clips,{run:'run',hit:'hit',defeat:'defeat',cast:'cast',area:'area',block:'block'});
+  await addPolishClips(fbx,clips,{run:'run',hit:'hit',defeat:'defeat',cast:'cast',area:'area',block:'block'},true);
   const model = normalizeCharacterModel(fbx, 2.38, Math.PI);
   const mixer = Object.keys(clips).length > 0 ? new THREE.AnimationMixer(fbx) : null;
   return { model, mixer, clips, materials };
