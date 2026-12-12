@@ -1,0 +1,44 @@
+name: Import exact uploaded CC0 animation asset
+on:
+  push:
+    branches: [phase/heavy-hero-animation-dec13]
+    paths: ['.github/workflows/import-exact-ual2.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    if: github.ref == 'refs/heads/phase/heavy-hero-animation-dec13'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: phase/heavy-hero-animation-dec13
+          sparse-checkout: arachnid-skyline/public/models/spiderman/user-traversal
+          lfs: false
+      - name: Verify exact source bytes and commit animation
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir=arachnid-skyline/public/models/spiderman/user-traversal
+          mkdir -p "$dir"
+          curl --fail --location --retry 2 --max-time 90 'https://raw.githubusercontent.com/NafisRayan/Animate-Rigged-Humanoid-No-Blender/5821923af517ac5fdc82505faa92a0d575fc1b1a/Universal%20Animation%20Library%202%5BStandard%5D/Universal%20Animation%20Library%202%5BStandard%5D/Unreal-Godot/UAL2_Standard.glb' -o "$dir/ual2-standard.glb"
+          echo "8cee20ab1bc55130092447e810e26df22dd2803eccc54f52137a7d54d7ab88a8  $dir/ual2-standard.glb" | sha256sum --check
+          test "$(git hash-object "$dir/ual2-standard.glb")" = 9a30163d96d890e8849a7956e2d6a61df0276049
+          printf '%s\n' 'Universal Animation Library 2 Standard by Quaternius' 'CC0 1.0 Universal (CC0 1.0) Public Domain Dedication' 'https://creativecommons.org/publicdomain/zero/1.0/' 'https://quaternius.com/packs/universalanimationlibrary2.html' > "$dir/UAL2-LICENSE.txt"
+          python - <<'PY'
+          import json, pathlib, hashlib
+          d=pathlib.Path("arachnid-skyline/public/models/spiderman/user-traversal")
+          p=d/"manifest.json"
+          m=json.loads(p.read_text()) if p.exists() else {}
+          files=[f for f in m.get("files",[]) if isinstance(f,dict) and f.get("file")!="ual2-standard.glb"]
+          files.append({"file":"ual2-standard.glb","bytes":8091444,"sha256":"8cee20ab1bc55130092447e810e26df22dd2803eccc54f52137a7d54d7ab88a8"})
+          p.write_text(json.dumps({"schema":1,"installed":True,"files":files},indent=2)+"\n")
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f "$dir/ual2-standard.glb" "$dir/UAL2-LICENSE.txt" "$dir/manifest.json"
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Add byte-identical supplied CC0 UAL2 animation GLB"
+          git push origin HEAD:refs/heads/phase/heavy-hero-animation-dec13
