@@ -1,0 +1,24 @@
+name: Uploaded traversal integration checks
+on:
+  push:
+    branches: [main, phase/uploaded-traversal-animations-dec13]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: arachnid-skyline
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          sparse-checkout: arachnid-skyline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npx --yes tsx --test lib/engine/uploadedTraversal.test.ts lib/game/*.test.ts
+      - run: npx tsc --noEmit
