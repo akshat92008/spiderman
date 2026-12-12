@@ -71,3 +71,10 @@ test('exact duplicate detection excludes source copies from runtime savings',()=
   assert.equal(q.duplicateGroups,1);assert.equal(q.duplicateRuntimeGroups,1);assert.equal(q.redundantRuntimeBytes,10);assert.equal(q.potentialDecodedTextureSavings,44);
   assert.equal(q.modelsOverBudget,1);
 });
+
+test('imported Quaternius DEF rig maps to core humanoid and finger names',()=>{
+  const def=['DEF-hips','DEF-spine.001','DEF-head',...['L','R'].flatMap(s=>['upper_arm','forearm','hand','thigh','shin','foot'].map(p=>'DEF-'+p+'.'+s))];
+  const result=compareSkeletons(def,coreBones);
+  assert.equal(result.matched,coreBones.length);assert.equal(result.missingCore.length,0);assert.equal(result.ambiguous.length,0);
+  assert.equal(canonicalBone('DEF-spine.002'),'spine1');assert.equal(canonicalBone('DEF-f_index.01.L'),'lefthandindex1');
+});
