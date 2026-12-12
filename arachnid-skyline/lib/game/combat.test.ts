@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { createTerrainSampler,createLandSampler,type TerrainGrid,type LandOutline } from './manhattanTerrain';
 import { footprintContains, nearestFootprintEdge, rayFootprint } from './buildingFootprints';
 import { getSupportHeightAt, raycastCity } from './cityData';
 import { buildingsForTile, zipPointsForBuildings, tilesAround, MANHATTAN_SPAWN, createManhattanPreviewLayout, type TileIndex } from './manhattanData';
@@ -480,4 +481,34 @@ test('Pinned full city manifest covers all 3237 indexed source tiles',()=>{
     for(const key of Object.keys(region.t)){assert.ok(!keys.has(key));keys.add(key);}
   }
   assert.equal(keys.size,3237);
+});
+
+
+test('Source DEM and shoreline match real Midtown spawn and building elevation datum',()=>{
+  const dir=new URL('../../public/manhattan/',import.meta.url);
+  const grid=JSON.parse(readFileSync(new URL('terrain.json',dir),'utf8')) as TerrainGrid;
+  const ground=createTerrainSampler(grid);
+  const land=createLandSampler(JSON.parse(readFileSync(new URL('outline.json',dir),'utf8')) as LandOutline);
+  assert.equal(grid.nx*grid.nz,149031);
+  assert.ok(land(MANHATTAN_SPAWN.x,MANHATTAN_SPAWN.z));
+  assert.ok(ground(MANHATTAN_SPAWN.x,MANHATTAN_SPAWN.z)>0);
+  assert.ok(!land(-500,6000));
+  const b=buildingsForTile({v:3,x:0,z:0,buildings:[{p:[[0,0,100,0,100,100,0,100]],h:30,b:18,m:3}]})[0];
+  assert.equal(b.minY,21);assert.equal(b.maxY,48);
+  const city=createManhattanPreviewLayout();city.groundHeightAt=()=>12;
+  const player=createInitialPlayerState({x:233,y:0,z:140},0);
+  stepPlayerPhysics(player,makeInput(),city,1/60,[]);
+  assert.equal(player.groundY,12);assert.equal(player.position.y,12);
+});
+
+
+test('NYC campaign uses surveyed sites and DEM-adjusted ground encounters',()=>{
+  const city=createManhattanPreviewLayout();city.groundHeightAt=()=>12;
+  const world=createInitialCombatWorld(city,'campaign');
+  assert.equal(world.crimes.length,3);
+  assert.equal(world.enemies.filter(e=>e.crimeId!=='crime_rooftop').every(e=>e.position.y===12),true);
+  assert.equal(world.enemies.filter(e=>e.crimeId==='crime_rooftop').every(e=>e.position.y===city.crimeLocations.rooftopRaid.y),true);
+  const player=createInitialPlayerState(city.spawnPos,0);
+  const dest=jumpToStoryChapter(world,player,city,6);
+  assert.equal(dest.y,12.4);assert.equal(world.boss.kind,'hulk');assert.equal(world.boss.position.y,12);
 });

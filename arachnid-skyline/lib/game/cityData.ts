@@ -13,6 +13,8 @@ export interface CityLayout {
   waterlineZ: number; // south waterfront edge
   worldHalfSize: number;
   worldBounds?: { minX:number; maxX:number; minZ:number; maxZ:number };
+  groundHeightAt?: (x:number,z:number)=>number;
+  landAt?: (x:number,z:number)=>boolean;
   spawnPos: Vec3;
   spawnYaw: number;
   bossArenaCenter: Vec3;

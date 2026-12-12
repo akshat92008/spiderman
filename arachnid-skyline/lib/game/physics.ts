@@ -338,6 +338,7 @@ export function resolveCityCollisions(
   if(player.position.z<bounds.minZ+ (city.worldBounds?4:0)){player.position.z=bounds.minZ+(city.worldBounds?4:0);player.velocity.z=Math.max(0,player.velocity.z);}
   if(player.position.z>bounds.maxZ- (city.worldBounds?4:0)){player.position.z=bounds.maxZ-(city.worldBounds?4:0);player.velocity.z=Math.min(0,player.velocity.z);}
 
+  supportY=city.groundHeightAt?.(player.position.x,player.position.z)??0;
   for (let i = 0; i < city.buildings.length; i++) {
     const b = city.buildings[i];
     if (
@@ -1096,9 +1097,10 @@ export function stepPlayerPhysics(
         player.position.z += player.velocity.z * dt - wallAdj.normal.z * 0.8 * dt;
 
         // Release onto ground if climbing down
-        if (player.position.y <= 0.15 && player.velocity.y < 0) {
+        const ground=city.groundHeightAt?.(player.position.x,player.position.z)??0;
+        if (player.position.y <= ground+0.15 && player.velocity.y < 0) {
           player.wall.active = false;
-          player.position.y = 0;
+          player.position.y = ground;
           player.grounded = true;
         }
       }

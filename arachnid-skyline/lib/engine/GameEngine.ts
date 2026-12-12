@@ -176,6 +176,8 @@ export class GameEngine {
 
   private screen: GameScreenState = 'title';
   private mode: GameMode = 'campaign';
+  private mapWorldInitialized=false;
+  private queuedChapter:{id:StoryChapterId;skipIntro:boolean}|null=null;
   private weatherMode: WeatherMode = 'sunset';
   private gadgetWheelOpen = false;
   private customModelObjectUrl: string | null = null;
@@ -565,7 +567,7 @@ export class GameEngine {
   }
 
   public jumpToChapter(chapterId: StoryChapterId, skipIntro = false): void {
-    if (this.city.mapKind === 'manhattan-preview') return;
+    if(this.city.mapKind==='manhattan-preview'&&!this.mapWorldInitialized){this.queuedChapter={id:chapterId,skipIntro};return;}
     if (this.screen !== 'playing' && this.screen !== 'paused') return;
     this.mode = 'campaign';
     this.combatWorld.mode = 'campaign';
@@ -582,7 +584,7 @@ export class GameEngine {
       this.combatWorld.boss.active &&
       !skipIntro
     ) {
-      this.cinematic.start(this.combatWorld.boss.kind, this.combatWorld.boss);
+      this.cinematic.start(this.combatWorld.boss.kind, this.combatWorld.boss,this.city.groundHeightAt?.(this.combatWorld.boss.position.x,this.combatWorld.boss.position.z)??0);
       const firstFrame = this.cinematic.update(0.016, this.combatWorld.boss, this.player);
       this.camPos.copy(firstFrame.cameraPos);
       this.camLook.copy(firstFrame.cameraLook);
@@ -615,6 +617,12 @@ export class GameEngine {
   }
 
   private stageHeroForTitle(): void {
+    if(this.city.mapKind==='manhattan-preview'){
+      this.player.position={...this.city.spawnPos};this.player.groundY=this.city.spawnPos.y;this.player.grounded=true;
+      this.camPos.set(this.player.position.x-4,this.player.position.y+5,this.player.position.z+8);
+      this.camLook.set(this.player.position.x,this.player.position.y+2,this.player.position.z);
+      this.camera.position.copy(this.camPos);this.camera.lookAt(this.camLook);return;
+    }
     // Perched heroically on the southwest corner of Midtown Helipad Tower overlooking Grand Ave & Central Spire
     this.player.position = { x: 18.8, y: 44.0, z: -19.5 };
     this.player.groundY = 44.0;
@@ -643,7 +651,7 @@ export class GameEngine {
 
   private createWorld(mode: GameMode): WorldCombatState {
     const world = createInitialCombatWorld(this.city, mode);
-    if (this.city.mapKind === 'manhattan-preview') {
+    if (this.city.mapKind === 'manhattan-preview' && mode==='freeswing') {
       world.enemies = [];
       world.crimes = [];
       world.crates = [];
@@ -656,7 +664,8 @@ export class GameEngine {
   }
 
   public startGame(mode: GameMode): void {
-    if (this.city.mapKind === 'manhattan-preview') mode = 'freeswing';
+    this.mapWorldInitialized=this.city.mapKind!=='manhattan-preview';
+    this.queuedChapter=null;
     this.audio.unlock();
     this.mode = mode;
     this.screen = 'playing';
@@ -1198,6 +1207,15 @@ export class GameEngine {
       }
     }
 
+    if(this.city.mapKind==='manhattan-preview'&&!this.mapWorldInitialized){
+      this.player.position.y=this.city.spawnPos.y;this.player.groundY=this.city.spawnPos.y;
+      const saved=loadSaveData();this.combatWorld=this.createWorld(this.mode);
+      applyProgressionToWorld(this.combatWorld,this.player,{xp:saved.xp,skillPoints:saved.skillPoints,unlockedSkills:saved.unlockedSkills,activeSuit:saved.activeSuit});
+      this.mapWorldInitialized=true;
+      document.documentElement.dataset.manhattanCampaign=this.mode==='campaign'?'ready':'explore';
+      if(this.queuedChapter){const q=this.queuedChapter;this.queuedChapter=null;this.jumpToChapter(q.id,q.skipIntro);return;}
+    }
+
     // --- PLAYSTATION CINEMATIC VILLAIN ENTRANCE CUTSCENE MODE ---
     if (this.cinematic.isActive() && this.combatWorld.boss.active) {
       const bossReady = this.actorsMgr.isBossModelReady(this.combatWorld.boss.kind);
@@ -1258,7 +1276,7 @@ export class GameEngine {
 
       const previousPosition = this.cityScene.readyAt ? { ...this.player.position } : null;
       stepPlayerPhysics(this.player, input, this.city, simDt, this._events);
-      if (previousPosition && !this.cityScene.readyAt?.(this.player.position)) {
+      if (previousPosition && (!this.cityScene.readyAt?.(this.player.position) || (this.city.landAt && !this.city.landAt(this.player.position.x,this.player.position.z) && this.player.position.y<1.5))) {
         this.player.position = previousPosition;
         this.player.velocity.x = this.player.velocity.y = this.player.velocity.z = 0;
       }
@@ -1291,7 +1309,7 @@ export class GameEngine {
       const ev = this._events[i];
       if (ev.type === 'boss_intro' && this.combatWorld.boss.active && !this.cinematic.isActive()) {
         if (this.combatWorld.boss.kind === 'hulk' && this.combatWorld.boss.active) this.setPlayableHero('hulkbuster', false);
-        this.cinematic.start(this.combatWorld.boss.kind, this.combatWorld.boss);
+        this.cinematic.start(this.combatWorld.boss.kind, this.combatWorld.boss,this.city.groundHeightAt?.(this.combatWorld.boss.position.x,this.combatWorld.boss.position.z)??0);
         this.syncMusicForState();
       }
       this.vfx.spawnFromEvent(ev);

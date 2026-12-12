@@ -141,7 +141,7 @@ export function createBossState(kind: BossKind, arenaCenter: Vec3): BossState {
       introPlayed: false,
       name: 'VULTURE',
       title: 'ADRIAN TOOMES · CHITAURI WING-RIG',
-      position: { x: arenaCenter.x, y: 0, z: arenaCenter.z + 6 },
+      position: { x: arenaCenter.x, y: arenaCenter.y, z: arenaCenter.z + 6 },
       velocity: vec3(),
       yaw: Math.PI,
       hp: 340,
@@ -172,7 +172,7 @@ export function createBossState(kind: BossKind, arenaCenter: Vec3): BossState {
       introPlayed: false,
       name: 'RHINO',
       title: 'ALEKSEI SYTSEVICH · ARMORED JUGGERNAUT',
-      position: { x: arenaCenter.x, y: 0, z: arenaCenter.z + 6 },
+      position: { x: arenaCenter.x, y: arenaCenter.y, z: arenaCenter.z + 6 },
       velocity: vec3(),
       yaw: Math.PI,
       hp: 440,
@@ -208,7 +208,7 @@ export function createBossState(kind: BossKind, arenaCenter: Vec3): BossState {
       introPlayed: false,
       name: 'DR. DOOM',
       title: 'VICTOR VON DOOM · SOVEREIGN OF LATVERIA',
-      position: { x: arenaCenter.x, y: 2.2, z: arenaCenter.z + 5 },
+      position: { x: arenaCenter.x, y: arenaCenter.y+2.2, z: arenaCenter.z + 5 },
       velocity: vec3(),
       yaw: Math.PI,
       hp: 760,
@@ -238,7 +238,7 @@ export function createBossState(kind: BossKind, arenaCenter: Vec3): BossState {
     introPlayed: false,
     name: 'VENOM',
     title: 'EDDIE BROCK · SYMBIOTE OVERLORD',
-    position: { x: arenaCenter.x, y: 0, z: arenaCenter.z + 4 },
+    position: { x: arenaCenter.x, y: arenaCenter.y, z: arenaCenter.z + 4 },
     velocity: vec3(),
     yaw: Math.PI,
     hp: 620,
@@ -394,6 +394,12 @@ export function createInitialCombatWorld(
     );
   }
 
+  // Initialize street actors at DEM elevation; rooftop actors retain surveyed roof height.
+  if(city.groundHeightAt){
+    for(const crime of crimes)if(crime.type!=='rooftop_raid')for(const pos of crime.civilianPositions)pos.y=city.groundHeightAt(pos.x,pos.z);
+    for(const e of enemies)if(e.crimeId!=='crime_rooftop')e.position.y=city.groundHeightAt(e.position.x,e.position.z);
+  }
+
   // Interactive environmental objects (Energy Crates around crime sites & Boss Arena for Web Pull throws!)
   const crates: ThrowCrate[] = [
     { id: 'cr_1', position: { x: 8, y: 0.7, z: 4 }, velocity: vec3(), pulled: false, thrown: false, active: true, respawnTimer: 0 },
@@ -405,6 +411,12 @@ export function createInitialCombatWorld(
     { id: 'cr_b4', position: { x: city.bossArenaCenter.x + 12, y: 0.7, z: city.bossArenaCenter.z + 12 }, velocity: vec3(), pulled: false, thrown: false, active: true, respawnTimer: 0 },
   ];
 
+  if(city.groundHeightAt){
+    for(const [i,cr] of crates.entries()){
+      if(i<2){cr.position.x+=city.crimeLocations.armoredHeist.x;cr.position.z+=city.crimeLocations.armoredHeist.z;}
+      cr.position.y=city.groundHeightAt(cr.position.x,cr.position.z)+.7;
+    }
+  }
   const mission: MissionState =
     mode === 'freeswing'
       ? {
@@ -526,7 +538,7 @@ export function jumpToStoryChapter(
 
   const parkCenter: Vec3 = {
     x: (city.parkRect.minX + city.parkRect.maxX) * 0.5,
-    y: 0,
+    y: city.groundHeightAt?.((city.parkRect.minX+city.parkRect.maxX)*.5,(city.parkRect.minZ+city.parkRect.maxZ)*.5)??0,
     z: (city.parkRect.minZ + city.parkRect.maxZ) * 0.5,
   };
 
@@ -647,6 +659,7 @@ export function jumpToStoryChapter(
     queueStoryComms(world, 'chapter6_hulk');
   }
 
+  if(city.groundHeightAt){dest.y=city.groundHeightAt(dest.x,dest.z)+.4;player.groundY=dest.y-.4;}
   player.position = { ...dest };
   player.velocity = vec3();
   player.swing.active = false;
@@ -829,7 +842,7 @@ export function stepCombatAndAI(
   // --- 4. STEP AUTONOMOUS SPIDER-DRONES, PROJECTILES & THROWN CRATES ---
   stepSpiderDrones(player, world, dt, events);
   stepProjectiles(player, world, city, dt, events);
-  stepThrowCrates(player, world, dt, events);
+  stepThrowCrates(player, world, city, dt, events);
 
   // --- 5. STEP ENEMIES (5 Distinct Archetype Policies + Attack Token Pool) ---
   stepEnemiesAI(player, world, city, dt, events);
@@ -2083,7 +2096,7 @@ function stepProjectiles(
     p.position.y += p.velocity.y * dt;
     p.position.z += p.velocity.z * dt;
 
-    if (p.life <= 0 || p.position.y < 0.12) {
+    if (p.life <= 0 || p.position.y < (city.groundHeightAt?.(p.position.x,p.position.z)??0)+0.12) {
       if (p.type === 'web_bomb') {
         detonateWebBomb({ x: p.position.x, y: Math.max(0.2, p.position.y), z: p.position.z }, player, world, events);
       }
@@ -2232,6 +2245,7 @@ function stepProjectiles(
 function stepThrowCrates(
   player: PlayerState,
   world: WorldCombatState,
+  city:CityLayout,
   dt: number,
   events: CombatEvent[]
 ): void {
@@ -2254,7 +2268,8 @@ function stepThrowCrates(
     cr.position.y += cr.velocity.y * dt;
     cr.position.z += cr.velocity.z * dt;
 
-    let exploded = cr.position.y <= 0.4;
+    const ground=city.groundHeightAt?.(cr.position.x,cr.position.z)??0;
+    let exploded = cr.position.y <= ground+0.4;
 
     for (const e of world.enemies) {
       if (e.aiState === 'ko') continue;
@@ -2283,7 +2298,7 @@ function stepThrowCrates(
       cr.active = false;
       cr.thrown = false;
       cr.respawnTimer = 14;
-      cr.position.y = 0.7;
+      cr.position.y = ground+0.7;
     }
   }
 }
@@ -2345,7 +2360,9 @@ function stepEnemiesAI(
     }
 
     // Gravity & support height for enemies (works on both streets and rooftops!)
-    const supportY = getSupportHeightAt(e.position.x, e.position.z, e.position.y, e.radius, city.buildings);
+    if(city.mapKind==='manhattan-preview'&&Math.hypot(e.position.x-player.position.x,e.position.z-player.position.z)>120)continue;
+    const supportY = Math.max(city.groundHeightAt?.(e.position.x,e.position.z)??0,getSupportHeightAt(e.position.x, e.position.z, e.position.y, e.radius, city.buildings));
+    if(e.position.y<supportY&&e.velocity.y<=0){e.position.y=supportY;e.velocity.y=0;}
     if (e.position.y > supportY + 0.05 || e.velocity.y > 0) {
       e.velocity.y += GRAVITY * 0.85 * dt;
       e.position.y += e.velocity.y * dt;
@@ -2557,7 +2574,7 @@ function stepCrimesAndMission(
   city: CityLayout,
   events: CombatEvent[]
 ): void {
-  if (world.mode === 'freeswing' && city.mapKind === 'manhattan-preview') return;
+  if (world.mode === 'freeswing' && city.mapKind === 'manhattan-preview' && !world.crimes.length) return;
   let clearedCount = 0;
   for (let i = 0; i < world.crimes.length; i++) {
     const c = world.crimes[i];
@@ -2623,7 +2640,7 @@ function stepCrimesAndMission(
 
   const parkCenter: Vec3 = {
     x: (city.parkRect.minX + city.parkRect.maxX) * 0.5,
-    y: 0,
+    y: city.groundHeightAt?.((city.parkRect.minX+city.parkRect.maxX)*.5,(city.parkRect.minZ+city.parkRect.maxZ)*.5)??0,
     z: (city.parkRect.minZ + city.parkRect.maxZ) * 0.5,
   };
   const distToPark = horizDistVec3(player.position, parkCenter);
@@ -2733,6 +2750,8 @@ function stepBossAI(
   events: CombatEvent[]
 ): void {
   const b = world.boss;
+  const baseY=_city.groundHeightAt?.(b.position.x,b.position.z)??0;
+  const playerGround=_city.groundHeightAt?.(player.position.x,player.position.z)??0;
   b.animTime += dt;
   if (b.hitFlashTimer > 0) b.hitFlashTimer = Math.max(0, b.hitFlashTimer - dt);
   if (b.attackCooldown > 0) b.attackCooldown = Math.max(0, b.attackCooldown - dt);
@@ -2759,7 +2778,7 @@ function stepBossAI(
 
   if (b.action === 'staggered') {
     b.staggerTimer -= dt;
-    b.position.y = damp(b.position.y, 0, 8, dt);
+    b.position.y = damp(b.position.y, baseY, 8, dt);
     if (b.staggerTimer <= 0) {
       b.action = 'stalk';
       b.attackCooldown = 0.7;
@@ -2776,18 +2795,18 @@ function stepBossAI(
       const lt = t / 0.78;
       b.position.x = damp(b.position.x, b.targetPos.x, 4.2, dt);
       b.position.z = damp(b.position.z, b.targetPos.z, 4.2, dt);
-      b.position.y = Math.sin(lt * Math.PI) * 14;
+      b.position.y = (_city.groundHeightAt?.(b.position.x,b.position.z)??0)+Math.sin(lt * Math.PI) * 14;
       b.yaw = yawFromDir(dir.x, dir.z);
-    } else if (b.position.y > 0.05) {
-      b.position.y = 0;
+    } else if (b.position.y > baseY+0.05) {
+      b.position.y = baseY;
       world.cameraTrauma = Math.min(1, world.cameraTrauma + 0.75);
       events.push({ type: b.kind === 'hulk' ? 'hulk_smash' : 'boss_slam', position: { ...b.position }, intensity: 1.7 });
-      if (horizDistVec3(player.position, b.position) < b.telegraphRadius && player.position.y < 3.2) {
+      if (horizDistVec3(player.position, b.position) < b.telegraphRadius && player.position.y < playerGround+3.2) {
         damagePlayer(player, 20, world, events);
       }
     }
     if (t >= 1) {
-      b.position.y = 0;
+      b.position.y = baseY;
       b.action = 'stalk';
       b.telegraphType = 'none';
       b.attackCooldown = b.phase === 3 ? 0.9 : 1.45;
@@ -2819,7 +2838,7 @@ function stepBossAI(
     b.actionTimer += dt;
     const t = clamp(b.actionTimer / b.actionDuration, 0, 1);
     b.telegraphProgress = t < 0.4 ? t / 0.4 : 1;
-    b.position.y = damp(b.position.y, 4.5, 5, dt);
+    b.position.y = damp(b.position.y, baseY+4.5, 5, dt);
     if (t < 0.4) {
       b.yaw = yawFromDir(dir.x, dir.z);
     } else if (t < 0.85) {
@@ -2859,7 +2878,7 @@ function stepBossAI(
   if (b.action === 'overdrive_charge') {
     b.actionTimer += dt;
     const t = clamp(b.actionTimer / b.actionDuration, 0, 1);
-    b.position.y = damp(b.position.y, 0, 10, dt);
+    b.position.y = damp(b.position.y, baseY, 10, dt);
     if (t < 0.38) {
       b.telegraphProgress = t / 0.38;
       b.yaw = yawFromDir(dir.x, dir.z);
@@ -2869,7 +2888,7 @@ function stepBossAI(
       const chargeDir = forwardFromYaw(b.yaw);
       b.position.x += chargeDir.x * 29 * dt;
       b.position.z += chargeDir.z * 29 * dt;
-      if (hDist < 3.6 && player.position.y < 3.0) {
+      if (hDist < 3.6 && player.position.y < playerGround+3.0) {
         damagePlayer(player, 22, world, events);
       }
     }
@@ -2893,7 +2912,7 @@ function stepBossAI(
       const chargeDir = forwardFromYaw(b.yaw);
       b.position.x += chargeDir.x * 34 * dt;
       b.position.z += chargeDir.z * 34 * dt;
-      if (hDist < 3.4 && player.position.y < 3.0) {
+      if (hDist < 3.4 && player.position.y < playerGround+3.0) {
         damagePlayer(player, 16, world, events);
       }
     }
@@ -2910,7 +2929,7 @@ function stepBossAI(
     b.actionTimer += dt;
     const t = clamp(b.actionTimer / b.actionDuration, 0, 1);
     b.telegraphProgress = t < 0.48 ? t / 0.48 : 0;
-    b.position.y = damp(b.position.y, 2.5, 6, dt);
+    b.position.y = damp(b.position.y, baseY+2.5, 6, dt);
     if (t >= 0.48 && t < 0.85) {
       if (Math.floor(b.actionTimer * 8) !== Math.floor((b.actionTimer - dt) * 8)) {
         const boltDir = normalizeVec3(
@@ -2933,7 +2952,7 @@ function stepBossAI(
       }
     }
     if (t >= 1) {
-      b.position.y = 0;
+      b.position.y = baseY;
       b.action = 'staggered';
       b.staggerTimer = 1.6;
       b.telegraphType = 'none';
@@ -2945,7 +2964,7 @@ function stepBossAI(
   if (b.kind === 'vulture') {
     // Authentic PS4 Vulture aerial flight: orbits overhead at 5.2–7.8m before swooping down!
     const targetAirY = 5.2 + Math.sin(b.animTime * 2.4) * 1.4;
-    b.position.y = damp(b.position.y, targetAirY, 4.5, dt);
+    b.position.y = damp(b.position.y, baseY+targetAirY, 4.5, dt);
     b.yaw = yawFromDir(dir.x, dir.z);
     const orbitX = -dir.z * 8.5;
     const orbitZ = dir.x * 8.5;
@@ -2955,7 +2974,7 @@ function stepBossAI(
   } else if (b.kind === 'doom') {
     // Victor Von Doom floats majestically above the plaza with glowing emerald arcane rings!
     const targetHoverY = 2.4 + Math.sin(b.animTime * 2.2) * 0.45;
-    b.position.y = damp(b.position.y, targetHoverY, 4.5, dt);
+    b.position.y = damp(b.position.y, baseY+targetHoverY, 4.5, dt);
     b.yaw = yawFromDir(dir.x, dir.z);
     if (hDist > 7.5) {
       const moveSpeed = b.phase === 3 ? 10.2 : 8.2;
@@ -2967,7 +2986,7 @@ function stepBossAI(
       b.position.z += dir.x * 5.2 * dt;
     }
   } else {
-    b.position.y = damp(b.position.y, 0, 6, dt);
+    b.position.y = damp(b.position.y, baseY, 6, dt);
     b.yaw = yawFromDir(dir.x, dir.z);
     if (hDist > 5.5) {
       const moveSpeed =

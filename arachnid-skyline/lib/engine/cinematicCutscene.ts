@@ -96,7 +96,7 @@ export class BossCinematicDirector {
     return this.active;
   }
 
-  public start(kind: BossKind, boss: BossState): void {
+  public start(kind: BossKind, boss: BossState,groundY=0): void {
     const spec = BOSS_INTRO_SPECS[kind];
     this.active = true;
     this.kind = kind;
@@ -104,13 +104,13 @@ export class BossCinematicDirector {
     this.waitTimer = 0;
     this.duration = spec.duration;
     this.impactFired = false;
-    this.anchorPos = { x: boss.position.x, y: 0, z: boss.position.z };
+    this.anchorPos = { x: boss.position.x, y: groundY, z: boss.position.z };
 
     // Stage villain high in the sky for dramatic drop-in!
     boss.action = 'intro';
     boss.actionTimer = 0;
     boss.actionDuration = spec.duration;
-    boss.position.y = spec.dropStartHeight;
+    boss.position.y = groundY+spec.dropStartHeight;
     boss.telegraphType = 'none';
     boss.telegraphProgress = 0;
   }
@@ -121,7 +121,7 @@ export class BossCinematicDirector {
     this.timer = this.duration;
     boss.position.x = this.anchorPos.x;
     boss.position.z = this.anchorPos.z;
-    boss.position.y = this.kind === 'vulture' ? 4.5 : this.kind === 'doom' ? 2.2 : 0;
+    boss.position.y = this.anchorPos.y+(this.kind === 'vulture' ? 4.5 : this.kind === 'doom' ? 2.2 : 0);
     boss.action = 'stalk';
     boss.actionTimer = 0;
     boss.attackCooldown = 0.75;
@@ -173,6 +173,7 @@ export class BossCinematicDirector {
     let impactJustTriggered = false;
     const bx = this.anchorPos.x;
     const bz = this.anchorPos.z;
+    const gy=this.anchorPos.y;
 
     // Orient villain toward Spider-Man and Spider-Man toward villain
     const dx = player.position.x - bx;
@@ -190,7 +191,7 @@ export class BossCinematicDirector {
       const easedDrop =
         dropT * dropT * (this.kind === 'vulture' || this.kind === 'doom' ? 1 : dropT);
       const targetRestY = this.kind === 'vulture' ? 2.4 : this.kind === 'doom' ? 2.0 : 0;
-      boss.position.y = THREE.MathUtils.lerp(spec.dropStartHeight, targetRestY, easedDrop);
+      boss.position.y = gy+THREE.MathUtils.lerp(spec.dropStartHeight, targetRestY, easedDrop);
 
       if (this.kind === 'vulture') {
         // Swooping corkscrew banking descent across Midtown Park!
@@ -204,7 +205,7 @@ export class BossCinematicDirector {
 
       // Dramatic upward-tilted camera looking up at the descending villain!
       const camLift = THREE.MathUtils.lerp(2.2, 1.5, dropT);
-      this.outCamPos.set(bx + 5.5, camLift, bz + 12.5 - dropT * 3.0);
+      this.outCamPos.set(bx + 5.5, gy+camLift, bz + 12.5 - dropT * 3.0);
       this.outCamLook.set(boss.position.x, boss.position.y + 1.4, boss.position.z);
     } else {
       // Trigger dramatic impact shockwave once!
@@ -213,19 +214,19 @@ export class BossCinematicDirector {
         impactJustTriggered = true;
         boss.position.x = bx;
         boss.position.z = bz;
-        boss.position.y = this.kind === 'vulture' ? 2.4 : this.kind === 'doom' ? 2.0 : 0;
+        boss.position.y = gy+(this.kind === 'vulture' ? 2.4 : this.kind === 'doom' ? 2.0 : 0);
         boss.telegraphType = 'ring';
         boss.telegraphRadius = this.kind === 'venom' || this.kind === 'doom' ? 12 : 10;
       }
 
       boss.position.x = bx;
       boss.position.z = bz;
-      boss.position.y =
+      boss.position.y = gy+(
         this.kind === 'vulture'
           ? 2.4 + Math.sin(this.timer * 4.5) * 0.35
           : this.kind === 'doom'
           ? 2.0 + Math.sin(this.timer * 3.2) * 0.25
-          : 0;
+          : 0);
 
       const postT = (t - spec.impactProgress) / (1 - spec.impactProgress);
       boss.telegraphProgress = Math.max(0, 1 - postT * 2.4);
@@ -240,18 +241,18 @@ export class BossCinematicDirector {
         const eyeY = this.kind === 'vulture' ? 3.5 : this.kind === 'doom' ? 3.2 : 1.75;
         this.outCamPos.set(
           bx + Math.sin(angle) * radius,
-          this.kind === 'vulture' || this.kind === 'doom'
+          gy+(this.kind === 'vulture' || this.kind === 'doom'
             ? 2.3 + orbitT * 0.6
-            : 1.35 + orbitT * 0.45,
+            : 1.35 + orbitT * 0.45),
           bz + Math.cos(angle) * radius
         );
-        this.outCamLook.set(bx, eyeY, bz);
+        this.outCamLook.set(bx, gy+eyeY, bz);
       } else {
         // Phase C: Seamless high-speed camera sweep back behind Spider-Man's shoulders!
         const blendT = (postT - 0.7) / 0.3;
         const smooth = blendT * blendT * (3 - 2 * blendT);
         const startPosX = bx + Math.sin(0.52) * 6.5;
-        const startPosY = this.kind === 'vulture' ? 3.1 : 1.8;
+        const startPosY = gy+(this.kind === 'vulture' ? 3.1 : 1.8);
         const startPosZ = bz + Math.cos(0.52) * 6.5;
         const endPosX = player.position.x;
         const endPosY = player.position.y + 3.4;
@@ -264,7 +265,7 @@ export class BossCinematicDirector {
         );
         this.outCamLook.set(
           THREE.MathUtils.lerp(bx, player.position.x, smooth * 0.45),
-          THREE.MathUtils.lerp(1.8, player.position.y + 1.8, smooth),
+          THREE.MathUtils.lerp(gy+1.8, player.position.y + 1.8, smooth),
           THREE.MathUtils.lerp(bz, bz, smooth)
         );
       }
