@@ -290,7 +290,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       const buildings=[...residents.values()].flatMap(t=>t.buildings).concat(landmarks.colliders(pos.x,pos.z));
       city.buildings.splice(0,city.buildings.length,...buildings);
       const zips=zipPointsForBuildings(buildings);city.zipPoints.splice(0,city.zipPoints.length,...zips);
-      activeStreets=[...residents.values()].flatMap(t=>t.streets);
+      activeStreets=[...residents.values()].flatMap(t=>t.streets);city.activeStreets=activeStreets;
       const details=[...residents.values()].map(t=>t.detail);
       document.documentElement.dataset.nycVisualDetail=JSON.stringify({facades:facades.length,storefronts:architecture.storefronts.length,lamps:details.reduce((n,d)=>n+d.lamps,0),leafClusters:details.reduce((n,d)=>n+d.leafClusters,0),roofDetails:details.reduce((n,d)=>n+d.roofDetails,0),streetFurniture:details.reduce((n,d)=>n+d.streetFurniture,0),shopAwnings:details.reduce((n,d)=>n+d.storefronts,0)});
       dirty=false;document.documentElement.dataset.manhattanResident=String(residents.size);
@@ -304,7 +304,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   return {root,waterMesh,readyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
     if(disposed)return;
     disposed=true;controller.abort();streetPopulation.dispose();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);
-    regions.clear();pending.clear();failures.clear();tileRetryAt.clear();trunkGeo.dispose();baseGeo.dispose();architecture.dispose();detailKit.dispose();
+    city.activeStreets=[];regions.clear();pending.clear();failures.clear();tileRetryAt.clear();trunkGeo.dispose();baseGeo.dispose();architecture.dispose();detailKit.dispose();
     [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,curbMat,crossingMat].forEach(m=>m.dispose());ownedTextures.forEach(t=>t.dispose());
   }};
 }
