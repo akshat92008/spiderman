@@ -615,6 +615,8 @@ export interface RunSummary {
   chapterReached?: StoryChapterId;
 }
 
+export interface CampaignCheckpoint {chapter:StoryChapterId;index:number}
+
 export interface SaveData {
   bestScore: number;
   highestMissionStage: MissionStage;
@@ -629,4 +631,5 @@ export interface SaveData {
   activeHero?: PlayableHeroId;
   weatherMode: WeatherMode;
   highestChapter: StoryChapterId;
+  campaignCheckpoint?:CampaignCheckpoint|null;
 }

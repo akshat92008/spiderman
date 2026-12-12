@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type {
   CombatEvent,
+  CampaignCheckpoint,
   GadgetId,
   GameMode,
   GameScreenState,
@@ -180,6 +181,8 @@ export class GameEngine {
   private mapWorldInitialized=false;
   private mapRenderedFrames=0;
   private queuedChapter:{id:StoryChapterId;skipIntro:boolean}|null=null;
+  private resumeCheckpoint:CampaignCheckpoint|null=null;
+  private lastCheckpointKey='';
   private weatherMode: WeatherMode = 'sunset';
   private gadgetWheelOpen = false;
   private customModelObjectUrl: string | null = null;
@@ -667,7 +670,9 @@ export class GameEngine {
     return world;
   }
 
-  public startGame(mode: GameMode): void {
+  public startGame(mode: GameMode,resume=false): void {
+    this.resumeCheckpoint=resume&&mode==='campaign'&&this.city.mapKind==='manhattan-preview'?loadSaveData().campaignCheckpoint??null:null;
+    this.lastCheckpointKey='';
     this.mapWorldInitialized=this.city.mapKind!=='manhattan-preview';
     this.mapRenderedFrames=0;
     this.queuedChapter=null;
@@ -1234,7 +1239,8 @@ export class GameEngine {
       applyProgressionToWorld(this.combatWorld,this.player,{xp:saved.xp,skillPoints:saved.skillPoints,unlockedSkills:saved.unlockedSkills,activeSuit:saved.activeSuit});
       this.mapWorldInitialized=true;
       document.documentElement.dataset.manhattanCampaign=this.mode==='campaign'?'ready':'explore';
-      if(this.queuedChapter){const q=this.queuedChapter;this.queuedChapter=null;this.jumpToChapter(q.id,q.skipIntro);return;}
+      if(this.queuedChapter){const q=this.queuedChapter;this.queuedChapter=null;this.resumeCheckpoint=null;this.jumpToChapter(q.id,q.skipIntro);return;}
+      if(this.resumeCheckpoint){const cp=this.resumeCheckpoint;this.resumeCheckpoint=null;this.jumpToChapter(cp.chapter,true);this.combatWorld.campaignProgress=createCampaignProgress(cp.chapter,cp.index);this.lastCheckpointKey=cp.chapter+':'+cp.index;return;}
     }
 
     // --- PLAYSTATION CINEMATIC VILLAIN ENTRANCE CUTSCENE MODE ---
@@ -1322,6 +1328,7 @@ export class GameEngine {
       }
 
       stepCombatAndAI(this.player, this.combatWorld, input, this.city, simDt, this._events);
+      this.persistCampaignCheckpoint();
       this.cityScene.updateDynamicCity(simDt, this.elapsed, this.player.position);
     }
 
@@ -1363,6 +1370,15 @@ export class GameEngine {
     }
   }
 
+  private persistCampaignCheckpoint():void{
+    const w=this.combatWorld,p=w.campaignProgress;
+    if(!p||w.mode!=='campaign')return;
+    const key=p.chapter+':'+p.index;
+    if(key===this.lastCheckpointKey)return;
+    this.lastCheckpointKey=key;
+    saveProgress({campaignCheckpoint:{chapter:p.chapter,index:p.index},highestChapter:p.chapter,xp:w.xp,skillPoints:w.skillPoints,unlockedSkills:w.unlockedSkills,activeSuit:w.activeSuit});
+  }
+
   private finishRun(outcome: 'victory' | 'defeat'): void {
     this.screen = 'gameover';
     this.gadgetWheelOpen = false;
@@ -1379,6 +1395,7 @@ export class GameEngine {
       highestMissionStage: this.combatWorld.mission.stage,
       crimesClearedTotal: this.combatWorld.mission.crimesCleared,
       bossDefeatedCount: outcome === 'victory' ? 1 : 0,
+      ...(outcome==='victory'&&this.combatWorld.campaignProgress?{campaignCheckpoint:null}:{}),
       topSpeedMph: this.combatWorld.topSpeedMph,
       xp: this.combatWorld.xp,
       skillPoints: this.combatWorld.skillPoints,
@@ -1525,6 +1542,8 @@ export class GameEngine {
         civSaved.push(c.completed);
       }
     }
+    const operation=this.combatWorld.campaignProgress;
+    if(operation?.site&&!operation.finished&&this.combatWorld.mission.operation?.kind==='rescue'){civPositions.push(operation.site);civSaved.push(false);}
     this.actorsMgr.syncCivilians(civPositions, civSaved, this.elapsed);
 
     this.sunLight.target.position.set(

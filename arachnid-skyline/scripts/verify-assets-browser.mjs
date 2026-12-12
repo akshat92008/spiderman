@@ -111,6 +111,8 @@ try {
   await page.waitForFunction(()=>document.documentElement.dataset.manhattanCampaign==='ready',{timeout:150000});
   await waitForHealthyNYCFrame();
   await page.screenshot({path:'asset-verification/nyc-campaign.png',timeout:60000});
+  await page.waitForSelector('[data-testid="campaign-operation"]',{timeout:60000});
+  console.log('PHASE 5 CAMPAIGN OBJECTIVE',await page.getByTestId('campaign-operation').innerText());
   console.log('NYC CAMPAIGN INITIALIZED');
   await page.waitForFunction(()=>Number(document.documentElement.dataset.nycLandmarks)>=1,{timeout:120000});
   console.log('NYC LANDMARKS',await page.locator('html').getAttribute('data-nyc-landmarks'));

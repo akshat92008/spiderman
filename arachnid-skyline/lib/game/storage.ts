@@ -1,4 +1,4 @@
-import { DEFAULT_KEY_BINDINGS, type KeyBindings, type SaveData } from './types';
+import { DEFAULT_KEY_BINDINGS, type KeyBindings, type SaveData,type CampaignCheckpoint } from './types';
 
 const KEYS_STORAGE = 'arachnid_skyline_keybindings_v1';
 const SAVE_STORAGE = 'arachnid_skyline_save_v1';
@@ -30,6 +30,13 @@ export function resetKeyBindings(): KeyBindings {
   return defaults;
 }
 
+export function normalizeCampaignCheckpoint(value:unknown):CampaignCheckpoint|null{
+ if(!value||typeof value!=='object')return null;
+ const v=value as Partial<CampaignCheckpoint>;
+ if(!Number.isInteger(v.chapter)||!Number.isInteger(v.index)||v.chapter!<1||v.chapter!>6||v.index!<0||v.index!>4)return null;
+ return {chapter:v.chapter!,index:v.index!};
+}
+
 export function loadSaveData(): SaveData {
   const fallback: SaveData = {
     bestScore: 0,
@@ -45,6 +52,7 @@ export function loadSaveData(): SaveData {
     activeHero: 'spiderman',
     weatherMode: 'sunset',
     highestChapter: 1,
+    campaignCheckpoint:null,
   };
   if (typeof window === 'undefined') return fallback;
   try {
@@ -56,6 +64,7 @@ export function loadSaveData(): SaveData {
       ...parsed,
       activeSuit: (['advanced_scarlet', 'advanced_suit', 'stealth_noir', 'iron_arachnid', 'velocity_mk2'] as const).some(id => id === parsed.activeSuit) ? parsed.activeSuit! : fallback.activeSuit,
       unlockedSkills: Array.isArray(parsed.unlockedSkills) ? parsed.unlockedSkills : [],
+      campaignCheckpoint:normalizeCampaignCheckpoint(parsed.campaignCheckpoint),
     };
   } catch {
     return fallback;

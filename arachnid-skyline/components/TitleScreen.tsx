@@ -3,13 +3,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Compass, Play, SlidersHorizontal } from 'lucide-react';
 import type { GameMode, KeyBindings } from '@/lib/game/types';
-import { formatKeyCode } from '@/lib/game/storage';
+import { formatKeyCode,loadSaveData } from '@/lib/game/storage';
 
 interface TitleScreenProps {
   bestScore: number;
   legacyMap?:boolean;
   bindings: KeyBindings;
-  onStart: (mode: GameMode) => void;
+  onStart: (mode: GameMode,resume?:boolean) => void;
   onOpenControls: () => void;
 }
 
@@ -23,6 +23,8 @@ export default function TitleScreen({
   const menuAudio = useRef<HTMLAudioElement | null>(null);
   const [musicOn, setMusicOn] = useState(false);
   const [motionAllowed, setMotionAllowed] = useState(false);
+  const [checkpoint,setCheckpoint]=useState<ReturnType<typeof loadSaveData>['campaignCheckpoint']>(null);
+  useEffect(()=>{setCheckpoint(loadSaveData().campaignCheckpoint);},[]);
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const sync = () => setMotionAllowed(!mq.matches);
@@ -132,8 +134,8 @@ export default function TitleScreen({
           </svg>
         </div>
 
-        {/* Clean <=3 Menu Actions */}
         <div className="flex flex-col gap-3 max-w-[300px]">
+          {!legacyMap&&checkpoint&&<button type="button" data-testid="continue-campaign" onClick={()=>onStart('campaign',true)} className="px-5 py-3 bg-slate-100 hover:bg-white text-slate-950 text-left font-semibold uppercase">Continue campaign <span className="block text-xs normal-case font-normal">Chapter {checkpoint.chapter} · {checkpoint.index===4?'Main encounter':`Operation ${checkpoint.index+1}`}</span></button>}
           <button
             type="button"
             data-start="true"
@@ -144,7 +146,7 @@ export default function TitleScreen({
               boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
             }}
           >
-            <span className="whitespace-nowrap">Play Campaign</span>
+            <span className="whitespace-nowrap">{!legacyMap&&checkpoint?'New Campaign':'Play Campaign'}</span>
             <Play className="w-5 h-5 fill-current shrink-0" aria-hidden="true" />
           </button>
 

@@ -851,7 +851,10 @@ export function stepCombatAndAI(
   stepEnemiesAI(player, world, city, dt, events);
 
   // --- 6. STEP CRIME EVENTS & 5-CHAPTER STORY PROGRESSION ---
-  if(!stepCampaignOperations(world,player,city,dt,events,createEnemy,grantXp))stepCrimesAndMission(player, world, city, events);
+  if(!stepCampaignOperations(world,player,city,dt,events,createEnemy,grantXp)){
+    stepCrimesAndMission(player, world, city, events);
+    if(world.campaignProgress&&world.campaignProgress.chapter!==world.mission.chapter)stepCampaignOperations(world,player,city,dt,events,createEnemy,grantXp);
+  }
 
   // --- 7. STEP ACTIVE SUPERVILLAIN BOSS (VOLT STRIKER / IRON MANTIS) ---
   if (world.boss.active && world.boss.action !== 'defeated') {

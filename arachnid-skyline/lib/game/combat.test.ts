@@ -7,6 +7,7 @@ import { buildingsForTile, zipPointsForBuildings, tilesAround, MANHATTAN_SPAWN, 
 import { decodeTileBinary } from './vendor/nycroam/tileBinary';
 import test from 'node:test';
 import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite } from './campaignOperations';
+import { normalizeCampaignCheckpoint } from './storage';
 import assert from 'node:assert/strict';
 import { generateCityLayout } from './cityData';
 import { createInitialPlayerState, stepPlayerPhysics } from './physics';
@@ -560,4 +561,32 @@ test('phase 5: operation points reject water and invalid placement',()=>{
   assert.equal(chooseCampaignSite(city,{x:0,y:10,z:0},1,[]),null);
   city.landAt=()=>true;const p=chooseCampaignSite(city,{x:0,y:10,z:0},1,[]);
   assert.ok(p);assert.equal(p.y,10);
+});
+
+
+test('phase 5: checkpoint validation protects old and malformed saves',()=>{
+ assert.equal(normalizeCampaignCheckpoint({chapter:7,index:0}),null);
+ assert.equal(normalizeCampaignCheckpoint({chapter:3,index:5}),null);
+ assert.equal(normalizeCampaignCheckpoint({chapter:1,index:1.2}),null);
+ assert.deepEqual(normalizeCampaignCheckpoint({chapter:4,index:2}),{chapter:4,index:2});
+ assert.equal(createCampaignProgress(4,2).completed,14);
+ assert.equal(createCampaignProgress(6,4).finished,true);
+});
+
+test('phase 5: wave objectives cannot complete until every reinforcement wave is defeated',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.crimeLocations.armoredHeist,0);
+ w.enemies=[];w.campaignProgress=createCampaignProgress(1,1);
+ const events:CombatEvent[]=[];
+ stepCombatAndAI(p,w,makeInput(),city,1/60,events);
+ const progress=w.campaignProgress;assert.ok(progress.site);p.position={...progress.site};
+ stepCombatAndAI(p,w,makeInput(),city,1/60,events);
+ const alive=()=>w.enemies.filter(e=>e.crimeId.startsWith('operation_')&&e.hp>0);
+ assert.equal(alive().length,3);
+ for(const e of alive()){e.hp=0;e.aiState='ko';}
+ stepCombatAndAI(p,w,makeInput(),city,1/60,events);
+ assert.equal(progress.wave,1);assert.equal(progress.index,1);assert.equal(alive().length,3);
+ for(const e of alive()){e.hp=0;e.aiState='ko';}
+ stepCombatAndAI(p,w,makeInput(),city,1/60,events);
+ assert.equal(progress.index,2);
 });

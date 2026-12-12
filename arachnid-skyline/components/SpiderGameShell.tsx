@@ -107,11 +107,11 @@ export default function SpiderGameShell() {
     };
   }, []);
 
-  const handleStart = useCallback((mode: GameMode) => {
+  const handleStart = useCallback((mode: GameMode,resume=false) => {
     setTitleControlsOpen(false);
     setPauseInitialTab('menu');
     setSummary(null);
-    engineRef.current?.startGame(mode);
+    engineRef.current?.startGame(mode,resume);
   }, []);
 
   const handleResume = useCallback(() => {
@@ -143,7 +143,7 @@ export default function SpiderGameShell() {
 
   const handleRestart = useCallback(() => {
     setSummary(null);
-    engineRef.current?.startGame(hud?.mode ?? 'campaign');
+    engineRef.current?.startGame(hud?.mode ?? 'campaign',hud?.mode==='campaign');
   }, [hud?.mode]);
 
   const handleTitle = useCallback(() => {
