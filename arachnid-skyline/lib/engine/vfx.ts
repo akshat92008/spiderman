@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { CombatEvent, PlayerState, Projectile, Vec3 } from '../game/types';
+import type {PursuitRun} from '../game/campaignOperations';
+import {loadPursuitVehicle} from './modelLoader';
 
 interface ParticleSlot {
   active: boolean;
@@ -29,6 +31,7 @@ export interface VfxSystem {
     elapsed: number
   ) => void;
   updatePuzzleMarkers:(points:Vec3[],progress:number)=>void;
+  updatePursuitTarget:(run:PursuitRun|null,wrist:THREE.Vector3)=>void;
   spawnFromEvent: (ev: CombatEvent) => void;
   stepParticles: (dt: number) => void;
   dispose: () => void;
@@ -137,6 +140,25 @@ export function createVfxSystem(): VfxSystem {
     sprite.position.y=1.55;sprite.scale.set(2.8,.7,1);group.add(sprite);
     return {group,screen,ring};
   });
+  const pursuitGroup=new THREE.Group();pursuitGroup.visible=false;root.add(pursuitGroup);
+  let pursuitModel:THREE.Group|null=null,pursuitLoading=false,pursuitDisposed=false;
+  const pursuitRing=new THREE.Mesh(tg(new THREE.RingGeometry(2.8,3.0,48)),tm(new THREE.MeshBasicMaterial({color:0xf6b45d,side:THREE.DoubleSide,transparent:true,opacity:.7,depthWrite:false})));
+  pursuitRing.rotation.x=-Math.PI/2;pursuitRing.position.y=.12;pursuitGroup.add(pursuitRing);
+  const pursuitTether=new THREE.Mesh(tg(new THREE.CylinderGeometry(.018,.018,1,5)),tm(new THREE.MeshBasicMaterial({color:0xe8f4ff})));pursuitTether.visible=false;root.add(pursuitTether);
+  const disposePursuit=(model:THREE.Group)=>model.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();}});
+  const updatePursuitTarget=(run:PursuitRun|null,wrist:THREE.Vector3)=>{
+    pursuitGroup.visible=Boolean(run);pursuitTether.visible=false;
+    if(!run)return;
+    if(!pursuitModel&&!pursuitLoading){
+      pursuitLoading=true;loadPursuitVehicle().then(model=>{
+        if(pursuitDisposed){disposePursuit(model);return;}
+        pursuitModel=model;pursuitGroup.add(model);
+      }).catch(()=>{pursuitLoading=false;});
+    }
+    pursuitGroup.position.set(run.position.x,run.position.y+.035,run.position.z);pursuitGroup.rotation.y=run.yaw;
+    pursuitRing.material.color.setHex(run.stopped?0x4ade80:0xf6b45d);
+    if(run.flash>0){_a.set(run.position.x,run.position.y+1.1,run.position.z);orientCylinder(pursuitTether,wrist,_a);}
+  };
   const updatePuzzleMarkers=(points:Vec3[],progress:number)=>{
     const linked=[1,0,2].slice(0,progress);
     for(const [i,terminal] of puzzleTerminals.entries()){
@@ -491,9 +513,11 @@ export function createVfxSystem(): VfxSystem {
     updateProjectiles,
     updateBeaconAndMarkers,
     updatePuzzleMarkers,
+    updatePursuitTarget,
     spawnFromEvent,
     stepParticles,
     dispose: () => {
+      pursuitDisposed=true;if(pursuitModel)disposePursuit(pursuitModel);
       puzzleTextures.forEach(t=>t.dispose());
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());

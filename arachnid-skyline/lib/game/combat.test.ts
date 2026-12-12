@@ -3,12 +3,12 @@ import { streetSegments,streetPoint } from './streetSegments';
 import { planStreetPatrol,advanceStreetProgress,PATROL_VARIANT_COUNT } from './streetPatrol';
 import { createTerrainSampler,createLandSampler,type TerrainGrid,type LandOutline } from './manhattanTerrain';
 import { footprintContains, nearestFootprintEdge, rayFootprint } from './buildingFootprints';
-import { getSupportHeightAt, raycastCity } from './cityData';
+import { getSupportHeightAt, raycastCity,refreshBuildingIndex } from './cityData';
 import { buildingsForTile, zipPointsForBuildings, tilesAround, MANHATTAN_SPAWN, createManhattanPreviewLayout, type TileIndex } from './manhattanData';
 import { decodeTileBinary } from './vendor/nycroam/tileBinary';
 import test from 'node:test';
 import {bossPattern,bossAttackCrossed,bossRecoveryDamage} from './bossPatterns';
-import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite,chooseEvacuationExit,advanceEscort,SIGNAL_LIMIT,stepCampaignOperations,campaignGroundPoint,operationCompletion,PUZZLE_ORDER,guardSeesPlayer,canSilentTakedown } from './campaignOperations';
+import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite,chooseEvacuationExit,advanceEscort,SIGNAL_LIMIT,stepCampaignOperations,campaignGroundPoint,operationCompletion,PUZZLE_ORDER,guardSeesPlayer,canSilentTakedown,planPursuit,advancePursuit } from './campaignOperations';
 import { normalizeCampaignCheckpoint } from './storage';
 import {SIDE_ACTIVITIES,NARRATIVE_SIDE_MISSIONS,CITY_ACTIVITIES,canStartSideActivity,startSideActivity,tickSideActivity,sideSafePoint,sideMedal,recordSideResult,normalizeSideRecords,sideDistrict} from './sideActivities';
 import {appendRadioLine,bossPhaseLine,chapterBridgeLine,isBossEncounterLine,radioLineDuration,EPILOGUE_DURATION,epilogueLineAt} from './storyRadio';
@@ -544,12 +544,12 @@ test('Street population uses actual tile road coordinates, excludes bridges and 
 });
 
 
-test('phase 5: 30 authored objectives across six chapters with six gameplay types',()=>{
+test('phase 5: 30 authored objectives across six chapters with seven gameplay types',()=>{
   const all=Object.values(CAMPAIGN_OPERATIONS).flat();
   assert.equal(all.length,30);
   assert.equal(new Set(all.map(o=>o.title)).size,30);
   assert.ok(Object.values(CAMPAIGN_OPERATIONS).every(ops=>ops.length===5));
-  assert.equal(new Set(all.map(o=>o.kind)).size,6);
+  assert.equal(new Set(all.map(o=>o.kind)).size,7);
   assert.ok(all.filter(o=>o.kind==='combat').every(o=>o.waves!.length>=2));
 });
 
@@ -908,6 +908,7 @@ test('release: Doom checkpoint resumes the final encounter without replaying Hul
 function simulationOperationTarget(w:ReturnType<typeof createInitialCombatWorld>,cp:ReturnType<typeof createCampaignProgress>,fallback:import('./types').Vec3){
  const kind=CAMPAIGN_OPERATIONS[cp.chapter][cp.index]?.kind;
  if(cp.stage==='active'&&kind==='puzzle')return cp.route[PUZZLE_ORDER[cp.routeIndex]]??cp.site??fallback;
+ if(cp.stage==='active'&&kind==='pursuit'&&cp.pursuit)return cp.pursuit.position;
  if(cp.stage==='active'&&kind==='stealth'){
   const g=w.enemies.find(e=>e.stealthGuard&&e.hp>0);
   if(g)return {x:g.position.x+Math.sin(g.yaw)*2.2,y:g.position.y,z:g.position.z+Math.cos(g.yaw)*2.2};
@@ -924,7 +925,7 @@ test('release: all 30 campaign operations can complete in a controlled progressi
    const site=progress.site??(progress.heldBoss?.position??w.mission.waypoint??p.position);
    p.position={...simulationOperationTarget(w,progress,site)};p.hp=p.maxHp;p.invulnTimer=1;p.velocity={x:0,y:0,z:0};
    for(const enemy of w.enemies){if(enemy.crimeId.startsWith('operation_')&&!enemy.stealthGuard){enemy.hp=0;enemy.aiState='ko';}}
-   stepCombatAndAI(p,w,makeInput({scanHeld:true,finisherPressed:CAMPAIGN_OPERATIONS[chapter][progress.index]?.kind==='stealth'}),city,.1,[]);
+   stepCombatAndAI(p,w,makeInput({scanHeld:true,finisherPressed:CAMPAIGN_OPERATIONS[chapter][progress.index]?.kind==='stealth',webAttackPressed:CAMPAIGN_OPERATIONS[chapter][progress.index]?.kind==='pursuit'}),city,.1,[]);
   }
   assert.equal(progress.completed,chapter*5,'chapter '+chapter+' operation count');
   assert.equal(progress.finished,true,'chapter '+chapter+' completion');
@@ -954,7 +955,7 @@ test('polish: signal expires and requires returning to the relay without skippin
 
 /** Load the bundled real geographic geometry, rather than using an empty artificial map. */
 function bundledOperationCity(){
- const city=createManhattanPreviewLayout(),dir=new URL('../../public/manhattan/',import.meta.url);
+ const city=createManhattanPreviewLayout(),dir=new URL('../../public/manhattan/',import.meta.url);city.activeStreets=[];
  city.groundHeightAt=createTerrainSampler(JSON.parse(readFileSync(new URL('terrain.json',dir),'utf8')) as TerrainGrid);
  city.landAt=createLandSampler(JSON.parse(readFileSync(new URL('outline.json',dir),'utf8')) as LandOutline);
  const index=JSON.parse(readFileSync(new URL('index.json',dir),'utf8')) as TileIndex;
@@ -962,9 +963,10 @@ function bundledOperationCity(){
   const bytes=readFileSync(new URL(region.f,dir));
   for(const [offset,length] of Object.values(region.t)){
    const tile=decodeTileBinary(Uint8Array.from(bytes.subarray(offset,offset+length)).buffer);
-   city.buildings.push(...buildingsForTile(tile));
+   city.buildings.push(...buildingsForTile(tile));city.activeStreets!.push(...streetSegments(tile));
   }
  }
+ refreshBuildingIndex(city.buildings);
  for(const site of [city.spawnPos,city.bossArenaCenter,city.crimeLocations.armoredHeist,city.crimeLocations.waterfrontHostage])site.y=city.groundHeightAt(site.x,site.z);
  return city;
 }
@@ -981,7 +983,7 @@ test('polish: every campaign operation can find reachable ground objectives on b
    for(const e of w.enemies){if(e.crimeId.startsWith('operation_')&&!e.stealthGuard){e.hp=0;e.aiState='ko';}}
    w.elapsedSec+=.1;
    if(CAMPAIGN_OPERATIONS[chapter][cp.index]?.kind==='stealth')p.attackState.active=false;
-   stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({scanHeld:true,finisherPressed:CAMPAIGN_OPERATIONS[chapter][cp.index]?.kind==='stealth'}));
+   stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({scanHeld:true,finisherPressed:CAMPAIGN_OPERATIONS[chapter][cp.index]?.kind==='stealth',webAttackPressed:CAMPAIGN_OPERATIONS[chapter][cp.index]?.kind==='pursuit'}));
    if(cp.site)assert.ok(campaignGroundPoint(city,cp.site.x,cp.site.z,1),'Unsafe operation site');
   }
   assert.equal(cp.completed,chapter*5,'chapter '+chapter+' stuck at operation '+cp.index);
@@ -1145,4 +1147,25 @@ test('environmental puzzle: incorrect circuit order resets and correct order adv
  const activate=(node:number)=>{p.position={...cp.route[node]};for(let i=0;i<14;i++)stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({scanHeld:true}));};
  activate(0);assert.equal(cp.routeIndex,0);assert.equal(w.banner?.title,'CIRCUIT RESET');
  activate(1);assert.equal(cp.routeIndex,1);activate(0);assert.equal(cp.routeIndex,2);activate(2);assert.equal(cp.finished,true);
+});
+
+test('moving pursuit uses a road route and moves independently of the player',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const route=planPursuit(city,city.crimeLocations.armoredHeist,0);assert.ok(route);
+ const start={...route.position};for(let i=0;i<20;i++)advancePursuit(route,city,.1);
+ assert.ok(Math.hypot(route.position.x-start.x,route.position.z-start.z)>8);
+ assert.ok(route.speed>8);route.webs=3;for(let i=0;i<30;i++)advancePursuit(route,city,.1);
+ assert.equal(route.stopped,true);assert.equal(route.speed,0);
+});
+test('moving pursuit requires three ranged restraints and securing the stopped target',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
+ jumpToStoryChapter(w,p,city,2);w.enemies=[];const cp=w.campaignProgress=createCampaignProgress(2,4);
+ for(let i=0;i<40&&!cp.site;i++){p.position={...(cp.heldBoss?.position??w.mission.waypoint??p.position)};w.elapsedSec+=.1;stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput());}
+ assert.ok(cp.site);p.position={...cp.site};stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput());
+ assert.equal(cp.stage,'active');assert.ok(cp.pursuit);
+ p.position={x:cp.pursuit.position.x+40,y:cp.pursuit.position.y,z:cp.pursuit.position.z};
+ stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({webAttackPressed:true}));assert.equal(cp.pursuit.webs,0);
+ for(let i=0;i<120&&!cp.finished;i++){p.position={...cp.pursuit!.position};stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({webAttackPressed:true}));}
+ assert.equal(cp.finished,true);
 });

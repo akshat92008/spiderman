@@ -872,7 +872,7 @@ export function stepCombatAndAI(
   }
 
   // --- 2. PLAYER 6-GADGET ARSENAL / WEB PULL / CRATE THROW (Q key) ---
-  if (input.webAttackPressed) {
+  if (input.webAttackPressed && !(world.mission.operation?.kind==='pursuit'&&world.campaignProgress?.stage==='active')) {
     handleWebAttackOrPull(player, world, input, events);
   }
 
@@ -899,6 +899,7 @@ export function stepCombatAndAI(
     stepCrimesAndMission(player, world, city, events);
     if(world.campaignProgress&&world.campaignProgress.chapter!==world.mission.chapter)stepCampaignOperations(world,player,city,dt,events,createEnemy,grantXp,input);
   }
+  city.pursuitVehicle=world.campaignProgress?.stage==='active'?world.campaignProgress.pursuit?.position:undefined;
   if(city.mapKind==='manhattan-preview')city.streetThreats=world.enemies.filter(e=>e.hp>0&&e.aiState!=='ko'&&distanceXZ(e.position,player.position)<100).map(e=>e.position);
 
   // --- 7. STEP ACTIVE SUPERVILLAIN BOSS (VOLT STRIKER / IRON MANTIS) ---

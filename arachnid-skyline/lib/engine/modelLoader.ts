@@ -830,6 +830,13 @@ function normalizeVehicleMesh(raw: THREE.Object3D, targetLength: number): THREE.
   return wrapper;
 }
 
+/** Dedicated getaway car, loaded once on demand from a supplied production GLB. */
+export async function loadPursuitVehicle():Promise<THREE.Group>{
+ const {scene}=await loadGltfAsync('/models/vehicles/sport_sedan.glb');
+ if(!meshCount(scene))throw Error('Getaway vehicle has no meshes');
+ scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=true;o.receiveShadow=true;}});
+ return normalizeVehicleMesh(scene,4.7);
+}
 export async function loadVehicleTemplates(castShadows: boolean): Promise<VehicleTemplateSet> {
   const templates: THREE.Group[] = [];
   let taxiTemplate: THREE.Group | null = null;

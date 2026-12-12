@@ -156,6 +156,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       return visible;
     }
     const positions=cars.filter(s=>s.drive).map(s=>({slot:s,x:s.node.position.x,z:s.node.position.z,yaw:s.node.rotation.y,speed:s.driveSpeed??0,priority:s.phase}));
+    city.trafficVehicles=cars.filter(slot=>slot.node.visible).map(slot=>({x:slot.node.position.x,z:slot.node.position.z}));
     let vehicles=0;
     for(const slot of cars){
       let route=slot.drive;
@@ -172,6 +173,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       const ground=city.groundHeightAt!(here.x,here.z);
       const blockers=positions.filter(p=>p.slot!==slot).map(p=>({x:p.x,z:p.z}));
       if(Math.abs(pos.y-ground)<2.5)blockers.push({x:pos.x,z:pos.z});
+      if(city.pursuitVehicle)blockers.push({x:city.pursuitVehicle.x,z:city.pursuitVehicle.z});
       const danger=(city.streetThreats??[]).some(e=>Math.hypot(e.x-here.x,e.z-here.z)<19&&Math.abs(e.y-ground)<4);
       if(danger&&slot.police)policeResponding++;
       const crossing=crossingTrafficSpeed({...here,speed:slot.driveSpeed??0,priority:slot.phase},cruise,positions.filter(p=>p.slot!==slot));

@@ -2,11 +2,13 @@ import type {BossState,CombatEvent,EnemyArchetype,EnemyState,InputState,MissionS
 import type {WorldCombatState} from './combat';
 import {nearbyBuildings,raycastCity,type CityLayout} from './cityData';
 import {forwardFromYaw,yawFromDir,normalizeVec3,subVec3,lenVec3} from './math';
+import {trafficRoute,sampleTrafficRoute,trafficTargetSpeed,type TrafficRoute} from './trafficRoutes';
+import type {StreetSegment} from './streetSegments';
 import {footprintOverlaps} from './buildingFootprints';
 import {isBossEncounterLine,radioLineDuration} from './storyRadio';
 import type {CommsMessage} from './types';
 
-export type ObjectiveKind='recon'|'combat'|'intercept'|'rescue'|'stealth'|'puzzle';
+export type ObjectiveKind='recon'|'combat'|'intercept'|'rescue'|'stealth'|'puzzle'|'pursuit';
 export interface CampaignObjective {title:string;kind:ObjectiveKind;brief:string;waves?:EnemyArchetype[][];scans?:number;defenseSeconds?:number}
 const recon=(title:string,brief:string,scans=1):CampaignObjective=>({title,brief,kind:'recon',scans});
 const combat=(title:string,brief:string,waves:EnemyArchetype[][],defenseSeconds?:number):CampaignObjective=>({title,brief,kind:'combat',waves,defenseSeconds});
@@ -14,6 +16,7 @@ const intercept=(title:string,brief:string):CampaignObjective=>({title,brief,kin
 const rescue=(title:string,brief:string):CampaignObjective=>({title,brief,kind:'rescue'});
 const stealth=(title:string,brief:string):CampaignObjective=>({title,brief,kind:'stealth'});
 const puzzle=(title:string,brief:string):CampaignObjective=>({title,brief,kind:'puzzle'});
+const pursuit=(title:string,brief:string):CampaignObjective=>({title,brief,kind:'pursuit'});
 export const CAMPAIGN_OPERATIONS:Record<StoryChapterId,CampaignObjective[]>={
  1:[recon('A CITY ON EDGE','The convoy was a decoy. Scan the syndicate transmitter before they erase the evidence.'),combat('THE LOOKOUTS','The transmitter belongs to a lookout crew. Clear their position before they warn their supplier.',[['thug','thug','marksman'],['acrobat','enforcer','thug']]),intercept('FOLLOW THE SIGNAL','The lookout radio is still transmitting. Follow its relays before the signal goes dark.'),rescue('WITNESS PROTECTION','A transport driver saw the supplier. Get the witness out before the syndicate returns.')],
  2:[recon('WINGS IN THE DARK','Compare two traces of stolen flight technology to identify the wing-rig supplier.',2),combat('GROUND CONTROL','The flight-rig batteries are being guarded. Stop the crew from moving them.',[['marksman','acrobat','thug'],['enforcer','marksman','acrobat']]),intercept('SKYLINE RELAY','The wing-rig is communicating with a moving relay. Follow it across Midtown.'),recon('TOOMES REVEALED','Cross-check the flight controller and its broadcast to confirm Toomes’ location.',2)],
@@ -24,16 +27,16 @@ export const CAMPAIGN_OPERATIONS:Record<StoryChapterId,CampaignObjective[]>={
 };
 // Append new operations to preserve every existing operation ID and save index.
 CAMPAIGN_OPERATIONS[1].push(stealth('CUT THE SUPPLY LINE','The driver identified a second cache. Approach three syndicate sentries from behind and silently disable them before they can transmit a warning.'));
-CAMPAIGN_OPERATIONS[2].push(intercept('EMERGENCY AIRSPACE','The flight controller has activated an emergency broadcast. Trace its escape route before Toomes reaches the airspace.'));
+CAMPAIGN_OPERATIONS[2].push(pursuit('RUNAWAY FLIGHT RIG','The flight controller is being moved in a getaway vehicle. Swing after the car, use three web restraints, and secure the stopped vehicle.'));
 CAMPAIGN_OPERATIONS[3].push(puzzle('ARMOR LOCKDOWN','Rhino’s handlers are restoring his armor link. Use the circuit diagram to isolate their control network at three labeled terminals.'));
 CAMPAIGN_OPERATIONS[4].push(rescue('THE MISSING TECHNICIAN','The false manifest lists a technician who witnessed the biological transfer. Clear the guards and escort the technician to safety.'));
 CAMPAIGN_OPERATIONS[5].push(combat('QUARANTINE BREACH','The corrupted broadcast has drawn infected enforcers toward an evacuation station. Defend the uplink and clear the attackers.',[['acrobat','thug','brute'],['enforcer','acrobat','brute']],5));
 CAMPAIGN_OPERATIONS[6].push(recon('BREAK THE GAMMA CHAIN','Find three gamma control repeaters and scan their signatures so Stark can isolate Doom’s control channel.',3));
 export const TOTAL_CAMPAIGN_OPERATIONS=Object.values(CAMPAIGN_OPERATIONS).reduce((sum,ops)=>sum+ops.length,0);
-export interface CampaignProgress {chapter:StoryChapterId;index:number;stage:'travel'|'active';site:Vec3|null;wave:number;hold:number;route:Vec3[];routeIndex:number;completed:number;original:Pick<MissionState,'title'|'objective'|'waypoint'>|null;heldBoss:BossState|null;finished:boolean;retryAt:number;attempt:number;siteIds:Vec3[];escort:Vec3|null;exit:Vec3|null;signalTime:number;briefedIndex:number;deferredComms:CommsMessage[];defenseCharge:number;defenseAnnounced:boolean;stealthAlert:number;stealthTakedowns:number;puzzleNode:number;puzzleLatched:number}
+export interface CampaignProgress {chapter:StoryChapterId;index:number;stage:'travel'|'active';site:Vec3|null;wave:number;hold:number;route:Vec3[];routeIndex:number;completed:number;original:Pick<MissionState,'title'|'objective'|'waypoint'>|null;heldBoss:BossState|null;finished:boolean;retryAt:number;attempt:number;siteIds:Vec3[];escort:Vec3|null;exit:Vec3|null;signalTime:number;briefedIndex:number;deferredComms:CommsMessage[];defenseCharge:number;defenseAnnounced:boolean;stealthAlert:number;stealthTakedowns:number;puzzleNode:number;puzzleLatched:number;pursuit:PursuitRun|null}
 export function createCampaignProgress(chapter:StoryChapterId=1,index=0):CampaignProgress{
  const i=Math.max(0,Math.min(CAMPAIGN_OPERATIONS[chapter].length,Math.floor(index)||0));
- return {chapter,index:i,stage:'travel',site:null,wave:0,hold:0,route:[],routeIndex:0,completed:Object.values(CAMPAIGN_OPERATIONS).slice(0,chapter-1).reduce((sum,ops)=>sum+ops.length,0)+i,original:null,heldBoss:null,finished:i>=CAMPAIGN_OPERATIONS[chapter].length,retryAt:0,attempt:0,siteIds:[],escort:null,exit:null,signalTime:0,briefedIndex:-1,deferredComms:[],defenseCharge:0,defenseAnnounced:false,stealthAlert:0,stealthTakedowns:0,puzzleNode:-1,puzzleLatched:-1};
+ return {chapter,index:i,stage:'travel',site:null,wave:0,hold:0,route:[],routeIndex:0,completed:Object.values(CAMPAIGN_OPERATIONS).slice(0,chapter-1).reduce((sum,ops)=>sum+ops.length,0)+i,original:null,heldBoss:null,finished:i>=CAMPAIGN_OPERATIONS[chapter].length,retryAt:0,attempt:0,siteIds:[],escort:null,exit:null,signalTime:0,briefedIndex:-1,deferredComms:[],defenseCharge:0,defenseAnnounced:false,stealthAlert:0,stealthTakedowns:0,puzzleNode:-1,puzzleLatched:-1,pursuit:null};
 }
 const horizontal=(a:Vec3,b:Vec3)=>Math.hypot(a.x-b.x,a.z-b.z);
 export const SIGNAL_LIMIT=45;
@@ -43,6 +46,9 @@ export const STEALTH_GUARD_COUNT=3;
 export const PUZZLE_ORDER=[1,0,2] as const;
 export const PUZZLE_LABELS=['A · POWER','B · SIGNAL','C · LOCKOUT'] as const;
 export const PUZZLE_HOLD=1.2;
+export const PURSUIT_LIMIT=55;
+export const PURSUIT_WEB_RANGE=20;
+export interface PursuitRun {route:TrafficRoute;distance:number;position:Vec3;yaw:number;speed:number;webs:number;cooldown:number;flash:number;stopped:boolean}
 function anchor(city:CityLayout,chapter:StoryChapterId):Vec3{
  if(chapter===1)return {...city.crimeLocations.armoredHeist};
  if(chapter===4)return {...city.crimeLocations.waterfrontHostage};
@@ -101,6 +107,54 @@ function spawnWave(w:WorldCombatState,city:CityLayout,p:CampaignProgress,types:E
   return e;
  }));
  return true;
+}
+function pursuitStreets(city:CityLayout):StreetSegment[]{
+ if(city.activeStreets?.length)return city.activeStreets;
+ if(city.mapKind==='manhattan-preview')return [];
+ // The classic map has an explicit orthogonal street grid rather than streamed road segments.
+ const streets:StreetSegment[]=[];
+ const add=(id:string,ax:number,az:number,bx:number,bz:number)=>{
+  const length=Math.hypot(bx-ax,bz-az);if(length<12)return;
+  streets.push({id,ax,az,bx,bz,length,width:14,dx:(bx-ax)/length,dz:(bz-az)/length});
+ };
+ for(const [i,x] of city.avenueXs.entries())for(let j=1;j<city.streetZs.length;j++)add('pursuit_v_'+i+'_'+j,x,city.streetZs[j-1],x,city.streetZs[j]);
+ for(const [i,z] of city.streetZs.entries())for(let j=1;j<city.avenueXs.length;j++)add('pursuit_h_'+i+'_'+j,city.avenueXs[j-1],z,city.avenueXs[j],z);
+ return streets;
+}
+export function planPursuit(city:CityLayout,center:Vec3,seed:number):PursuitRun|null{
+ const near=pursuitStreets(city).filter(s=>Math.hypot((s.ax+s.bx)*.5-center.x,(s.az+s.bz)*.5-center.z)<320);
+ const candidates=near.filter(s=>s.length>=20&&Math.hypot((s.ax+s.bx)*.5-center.x,(s.az+s.bz)*.5-center.z)<140)
+  .sort((a,b)=>Math.hypot((a.ax+a.bx)*.5-center.x,(a.az+a.bz)*.5-center.z)-Math.hypot((b.ax+b.bx)*.5-center.x,(b.az+b.bz)*.5-center.z)||a.id.localeCompare(b.id)).slice(0,18);
+ const clear=(x:number,z:number,r:number)=>Boolean(campaignGroundPoint(city,x,z,r));
+ let best:TrafficRoute|null=null,score=-Infinity;
+ for(let i=0;i<candidates.length;i++){
+  const segment=candidates[(i+seed)%candidates.length];
+  for(const forward of [true,false]){
+   const route=trafficRoute(segment,forward,near,clear,9);
+   if(!route||route.length<70)continue;
+   const start=route.points[0],distance=Math.hypot(start.x-center.x,start.z-center.z);
+   const value=Math.min(route.length,350)-distance*.8;
+   if(value>score){best=route;score=value;}
+   if(route.length>=260&&distance<75)break;
+  }
+  if(best&&best.length>=260&&score>205)break;
+ }
+ if(!best)return null;
+ const start=sampleTrafficRoute(best,0),position={x:start.x,y:city.groundHeightAt?.(start.x,start.z)??0,z:start.z};
+ return {route:best,distance:0,position,yaw:start.yaw,speed:0,webs:0,cooldown:0,flash:0,stopped:false};
+}
+export function advancePursuit(run:PursuitRun,city:CityLayout,dt:number){
+ const target=run.webs>=3?0:Math.max(5,17-run.webs*4);
+ const cruise=trafficTargetSpeed(run.position.x,run.position.z,run.yaw,target,city.trafficVehicles??[]);
+ const rate=cruise<run.speed?11:8;
+ run.speed=Math.max(0,run.speed+Math.max(-dt*rate,Math.min(dt*rate,cruise-run.speed)));
+ run.distance=Math.min(run.route.length,run.distance+run.speed*dt);
+ const point=sampleTrafficRoute(run.route,run.distance),look=sampleTrafficRoute(run.route,run.distance+1.5);
+ run.position={x:point.x,y:city.groundHeightAt?.(point.x,point.z)??0,z:point.z};
+ run.yaw=Math.hypot(look.x-point.x,look.z-point.z)>.05?Math.atan2(look.x-point.x,look.z-point.z):point.yaw;
+ run.cooldown=Math.max(0,run.cooldown-dt);run.flash=Math.max(0,run.flash-dt);
+ run.stopped=run.webs>=3&&(run.speed<.7||run.distance>=run.route.length);
+ if(run.stopped)run.speed=0;
 }
 function visibleBetween(city:CityLayout,from:Vec3,to:Vec3):boolean{
  const a={...from,y:from.y+1.35},b={...to,y:to.y+1.35},delta=subVec3(b,a),length=lenVec3(delta);
@@ -168,7 +222,8 @@ export const completionLines:Record<ObjectiveKind,string>={
  intercept:'I have the complete signal trace. The next location is coming through.',
  rescue:'The witness is safe. Emergency services can take it from here.',
  stealth:'The sentries never sent their warning. The evidence is secure.',
- puzzle:'The control circuit is isolated. The network is offline.'
+ puzzle:'The control circuit is isolated. The network is offline.',
+ pursuit:'The getaway vehicle is secure. The stolen technology is recovered.'
 };
 export const operationCompletionLines:Record<StoryChapterId,string[]>={
   "1": [
@@ -209,7 +264,7 @@ export const operationCompletionLines:Record<StoryChapterId,string[]>={
   ]
 };
 operationCompletionLines[1].push("The inventory identifies the wing harness components. The syndicate cannot resupply its lookout crews.");
-operationCompletionLines[2].push("The escape broadcast is mapped. Toomes has nowhere left to hide.");
+operationCompletionLines[2].push("The recovered flight controller identifies Toomes’ final location. His getaway crew is in custody.");
 operationCompletionLines[3].push("The armor support network is offline. Rhino must fight without reinforcements.");
 operationCompletionLines[4].push("The technician is safe. Their testimony confirms the biological cargo was diverted deliberately.");
 operationCompletionLines[5].push("The evacuation station is secure. Eddie’s signal is isolated from civilian communications.");
@@ -225,7 +280,7 @@ function finish(w:WorldCombatState,p:CampaignProgress,player:PlayerState,events:
  events.push({type:'crime_clear',position:{...player.position},intensity:.7});
  comms(w,p,operationCompletion(p.chapter,p.index),'complete');
  if(p.site)p.siteIds.push(p.site);
- p.index++;p.completed++;p.site=null;p.wave=0;p.hold=0;p.route=[];p.routeIndex=0;p.stage='travel';p.retryAt=0;p.attempt=0;p.escort=null;p.exit=null;p.signalTime=0;p.defenseCharge=0;p.defenseAnnounced=false;p.stealthAlert=0;p.stealthTakedowns=0;p.puzzleNode=-1;p.puzzleLatched=-1;
+ p.index++;p.completed++;p.site=null;p.wave=0;p.hold=0;p.route=[];p.routeIndex=0;p.stage='travel';p.retryAt=0;p.attempt=0;p.escort=null;p.exit=null;p.signalTime=0;p.defenseCharge=0;p.defenseAnnounced=false;p.stealthAlert=0;p.stealthTakedowns=0;p.puzzleNode=-1;p.puzzleLatched=-1;p.pursuit=null;
  if(p.index>=CAMPAIGN_OPERATIONS[p.chapter].length){
   p.finished=true;
   if(p.original)Object.assign(w.mission,p.original);
@@ -269,8 +324,9 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
   w.mission.waypoint={...center,y:city.groundHeightAt?.(center.x,center.z)??center.y};w.mission.objective='Reach the operation district · '+op.brief;
   if(horizontal(player.position,center)>90||w.elapsedSec<p.retryAt)return true;
   p.retryAt=w.elapsedSec+1;
-  p.site=chooseCampaignSite(city,center,p.chapter*5+p.index+p.attempt++,p.siteIds);
-  if(!p.site){w.mission.objective='Move toward an open street to establish a safe operation point.';return true;}
+  if(op.kind==='pursuit'){p.pursuit=planPursuit(city,center,p.attempt++);p.site=p.pursuit?{...p.pursuit.position}:null;}
+  else p.site=chooseCampaignSite(city,center,p.chapter*5+p.index+p.attempt++,p.siteIds);
+  if(!p.site){w.mission.objective=op.kind==='pursuit'?'Move toward the district roads to acquire the getaway route.':'Move toward an open street to establish a safe operation point.';return true;}
  }
  const site=p.site;
  if(p.stage==='travel'){
@@ -308,9 +364,30 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
    p.route=[];let last=site;
    for(let i=0;i<3;i++){const next=chooseCampaignSite(city,last,p.index+i+7+p.attempt,[site,...p.route],35);if(!next){p.route=[];p.site=null;p.retryAt=w.elapsedSec+2;return true;}p.route.push(next);last=next;}
   }
-  p.stage='active';p.retryAt=0;p.signalTime=SIGNAL_LIMIT;
+  p.stage='active';p.retryAt=0;p.signalTime=op.kind==='pursuit'?PURSUIT_LIMIT:SIGNAL_LIMIT;
  }
  const id='operation_'+p.chapter+'_'+p.index;
+ if(op.kind==='pursuit'){
+  const run=p.pursuit;
+  if(!run){p.stage='travel';p.site=null;return true;}
+  advancePursuit(run,city,dt);p.signalTime=Math.max(0,p.signalTime-dt);
+  const distance=horizontal(player.position,run.position),vertical=Math.abs(player.position.y-run.position.y);
+  if(input?.webAttackPressed&&run.cooldown<=0&&run.webs<3&&distance<PURSUIT_WEB_RANGE&&vertical<12&&visibleBetween(city,player.position,run.position)){
+   run.webs++;run.cooldown=.75;run.flash=.25;
+   events.push({type:'web_shot',position:{...run.position},intensity:.65,label:'VEHICLE RESTRAINED '+run.webs+'/3'});
+   w.banner={title:'VEHICLE RESTRAINED',subtitle:run.webs+'/3 web restraints',accent:'cyan',timer:1.5};
+  }
+  if(run.stopped&&distance<6&&vertical<4){finish(w,p,player,events,reward);return true;}
+  if(p.signalTime<=0||(run.distance>=run.route.length&&run.webs<3)||distance>150){
+   p.stage='travel';p.site=null;p.pursuit=null;p.retryAt=w.elapsedSec+2;p.signalTime=PURSUIT_LIMIT;
+   w.banner={title:'SUSPECT ESCAPED',subtitle:'Return to the district to retry the pursuit',accent:'crimson',timer:3};return true;
+  }
+  w.mission.waypoint={...run.position};w.mission.operation.remaining=p.signalTime;
+  w.mission.operation.progress=(run.webs+(run.stopped?1:0))/4;
+  w.mission.objective=run.stopped?'Secure the stopped vehicle':distance<PURSUIT_WEB_RANGE&&vertical<12?'Use web attack to restrain the vehicle · '+run.webs+'/3':'Catch the moving vehicle · '+Math.round(distance)+' m';
+  w.mission.operation.detail='Get within 20 m and use the web attack control. Three restraints stop the car.';
+  return true;
+ }
  if(op.kind==='stealth'){
   const guards=w.enemies.filter(e=>e.crimeId===id&&e.hp>0&&e.aiState!=='ko'),all=w.enemies.filter(e=>e.crimeId===id);
   const loud=Boolean(input?.attackPressed||input?.webAttackPressed||input?.suitPowerPressed)||all.some(e=>e.stealthGuard?.disturbed);

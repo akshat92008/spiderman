@@ -7,13 +7,13 @@ export const MUSIC_CUES = {
  doom:['sovereign','doom','doom_alt_1','doom_alt_2'],final:['final_stand','boss'],
 } as const;
 export type MusicCue=keyof typeof MUSIC_CUES|'none';
-export interface MusicContext {playing:boolean;boss:BossKind|null;bossPhase:number;bossMaxPhases:number;cinematic:boolean;threat:boolean;weather:WeatherMode;swinging:boolean;objective?:'recon'|'combat'|'intercept'|'rescue'|'stealth'|'puzzle'}
+export interface MusicContext {playing:boolean;boss:BossKind|null;bossPhase:number;bossMaxPhases:number;cinematic:boolean;threat:boolean;weather:WeatherMode;swinging:boolean;objective?:'recon'|'combat'|'intercept'|'rescue'|'stealth'|'puzzle'|'pursuit'}
 export function chooseMusicCue(c:MusicContext):MusicCue{
  if(!c.playing)return 'none';
  if(c.boss)return c.bossPhase>=c.bossMaxPhases&&!c.cinematic?'final':c.boss;
  if(c.threat)return 'combat';
  if(c.objective==='rescue')return 'rescue';
- if(c.objective==='intercept')return 'pursuit';
+ if(c.objective==='intercept'||c.objective==='pursuit')return 'pursuit';
  if(c.objective==='recon'||c.objective==='stealth'||c.objective==='puzzle')return 'recon';
  if(c.weather==='night')return 'night';
  if(c.weather==='rain')return 'rain';

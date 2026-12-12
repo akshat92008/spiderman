@@ -482,7 +482,7 @@ export interface MissionState {
   crimesRequired: number;
   civiliansSaved: number;
   enemiesDefeated: number;
-  operation?: {index:number;total:number;completed:number;totalCampaign:number;kind:'recon'|'combat'|'intercept'|'rescue'|'stealth'|'puzzle';progress:number;detail?:string;remaining?:number;alert?:number};
+  operation?: {index:number;total:number;completed:number;totalCampaign:number;kind:'recon'|'combat'|'intercept'|'rescue'|'stealth'|'puzzle'|'pursuit';progress:number;detail?:string;remaining?:number;alert?:number};
 }
 
 export interface CombatEvent {
