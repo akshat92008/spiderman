@@ -949,6 +949,8 @@ export class GameEngine {
     if ((e.target as HTMLElement)?.dataset?.rebind === 'true') return;
 
     const code = e.code;
+    // Menu controls retain native keyboard accessibility; Escape still closes the pause menu.
+    if(this.screen!=='playing'&&code!=='Escape'&&((e.target as HTMLElement)?.closest?.('input,select,textarea,button,[contenteditable=true]')))return;
     if (
       code === 'Space' ||
       code === 'Tab' ||
