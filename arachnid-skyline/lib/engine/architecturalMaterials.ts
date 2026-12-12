@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { WeatherMode } from '../game/types';
+export {facadeVariant,FACADE_SPANS} from '../game/architectureLayout';
 
 type RGB=[number,number,number];
 const palettes:{wall:RGB;frame:RGB;glass:RGB;style:'glass'|'stone'|'brick'}[]=[
@@ -10,11 +11,7 @@ const palettes:{wall:RGB;frame:RGB;glass:RGB;style:'glass'|'stone'|'brick'}[]=[
   {wall:[124,85,70],frame:[158,141,119],glass:[57,69,77],style:'brick'},
   {wall:[137,112,96],frame:[174,158,142],glass:[62,76,85],style:'brick'}
 ];
-export function facadeVariant(style:string,id:string):number{
-  let h=2166136261;for(let i=0;i<id.length;i++)h=Math.imul(h^id.charCodeAt(i),16777619);
-  return (style==='glass_tower'?0:style==='art_deco'?2:4)+(h>>>0)%2;
-}
-export const FACADE_SPANS:readonly [number,number][]=[[19.2,25.6],[19.2,25.6],[19.2,25.6],[19.2,25.6],[16,25.6],[16,25.6]];
+
 function rgb(a:RGB,d=0){return 'rgb('+a.map(v=>Math.max(0,Math.min(255,Math.round(v+d)))).join(',')+')';}
 function canvas(w:number,h:number){const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');if(!ctx)throw Error('Canvas2D unavailable');return {c,ctx};}
 function rng(seed:number){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
@@ -29,7 +26,7 @@ export function createArchitecturalMaterials(){
     b.fillStyle='#999';b.fillRect(0,0,size,size);r.fillStyle=isGlass?'#8c8c8c':'#d5d5d5';r.fillRect(0,0,size,size);
     e.fillStyle='#000';e.fillRect(0,0,size,size);
     if(p.style==='brick'&&!shop){
-      for(let y=0;y<size;y+=8)for(let x=-22;x<size;x+=44){const xx=x+(Math.floor(y/8)%2)*22;ctx.fillStyle=rgb(p.wall,(rand()-.5)*23);ctx.fillRect(xx+1,y+1,42,6);b.fillStyle='#aaaaaa';b.fillRect(xx+1,y+1,42,6);}
+      for(let y=0;y<size;y+=8)for(let x=-16;x<size;x+=32){const xx=x+(Math.floor(y/8)%2)*16;ctx.fillStyle=rgb(p.wall,(rand()-.5)*23);ctx.fillRect(xx+1,y+1,30,6);b.fillStyle='#aaaaaa';b.fillRect(xx+1,y+1,30,6);}
     }else{
       for(let y=0;y<size;y+=32){ctx.fillStyle=rgb(p.wall,-15);ctx.fillRect(0,y,size,1);b.fillStyle='#777';b.fillRect(0,y,size,1);}
     }
@@ -38,24 +35,41 @@ export function createArchitecturalMaterials(){
     const cols=shop?4:8,rows=shop?1:8,cw=size/cols,ch=size/rows;
     for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
       const x=col*cw,y=row*ch;
-      const inset=isGlass?3:shop?7:12;
-      const top=shop?76:isGlass?3:8,bottom=shop?39:isGlass?8:15;
+      const inset=isGlass?(index===0?3:6):shop?7:(index===2?14:index===3?9:index===4?12:16);
+      const top=shop?76:isGlass?3:index===2?5:8,bottom=shop?39:isGlass?8:index===3?12:15;
       const wx=x+inset,wy=y+top,ww=cw-inset*2,wh=ch-top-bottom;
       ctx.fillStyle=rgb(p.frame,-24);ctx.fillRect(wx-2,wy-2,ww+4,wh+4);
       b.fillStyle='#666';b.fillRect(wx-2,wy-2,ww+4,wh+4);
       const g=ctx.createLinearGradient(wx,wy,wx+ww,wy+wh);const d=(rand()-.5)*38;
       g.addColorStop(0,rgb(p.glass,d+35));g.addColorStop(.55,rgb(p.glass,d));g.addColorStop(1,rgb(p.glass,d-24));
       ctx.fillStyle=g;ctx.fillRect(wx,wy,ww,wh);r.fillStyle='#666';r.fillRect(wx,wy,ww,wh);b.fillStyle='#777';b.fillRect(wx,wy,ww,wh);
-      if(rand()<.23){ctx.fillStyle='rgba(170,167,149,.3)';ctx.fillRect(wx+2,wy+2,ww-4,wh*.58);}
+      if(rand()<.25){
+        const blind=wh*(.25+rand()*.5);ctx.fillStyle='rgba(170,167,149,.38)';ctx.fillRect(wx+2,wy+2,ww-4,blind);
+        ctx.fillStyle='rgba(45,48,48,.19)';for(let yy=wy+4;yy<wy+blind;yy+=4)ctx.fillRect(wx+2,yy,ww-4,1);
+      }else if(isGlass){
+        ctx.fillStyle='rgba(188,207,212,.12)';ctx.beginPath();ctx.moveTo(wx,wy);ctx.lineTo(wx+ww*.45,wy);ctx.lineTo(wx+ww,wy+wh*.7);ctx.lineTo(wx+ww,wy+wh);ctx.closePath();ctx.fill();
+      }
       ctx.fillStyle=rgb(p.frame,-29);ctx.fillRect(wx+ww/2-1,wy,2,wh);ctx.fillRect(wx,wy+wh*.63,ww,1.5);
       ctx.fillStyle=rgb(p.frame,12);ctx.fillRect(wx-3,wy+wh,ww+6,shop?5:3);
       b.fillStyle='#b9b9b9';b.fillRect(wx-3,wy+wh,ww+6,3);
       if(rand()<.18){e.fillStyle=shop?'#ae8d66':'#78624a';e.fillRect(wx+2,wy+2,ww-4,wh-4);}
-      if(!isGlass&&!shop){ctx.fillStyle=rgb(p.wall,-18);ctx.fillRect(x,y+ch-3,cw,2);}
+      if(!isGlass&&!shop){
+        ctx.fillStyle=rgb(p.wall,-18);ctx.fillRect(x,y+ch-3,cw,2);
+        if(index===2||index===3){
+          ctx.fillStyle=rgb(p.frame,10);ctx.fillRect(x+2,y,3,ch);ctx.fillRect(x,y+ch-7,cw,3);
+          b.fillStyle='#b2b2b2';b.fillRect(x+2,y,3,ch);b.fillRect(x,y+ch-7,cw,3);
+          if(index===2){ctx.fillStyle=rgb(p.frame,15);ctx.fillRect(wx-4,wy-5,ww+8,3);}
+        }else{
+          ctx.fillStyle='rgba(37,30,25,.12)';ctx.fillRect(wx-2,wy+wh+4,ww+4,3);
+        }
+      }
       if(shop){
-        const signs=['MARKET','CAFE','DELI','STUDIO'];ctx.fillStyle=['#394b46','#6b493c','#465061','#59554c'][(index+col)%4];ctx.fillRect(x+4,15,cw-8,45);
+        const signs=index===2?['BOOKS','CAFE','FLORIST','BAKERY']:['MARKET','DELI','REPAIR','DINER'];ctx.fillStyle=['#394b46','#6b493c','#465061','#59554c'][(index+col)%4];ctx.fillRect(x+4,15,cw-8,45);
         ctx.font='bold 15px Arial';ctx.textAlign='center';ctx.fillStyle='#ddd8cb';ctx.fillText(signs[(index+col)%4],x+cw/2,43);
         ctx.fillStyle='rgba(12,20,24,.25)';ctx.fillRect(wx+3,wy+wh*.72,ww-6,wh*.22);
+        const doorX=wx+ww*.66;ctx.fillStyle=rgb(p.frame,-22);ctx.fillRect(doorX,wy+5,4,wh-5);ctx.fillRect(doorX+12,wy+wh*.55,3,12);
+        ctx.fillStyle=rgb(p.frame,-8);ctx.fillRect(x+4,wy+wh+6,cw-8,18);
+        ctx.fillStyle='rgba(235,221,182,.28)';ctx.fillRect(wx+7,wy+wh*.56,ww*.43,5);
       }
     }
     const maps=[texture(c,true),texture(bump,false),texture(rough,false),texture(em,true)];textures.push(...maps);
@@ -64,5 +78,5 @@ export function createArchitecturalMaterials(){
   };
   const facades=palettes.map((_,i)=>make(i));
   const storefronts=[make(2,true),make(4,true)];
-  return {facades,storefronts,setWeather(mode:WeatherMode){for(const m of materials)m.emissiveIntensity=mode==='night'?.42:mode==='rain'?.12:0;},dispose(){materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());}};
+  return {facades,storefronts,setWeather(mode:WeatherMode){for(const m of materials){m.emissiveIntensity=mode==='night'?.42:mode==='rain'?.12:0;m.roughness=mode==='rain'?.77:1;}},dispose(){materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());}};
 }

@@ -13,6 +13,7 @@ import { loadWarehouseProp } from './modelLoader';
 import { streetSegments,type StreetSegment } from '../game/streetSegments';
 import { createStreetPopulation } from './streetPopulation';
 import { createArchitecturalMaterials,facadeVariant,FACADE_SPANS } from './architecturalMaterials';
+import {facadePhase} from '../game/architectureLayout';
 import { createCityDetailKit } from './cityDetailKit';
 import { isStreetFront } from '../game/streetVisualLayout';
 import {distanceToCityTile,retainedCityTiles,cityDetailVisible} from '../game/cityStreamingBudget';
@@ -34,18 +35,20 @@ function appendFootprint(b:BuildingAABB,walls:MeshData,roofs:MeshData,shop?:Mesh
     const len=Math.hypot(bx-ax,bz-az);if(len<.01)continue;
     const n=edgeNormal(ax,az,bx,bz,rings);
     const span=FACADE_SPANS[facadeVariant(b.style,b.id)];
-    function section(target:MeshData,lo:number,hi:number,u:number,v:number){
+    function section(target:MeshData,lo:number,hi:number,u:number,v:number,isShop=false){
       if(hi-lo<.03)return;
       const a=[ax,lo,az],c=[bx,hi,bz],d=[ax,hi,az],e=[bx,lo,bz];
+      const phase=facadePhase(b.id,i,isShop),u0=phase.u,v0=phase.v;
+      const uvA=[u0,v0],uvC=[u0+u,v0+v],uvD=[u0,v0+v],uvE=[u0+u,v0];
       if((bz-az)*n.x-(bx-ax)*n.z>0){
-        triangle(target,a,c,e,[0,0],[u,v],[u,0]);triangle(target,a,d,c,[0,0],[0,v],[u,v]);
+        triangle(target,a,c,e,uvA,uvC,uvE);triangle(target,a,d,c,uvA,uvD,uvC);
       }else{
-        triangle(target,a,e,c,[0,0],[u,0],[u,v]);triangle(target,a,c,d,[0,0],[u,v],[0,v]);
+        triangle(target,a,e,c,uvA,uvE,uvC);triangle(target,a,c,d,uvA,uvC,uvD);
       }
     }
     const storefront=shop&&ground&&b.minY<=ground((ax+bx)/2,(az+bz)/2)+1.5&&b.maxY-b.minY>=8&&len>=4&&isStreetFront((ax+bx)/2,(az+bz)/2,n.x,n.z,streets);
     const split=storefront?b.minY+3.8:b.minY;
-    if(storefront)section(shop!,b.minY,split,len/13,1);
+    if(storefront)section(shop!,b.minY,split,len/13,1,true);
     section(walls,split,b.maxY,len/span[0],(b.maxY-split)/span[1]);
   }
   const contours=rings.map(r=>{

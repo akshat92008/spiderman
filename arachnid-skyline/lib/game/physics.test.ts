@@ -325,3 +325,21 @@ test('near city details use hysteresis to avoid flicker on a distance boundary',
   assert.equal(cityDetailVisible(270,true,false),false);
   assert.equal(cityDetailVisible(300,false,true),true);
 });
+
+import {facadeVariant,facadePhase,FACADE_SPANS} from './architectureLayout';
+test('architecture variants preserve style families and atlas bounds',()=>{
+  for(let i=0;i<80;i++){
+    const id='building-'+i;
+    for(const [style,base] of [['glass_tower',0],['art_deco',2],['brick_midrise',4]] as const){
+      const variant=facadeVariant(style,id);
+      assert.ok(variant===base||variant===base+1);
+      assert.ok(FACADE_SPANS[variant].every(n=>n>0));
+    }
+    const phase=facadePhase(id,2),shop=facadePhase(id,2,true);
+    assert.ok(phase.u>=0&&phase.u<1&&Number.isInteger(phase.u*8));
+    assert.ok(phase.v>=0&&phase.v<1&&Number.isInteger(phase.v*8));
+    assert.ok(Number.isInteger(shop.u*4)&&shop.v===0);
+    assert.deepEqual(phase,facadePhase(id,2));
+  }
+  assert.ok(new Set(Array.from({length:80},(_,i)=>facadePhase('building-'+i,0).u)).size>1);
+});
