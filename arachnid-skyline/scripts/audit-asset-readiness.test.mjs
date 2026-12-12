@@ -58,3 +58,23 @@ test('RGBA mip budget includes non-square levels and rejects invalid dimensions'
   const q=makeQualityReport([{file:'a.png',scope:'runtime',width:4,height:2},{file:'b.png',scope:'source',width:16,height:16}]);
   assert.equal(q.textureBudget.count,1);assert.equal(q.textureBudget.totalEstimatedBytes,44);
 });
+
+import {triangulatedPolygonIndices} from './audit-asset-readiness.mjs';
+import {assetBudgets} from './audit-asset-quality.mjs';
+test('FBX polygon counting handles triangles, quads and n-gons',()=>{
+  assert.equal(triangulatedPolygonIndices([0,1,-3,0,1,2,-4,0,1,2,3,-5]),6);
+  assert.throws(()=>triangulatedPolygonIndices([0,1,2]));
+});
+test('exact duplicate detection excludes source copies from runtime savings',()=>{
+  const a={scope:'runtime',sha256:'x',bytes:10,width:4,height:2};
+  const q=assetBudgets([{...a,file:'a.png'},{...a,file:'b.png'},{...a,file:'source.png',scope:'source'},{scope:'runtime',file:'public/models/vehicles/car.glb',triangles:40000}]);
+  assert.equal(q.duplicateGroups,1);assert.equal(q.duplicateRuntimeGroups,1);assert.equal(q.redundantRuntimeBytes,10);assert.equal(q.potentialDecodedTextureSavings,44);
+  assert.equal(q.modelsOverBudget,1);
+});
+
+test('imported Quaternius DEF rig maps to core humanoid and finger names',()=>{
+  const def=['DEF-hips','DEF-spine.001','DEF-head',...['L','R'].flatMap(s=>['upper_arm','forearm','hand','thigh','shin','foot'].map(p=>'DEF-'+p+'.'+s))];
+  const result=compareSkeletons(def,coreBones);
+  assert.equal(result.matched,coreBones.length);assert.equal(result.missingCore.length,0);assert.equal(result.ambiguous.length,0);
+  assert.equal(canonicalBone('DEF-spine.002'),'spine1');assert.equal(canonicalBone('DEF-f_index.01.L'),'lefthandindex1');
+});

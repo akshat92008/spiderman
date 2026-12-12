@@ -1,6 +1,15 @@
 // Metadata-only skeleton and texture audit; independent from runtime engine.
 export function canonicalBone(name){
-  const n=String(name).split(/::|:|\|/).pop().replace(/^mixamorig\d*/i,'').replace(/[^a-z0-9]/gi,'').toLowerCase();
+  const raw=String(name).split(/::|:|\|/).pop();
+  // Exact naming convention observed in the imported Quaternius glTF.
+  const def=raw.match(/^DEF-(.+)$/i);
+  if(def){
+    const spine={'spine.001':'spine','spine.002':'spine1','spine.003':'spine2'};
+    if(spine[def[1].toLowerCase()])return spine[def[1].toLowerCase()];
+    const finger=def[1].match(/^(?:f_)?(index|middle|pinky|ring|thumb)\.0([123])\.([LR])$/i);
+    if(finger)return (finger[3].toLowerCase()==='l'?'left':'right')+'hand'+finger[1].toLowerCase()+finger[2];
+  }
+  const n=raw.replace(/^mixamorig\d*/i,'').replace(/^DEF-/i,'').replace(/[^a-z0-9]/gi,'').toLowerCase();
   const aliases={pelvis:'hips',hip:'hips',rootpelvis:'hips',spine01:'spine',spine02:'spine1',spine03:'spine2',chest:'spine1',upperchest:'spine2',neck01:'neck',head01:'head'};
   if(aliases[n])return aliases[n];
   for(const [side,short] of [['left','l'],['right','r']]){
