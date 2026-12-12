@@ -446,8 +446,12 @@ export default function GameHUD({
                 {hud.mission.title}
               </span>
             </div>
-            <div className="text-xs text-slate-200 truncate">{hud.mission.objective}</div>
-            {hud.activeCrime &&
+            <div className="text-xs text-slate-200">{hud.mission.objective}</div>
+            {hud.mission.operation&&<div data-testid="campaign-operation" className="mt-2 text-left text-[11px] text-slate-300">
+              <div className="flex justify-between gap-3"><span className="uppercase text-sky-300">{hud.mission.operation.kind} · {hud.mission.operation.index}/{hud.mission.operation.total}</span><span>{hud.mission.operation.completed}/{hud.mission.operation.totalCampaign} operations</span></div>
+              <div className="mt-1 h-1 bg-slate-700"><div className="h-full bg-sky-400" style={{width:`${hud.mission.operation.progress*100}%`}}/></div>
+            </div>}
+            {hud.activeCrime && !hud.mission.operation &&
               (hud.mission.stage === 'stop_crimes' || hud.mission.stage === 'harbor_siege') && (
                 <div className="text-[11px] font-mono-tabular text-amber-300 mt-0.5">
                   {hud.activeCrime.title} · {hud.activeCrime.distanceM}m ·{' '}

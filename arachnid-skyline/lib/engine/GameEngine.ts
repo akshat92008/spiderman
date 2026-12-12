@@ -41,6 +41,7 @@ import {
 } from '../game/gadgetsAndStory';
 import { clamp, damp, horizDistVec3, normalizeVec3, subVec3 } from '../game/math';
 import { loadKeyBindings, loadSaveData, saveProgress } from '../game/storage';
+import { createCampaignProgress } from '../game/campaignOperations';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures';
 import { buildCityScene, type CitySceneHandle } from './cityBuilder';
 import { buildManhattanPreviewScene } from './manhattanPreview';
@@ -659,6 +660,7 @@ export class GameEngine {
 
   private createWorld(mode: GameMode): WorldCombatState {
     const world = createInitialCombatWorld(this.city, mode);
+    if(this.city.mapKind==='manhattan-preview'&&mode==='campaign')world.campaignProgress=createCampaignProgress();
     if(this.city.mapKind==='manhattan-preview'&&mode==='freeswing'){
       world.mission.title='MANHATTAN · FREE PATROL';
     }

@@ -6,6 +6,7 @@ import { getSupportHeightAt, raycastCity } from './cityData';
 import { buildingsForTile, zipPointsForBuildings, tilesAround, MANHATTAN_SPAWN, createManhattanPreviewLayout, type TileIndex } from './manhattanData';
 import { decodeTileBinary } from './vendor/nycroam/tileBinary';
 import test from 'node:test';
+import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite } from './campaignOperations';
 import assert from 'node:assert/strict';
 import { generateCityLayout } from './cityData';
 import { createInitialPlayerState, stepPlayerPhysics } from './physics';
@@ -530,4 +531,33 @@ test('Street population uses actual tile road coordinates, excludes bridges and 
  assert.equal(segs.length,3);assert.equal(segs[0].ax,256);assert.equal(segs[0].az,-256);assert.equal(segs[0].width,12);
  const p=streetPoint(segs[0],.5,3);assert.ok(p.x>256);assert.equal(p.z,-253);
  assert.ok(segs.every(s=>s.length<=80));
+});
+
+
+test('phase 5: 24 authored objectives across six chapters with four gameplay types',()=>{
+  const all=Object.values(CAMPAIGN_OPERATIONS).flat();
+  assert.equal(all.length,24);
+  assert.equal(new Set(all.map(o=>o.title)).size,24);
+  assert.equal(new Set(all.map(o=>o.kind)).size,4);
+  assert.ok(all.filter(o=>o.kind==='combat').every(o=>o.waves!.length>=2));
+});
+
+test('phase 5: investigation advances only when player reaches the safe site and completes scan',()=>{
+  const city=generateCityLayout();city.buildings=[];
+  const world=createInitialCombatWorld(city,'campaign'),player=createInitialPlayerState(city.crimeLocations.armoredHeist,0);
+  world.enemies=[];world.campaignProgress=createCampaignProgress();
+  const events:CombatEvent[]=[];
+  stepCombatAndAI(player,world,makeInput(),city,1/60,events);
+  const p=world.campaignProgress;assert.ok(p.site);assert.equal(p.index,0);
+  player.position={...p.site};
+  for(let i=0;i<190;i++)stepCombatAndAI(player,world,makeInput(),city,1/60,events);
+  assert.equal(p.index,1);assert.equal(p.completed,1);assert.ok(world.xp>=120);
+  assert.equal(world.mission.chapter,1);
+});
+
+test('phase 5: operation points reject water and invalid placement',()=>{
+  const city=createManhattanPreviewLayout();city.groundHeightAt=()=>10;city.landAt=()=>false;
+  assert.equal(chooseCampaignSite(city,{x:0,y:10,z:0},1,[]),null);
+  city.landAt=()=>true;const p=chooseCampaignSite(city,{x:0,y:10,z:0},1,[]);
+  assert.ok(p);assert.equal(p.y,10);
 });

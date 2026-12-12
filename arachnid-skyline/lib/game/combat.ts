@@ -36,6 +36,7 @@ import {
 } from './math';
 import { CityLayout, getSupportHeightAt } from './cityData';
 import { GRAVITY } from './physics';
+import { stepCampaignOperations,type CampaignProgress } from './campaignOperations';
 import {
   createInitialGadgetSlots,
   getHeroMeta,
@@ -83,6 +84,7 @@ export interface WorldCombatState {
   outcomeDelayTimer: number;
   elapsedSec: number;
   patrolCycle: number;
+  campaignProgress?: CampaignProgress;
   topSpeedMph: number;
   maxBlocksSwung: number;
 }
@@ -521,6 +523,7 @@ export function jumpToStoryChapter(
   // Redeploy from a clean encounter snapshot, preserving the player's upgrades and XP.
   const fresh = createInitialCombatWorld(city, 'campaign');
   world.mode = 'campaign';
+  world.campaignProgress=undefined;
   world.enemies = fresh.enemies;
   world.crimes = fresh.crimes;
   world.crates = fresh.crates;
@@ -848,7 +851,7 @@ export function stepCombatAndAI(
   stepEnemiesAI(player, world, city, dt, events);
 
   // --- 6. STEP CRIME EVENTS & 5-CHAPTER STORY PROGRESSION ---
-  stepCrimesAndMission(player, world, city, events);
+  if(!stepCampaignOperations(world,player,city,dt,events,createEnemy,grantXp))stepCrimesAndMission(player, world, city, events);
 
   // --- 7. STEP ACTIVE SUPERVILLAIN BOSS (VOLT STRIKER / IRON MANTIS) ---
   if (world.boss.active && world.boss.action !== 'defeated') {
