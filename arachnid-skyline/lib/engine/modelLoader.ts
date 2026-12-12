@@ -136,7 +136,7 @@ function stripRootHorizontalMotion(clip: THREE.AnimationClip): THREE.AnimationCl
   for (const track of cloned.tracks) {
     if (
       track.name.endsWith('.position') &&
-      /hips|root|pelvis|mixamorig/i.test(track.name)
+      /(?:hips|root|pelvis)(?:\]|\s*)\.position$/i.test(track.name)
     ) {
       const vals = track.values;
       if (vals.length >= 3) {

@@ -18,7 +18,10 @@ export function createStreetGraph(segments:StreetSegment[]){
     const p=point(s,direction===-1),k=key(p.x,p.z);
     const list=buckets.get(k)??[];list.push({segment:s,direction});buckets.set(k,list);
   }
+  const cache=new Map<string,DirectedStreet[]>();
   function successors(route:DirectedStreet):DirectedStreet[]{
+    const id=route.segment.id+':'+route.direction;
+    const cached=cache.get(id);if(cached)return cached;
     const s=route.segment,p=point(s,route.direction===1),bx=Math.floor(p.x/3),bz=Math.floor(p.z/3);
     const candidates:DirectedStreet[]=[];
     for(let x=bx-1;x<=bx+1;x++)for(let z=bz-1;z<=bz+1;z++)for(const next of buckets.get(x+','+z)??[]){
@@ -29,7 +32,8 @@ export function createStreetGraph(segments:StreetSegment[]){
       if(dot<-.6)continue;
       candidates.push(next);
     }
-    return candidates.sort((a,b)=>alignment(route,b)-alignment(route,a)||a.segment.id.localeCompare(b.segment.id));
+    candidates.sort((a,b)=>alignment(route,b)-alignment(route,a)||a.segment.id.localeCompare(b.segment.id));
+    cache.set(id,candidates);return candidates;
   }
   return {successors,byId};
 }
