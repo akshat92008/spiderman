@@ -1,0 +1,354 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateCityLayout } from './cityData';
+import { createInitialPlayerState, stepPlayerPhysics } from './physics';
+import {
+  applyProgressionToWorld,
+  createInitialCombatWorld,
+  jumpToStoryChapter,
+  stepCombatAndAI,
+} from './combat';
+import type { CombatEvent, InputState } from './types';
+
+function makeInput(overrides: Partial<InputState> = {}): InputState {
+  return {
+    moveX: 0,
+    moveZ: 0,
+    cameraYaw: 0,
+    cameraPitch: 0,
+    jumpHeld: false,
+    jumpPressed: false,
+    sprintHeld: false,
+    swingHeld: false,
+    swingPressed: false,
+    attackPressed: false,
+    attackHeld: false,
+    webZipPressed: false,
+    webAttackPressed: false,
+    finisherPressed: false,
+    diveHeld: false,
+    dodgePressed: false,
+    trickPressed: false,
+    ...overrides,
+  };
+}
+
+test('melee combos, web immobilization, and enemy KO work reliably', () => {
+  const city = generateCityLayout();
+  const world = createInitialCombatWorld(city, 'campaign');
+  const firstEnemy = world.enemies[0];
+  const player = createInitialPlayerState(
+    { x: firstEnemy.position.x, y: firstEnemy.position.y, z: firstEnemy.position.z + 2.0 },
+    0
+  );
+  const events: CombatEvent[] = [];
+
+  // Fire web shot at enemy
+  stepCombatAndAI(player, world, makeInput({ webAttackPressed: true }), city, 1 / 60, events);
+  for (let i = 0; i < 15; i++) {
+    stepCombatAndAI(player, world, makeInput(), city, 1 / 60, events);
+  }
+  assert.equal(firstEnemy.aiState, 'webbed', 'Web shot should immobilize standard thug');
+
+  // Execute melee attacks until KO
+  for (let swing = 0; swing < 6; swing++) {
+    player.attackBufferTimer = 0.14;
+    for (let f = 0; f < 22; f++) {
+      stepCombatAndAI(player, world, makeInput(), city, 1 / 60, events);
+    }
+  }
+
+  assert.equal(firstEnemy.aiState, 'ko', 'Enemy should reach KO state after melee combo');
+  assert.ok(world.maxCombo > 0, 'Combo counter should increment on hits');
+  assert.ok(world.score > 0, 'Score should increase on combat hits and KO');
+});
+
+test('all 5 enemy archetypes exist and obey attack token concurrency cap', () => {
+  const city = generateCityLayout();
+  const world = createInitialCombatWorld(city, 'campaign');
+  const archetypes = new Set(world.enemies.map((e) => e.archetype));
+  assert.equal(archetypes.has('thug'), true);
+  assert.equal(archetypes.has('marksman'), true);
+  assert.equal(archetypes.has('brute'), true);
+  assert.equal(archetypes.has('acrobat'), true);
+  assert.equal(archetypes.has('enforcer'), true);
+
+  // Place player in the middle of Crime 1 and simulate 2 seconds
+  const c1 = world.crimes[0].location;
+  const player = createInitialPlayerState({ x: c1.x, y: 0, z: c1.z }, 0);
+  const events: CombatEvent[] = [];
+  for (let i = 0; i < 120; i++) {
+    stepCombatAndAI(player, world, makeInput(), city, 1 / 60, events);
+    const activeTokens = world.enemies.filter((e) => e.hasAttackToken).length;
+    assert.ok(activeTokens <= 3, `Attack token cap exceeded: ${activeTokens}`);
+  }
+});
+
+test('perfect dodge triggers during spider-sense danger window', () => {
+  const city = generateCityLayout();
+  const world = createInitialCombatWorld(city, 'campaign');
+  const player = createInitialPlayerState({ x: 0, y: 0, z: 0 }, 0);
+  const events: CombatEvent[] = [];
+
+  player.spiderSenseActive = true;
+  player.spiderSenseIntensity = 0.8;
+
+  stepPlayerPhysics(player, makeInput({ dodgePressed: true, moveZ: 1 }), city, 1 / 60, events);
+  assert.ok(player.perfectDodgeTimer > 1.0, 'Perfect dodge window should activate');
+  assert.ok(
+    events.some((ev) => ev.type === 'perfect_dodge'),
+    'Should emit perfect_dodge event'
+  );
+});
+
+test('all 6 Spider-Gadgets, Suit Powers, and Skill Tree work as expected', () => {
+  const city = generateCityLayout();
+  const world = createInitialCombatWorld(city, 'campaign');
+  const c1 = world.crimes[0].location;
+  const player = createInitialPlayerState({ x: c1.x, y: 0, z: c1.z + 5 }, 0);
+  const events: CombatEvent[] = [];
+
+  // Apply Skill Tree upgrades (Titanium Weave + Expanded Cells)
+  applyProgressionToWorld(world, player, {
+    xp: 500,
+    skillPoints: 1,
+    unlockedSkills: ['titanium_weave', 'expanded_cells'],
+    activeSuit: 'advanced_scarlet',
+  });
+  assert.equal(player.maxHp, 140, 'Titanium Weave should raise max HP to 140');
+  assert.equal(world.gadgets.web_bomb.maxAmmo, 5, 'Expanded Cells should add +2 gadget ammo');
+
+  // 1) Web Bomb AoE snare
+  world.activeGadget = 'web_bomb';
+  stepCombatAndAI(player, world, makeInput({ webAttackPressed: true }), city, 1 / 60, events);
+  for (let i = 0; i < 35; i++) {
+    stepCombatAndAI(player, world, makeInput(), city, 1 / 60, events);
+  }
+  assert.ok(
+    events.some((e) => e.type === 'web_bomb_detonate'),
+    'Web Bomb should detonate on impact or flight completion'
+  );
+
+  // 2) Electric Web shatters Enforcer shield
+  const enforcer = world.enemies.find((e) => e.archetype === 'enforcer');
+  assert.ok(enforcer, 'Campaign must include a Shield Enforcer');
+  player.position = { x: enforcer.position.x, y: enforcer.position.y, z: enforcer.position.z + 3 };
+  world.activeGadget = 'electric_web';
+  stepCombatAndAI(player, world, makeInput({ webAttackPressed: true }), city, 1 / 60, events);
+  for (let i = 0; i < 20; i++) {
+    stepCombatAndAI(player, world, makeInput(), city, 1 / 60, events);
+  }
+  assert.equal(enforcer.shieldActive, false, 'Electric Web must shatter Enforcer energy shield');
+
+  // 3) Concussive Blast kinetic knockback
+  world.activeGadget = 'concussive_blast';
+  stepCombatAndAI(player, world, makeInput({ webAttackPressed: true }), city, 1 / 60, events);
+  assert.ok(
+    events.some((e) => e.type === 'concussive_blast'),
+    'Concussive Blast should trigger shockwave event'
+  );
+
+  // 4) Spider-Drone deployment & firing
+  world.activeGadget = 'spider_drone';
+  stepCombatAndAI(player, world, makeInput({ webAttackPressed: true }), city, 1 / 60, events);
+  assert.equal(world.drones.length, 1, 'Spider-Drone gadget should spawn an autonomous drone');
+  for (let i = 0; i < 40; i++) {
+    stepCombatAndAI(player, world, makeInput(), city, 1 / 60, events);
+  }
+  assert.ok(
+    events.some((e) => e.type === 'drone_deploy'),
+    'Should emit drone_deploy event'
+  );
+
+  // 5) Suit Power [V] Web Blossom
+  world.suitPowerCharge = 100;
+  stepCombatAndAI(player, world, makeInput({ suitPowerPressed: true }), city, 1 / 60, events);
+  assert.equal(world.suitPowerCharge, 0, 'Suit Power should consume 100% charge');
+  assert.ok(
+    events.some((e) => e.type === 'suit_power'),
+    'Suit Power should emit suit_power event'
+  );
+});
+
+test('Chapter 3 Boss Rhino runs 2 phases and unlocks Chapter 4 on defeat', () => {
+  const city = generateCityLayout();
+  const world = createInitialCombatWorld(city, 'campaign');
+  const player = createInitialPlayerState(city.spawnPos, 0);
+  const events: CombatEvent[] = [];
+
+  jumpToStoryChapter(world, player, city, 3);
+  assert.equal(world.boss.active, true);
+  assert.equal(world.boss.kind, 'rhino');
+  assert.equal(world.boss.armorShield, 100, 'Rhino must start with 100 Mech Armor Shield');
+  assert.equal(world.mission.chapter, 3);
+
+  const phasesSeen = new Set<number>([world.boss.phase]);
+  let armorBroken = false;
+  let guard = 0;
+  while (!world.voltDefeated && guard < 1500) {
+    guard++;
+    player.hp = player.maxHp;
+    player.position.x = world.boss.position.x;
+    player.position.z = world.boss.position.z + 2.1;
+    player.position.y = 0;
+    player.attackBufferTimer = 0.14;
+    stepCombatAndAI(
+      player,
+      world,
+      makeInput({ finisherPressed: world.boss.finisherReady }),
+      city,
+      1 / 30,
+      events
+    );
+    if (world.boss.kind === 'rhino') {
+      phasesSeen.add(world.boss.phase);
+      if (Number(world.boss.armorShield) === 0) armorBroken = true;
+    }
+  }
+
+  assert.equal(armorBroken, true, 'Rhino armor shield must shatter under combat attacks');
+  assert.equal(phasesSeen.has(1), true, 'Rhino must run Phase 1');
+  assert.equal(phasesSeen.has(2), true, 'Rhino must transition to Phase 2');
+  assert.equal(world.voltDefeated, true, 'Defeating Rhino must mark sub-boss defeated');
+  assert.equal(world.mission.chapter, 4, 'Defeating Rhino must advance to Chapter 4');
+});
+
+test('3-phase Venom final boss fight progresses through all phases to victory', () => {
+  const city = generateCityLayout();
+  const world = createInitialCombatWorld(city, 'campaign');
+  const player = createInitialPlayerState(
+    { x: city.bossArenaCenter.x, y: 0, z: city.bossArenaCenter.z + 4 },
+    0
+  );
+  const events: CombatEvent[] = [];
+
+  // Entering Harbor Plaza activates Venom Phase 1
+  stepCombatAndAI(player, world, makeInput(), city, 1 / 60, events);
+  assert.equal(world.boss.active, true, 'Venom should activate at Harbor Plaza');
+  assert.equal(world.boss.kind, 'venom');
+  assert.equal(world.boss.phase, 1);
+  assert.equal(world.boss.armorShield, 120, 'Venom must start with 120 Symbiote Shield');
+
+  const phasesSeen = new Set<number>([world.boss.phase]);
+  let swarmSpawned = false;
+  let guard = 0;
+  while (world.boss.hp > 0 && guard < 1800) {
+    guard++;
+    player.hp = 100;
+    player.position.x = world.boss.position.x;
+    player.position.z = world.boss.position.z + 2.2;
+    player.position.y = 0;
+    player.attackBufferTimer = 0.14;
+    const useFinisher = world.boss.finisherReady;
+    stepCombatAndAI(
+      player,
+      world,
+      makeInput({ finisherPressed: useFinisher }),
+      city,
+      1 / 30,
+      events
+    );
+    phasesSeen.add(world.boss.phase);
+    if (world.enemies.some((e) => e.crimeId === 'venom_swarm')) {
+      swarmSpawned = true;
+    }
+  }
+
+  assert.equal(swarmSpawned, true, 'Venom Phase 2 must summon Symbiote Swarm minions');
+  assert.equal(phasesSeen.has(1), true, 'Venom must run Phase 1');
+  assert.equal(phasesSeen.has(2), true, 'Venom must transition to Phase 2');
+  assert.equal(phasesSeen.has(3), true, 'Venom must transition to Phase 3');
+  assert.equal(world.boss.action, 'defeated', 'Venom should be defeatable');
+  assert.equal(world.outcome, 'victory', 'Defeating Venom must trigger victory');
+});
+
+test('Playable Hulk and Hulkbuster combat abilities trigger unique hero events and damage', () => {
+  const city = generateCityLayout();
+  const world = createInitialCombatWorld(city, 'campaign');
+  const firstEnemy = world.enemies[0];
+  const player = createInitialPlayerState(
+    { x: firstEnemy.position.x, y: 0, z: firstEnemy.position.z + 3.0 },
+    0
+  );
+  const events: CombatEvent[] = [];
+
+  // 1) Hulk Thunderclap [Q] & Gamma Rage Roar [V]
+  player.activeHero = 'hulk';
+  const hpBeforeClap = firstEnemy.hp;
+  stepCombatAndAI(player, world, makeInput({ webAttackPressed: true }), city, 1 / 60, events);
+  assert.ok(events.some((e) => e.type === 'hulk_clap'), 'Hulk [Q] should trigger Thunderclap');
+  assert.ok(firstEnemy.hp < hpBeforeClap, 'Thunderclap should damage nearby enemies');
+
+  world.suitPowerCharge = 100;
+  stepCombatAndAI(player, world, makeInput({ suitPowerPressed: true }), city, 1 / 60, events);
+  assert.ok(events.some((e) => e.type === 'hulk_roar'), 'Hulk [V] should trigger Gamma Rage Roar');
+  assert.equal(world.suitPowerCharge, 0, 'Gamma Rage Roar should spend 100% power charge');
+
+  // 2) Hulkbuster Palm Repulsor Blast [Q] & Chest Unibeam Overdrive [V]
+  player.activeHero = 'hulkbuster';
+  player.heroSpecialCooldown = 0;
+  stepCombatAndAI(player, world, makeInput({ webAttackPressed: true }), city, 1 / 60, events);
+  assert.ok(
+    events.some((e) => e.type === 'repulsor_blast'),
+    'Hulkbuster [Q] should fire Palm Repulsor Blast'
+  );
+
+  const repulsorCountBefore = events.filter((e) => e.type === 'repulsor_blast').length;
+  world.suitPowerCharge = 100;
+  stepCombatAndAI(player, world, makeInput({ suitPowerPressed: true }), city, 1 / 60, events);
+  const repulsorCountAfter = events.filter((e) => e.type === 'repulsor_blast').length;
+  assert.ok(
+    repulsorCountAfter > repulsorCountBefore,
+    'Hulkbuster [V] should fire Chest Unibeam Overdrive'
+  );
+  assert.equal(world.suitPowerCharge, 0, 'Unibeam Overdrive should spend 100% power charge');
+});
+
+test('Chapter 6 Final Boss Dr. Doom runs 3 phases with Latverian Arcane Shield and Doombot Legion', () => {
+  const city = generateCityLayout();
+  const world = createInitialCombatWorld(city, 'campaign');
+  const player = createInitialPlayerState(city.spawnPos, 0);
+  player.activeHero = 'hulkbuster';
+  const events: CombatEvent[] = [];
+
+  jumpToStoryChapter(world, player, city, 6);
+  assert.equal(world.boss.active, true, 'Dr. Doom should activate in Chapter 6');
+  assert.equal(world.boss.kind, 'doom');
+  assert.equal(world.boss.armorShield, 140, 'Dr. Doom must start with 140 Latverian Arcane Shield');
+  assert.equal(world.mission.chapter, 6);
+
+  const phasesSeen = new Set<number>([world.boss.phase]);
+  let shieldBroken = false;
+  let doombotsSpawned = false;
+  let guard = 0;
+  while (world.boss.hp > 0 && guard < 2200) {
+    guard++;
+    player.hp = player.maxHp;
+    player.position.x = world.boss.position.x;
+    player.position.z = world.boss.position.z + 2.4;
+    player.position.y = world.boss.position.y;
+    player.attackBufferTimer = 0.14;
+    stepCombatAndAI(
+      player,
+      world,
+      makeInput({ finisherPressed: world.boss.finisherReady }),
+      city,
+      1 / 30,
+      events
+    );
+    phasesSeen.add(world.boss.phase);
+    if (Number(world.boss.armorShield) === 0) shieldBroken = true;
+    if (world.enemies.some((e) => e.crimeId === 'doom_legion')) {
+      doombotsSpawned = true;
+    }
+  }
+
+  assert.equal(shieldBroken, true, 'Latverian Arcane Shield must shatter under combat');
+  assert.equal(doombotsSpawned, true, 'Dr. Doom Phase 2 must summon Doombot Legion');
+  assert.equal(phasesSeen.has(1), true, 'Dr. Doom must run Phase 1');
+  assert.equal(phasesSeen.has(2), true, 'Dr. Doom must transition to Phase 2');
+  assert.equal(phasesSeen.has(3), true, 'Dr. Doom must transition to Phase 3');
+  assert.equal(world.boss.action, 'defeated', 'Dr. Doom should be defeatable');
+  assert.equal(world.outcome, 'victory', 'Defeating Dr. Doom must trigger victory');
+});
+

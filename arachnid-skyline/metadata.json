@@ -1,0 +1,6 @@
+{
+  "name": "Arachnid: Skyline",
+  "description": "A third-person 3D web-swinging superhero action game featuring physics-based swinging, wall running, acrobatic parkour, fluid melee and web combat, dynamic city crimes, and a multi-phase supervillain boss battle.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

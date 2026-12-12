@@ -1,0 +1,291 @@
+import * as THREE from 'three';
+import type { BossKind, BossState, CinematicIntroState, PlayerState, Vec3 } from '../game/types';
+
+interface BossIntroSpec {
+  title: string;
+  alias: string;
+  subtitle: string;
+  quote: string;
+  accent: 'emerald' | 'amber' | 'violet' | 'doom';
+  duration: number;
+  dropStartHeight: number;
+  impactProgress: number;
+}
+
+const BOSS_INTRO_SPECS: Record<BossKind, BossIntroSpec> = {
+  vulture: {
+    title: 'VULTURE',
+    alias: 'ADRIAN TOOMES',
+    subtitle: 'CHITAURI AERIAL PREDATOR · CHAPTER 02',
+    quote: '“Look up, little spider! Manhattan’s skyline belongs to the Vulture now!”',
+    accent: 'emerald',
+    duration: 4.6,
+    dropStartHeight: 34,
+    impactProgress: 0.26,
+  },
+  rhino: {
+    title: 'RHINO',
+    alias: 'ALEKSEI SYTSEVICH',
+    subtitle: 'ARMORED JUGGERNAUT · CHAPTER 03',
+    quote: '“You put Aleksei in The Raft! Now I crush Spider-Man and this whole park into dust!”',
+    accent: 'amber',
+    duration: 4.6,
+    dropStartHeight: 24,
+    impactProgress: 0.26,
+  },
+  venom: {
+    title: 'VENOM',
+    alias: 'EDDIE BROCK',
+    subtitle: 'WE ARE VENOM · CHAPTER 05',
+    quote: '“WE ARE VENOM! No more running, Parker—tonight Harbor Plaza becomes your grave!”',
+    accent: 'violet',
+    duration: 4.8,
+    dropStartHeight: 28,
+    impactProgress: 0.26,
+  },
+  doom: {
+    title: 'DR. DOOM',
+    alias: 'VICTOR VON DOOM',
+    subtitle: 'LATVERIAN SOVEREIGN · CHAPTER 06',
+    quote: '“Kneel, insects! Your towers of glass mean nothing before science and sorcery perfected—Manhattan belongs to DOOM!”',
+    accent: 'doom',
+    duration: 4.8,
+    dropStartHeight: 26,
+    impactProgress: 0.26,
+  },
+};
+
+export interface BossCutsceneFrameResult {
+  active: boolean;
+  cameraPos: THREE.Vector3;
+  cameraLook: THREE.Vector3;
+  fov: number;
+  impactJustTriggered: boolean;
+  finishedJustNow: boolean;
+  hudState: CinematicIntroState | null;
+}
+
+/**
+ * PlayStation Spider-Man style real-time 3D Cinematic Villain Entrance Director.
+ * Choreographs dramatic sky dive-ins, ground-shattering meteor slams, low-angle
+ * villain orbit close-ups, and seamless swoop-in transitions into gameplay!
+ */
+export class BossCinematicDirector {
+  private active = false;
+  private kind: BossKind = 'venom';
+  private timer = 0;
+  private waitTimer = 0;
+  private duration = 4.6;
+  private impactFired = false;
+  private anchorPos: Vec3 = { x: 0, y: 0, z: 0 };
+
+  private readonly outCamPos = new THREE.Vector3();
+  private readonly outCamLook = new THREE.Vector3();
+
+  public isActive(): boolean {
+    return this.active;
+  }
+
+  public start(kind: BossKind, boss: BossState): void {
+    const spec = BOSS_INTRO_SPECS[kind];
+    this.active = true;
+    this.kind = kind;
+    this.timer = 0;
+    this.waitTimer = 0;
+    this.duration = spec.duration;
+    this.impactFired = false;
+    this.anchorPos = { x: boss.position.x, y: 0, z: boss.position.z };
+
+    // Stage villain high in the sky for dramatic drop-in!
+    boss.action = 'intro';
+    boss.actionTimer = 0;
+    boss.actionDuration = spec.duration;
+    boss.position.y = spec.dropStartHeight;
+    boss.telegraphType = 'none';
+    boss.telegraphProgress = 0;
+  }
+
+  public skip(boss: BossState): void {
+    if (!this.active) return;
+    this.active = false;
+    this.timer = this.duration;
+    boss.position.x = this.anchorPos.x;
+    boss.position.z = this.anchorPos.z;
+    boss.position.y = this.kind === 'vulture' ? 4.5 : this.kind === 'doom' ? 2.2 : 0;
+    boss.action = 'stalk';
+    boss.actionTimer = 0;
+    boss.attackCooldown = 0.75;
+    boss.telegraphType = 'none';
+    boss.telegraphProgress = 0;
+  }
+
+  public getHudState(): CinematicIntroState | null {
+    if (!this.active) return null;
+    const spec = BOSS_INTRO_SPECS[this.kind];
+    return {
+      active: true,
+      kind: this.kind,
+      title: spec.title,
+      alias: spec.alias,
+      subtitle: spec.subtitle,
+      quote: spec.quote,
+      progress: Math.min(1, this.timer / this.duration),
+      accent: spec.accent,
+    };
+  }
+
+  public update(
+    dt: number,
+    boss: BossState,
+    player: PlayerState,
+    modelReady = true
+  ): BossCutsceneFrameResult {
+    if (!this.active) {
+      return {
+        active: false,
+        cameraPos: this.outCamPos,
+        cameraLook: this.outCamLook,
+        fov: 62,
+        impactJustTriggered: false,
+        finishedJustNow: false,
+        hudState: null,
+      };
+    }
+
+    const spec = BOSS_INTRO_SPECS[this.kind];
+    if (modelReady || this.waitTimer >= 4.0) {
+      this.timer += dt;
+    } else {
+      this.waitTimer += dt;
+    }
+    const t = Math.min(1, this.timer / this.duration);
+
+    let impactJustTriggered = false;
+    const bx = this.anchorPos.x;
+    const bz = this.anchorPos.z;
+
+    // Orient villain toward Spider-Man and Spider-Man toward villain
+    const dx = player.position.x - bx;
+    const dz = player.position.z - bz;
+    boss.yaw = Math.atan2(-dx, -dz);
+    player.yaw = Math.atan2(dx, dz);
+    player.animState = 'idle';
+    player.velocity.x = 0;
+    player.velocity.y = 0;
+    player.velocity.z = 0;
+
+    // Phase A (0 -> impactProgress): Dramatic Sky Dive / Meteor Slam Drop-In
+    if (t < spec.impactProgress) {
+      const dropT = t / spec.impactProgress;
+      const easedDrop =
+        dropT * dropT * (this.kind === 'vulture' || this.kind === 'doom' ? 1 : dropT);
+      const targetRestY = this.kind === 'vulture' ? 2.4 : this.kind === 'doom' ? 2.0 : 0;
+      boss.position.y = THREE.MathUtils.lerp(spec.dropStartHeight, targetRestY, easedDrop);
+
+      if (this.kind === 'vulture') {
+        // Swooping corkscrew banking descent across Midtown Park!
+        const arc = (1 - dropT) * 14;
+        boss.position.x = bx + Math.sin(dropT * Math.PI * 1.4) * arc;
+        boss.position.z = bz - (1 - dropT) * 16;
+      } else {
+        boss.position.x = bx;
+        boss.position.z = bz;
+      }
+
+      // Dramatic upward-tilted camera looking up at the descending villain!
+      const camLift = THREE.MathUtils.lerp(2.2, 1.5, dropT);
+      this.outCamPos.set(bx + 5.5, camLift, bz + 12.5 - dropT * 3.0);
+      this.outCamLook.set(boss.position.x, boss.position.y + 1.4, boss.position.z);
+    } else {
+      // Trigger dramatic impact shockwave once!
+      if (!this.impactFired) {
+        this.impactFired = true;
+        impactJustTriggered = true;
+        boss.position.x = bx;
+        boss.position.z = bz;
+        boss.position.y = this.kind === 'vulture' ? 2.4 : this.kind === 'doom' ? 2.0 : 0;
+        boss.telegraphType = 'ring';
+        boss.telegraphRadius = this.kind === 'venom' || this.kind === 'doom' ? 12 : 10;
+      }
+
+      boss.position.x = bx;
+      boss.position.z = bz;
+      boss.position.y =
+        this.kind === 'vulture'
+          ? 2.4 + Math.sin(this.timer * 4.5) * 0.35
+          : this.kind === 'doom'
+          ? 2.0 + Math.sin(this.timer * 3.2) * 0.25
+          : 0;
+
+      const postT = (t - spec.impactProgress) / (1 - spec.impactProgress);
+      boss.telegraphProgress = Math.max(0, 1 - postT * 2.4);
+      if (postT > 0.42) boss.telegraphType = 'none';
+
+      if (postT < 0.7) {
+        // Phase B: Iconic PlayStation Low-Angle Villain Close-Up Orbit (while Slash Title Card displays!)
+        const orbitT = postT / 0.7;
+        const angle = THREE.MathUtils.lerp(-0.45, 0.52, orbitT);
+        const radius =
+          this.kind === 'venom' ? 6.2 : this.kind === 'rhino' ? 6.6 : this.kind === 'doom' ? 6.8 : 7.0;
+        const eyeY = this.kind === 'vulture' ? 3.5 : this.kind === 'doom' ? 3.2 : 1.75;
+        this.outCamPos.set(
+          bx + Math.sin(angle) * radius,
+          this.kind === 'vulture' || this.kind === 'doom'
+            ? 2.3 + orbitT * 0.6
+            : 1.35 + orbitT * 0.45,
+          bz + Math.cos(angle) * radius
+        );
+        this.outCamLook.set(bx, eyeY, bz);
+      } else {
+        // Phase C: Seamless high-speed camera sweep back behind Spider-Man's shoulders!
+        const blendT = (postT - 0.7) / 0.3;
+        const smooth = blendT * blendT * (3 - 2 * blendT);
+        const startPosX = bx + Math.sin(0.52) * 6.5;
+        const startPosY = this.kind === 'vulture' ? 3.1 : 1.8;
+        const startPosZ = bz + Math.cos(0.52) * 6.5;
+        const endPosX = player.position.x;
+        const endPosY = player.position.y + 3.4;
+        const endPosZ = player.position.z + 8.6;
+
+        this.outCamPos.set(
+          THREE.MathUtils.lerp(startPosX, endPosX, smooth),
+          THREE.MathUtils.lerp(startPosY, endPosY, smooth),
+          THREE.MathUtils.lerp(startPosZ, endPosZ, smooth)
+        );
+        this.outCamLook.set(
+          THREE.MathUtils.lerp(bx, player.position.x, smooth * 0.45),
+          THREE.MathUtils.lerp(1.8, player.position.y + 1.8, smooth),
+          THREE.MathUtils.lerp(bz, bz, smooth)
+        );
+      }
+    }
+
+    const fov =
+      t < spec.impactProgress
+        ? 58
+        : t < 0.82
+        ? 46 // Cinematic tight telephoto lens during Villain Title Card!
+        : THREE.MathUtils.lerp(46, 62, (t - 0.82) / 0.18);
+
+    let finishedJustNow = false;
+    if (this.timer >= this.duration) {
+      this.active = false;
+      finishedJustNow = true;
+      boss.action = 'stalk';
+      boss.actionTimer = 0;
+      boss.attackCooldown = 0.7;
+      boss.telegraphType = 'none';
+      boss.telegraphProgress = 0;
+    }
+
+    return {
+      active: this.active,
+      cameraPos: this.outCamPos,
+      cameraLook: this.outCamLook,
+      fov,
+      impactJustTriggered,
+      finishedJustNow,
+      hudState: this.getHudState(),
+    };
+  }
+}

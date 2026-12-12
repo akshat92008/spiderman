@@ -1,0 +1,1698 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import type {
+  CombatEvent,
+  GadgetId,
+  GameMode,
+  GameScreenState,
+  HudSnapshot,
+  InputState,
+  KeyBindings,
+  PlayableHeroId,
+  PlayerState,
+  RunSummary,
+  SkillId,
+  StoryChapterId,
+  SuitId,
+  Vec3,
+  WeatherMode,
+} from '../game/types';
+import { generateCityLayout, raycastCity, type CityLayout } from '../game/cityData';
+import {
+  createInitialPlayerState,
+  getTraversalLabel,
+  stepPlayerPhysics,
+} from '../game/physics';
+import {
+  applyProgressionToWorld,
+  createInitialCombatWorld,
+  hasSkill,
+  jumpToStoryChapter,
+  stepCombatAndAI,
+  type WorldCombatState,
+} from '../game/combat';
+import {
+  GADGET_CATALOG,
+  getHeroMeta,
+  getLevelFromXp,
+  getSuitMeta,
+  HERO_CATALOG,
+  SKILL_CATALOG,
+} from '../game/gadgetsAndStory';
+import { clamp, damp, horizDistVec3, normalizeVec3, subVec3 } from '../game/math';
+import { loadKeyBindings, loadSaveData, saveProgress } from '../game/storage';
+import { createProceduralTextures, type ProceduralTextureSet } from './textures';
+import { buildCityScene, type CitySceneHandle } from './cityBuilder';
+import { createHeroRig, type HeroRig } from './characterRig';
+import { createActorsVisualManager, type ActorsVisualManager } from './enemyRig';
+import { createVfxSystem, type VfxSystem } from './vfx';
+import { ProceduralAudio } from './audio';
+import { BossCinematicDirector } from './cinematicCutscene';
+
+export interface GameEngineCallbacks {
+  onHudUpdate: (snapshot: HudSnapshot) => void;
+  onScreenChange: (screen: GameScreenState, summary?: RunSummary) => void;
+  onOpenArmory?: () => void;
+}
+
+function detectSoftwareWebGL(): boolean {
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(param) || '');
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+  } catch {
+    return true;
+  }
+}
+
+interface WeatherPreset {
+  bg: number;
+  fogColor: number;
+  fogDensity: number;
+  topColor: number;
+  midColor: number;
+  horizonColor: number;
+  sunDir: [number, number, number];
+  hemiSky: number;
+  hemiGround: number;
+  hemiIntensity: number;
+  sunColor: number;
+  sunIntensity: number;
+  rimColor: number;
+  rimIntensity: number;
+  exposure: number;
+  bloomStrength: number;
+}
+
+const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
+  sunset: {
+    bg: 0xc9a384,
+    fogColor: 0xcba789,
+    fogDensity: 0.0021,
+    topColor: 0x1f4978,
+    midColor: 0x6e9bc5,
+    horizonColor: 0xe6b486,
+    sunDir: [0.55, 0.42, 0.35],
+    hemiSky: 0x88bae8,
+    hemiGround: 0x45352d,
+    hemiIntensity: 0.92,
+    sunColor: 0xffe0b2,
+    sunIntensity: 2.15,
+    rimColor: 0x93c5fd,
+    rimIntensity: 0.55,
+    exposure: 1.12,
+    bloomStrength: 0.34,
+  },
+  night: {
+    bg: 0x0b1224,
+    fogColor: 0x0e1830,
+    fogDensity: 0.0027,
+    topColor: 0x040712,
+    midColor: 0x0f1d3a,
+    horizonColor: 0x26395e,
+    sunDir: [-0.4, 0.65, -0.35],
+    hemiSky: 0x4c79c9,
+    hemiGround: 0x161b29,
+    hemiIntensity: 0.72,
+    sunColor: 0x93c5fd,
+    sunIntensity: 1.15,
+    rimColor: 0xf43f5e,
+    rimIntensity: 0.68,
+    exposure: 1.18,
+    bloomStrength: 0.55,
+  },
+  rain: {
+    bg: 0x1b2434,
+    fogColor: 0x202b3d,
+    fogDensity: 0.0034,
+    topColor: 0x0d1421,
+    midColor: 0x1f2b3f,
+    horizonColor: 0x3b4a62,
+    sunDir: [-0.2, 0.75, 0.25],
+    hemiSky: 0x7c97b8,
+    hemiGround: 0x1e2532,
+    hemiIntensity: 0.85,
+    sunColor: 0xcbd5e1,
+    sunIntensity: 1.25,
+    rimColor: 0x38bdf8,
+    rimIntensity: 0.72,
+    exposure: 1.15,
+    bloomStrength: 0.48,
+  },
+};
+
+export class GameEngine {
+  private container: HTMLElement;
+  private callbacks: GameEngineCallbacks;
+  private isSoftwareGl: boolean;
+  private renderer: THREE.WebGLRenderer;
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private hemiLight: THREE.HemisphereLight;
+  private sunLight: THREE.DirectionalLight;
+  private rimLight: THREE.DirectionalLight;
+  private skyDome: THREE.Mesh;
+
+  private textures: ProceduralTextureSet;
+  private city: CityLayout;
+  private cityScene: CitySceneHandle;
+  private heroRig: HeroRig;
+  private actorsMgr: ActorsVisualManager;
+  private vfx: VfxSystem;
+  private audio: ProceduralAudio;
+
+  private screen: GameScreenState = 'title';
+  private mode: GameMode = 'campaign';
+  private weatherMode: WeatherMode = 'sunset';
+  private gadgetWheelOpen = false;
+  private customModelObjectUrl: string | null = null;
+  private lightningFlash = 0;
+  private nextLightningTimer = 7.5;
+
+  private player: PlayerState;
+  private combatWorld: WorldCombatState;
+  private bindings: KeyBindings;
+  private bestScore: number;
+
+  // Input tracking (held vs single-frame justPressed edges)
+  private keysDown = new Set<string>();
+  private justPressedKeys = new Set<string>();
+  private mouseLeftDown = false;
+  private mouseRightDown = false;
+  private mouseLeftPressed = false;
+  private mouseRightPressed = false;
+  private pointerLocked = false;
+  private draggingLook = false;
+  private lastMouseX = 0;
+  private lastMouseY = 0;
+
+  // Camera rig state
+  private camYaw = 0;
+  private camPitch = 0.22;
+  private camPos = new THREE.Vector3(0, 6, 58);
+  private camLook = new THREE.Vector3(0, 2, 42);
+  private camFov = 64;
+  private camRoll = 0;
+
+  // Loop & timing state
+  private disposed = false;
+  private frameId = 0;
+  private lastTimestamp = 0;
+  private elapsed = 0;
+  private hudEmitAccum = 0;
+
+  // Pre-allocated scratch math objects (zero GC per frame)
+  private readonly _wristPos = new THREE.Vector3();
+  private readonly _leftWrist = new THREE.Vector3();
+  private readonly _rightWrist = new THREE.Vector3();
+  private readonly _desiredCamPos = new THREE.Vector3();
+  private readonly _desiredLook = new THREE.Vector3();
+  private readonly _events: CombatEvent[] = [];
+
+  private resizeObserver: ResizeObserver | null = null;
+  private readonly cinematic = new BossCinematicDirector();
+
+  constructor(container: HTMLElement, callbacks: GameEngineCallbacks) {
+    this.container = container;
+    this.callbacks = callbacks;
+    this.isSoftwareGl = detectSoftwareWebGL();
+    this.bindings = loadKeyBindings();
+    const initialSave = loadSaveData();
+    this.bestScore = initialSave.bestScore;
+    this.weatherMode = initialSave.weatherMode;
+    this.audio = new ProceduralAudio();
+
+    // --- Renderer Setup (Three.js r160+ PBR + Software-WebGL Guard) ---
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: !this.isSoftwareGl,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.setPixelRatio(
+      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
+    );
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const rect = container.getBoundingClientRect();
+    const w = Math.max(1, rect.width || window.innerWidth);
+    const h = Math.max(1, rect.height || window.innerHeight);
+    this.renderer.setSize(w, h);
+    this.renderer.domElement.style.display = 'block';
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
+    this.renderer.domElement.setAttribute('data-testid', 'game-canvas');
+    container.appendChild(this.renderer.domElement);
+
+    // --- Scene, Atmospheric Fog & Studio RoomEnvironment Reflections ---
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0xc9a384);
+    this.scene.fog = new THREE.FogExp2(0xcba789, 0.0021);
+
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+
+    this.camera = new THREE.PerspectiveCamera(64, w / h, 0.2, 850);
+
+    // Procedural Sky Dome (dynamically tinted by WeatherMode)
+    this.skyDome = this.createSkyDome();
+    this.scene.add(this.skyDome);
+
+    // --- 3-Point Warm/Cool Lighting Rig ---
+    this.hemiLight = new THREE.HemisphereLight(0x88bae8, 0x45352d, 0.92);
+    this.hemiLight.position.set(0, 120, 0);
+    this.scene.add(this.hemiLight);
+
+    this.sunLight = new THREE.DirectionalLight(0xffe0b2, 2.15);
+    this.sunLight.position.set(110, 135, 75);
+    this.sunLight.castShadow = !this.isSoftwareGl;
+    this.sunLight.shadow.mapSize.width = 1024;
+    this.sunLight.shadow.mapSize.height = 1024;
+    this.sunLight.shadow.camera.near = 15;
+    this.sunLight.shadow.camera.far = 360;
+    const d = 85;
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.normalBias = 0.025;
+    this.scene.add(this.sunLight);
+    this.scene.add(this.sunLight.target);
+
+    this.rimLight = new THREE.DirectionalLight(0x93c5fd, 0.55);
+    this.rimLight.position.set(-90, 70, -110);
+    this.scene.add(this.rimLight);
+
+    // --- Cinematic Unreal Bloom Post-Processing Pipeline (Hardware GPU only) ---
+    if (!this.isSoftwareGl) {
+      const composer = new EffectComposer(this.renderer);
+      composer.setSize(w, h);
+      composer.addPass(new RenderPass(this.scene, this.camera));
+      const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.34, 0.45, 0.84);
+      composer.addPass(bloom);
+      composer.addPass(new OutputPass());
+      this.composer = composer;
+      this.bloomPass = bloom;
+    }
+
+    // --- Build Midtown Harbor District, Hero, Enemies, Dual Bosses & VFX ---
+    this.textures = createProceduralTextures(this.renderer.capabilities.getMaxAnisotropy());
+    this.city = generateCityLayout();
+    this.cityScene = buildCityScene(this.city, this.textures, !this.isSoftwareGl);
+    this.scene.add(this.cityScene.root);
+
+    this.player = createInitialPlayerState(this.city.spawnPos, this.city.spawnYaw);
+    this.combatWorld = createInitialCombatWorld(this.city, this.mode);
+    applyProgressionToWorld(this.combatWorld, this.player, {
+      xp: initialSave.xp,
+      skillPoints: initialSave.skillPoints,
+      unlockedSkills: initialSave.unlockedSkills,
+      activeSuit: initialSave.activeSuit,
+    });
+
+    this.heroRig = createHeroRig(this.textures, !this.isSoftwareGl);
+    this.heroRig.setSuit(initialSave.activeSuit);
+    this.scene.add(this.heroRig.root, this.heroRig.contactShadow);
+
+    this.actorsMgr = createActorsVisualManager(this.textures, !this.isSoftwareGl);
+    this.scene.add(this.actorsMgr.root);
+
+    this.vfx = createVfxSystem();
+    this.scene.add(this.vfx.root);
+
+    // Apply persisted weather/time-of-day preset
+    this.applyWeatherPreset(this.weatherMode, false);
+
+    // Position Scarlet Weaver heroically on Midtown Helipad Tower for the Title Screen Vista
+    this.stageHeroForTitle();
+    this.syncVisuals(0.016);
+
+    if (!this.isSoftwareGl) {
+      this.renderer.compile(this.scene, this.camera);
+    }
+
+    this.bindEvents();
+    this.emitHud();
+    this.startLoop();
+  }
+
+  private createSkyDome(): THREE.Mesh {
+    const geo = new THREE.SphereGeometry(680, 24, 16);
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: {
+        topColor: { value: new THREE.Color(0x1f4978) },
+        midColor: { value: new THREE.Color(0x6e9bc5) },
+        horizonColor: { value: new THREE.Color(0xe6b486) },
+        sunDir: { value: new THREE.Vector3(0.55, 0.42, 0.35).normalize() },
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 midColor;
+        uniform vec3 horizonColor;
+        uniform vec3 sunDir;
+        varying vec3 vWorldPos;
+        void main() {
+          vec3 dir = normalize(vWorldPos);
+          float h = clamp(dir.y, 0.0, 1.0);
+          vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.32, h));
+          col = mix(col, topColor, smoothstep(0.28, 0.85, h));
+          float sunDot = max(dot(dir, sunDir), 0.0);
+          col += vec3(1.0, 0.86, 0.62) * pow(sunDot, 48.0) * 0.72;
+          col += vec3(1.0, 0.74, 0.48) * pow(sunDot, 6.0) * 0.16;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    return new THREE.Mesh(geo, mat);
+  }
+
+  private applyWeatherPreset(mode: WeatherMode, persist: boolean): void {
+    this.weatherMode = mode;
+    const p = WEATHER_PRESETS[mode];
+    this.scene.background = new THREE.Color(p.bg);
+    this.scene.fog = new THREE.FogExp2(p.fogColor, p.fogDensity);
+
+    const skyMat = this.skyDome.material as THREE.ShaderMaterial;
+    skyMat.uniforms.topColor.value.setHex(p.topColor);
+    skyMat.uniforms.midColor.value.setHex(p.midColor);
+    skyMat.uniforms.horizonColor.value.setHex(p.horizonColor);
+    skyMat.uniforms.sunDir.value.set(p.sunDir[0], p.sunDir[1], p.sunDir[2]).normalize();
+
+    this.hemiLight.color.setHex(p.hemiSky);
+    this.hemiLight.groundColor.setHex(p.hemiGround);
+    this.hemiLight.intensity = p.hemiIntensity;
+    this.sunLight.color.setHex(p.sunColor);
+    this.sunLight.intensity = p.sunIntensity;
+    this.rimLight.color.setHex(p.rimColor);
+    this.rimLight.intensity = p.rimIntensity;
+    this.renderer.toneMappingExposure = p.exposure;
+    if (this.bloomPass) {
+      this.bloomPass.strength = p.bloomStrength;
+    }
+
+    this.cityScene.setWeatherMode(mode);
+
+    if (persist) {
+      saveProgress({ weatherMode: mode });
+      this.emitHud();
+    }
+  }
+
+  public setWeatherMode(mode: WeatherMode): void {
+    this.applyWeatherPreset(mode, true);
+  }
+
+  public selectGadget(id: GadgetId): void {
+    this.combatWorld.activeGadget = id;
+    this.gadgetWheelOpen = false;
+    this.emitHud();
+  }
+
+  public setGadgetWheelOpen(open: boolean): void {
+    if (this.screen !== 'playing') {
+      this.gadgetWheelOpen = false;
+      return;
+    }
+    this.gadgetWheelOpen = open;
+    if (open && document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
+    this.emitHud();
+  }
+
+  public equipSuit(suitId: SuitId): void {
+    this.combatWorld.activeSuit = suitId;
+    this.heroRig.setSuit(suitId);
+    const meta = getSuitMeta(suitId);
+    this.combatWorld.banner = {
+      title: `SUIT EQUIPPED · ${meta.name.toUpperCase()}`,
+      subtitle: `Suit Power [V]: ${meta.powerName}`,
+      accent: 'cyan',
+      timer: 3.0,
+    };
+    saveProgress({ activeSuit: suitId });
+    this.emitHud();
+  }
+
+  public setPlayableHero(heroId: PlayableHeroId, announce = true): void {
+    const prevRatio = this.player.maxHp > 0 ? this.player.hp / this.player.maxHp : 1;
+    this.player.activeHero = heroId;
+    this.player.swing.active = false;
+    this.player.wall.active = false;
+    this.player.webZip.active = false;
+    this.player.isFlying = false;
+    this.player.heroSpecialCooldown = 0;
+
+    const meta = getHeroMeta(heroId);
+    const titaniumBonus = hasSkill(this.combatWorld, 'titanium_weave') ? 40 : 0;
+    this.player.maxHp = meta.baseMaxHp + titaniumBonus;
+    this.player.hp = Math.max(
+      Math.round(this.player.maxHp * 0.35),
+      Math.min(this.player.maxHp, Math.round(prevRatio * this.player.maxHp))
+    );
+
+    this.heroRig.setHero(heroId);
+
+    if (announce) {
+      this.combatWorld.cameraTrauma = Math.min(1, this.combatWorld.cameraTrauma + 0.35);
+      this.vfx.spawnFromEvent({
+        type:
+          heroId === 'hulk'
+            ? 'hulk_roar'
+            : heroId === 'hulkbuster'
+            ? 'repulsor_blast'
+            : 'suit_power',
+        position: { ...this.player.position },
+        intensity: 1.5,
+      });
+      if (heroId === 'hulk') this.audio.playHulkRoar();
+      else if (heroId === 'hulkbuster') this.audio.playRepulsor(1.2);
+      else this.audio.playWebThwip(1.1);
+
+      this.combatWorld.banner = {
+        title: `HERO ACTIVE · ${meta.name.toUpperCase()}`,
+        subtitle: `${meta.alias} · [Q] ${meta.specialName} · [V] ${meta.ultimateName}`,
+        accent: heroId === 'hulk' ? 'gold' : heroId === 'hulkbuster' ? 'cyan' : 'crimson',
+        timer: 3.4,
+      };
+    }
+
+    saveProgress({ activeHero: heroId });
+    this.emitHud();
+  }
+
+  public cyclePlayableHero(): void {
+    const idx = HERO_CATALOG.findIndex((h) => h.id === this.player.activeHero);
+    const next = HERO_CATALOG[(idx + 1) % HERO_CATALOG.length];
+    this.setPlayableHero(next.id, true);
+  }
+
+  private syncMusicForState(): void {
+    if (this.screen !== 'playing') {
+      this.audio.setMusicTrack('none');
+      return;
+    }
+    if (this.combatWorld.boss.active && this.combatWorld.boss.action !== 'defeated') {
+      this.audio.setMusicTrack(this.combatWorld.boss.kind === 'doom' ? 'doom' : 'boss');
+    } else {
+      this.audio.setMusicTrack('manhattan');
+    }
+  }
+
+  public unlockSkill(skillId: SkillId): boolean {
+    if (this.combatWorld.unlockedSkills.includes(skillId)) return false;
+    const meta = SKILL_CATALOG.find((s) => s.id === skillId);
+    if (!meta || this.combatWorld.skillPoints < meta.cost) return false;
+
+    const nextSkills = [...this.combatWorld.unlockedSkills, skillId];
+    const nextPoints = this.combatWorld.skillPoints - meta.cost;
+    applyProgressionToWorld(this.combatWorld, this.player, {
+      xp: this.combatWorld.xp,
+      skillPoints: nextPoints,
+      unlockedSkills: nextSkills,
+      activeSuit: this.combatWorld.activeSuit,
+    });
+    saveProgress({
+      xp: this.combatWorld.xp,
+      skillPoints: this.combatWorld.skillPoints,
+      unlockedSkills: this.combatWorld.unlockedSkills,
+    });
+    this.emitHud();
+    return true;
+  }
+
+  public async loadCustomHeroModel(file: File): Promise<string> {
+    if (this.customModelObjectUrl) {
+      URL.revokeObjectURL(this.customModelObjectUrl);
+    }
+    const url = URL.createObjectURL(file);
+    this.customModelObjectUrl = url;
+    await this.heroRig.loadCustomModel(url, file.name);
+    this.emitHud();
+    return file.name;
+  }
+
+  public clearCustomHeroModel(): void {
+    if (this.customModelObjectUrl) {
+      URL.revokeObjectURL(this.customModelObjectUrl);
+      this.customModelObjectUrl = null;
+    }
+    this.heroRig.clearCustomModel();
+    this.emitHud();
+  }
+
+  public jumpToChapter(chapterId: StoryChapterId, skipIntro = false): void {
+    if (this.screen !== 'playing' && this.screen !== 'paused') return;
+    this.mode = 'campaign';
+    this.combatWorld.mode = 'campaign';
+    const dest = jumpToStoryChapter(this.combatWorld, this.player, this.city, chapterId);
+    this.camYaw = 0;
+    this.camPitch = 0.22;
+    this.camPos.set(dest.x, dest.y + 3.6, dest.z + 8.5);
+    this.camLook.set(dest.x, dest.y + 2.0, dest.z - 8);
+
+    // Launch PlayStation-style real-time 3D Villain Entrance Cutscene for Vulture, Rhino, Venom & Dr. Doom!
+    if (
+      (chapterId === 2 || chapterId === 3 || chapterId === 5 || chapterId === 6) &&
+      this.combatWorld.boss.active &&
+      !skipIntro
+    ) {
+      this.cinematic.start(this.combatWorld.boss.kind, this.combatWorld.boss);
+      const firstFrame = this.cinematic.update(0.016, this.combatWorld.boss, this.player);
+      this.camPos.copy(firstFrame.cameraPos);
+      this.camLook.copy(firstFrame.cameraLook);
+      this.camera.fov = firstFrame.fov;
+      this.camera.updateProjectionMatrix();
+      this.audio.playCutsceneSting();
+    } else {
+      this.cinematic.skip(this.combatWorld.boss);
+    }
+
+    this.syncMusicForState();
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+    this.syncVisuals(0.016);
+    this.emitHud();
+  }
+
+  public skipCinematicIntro(): void {
+    if (!this.cinematic.isActive()) return;
+    this.cinematic.skip(this.combatWorld.boss);
+    this.camFov = 63;
+    this.camera.fov = 63;
+    this.camera.updateProjectionMatrix();
+    const p = this.player.position;
+    this.camPos.set(p.x, p.y + 3.4, p.z + 8.6);
+    this.camLook.set(p.x, p.y + 1.8, p.z - 8);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+    this.emitHud();
+  }
+
+  private stageHeroForTitle(): void {
+    // Perched heroically on the southwest corner of Midtown Helipad Tower overlooking Grand Ave & Central Spire
+    this.player.position = { x: 18.8, y: 44.0, z: -19.5 };
+    this.player.groundY = 44.0;
+    this.player.grounded = true;
+    this.player.yaw = 0.65;
+    this.player.animState = 'idle';
+
+    // Immediately snap camera to unobstructed vista framing Scarlet Weaver on right third
+    this.camPos.set(14.8, 45.7, -14.6);
+    this.camLook.set(17.4, 45.1, -20.5);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+  }
+
+  public getCityLayout(): CityLayout {
+    return this.city;
+  }
+
+  public getKeyBindings(): KeyBindings {
+    return { ...this.bindings };
+  }
+
+  public updateKeyBindings(next: KeyBindings): void {
+    this.bindings = { ...next };
+  }
+
+  public startGame(mode: GameMode): void {
+    this.audio.unlock();
+    this.mode = mode;
+    this.screen = 'playing';
+    this.gadgetWheelOpen = false;
+    document.body.dataset.state = 'playing';
+
+    const saved = loadSaveData();
+    this.player = createInitialPlayerState(this.city.spawnPos, this.city.spawnYaw);
+    this.combatWorld = createInitialCombatWorld(this.city, mode);
+    applyProgressionToWorld(this.combatWorld, this.player, {
+      xp: saved.xp,
+      skillPoints: saved.skillPoints,
+      unlockedSkills: saved.unlockedSkills,
+      activeSuit: saved.activeSuit,
+    });
+    this.heroRig.setSuit(saved.activeSuit);
+    this.heroRig.setHero('spiderman');
+    this.clearInputs();
+
+    // Reset gameplay camera smoothly behind hero looking straight down Grand Avenue toward Central Spire
+    this.camYaw = this.city.spawnYaw;
+    this.camPitch = 0.2;
+    this.camFov = 64;
+    this.camRoll = 0;
+    this.camPos.set(
+      this.player.position.x,
+      this.player.position.y + 3.2,
+      this.player.position.z + 7.5
+    );
+    this.camLook.set(
+      this.player.position.x,
+      this.player.position.y + 1.8,
+      this.player.position.z - 8
+    );
+
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+
+    this.syncMusicForState();
+    this.callbacks.onScreenChange('playing');
+    this.emitHud();
+  }
+
+  public resumeGame(): void {
+    if (this.screen !== 'paused') return;
+    this.screen = 'playing';
+    this.gadgetWheelOpen = false;
+    document.body.dataset.state = 'playing';
+    this.clearInputs();
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    this.syncMusicForState();
+    this.callbacks.onScreenChange('playing');
+    this.emitHud();
+  }
+
+  public pauseGame(): void {
+    if (this.screen !== 'playing') return;
+    this.screen = 'paused';
+    this.gadgetWheelOpen = false;
+    document.body.dataset.state = 'paused';
+    this.clearInputs();
+    this.audio.setWindSpeed(0, false);
+    this.audio.setMusicTrack('none');
+    if (document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
+    this.callbacks.onScreenChange('paused');
+    this.emitHud();
+  }
+
+  public returnToTitle(): void {
+    this.screen = 'title';
+    this.gadgetWheelOpen = false;
+    document.body.dataset.state = 'title';
+    this.clearInputs();
+    this.audio.setWindSpeed(0, false);
+    this.audio.setMusicTrack('none');
+    if (document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
+    this.player = createInitialPlayerState(this.city.spawnPos, this.city.spawnYaw);
+    this.heroRig.setHero('spiderman');
+    this.stageHeroForTitle();
+    this.callbacks.onScreenChange('title');
+    this.emitHud();
+  }
+
+  public toggleMute(): boolean {
+    this.audio.unlock();
+    const next = !this.audio.isMuted();
+    this.audio.setMuted(next);
+    this.emitHud();
+    return next;
+  }
+
+  public saveGameNow(): void {
+    const saved = saveProgress({
+      bestScore: Math.max(this.bestScore, this.combatWorld.score),
+      highestMissionStage: this.combatWorld.mission.stage,
+      crimesClearedTotal: this.combatWorld.mission.crimesCleared,
+      topSpeedMph: this.combatWorld.topSpeedMph,
+      xp: this.combatWorld.xp,
+      skillPoints: this.combatWorld.skillPoints,
+      unlockedSkills: this.combatWorld.unlockedSkills,
+      activeSuit: this.combatWorld.activeSuit,
+      weatherMode: this.weatherMode,
+      highestChapter: this.combatWorld.mission.chapter,
+    });
+    this.bestScore = saved.bestScore;
+    this.combatWorld.banner = {
+      title: 'PROGRESS SAVED',
+      subtitle: `Best Score: ${saved.bestScore.toLocaleString()} · Level ${getLevelFromXp(saved.xp).level}`,
+      accent: 'cyan',
+      timer: 2.5,
+    };
+    this.emitHud();
+  }
+
+  public jumpToBossArena(): void {
+    this.jumpToChapter(5);
+  }
+
+  private clearInputs(): void {
+    this.keysDown.clear();
+    this.justPressedKeys.clear();
+    this.mouseLeftDown = false;
+    this.mouseRightDown = false;
+    this.mouseLeftPressed = false;
+    this.mouseRightPressed = false;
+    this.draggingLook = false;
+  }
+
+  private bindEvents(): void {
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.onWindowBlur);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
+    document.addEventListener('pointerlockchange', this.onPointerLockChange);
+
+    const dom = this.renderer.domElement;
+    dom.addEventListener('mousedown', this.onMouseDown);
+    window.addEventListener('mouseup', this.onMouseUp);
+    window.addEventListener('mousemove', this.onMouseMove);
+    dom.addEventListener('contextmenu', this.onContextMenu);
+    dom.addEventListener('webglcontextlost', this.onContextLost);
+    dom.addEventListener('webglcontextrestored', this.onContextRestored);
+
+    this.resizeObserver = new ResizeObserver(() => this.handleResize());
+    this.resizeObserver.observe(this.container);
+    window.addEventListener('resize', this.handleResize);
+  }
+
+  private unbindEvents(): void {
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.onWindowBlur);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    document.removeEventListener('pointerlockchange', this.onPointerLockChange);
+
+    const dom = this.renderer.domElement;
+    dom.removeEventListener('mousedown', this.onMouseDown);
+    window.removeEventListener('mouseup', this.onMouseUp);
+    window.removeEventListener('mousemove', this.onMouseMove);
+    dom.removeEventListener('contextmenu', this.onContextMenu);
+    dom.removeEventListener('webglcontextlost', this.onContextLost);
+    dom.removeEventListener('webglcontextrestored', this.onContextRestored);
+
+    this.resizeObserver?.disconnect();
+    window.removeEventListener('resize', this.handleResize);
+  }
+
+  private renderScene(): void {
+    if (this.composer && !this.isSoftwareGl) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
+  private handleResize = () => {
+    if (this.disposed) return;
+    const rect = this.container.getBoundingClientRect();
+    const w = Math.max(1, rect.width || window.innerWidth);
+    const h = Math.max(1, rect.height || window.innerHeight);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+    if (this.composer) {
+      this.composer.setSize(w, h);
+    }
+    this.renderScene();
+  };
+
+  private onContextMenu = (e: MouseEvent) => {
+    e.preventDefault();
+  };
+
+  private onContextLost = (e: Event) => {
+    e.preventDefault();
+  };
+
+  private onContextRestored = () => {
+    this.handleResize();
+  };
+
+  private onWindowBlur = () => {
+    this.clearInputs();
+  };
+
+  private onVisibilityChange = () => {
+    if (document.hidden) {
+      this.clearInputs();
+    }
+  };
+
+  private onPointerLockChange = () => {
+    this.pointerLocked = document.pointerLockElement === this.renderer.domElement;
+    this.emitHud();
+  };
+
+  private onKeyDown = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement)?.dataset?.rebind === 'true') return;
+
+    const code = e.code;
+    if (
+      code === 'Space' ||
+      code === 'Tab' ||
+      code === 'ArrowUp' ||
+      code === 'ArrowDown' ||
+      code === 'ArrowLeft' ||
+      code === 'ArrowRight' ||
+      code === 'AltLeft' ||
+      code === 'AltRight'
+    ) {
+      e.preventDefault();
+    }
+
+    if (code === 'Escape' || code === 'KeyP' || code === this.bindings.pause) {
+      if (this.gadgetWheelOpen) {
+        this.setGadgetWheelOpen(false);
+        return;
+      }
+      if (this.screen === 'playing') {
+        this.pauseGame();
+        return;
+      } else if (this.screen === 'paused') {
+        this.resumeGame();
+        return;
+      }
+    }
+
+    if (this.screen === 'playing') {
+      // Allow instant skipping of PlayStation Boss Entrance Cutscene with Space or Enter!
+      if (this.cinematic.isActive() && (code === 'Space' || code === 'Enter')) {
+        this.skipCinematicIntro();
+        return;
+      }
+      const wheelKey = this.bindings.gadgetWheel || 'Tab';
+      if (code === wheelKey && !this.keysDown.has(code)) {
+        this.setGadgetWheelOpen(!this.gadgetWheelOpen);
+        return;
+      }
+      // Instant 1–6 Gadget Hotkeys
+      if (code.startsWith('Digit')) {
+        const num = Number(code.slice(5));
+        const match = GADGET_CATALOG.find((g) => g.keyNum === num);
+        if (match) {
+          this.selectGadget(match.id);
+          return;
+        }
+      }
+      if (code === 'KeyH' && !this.keysDown.has(code) && !this.cinematic.isActive()) {
+        this.cyclePlayableHero();
+        return;
+      }
+      if (code === 'KeyU' && !this.keysDown.has(code)) {
+        this.pauseGame();
+        this.callbacks.onOpenArmory?.();
+        return;
+      }
+      if (code === 'KeyM' && !this.keysDown.has(code)) {
+        this.toggleMute();
+        return;
+      }
+      if (code === 'KeyR' && !this.keysDown.has(code)) {
+        this.startGame(this.mode);
+        return;
+      }
+    }
+
+    if (!this.keysDown.has(code)) {
+      this.justPressedKeys.add(code);
+    }
+    this.keysDown.add(code);
+  };
+
+  private onKeyUp = (e: KeyboardEvent) => {
+    this.keysDown.delete(e.code);
+  };
+
+  private onMouseDown = (e: MouseEvent) => {
+    if (this.screen !== 'playing' || this.gadgetWheelOpen) return;
+    this.audio.unlock();
+
+    if (!this.pointerLocked && this.renderer.domElement.requestPointerLock) {
+      try {
+        const res = this.renderer.domElement.requestPointerLock() as unknown as
+          | Promise<void>
+          | undefined;
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } catch {
+        // fallback to drag-look seamlessly
+      }
+    }
+
+    if (e.button === 0) {
+      if (!this.mouseLeftDown) this.mouseLeftPressed = true;
+      this.mouseLeftDown = true;
+      this.draggingLook = true;
+      this.lastMouseX = e.clientX;
+      this.lastMouseY = e.clientY;
+    } else if (e.button === 2) {
+      if (!this.mouseRightDown) this.mouseRightPressed = true;
+      this.mouseRightDown = true;
+    }
+  };
+
+  private onMouseUp = (e: MouseEvent) => {
+    if (e.button === 0) {
+      this.mouseLeftDown = false;
+      this.draggingLook = false;
+    } else if (e.button === 2) {
+      this.mouseRightDown = false;
+    }
+  };
+
+  private onMouseMove = (e: MouseEvent) => {
+    if (this.screen !== 'playing' || this.gadgetWheelOpen) return;
+    if (this.pointerLocked) {
+      this.camYaw -= e.movementX * 0.0028;
+      this.camPitch = clamp(this.camPitch + e.movementY * 0.0024, -0.58, 1.05);
+    } else if (this.draggingLook) {
+      const dx = e.clientX - this.lastMouseX;
+      const dy = e.clientY - this.lastMouseY;
+      this.lastMouseX = e.clientX;
+      this.lastMouseY = e.clientY;
+      this.camYaw -= dx * 0.0045;
+      this.camPitch = clamp(this.camPitch + dy * 0.0038, -0.58, 1.05);
+    }
+  };
+
+  private pollInput(dt: number): InputState {
+    const b = this.bindings;
+    const isDown = (code: string) => this.keysDown.has(code);
+    const isJust = (code: string) => this.justPressedKeys.has(code);
+
+    let moveZ = 0;
+    let moveX = 0;
+    if (isDown(b.forward) || isDown('ArrowUp')) moveZ += 1;
+    if (isDown(b.backward) || isDown('ArrowDown')) moveZ -= 1;
+    if (isDown(b.right)) moveX += 1;
+    if (isDown(b.left)) moveX -= 1;
+
+    if (isDown('ArrowLeft')) this.camYaw += 1.9 * dt;
+    if (isDown('ArrowRight')) this.camYaw -= 1.9 * dt;
+
+    let jumpHeld = isDown(b.jump);
+    let jumpPressed = isJust(b.jump);
+    let sprintHeld = isDown(b.sprint) || isDown('ShiftRight');
+    let swingHeld = this.mouseRightDown || isDown(b.altSwing);
+    let swingPressed = this.mouseRightPressed || isJust(b.altSwing);
+    let attackPressed = this.mouseLeftPressed || isJust('KeyJ');
+    let attackHeld = this.mouseLeftDown || isDown('KeyJ');
+    let webZipPressed = isJust(b.webZip);
+    let webAttackPressed = isJust(b.webAttack);
+    let finisherPressed = isJust(b.finisher);
+    let diveHeld = isDown(b.dive) || isDown('ControlRight');
+    let dodgePressed = isJust(b.dodge) || isJust('AltRight');
+    const trickPressed = isJust('KeyT');
+    const suitPowerPressed = isJust(b.suitPower || 'KeyV');
+
+    // Optional Gamepad Controller Support
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const pad = pads && pads[0];
+    if (pad) {
+      if (Math.abs(pad.axes[0]) > 0.18) moveX = clamp(moveX + pad.axes[0], -1, 1);
+      if (Math.abs(pad.axes[1]) > 0.18) moveZ = clamp(moveZ - pad.axes[1], -1, 1);
+      if (Math.abs(pad.axes[2]) > 0.18) this.camYaw -= pad.axes[2] * 2.5 * dt;
+      if (Math.abs(pad.axes[3]) > 0.18)
+        this.camPitch = clamp(this.camPitch + pad.axes[3] * 1.8 * dt, -0.55, 1.0);
+      if (pad.buttons[7]?.pressed) swingHeld = true;
+      if (pad.buttons[0]?.pressed) jumpHeld = true;
+      if (pad.buttons[2]?.pressed) attackPressed = true;
+      if (pad.buttons[1]?.pressed) dodgePressed = true;
+      if (pad.buttons[3]?.pressed) webZipPressed = true;
+      if (pad.buttons[5]?.pressed) webAttackPressed = true;
+      if (pad.buttons[4]?.pressed) sprintHeld = true;
+      if (pad.buttons[6]?.pressed) diveHeld = true;
+      if (pad.buttons[10]?.pressed || pad.buttons[11]?.pressed) finisherPressed = true;
+    }
+
+    this.justPressedKeys.clear();
+    this.mouseLeftPressed = false;
+    this.mouseRightPressed = false;
+
+    return {
+      moveX,
+      moveZ,
+      cameraYaw: this.camYaw,
+      cameraPitch: this.camPitch,
+      jumpHeld,
+      jumpPressed,
+      sprintHeld,
+      swingHeld,
+      swingPressed,
+      attackPressed,
+      attackHeld,
+      webZipPressed,
+      webAttackPressed,
+      finisherPressed,
+      diveHeld,
+      dodgePressed,
+      trickPressed,
+      suitPowerPressed,
+    };
+  }
+
+  private startLoop(): void {
+    this.lastTimestamp = performance.now();
+    this.tick();
+  }
+
+  private afterDraw(cb: () => void): void {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    if (!gl || typeof gl.fenceSync !== 'function') {
+      this.frameId = window.setTimeout(cb, 80);
+      return;
+    }
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    const poll = () => {
+      if (this.disposed) {
+        if (sync) gl.deleteSync(sync);
+        return;
+      }
+      const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+      if (state === gl.UNSIGNALED) {
+        this.frameId = window.setTimeout(poll, 5);
+      } else {
+        if (sync) gl.deleteSync(sync);
+        this.frameId = window.setTimeout(cb, 80);
+      }
+    };
+    this.frameId = window.setTimeout(poll, 5);
+  }
+
+  private tick = () => {
+    if (this.disposed) return;
+
+    const now = performance.now();
+    const rawDt = Math.max(0.001, (now - this.lastTimestamp) / 1000);
+    this.lastTimestamp = now;
+    const dt = Math.min(rawDt, 0.05);
+    this.elapsed += dt;
+
+    // Dramatic Storm Rain occasional distant lightning flash
+    if (this.weatherMode === 'rain') {
+      this.nextLightningTimer -= dt;
+      if (this.nextLightningTimer <= 0) {
+        this.lightningFlash = 1.0;
+        this.nextLightningTimer = 7.5 + Math.random() * 9.0;
+      }
+      if (this.lightningFlash > 0) {
+        this.lightningFlash = Math.max(0, this.lightningFlash - dt * 4.5);
+        this.sunLight.intensity = WEATHER_PRESETS.rain.sunIntensity + this.lightningFlash * 3.8;
+      }
+    }
+
+    if (this.screen === 'title') {
+      this.cityScene.updateDynamicCity(dt, this.elapsed, this.player.position);
+      this.updateTitleCamera(dt);
+      this.heroRig.update(this.player, dt, this.elapsed, false);
+    } else if (this.screen === 'playing') {
+      this.stepPlayingFrame(dt);
+    } else if (this.screen === 'gameover') {
+      this.cityScene.updateDynamicCity(dt * 0.35, this.elapsed, this.player.position);
+      this.vfx.stepParticles(dt);
+    }
+
+    this.renderScene();
+
+    if (this.isSoftwareGl) {
+      this.afterDraw(this.tick);
+    } else {
+      this.frameId = requestAnimationFrame(this.tick);
+    }
+  };
+
+  private stepPlayingFrame(dt: number): void {
+    this._events.length = 0;
+
+    // --- PLAYSTATION CINEMATIC VILLAIN ENTRANCE CUTSCENE MODE ---
+    if (this.cinematic.isActive() && this.combatWorld.boss.active) {
+      const bossReady = this.actorsMgr.isBossModelReady(this.combatWorld.boss.kind);
+      const cut = this.cinematic.update(dt, this.combatWorld.boss, this.player, bossReady);
+      this.cityScene.updateDynamicCity(dt * 0.5, this.elapsed, this.combatWorld.boss.position);
+      if (cut.impactJustTriggered) {
+        this.combatWorld.cameraTrauma = 0.95;
+        this.vfx.spawnFromEvent({
+          type: 'boss_slam',
+          position: { ...this.combatWorld.boss.position },
+          intensity: 2.0,
+        });
+        this.audio.playImpact(true);
+      }
+      this.combatWorld.cameraTrauma = Math.max(0, this.combatWorld.cameraTrauma - dt * 1.7);
+      this.vfx.stepParticles(dt);
+      this.syncVisuals(dt);
+
+      if (Math.abs(this.camera.fov - cut.fov) > 0.05) {
+        this.camera.fov = cut.fov;
+        this.camera.updateProjectionMatrix();
+      }
+      this.camPos.copy(cut.cameraPos);
+      this.camLook.copy(cut.cameraLook);
+      this.camera.position.copy(this.camPos);
+      this.camera.lookAt(this.camLook);
+      const shake = this.combatWorld.cameraTrauma * this.combatWorld.cameraTrauma;
+      this.camera.rotation.z += Math.sin(this.elapsed * 58) * 0.05 * shake;
+      this.camera.rotation.x += Math.cos(this.elapsed * 64) * 0.05 * shake;
+
+      this.hudEmitAccum += dt;
+      if (this.hudEmitAccum >= 0.05 || cut.finishedJustNow) {
+        this.hudEmitAccum = 0;
+        this.emitHud();
+      }
+      return;
+    }
+
+    if (this.combatWorld.hitstopTimer > 0) {
+      this.combatWorld.hitstopTimer = Math.max(0, this.combatWorld.hitstopTimer - dt);
+    } else {
+      // Tactical slow-motion when Gadget Wheel is open (0.16x) or during Perfect Dodge (0.45x)
+      const timeScale = this.gadgetWheelOpen
+        ? 0.16
+        : this.player.perfectDodgeTimer > 0.9
+        ? 0.45
+        : 1.0;
+      const simDt = dt * timeScale;
+      const input = this.pollInput(dt);
+
+      // Don't fire attacks/webs while hovering the Gadget Wheel
+      if (this.gadgetWheelOpen) {
+        input.attackPressed = false;
+        input.attackHeld = false;
+        input.webAttackPressed = false;
+        input.swingPressed = false;
+      }
+
+      stepPlayerPhysics(this.player, input, this.city, simDt, this._events);
+
+      // Apply Velocity Webs skill (+18% swing momentum) & Velocity MK-II Bio-Surge (+25% speed)
+      if (this.player.swing.active && input.sprintHeld) {
+        let speedBonus = 0;
+        if (hasSkill(this.combatWorld, 'velocity_webs')) speedBonus += 0.18;
+        if (
+          this.combatWorld.activeSuit === 'velocity_mk2' &&
+          this.combatWorld.suitPowerActiveTimer > 0
+        ) {
+          speedBonus += 0.25;
+        }
+        if (speedBonus > 0) {
+          const factor = 1 + speedBonus * simDt * 1.4;
+          this.player.velocity.x *= factor;
+          this.player.velocity.z *= factor;
+        }
+      }
+
+      stepCombatAndAI(this.player, this.combatWorld, input, this.city, simDt, this._events);
+      this.cityScene.updateDynamicCity(simDt, this.elapsed, this.player.position);
+    }
+
+    // Handle audio & VFX for emitted gameplay events (and trigger Villain Entrance Cutscene on boss_intro!)
+    for (let i = 0; i < this._events.length; i++) {
+      const ev = this._events[i];
+      if (ev.type === 'boss_intro' && this.combatWorld.boss.active && !this.cinematic.isActive()) {
+        this.cinematic.start(this.combatWorld.boss.kind, this.combatWorld.boss);
+        this.syncMusicForState();
+      }
+      this.vfx.spawnFromEvent(ev);
+      this.handleAudioEvent(ev);
+    }
+    this.syncMusicForState();
+
+    const speedMph =
+      Math.hypot(this.player.velocity.x, this.player.velocity.y, this.player.velocity.z) * 2.237;
+    this.audio.setWindSpeed(speedMph, !this.gadgetWheelOpen);
+
+    this.combatWorld.cameraTrauma = Math.max(0, this.combatWorld.cameraTrauma - dt * 1.8);
+    this.vfx.stepParticles(dt);
+
+    this.syncVisuals(dt);
+    this.updateGameplayCamera(dt, speedMph);
+
+    if (this.combatWorld.outcome !== 'none') {
+      this.combatWorld.outcomeDelayTimer -= dt;
+      if (this.combatWorld.outcomeDelayTimer <= 0) {
+        this.finishRun(this.combatWorld.outcome);
+        return;
+      }
+    }
+
+    this.hudEmitAccum += dt;
+    if (this.hudEmitAccum >= 0.08) {
+      this.hudEmitAccum = 0;
+      this.emitHud();
+    }
+  }
+
+  private finishRun(outcome: 'victory' | 'defeat'): void {
+    this.screen = 'gameover';
+    this.gadgetWheelOpen = false;
+    document.body.dataset.state = 'gameover';
+    this.clearInputs();
+    this.audio.setWindSpeed(0, false);
+    this.audio.playFanfare(outcome === 'victory');
+    if (document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
+
+    const saved = saveProgress({
+      bestScore: Math.max(this.bestScore, this.combatWorld.score),
+      highestMissionStage: this.combatWorld.mission.stage,
+      crimesClearedTotal: this.combatWorld.mission.crimesCleared,
+      bossDefeatedCount: outcome === 'victory' ? 1 : 0,
+      topSpeedMph: this.combatWorld.topSpeedMph,
+      xp: this.combatWorld.xp,
+      skillPoints: this.combatWorld.skillPoints,
+      unlockedSkills: this.combatWorld.unlockedSkills,
+      activeSuit: this.combatWorld.activeSuit,
+      weatherMode: this.weatherMode,
+      highestChapter: this.combatWorld.mission.chapter,
+    });
+    this.bestScore = saved.bestScore;
+
+    const summary: RunSummary = {
+      outcome,
+      score: this.combatWorld.score,
+      bestScore: this.bestScore,
+      clearTimeSec: Math.round(this.combatWorld.elapsedSec),
+      crimesCleared: this.combatWorld.mission.crimesCleared,
+      civiliansSaved: this.combatWorld.mission.civiliansSaved,
+      enemiesDefeated: this.combatWorld.mission.enemiesDefeated,
+      maxCombo: this.combatWorld.maxCombo,
+      topSpeedMph: this.combatWorld.topSpeedMph,
+      bossHpPercentRemaining: Math.round(
+        (this.combatWorld.boss.hp / this.combatWorld.boss.maxHp) * 100
+      ),
+      xpEarned: this.combatWorld.xpEarnedThisRun,
+      chapterReached: this.combatWorld.mission.chapter,
+    };
+
+    this.callbacks.onScreenChange('gameover', summary);
+    this.emitHud();
+  }
+
+  private handleAudioEvent(ev: CombatEvent): void {
+    switch (ev.type) {
+      case 'swing_attach':
+      case 'web_shot':
+      case 'web_zip':
+      case 'web_pull':
+      case 'drone_deploy':
+        this.audio.playWebThwip(ev.type === 'web_zip' ? 1.25 : 1.0);
+        break;
+      case 'swing_boost':
+      case 'point_launch':
+        this.audio.playSwingBoost();
+        break;
+      case 'jump':
+      case 'trick':
+        this.audio.playJump();
+        break;
+      case 'melee_hit':
+      case 'electric_arc':
+        this.audio.playImpact(false);
+        break;
+      case 'heavy_hit':
+      case 'finisher':
+      case 'boss_slam':
+      case 'player_hit':
+      case 'land_hard':
+      case 'web_bomb_detonate':
+      case 'concussive_blast':
+        this.audio.playImpact(true);
+        break;
+      case 'perfect_dodge':
+      case 'suit_power':
+        this.audio.playPerfectDodge();
+        break;
+      case 'crime_clear':
+      case 'boss_phase':
+        this.audio.playFanfare(true);
+        break;
+      case 'boss_intro':
+        this.audio.playCutsceneSting();
+        break;
+      case 'hulk_smash':
+        this.audio.playHulkSmash();
+        break;
+      case 'hulk_clap':
+        this.audio.playHulkClap();
+        break;
+      case 'hulk_roar':
+        this.audio.playHulkRoar();
+        break;
+      case 'repulsor_blast':
+        this.audio.playRepulsor(ev.intensity ?? 1.0);
+        break;
+      case 'doom_blast':
+        this.audio.playDoomBlast();
+        break;
+      case 'doom_shield':
+        this.audio.playDoomShield();
+        break;
+      default:
+        break;
+    }
+  }
+
+  private syncVisuals(dt: number): void {
+    this.heroRig.update(
+      this.player,
+      dt,
+      this.elapsed,
+      this.combatWorld.suitPowerActiveTimer > 0
+    );
+
+    this.heroRig.getWristWorldPosition('left', this._leftWrist);
+    this.heroRig.getWristWorldPosition('right', this._rightWrist);
+    this._wristPos.copy(
+      this.player.swing.hand === 'left' ? this._leftWrist : this._rightWrist
+    );
+    this.vfx.updateWebLines(
+      this.player,
+      this._wristPos,
+      this._leftWrist,
+      this._rightWrist,
+      this.elapsed
+    );
+
+    this.vfx.updateProjectiles(this.combatWorld.projectiles);
+    const hideBeaconForBoss =
+      this.cinematic.isActive() ||
+      (this.combatWorld.boss.active &&
+        horizDistVec3(this.player.position, this.combatWorld.boss.position) < 48);
+    this.vfx.updateBeaconAndMarkers(
+      hideBeaconForBoss ? null : this.combatWorld.mission.waypoint,
+      this.cinematic.isActive() ? null : this.player.candidateAnchor,
+      this.cinematic.isActive()
+        ? null
+        : this.player.candidateZipPoint
+        ? this.player.candidateZipPoint.position
+        : null,
+      this.player,
+      this.elapsed
+    );
+
+    this.actorsMgr.syncEnemies(this.combatWorld.enemies, this.elapsed);
+    this.actorsMgr.syncBoss(this.combatWorld.boss, this.elapsed, dt);
+    this.actorsMgr.syncCrates(this.combatWorld.crates, this.elapsed);
+    this.actorsMgr.syncDrones(this.combatWorld.drones, this.elapsed);
+
+    const civPositions: Vec3[] = [];
+    const civSaved: boolean[] = [];
+    for (const c of this.combatWorld.crimes) {
+      for (const cp of c.civilianPositions) {
+        civPositions.push(cp);
+        civSaved.push(c.completed);
+      }
+    }
+    this.actorsMgr.syncCivilians(civPositions, civSaved, this.elapsed);
+
+    this.sunLight.target.position.set(
+      this.player.position.x,
+      this.player.position.y,
+      this.player.position.z
+    );
+    this.sunLight.position.set(
+      this.player.position.x + 85,
+      this.player.position.y + 115,
+      this.player.position.z + 55
+    );
+    this.skyDome.position.copy(this.camera.position);
+  }
+
+  private updateTitleCamera(dt: number): void {
+    const sway = Math.sin(this.elapsed * 0.28);
+    const tx = 14.8 + sway * 1.1;
+    const ty = 45.7 + Math.sin(this.elapsed * 0.45) * 0.2;
+    const tz = -14.6 + Math.cos(this.elapsed * 0.22) * 0.9;
+
+    this.camPos.x = damp(this.camPos.x, tx, 3.0, dt);
+    this.camPos.y = damp(this.camPos.y, ty, 3.0, dt);
+    this.camPos.z = damp(this.camPos.z, tz, 3.0, dt);
+
+    this.camLook.set(17.4, 45.1, -20.5);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+  }
+
+  private updateGameplayCamera(dt: number, speedMph: number): void {
+    const isBoss = this.combatWorld.boss.active && this.combatWorld.boss.action !== 'defeated';
+    const isSwinging = this.player.swing.active;
+    const isDiving = this.player.diving;
+
+    const isLargeHero = this.player.activeHero !== 'spiderman';
+    let dist = isLargeHero ? 8.8 : 7.4;
+    let heightOffset = isLargeHero ? 3.1 : 2.3;
+    if (isSwinging || this.player.isFlying) {
+      dist = (isLargeHero ? 10.2 : 8.8) + clamp(speedMph * 0.035, 0, 2.8);
+      heightOffset = isLargeHero ? 2.6 : 1.65;
+    } else if (isDiving) {
+      dist = 9.5;
+      heightOffset = 3.2;
+    } else if (isBoss) {
+      dist = isLargeHero ? 10.4 : 9.2;
+      heightOffset = isLargeHero ? 3.5 : 2.9;
+    } else if (this.player.wall.active) {
+      dist = 8.0;
+      heightOffset = 2.4;
+    }
+
+    const sinY = Math.sin(this.camYaw);
+    const cosY = Math.cos(this.camYaw);
+    const cosP = Math.cos(this.camPitch);
+    const sinP = Math.sin(this.camPitch);
+
+    const anchor: Vec3 = {
+      x: this.player.position.x,
+      y: this.player.position.y + (isLargeHero ? 2.15 : 1.55),
+      z: this.player.position.z,
+    };
+
+    const rawOffset: Vec3 = {
+      x: sinY * cosP * dist,
+      y: sinP * dist + heightOffset * 0.45,
+      z: cosY * cosP * dist,
+    };
+
+    const rayDir = normalizeVec3(rawOffset);
+    const rayLen = Math.hypot(rawOffset.x, rawOffset.y, rawOffset.z);
+    const wallHit = raycastCity(anchor, rayDir, this.city.buildings, rayLen);
+    const safeDist = wallHit ? Math.max(2.1, wallHit.distance - 0.65) : rayLen;
+
+    this._desiredCamPos.set(
+      anchor.x + rayDir.x * safeDist,
+      Math.max(0.85, anchor.y + rayDir.y * safeDist),
+      anchor.z + rayDir.z * safeDist
+    );
+
+    this._desiredLook.set(
+      anchor.x - sinY * 3.5,
+      anchor.y + 0.35 - sinP * 1.4,
+      anchor.z - cosY * 3.5
+    );
+    if (isBoss && horizDistVec3(this.player.position, this.combatWorld.boss.position) < 36) {
+      const toBoss = subVec3(this.combatWorld.boss.position, this.player.position);
+      this._desiredLook.x += toBoss.x * 0.24;
+      this._desiredLook.y += 0.6;
+      this._desiredLook.z += toBoss.z * 0.24;
+    }
+
+    const posDamp = isSwinging ? 11.5 : 14.0;
+    this.camPos.x = damp(this.camPos.x, this._desiredCamPos.x, posDamp, dt);
+    this.camPos.y = damp(this.camPos.y, this._desiredCamPos.y, posDamp, dt);
+    this.camPos.z = damp(this.camPos.z, this._desiredCamPos.z, posDamp, dt);
+
+    this.camLook.x = damp(this.camLook.x, this._desiredLook.x, 16, dt);
+    this.camLook.y = damp(this.camLook.y, this._desiredLook.y, 16, dt);
+    this.camLook.z = damp(this.camLook.z, this._desiredLook.z, 16, dt);
+
+    const targetFov = clamp(63 + speedMph * 0.24 + (isDiving ? 7 : 0), 63, 85);
+    this.camFov = damp(this.camFov, targetFov, 7, dt);
+    if (Math.abs(this.camera.fov - this.camFov) > 0.05) {
+      this.camera.fov = this.camFov;
+      this.camera.updateProjectionMatrix();
+    }
+
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+
+    const targetRoll = isSwinging ? clamp(this.player.roll * 0.14, -0.09, 0.09) : 0;
+    this.camRoll = damp(this.camRoll, targetRoll, 6, dt);
+    const shake = this.combatWorld.cameraTrauma * this.combatWorld.cameraTrauma;
+    const shakeX = Math.sin(this.elapsed * 57) * 0.045 * shake;
+    const shakeY = Math.cos(this.elapsed * 63) * 0.045 * shake;
+    this.camera.rotation.z += this.camRoll + shakeX;
+    this.camera.rotation.x += shakeY;
+  }
+
+  private emitHud(): void {
+    const p = this.player;
+    const cw = this.combatWorld;
+    const speedMph = Math.round(
+      Math.hypot(p.velocity.x, p.velocity.y, p.velocity.z) * 2.237
+    );
+
+    let nearestCrime: HudSnapshot['activeCrime'] = null;
+    let minCrimeDist = Infinity;
+    for (const c of cw.crimes) {
+      if (c.completed) continue;
+      const d = horizDistVec3(p.position, c.location);
+      if (d < minCrimeDist) {
+        minCrimeDist = d;
+        nearestCrime = {
+          title: c.title,
+          enemiesRemaining: c.enemiesRemaining,
+          totalEnemies: c.totalEnemies,
+          civiliansSaved: c.civiliansSaved,
+          civiliansTotal: c.civiliansTotal,
+          distanceM: Math.round(d),
+        };
+      }
+    }
+
+    const radarEnemies: { x: number; z: number; isBoss: boolean }[] = [];
+    for (const e of cw.enemies) {
+      if (e.aiState !== 'ko' && e.hp > 0) {
+        radarEnemies.push({ x: e.position.x, z: e.position.z, isBoss: false });
+      }
+    }
+    if (cw.boss.active && cw.boss.hp > 0) {
+      radarEnemies.push({ x: cw.boss.position.x, z: cw.boss.position.z, isBoss: true });
+    }
+
+    const lvl = getLevelFromXp(cw.xp);
+    const gadgetsCopy = {} as Record<GadgetId, (typeof cw.gadgets)[GadgetId]>;
+    for (const key of Object.keys(cw.gadgets) as GadgetId[]) {
+      gadgetsCopy[key] = { ...cw.gadgets[key] };
+    }
+
+    const snapshot: HudSnapshot = {
+      screen: this.screen,
+      mode: this.mode,
+      activeHero: p.activeHero,
+      isFlying: Boolean(p.isFlying),
+      hp: Math.round(p.hp),
+      maxHp: p.maxHp,
+      focus: Math.round(p.focus),
+      webFluid: Math.round(p.webFluid),
+      speedMph,
+      altitudeM: Math.max(0, Math.round(p.position.y)),
+      traversalLabel: getTraversalLabel(p),
+      isSwinging: p.swing.active,
+      isWallRunning: p.wall.active,
+      isDiving: p.diving,
+      canWebAnchor: p.candidateAnchor !== null,
+      canWebZip: p.candidateZipPoint !== null,
+      canPointLaunch: p.webZip.isPointLaunchReady,
+      canFinisher: p.focus >= 50 || cw.boss.finisherReady,
+      spiderSense: p.spiderSenseActive,
+      perfectDodgeActive: p.perfectDodgeTimer > 0,
+      combo: cw.combo,
+      maxCombo: cw.maxCombo,
+      score: cw.score,
+      bestScore: Math.max(this.bestScore, cw.score),
+      elapsedSec: Math.round(cw.elapsedSec),
+      mission: { ...cw.mission },
+      activeCrime: cw.mode === 'campaign' ? nearestCrime : null,
+      boss: cw.boss.active
+        ? {
+            active: cw.boss.active,
+            kind: cw.boss.kind,
+            name: cw.boss.name,
+            title: cw.boss.title,
+            hp: Math.round(cw.boss.hp),
+            maxHp: cw.boss.maxHp,
+            armorShield: Math.round(cw.boss.armorShield),
+            maxArmorShield: cw.boss.maxArmorShield,
+            phase: cw.boss.phase,
+            maxPhases: cw.boss.maxPhases,
+            staggered: cw.boss.action === 'staggered',
+            finisherReady: cw.boss.finisherReady,
+            webbedPercent: Math.round(cw.boss.webbedAmount),
+          }
+        : null,
+      cinematicIntro: this.cinematic.getHudState(),
+      banner: cw.banner
+        ? { title: cw.banner.title, subtitle: cw.banner.subtitle, accent: cw.banner.accent }
+        : null,
+      comms: cw.activeComms ? { ...cw.activeComms } : null,
+      activeGadget: cw.activeGadget,
+      gadgets: gadgetsCopy,
+      gadgetWheelOpen: this.gadgetWheelOpen,
+      activeSuit: cw.activeSuit,
+      suitPowerCharge: Math.round(cw.suitPowerCharge),
+      suitPowerActiveTimer: Number(cw.suitPowerActiveTimer.toFixed(1)),
+      xp: cw.xp,
+      level: lvl.level,
+      levelXpCurrent: lvl.currentXp,
+      levelXpNext: lvl.nextLevelXp,
+      skillPoints: cw.skillPoints,
+      unlockedSkills: [...cw.unlockedSkills],
+      weatherMode: this.weatherMode,
+      activeDrones: cw.drones.length,
+      customModelName: this.heroRig.getCustomModelName(),
+      playerPos: { ...p.position },
+      playerYaw: p.yaw,
+      radarCrimes: cw.crimes
+        .filter((c) => !c.completed)
+        .map((c) => ({ x: c.location.x, z: c.location.z, active: true })),
+      radarEnemies,
+      radarWaypoint: cw.mission.waypoint
+        ? { x: cw.mission.waypoint.x, z: cw.mission.waypoint.z }
+        : null,
+      muted: this.audio.isMuted(),
+      pointerLocked: this.pointerLocked,
+      outcome: cw.outcome,
+      topSpeedMph: cw.topSpeedMph,
+      blocksSwung: cw.maxBlocksSwung,
+    };
+
+    this.callbacks.onHudUpdate(snapshot);
+  }
+
+  public dispose(): void {
+    this.disposed = true;
+    cancelAnimationFrame(this.frameId);
+    clearTimeout(this.frameId);
+    this.unbindEvents();
+    if (this.customModelObjectUrl) {
+      URL.revokeObjectURL(this.customModelObjectUrl);
+      this.customModelObjectUrl = null;
+    }
+    this.audio.dispose();
+    this.vfx.dispose();
+    this.actorsMgr.dispose();
+    this.heroRig.dispose();
+    this.cityScene.dispose();
+    this.textures.dispose();
+    this.skyDome.geometry.dispose();
+    (this.skyDome.material as THREE.Material).dispose();
+    this.composer?.dispose();
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentNode === this.container) {
+      this.container.removeChild(this.renderer.domElement);
+    }
+  }
+}

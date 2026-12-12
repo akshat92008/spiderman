@@ -1,0 +1,830 @@
+import * as THREE from 'three';
+import type {
+  BossKind,
+  BossState,
+  EnemyArchetype,
+  EnemyState,
+  SpiderDroneState,
+  ThrowCrate,
+  Vec3,
+} from '../game/types';
+import type { ProceduralTextureSet } from './textures';
+import {
+  loadBruteTemplate,
+  loadDrDoomModel,
+  loadGangsterTemplate,
+  loadRhinoModel,
+  loadVenomModel,
+  loadVultureModel,
+  type BossModelBundle,
+  type EnemyTemplateAsset,
+} from './modelLoader';
+
+export interface EnemyMeshEntry {
+  id: string;
+  archetype: EnemyArchetype;
+  group: THREE.Group;
+  proceduralGroup: THREE.Group;
+  modelRoot: THREE.Group;
+  modelAttached: boolean;
+  modelMaterials: THREE.MeshStandardMaterial[];
+  bodyMat: THREE.MeshStandardMaterial;
+  webCocoon: THREE.Mesh;
+  telegraphRing: THREE.Mesh;
+  shieldMesh: THREE.Mesh | null;
+  leftArm: THREE.Object3D;
+  rightArm: THREE.Object3D;
+  hpBarFill: THREE.Mesh;
+}
+
+export interface ActorsVisualManager {
+  root: THREE.Group;
+  syncEnemies: (enemies: EnemyState[], elapsed: number) => void;
+  syncBoss: (boss: BossState, elapsed: number, dt?: number) => void;
+  isBossModelReady: (kind: BossKind) => boolean;
+  syncCrates: (crates: ThrowCrate[], elapsed: number) => void;
+  syncCivilians: (positions: Vec3[], savedFlags: boolean[], elapsed: number) => void;
+  syncDrones: (drones: SpiderDroneState[], elapsed: number) => void;
+  dispose: () => void;
+}
+
+const ARCHETYPE_COLORS: Record<
+  EnemyArchetype,
+  { primary: number; accent: number; tint: number; scale: number }
+> = {
+  thug: { primary: 0x3b4252, accent: 0xd97706, tint: 0xffffff, scale: 1.0 },
+  marksman: { primary: 0x1e3a4c, accent: 0xef4444, tint: 0xdbeafe, scale: 0.96 },
+  brute: { primary: 0x452424, accent: 0xf59e0b, tint: 0xffffff, scale: 1.38 },
+  acrobat: { primary: 0x312e59, accent: 0x38bdf8, tint: 0xe0e7ff, scale: 0.95 },
+  enforcer: { primary: 0x1f2937, accent: 0x60a5fa, tint: 0xcbd5e1, scale: 1.08 },
+};
+
+/**
+ * Manages real 3D character models for all enemies (Gangster 2255 + Containment Suit Brutes)
+ * and all 3 Iconic Supervillain Bosses (Vulture, Rhino, Venom) with skeletal animations,
+ * seamless async streaming, hit flashes, web cocoons, shields, energy crates, and Spider-Drones.
+ */
+export function createActorsVisualManager(
+  textures: ProceduralTextureSet,
+  castShadows: boolean
+): ActorsVisualManager {
+  const root = new THREE.Group();
+  const geos: THREE.BufferGeometry[] = [];
+  const mats: THREE.Material[] = [];
+  let disposed = false;
+
+  const tg = <T extends THREE.BufferGeometry>(g: T): T => {
+    geos.push(g);
+    return g;
+  };
+  const tm = <T extends THREE.Material>(m: T): T => {
+    mats.push(m);
+    return m;
+  };
+
+  // Shared geometries for UI rings, cocoons, fallback silhouettes, crates, and drones
+  const torsoGeo = tg(new THREE.BoxGeometry(0.46, 0.56, 0.28));
+  const headGeo = tg(new THREE.SphereGeometry(0.16, 10, 10));
+  const armGeo = tg(new THREE.CapsuleGeometry(0.07, 0.36, 4, 6));
+  const legGeo = tg(new THREE.CapsuleGeometry(0.08, 0.44, 4, 6));
+  const cocoonGeo = tg(new THREE.CapsuleGeometry(0.42, 1.0, 6, 10));
+  const shieldGeo = tg(new THREE.BoxGeometry(0.75, 1.25, 0.08));
+  const ringGeo = tg(new THREE.RingGeometry(0.85, 1.05, 24));
+  const hpBgGeo = tg(new THREE.PlaneGeometry(1.05, 0.11));
+  const hpFillGeo = tg(new THREE.PlaneGeometry(1.0, 0.08));
+  const crateGeo = tg(new THREE.BoxGeometry(1.3, 1.3, 1.3));
+  const crateBandGeo = tg(new THREE.BoxGeometry(1.36, 0.24, 1.36));
+
+  const webMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0xf1f5f9,
+      roughness: 0.75,
+      transparent: true,
+      opacity: 0.86,
+      wireframe: false,
+    })
+  );
+  const shieldMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 1.25,
+      transparent: true,
+      opacity: 0.65,
+      roughness: 0.15,
+    })
+  );
+  const telegraphMat = tm(
+    new THREE.MeshBasicMaterial({
+      color: 0xef4444,
+      transparent: true,
+      opacity: 0.82,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  const hpBgMat = tm(new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide }));
+  const hpFillMat = tm(new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide }));
+  const darkLimbMat = tm(new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.7 }));
+
+  // --- Async Real 3D Enemy Templates (Gangster 2255 + Containment Suit Brute) ---
+  let gangsterTemplate: EnemyTemplateAsset | null = null;
+  let bruteTemplate: EnemyTemplateAsset | null = null;
+
+  const enemyMap = new Map<string, EnemyMeshEntry>();
+
+  const attachRealMeshToEnemy = (entry: EnemyMeshEntry) => {
+    if (entry.modelAttached) return;
+    const tpl = entry.archetype === 'brute' ? bruteTemplate : gangsterTemplate;
+    if (!tpl) return;
+    const spec = ARCHETYPE_COLORS[entry.archetype];
+    const inst = tpl.cloneInstance(spec.tint);
+    entry.modelRoot.add(inst.group);
+    entry.modelMaterials = inst.materials;
+    entry.modelAttached = true;
+    entry.proceduralGroup.visible = false;
+  };
+
+  loadGangsterTemplate(castShadows)
+    .then((tpl) => {
+      if (disposed) return;
+      gangsterTemplate = tpl;
+      enemyMap.forEach((entry) => attachRealMeshToEnemy(entry));
+    })
+    .catch(() => {});
+
+  loadBruteTemplate(castShadows)
+    .then((tpl) => {
+      if (disposed) return;
+      bruteTemplate = tpl;
+      enemyMap.forEach((entry) => attachRealMeshToEnemy(entry));
+    })
+    .catch(() => {});
+
+  const buildEnemyEntry = (e: EnemyState): EnemyMeshEntry => {
+    const spec = ARCHETYPE_COLORS[e.archetype];
+    const group = new THREE.Group();
+
+    // Real 3D FBX container
+    const modelRoot = new THREE.Group();
+    group.add(modelRoot);
+
+    // Fallback procedural body (hidden the instant Gangster / Brute FBX finishes loading!)
+    const proceduralGroup = new THREE.Group();
+    proceduralGroup.scale.setScalar(spec.scale);
+    group.add(proceduralGroup);
+
+    const bodyMat = tm(
+      new THREE.MeshStandardMaterial({
+        color: spec.primary,
+        roughness: 0.6,
+        metalness: e.archetype === 'enforcer' ? 0.55 : 0.2,
+      })
+    );
+    const accentMat = tm(
+      new THREE.MeshStandardMaterial({
+        color: spec.accent,
+        emissive: spec.accent,
+        emissiveIntensity: 0.45,
+        roughness: 0.3,
+      })
+    );
+
+    const torso = new THREE.Mesh(torsoGeo, bodyMat);
+    torso.position.y = 1.1;
+    torso.castShadow = castShadows;
+    proceduralGroup.add(torso);
+
+    const visor = new THREE.Mesh(tg(new THREE.BoxGeometry(0.24, 0.08, 0.14)), accentMat);
+    visor.position.set(0, 1.56, -0.11);
+    proceduralGroup.add(visor);
+
+    const head = new THREE.Mesh(headGeo, bodyMat);
+    head.position.y = 1.56;
+    head.castShadow = castShadows;
+    proceduralGroup.add(head);
+
+    const leftArm = new THREE.Mesh(armGeo, darkLimbMat);
+    leftArm.position.set(-0.32, 1.08, 0);
+    const rightArm = new THREE.Mesh(armGeo, darkLimbMat);
+    rightArm.position.set(0.32, 1.08, 0);
+    proceduralGroup.add(leftArm, rightArm);
+
+    const leftLeg = new THREE.Mesh(legGeo, darkLimbMat);
+    leftLeg.position.set(-0.14, 0.46, 0);
+    const rightLeg = new THREE.Mesh(legGeo, darkLimbMat);
+    rightLeg.position.set(0.14, 0.46, 0);
+    proceduralGroup.add(leftLeg, rightLeg);
+
+    let shieldMesh: THREE.Mesh | null = null;
+    if (e.archetype === 'enforcer') {
+      shieldMesh = new THREE.Mesh(shieldGeo, shieldMat);
+      shieldMesh.position.set(0, 1.08, -0.52);
+      group.add(shieldMesh);
+    }
+
+    const webCocoon = new THREE.Mesh(cocoonGeo, webMat);
+    webCocoon.position.y = 1.02;
+    webCocoon.scale.setScalar(e.archetype === 'brute' ? 1.28 : 1.0);
+    webCocoon.visible = false;
+    group.add(webCocoon);
+
+    const telegraphRing = new THREE.Mesh(ringGeo, telegraphMat);
+    telegraphRing.rotation.x = -Math.PI / 2;
+    telegraphRing.position.y = 0.08;
+    telegraphRing.visible = false;
+    group.add(telegraphRing);
+
+    const hpBg = new THREE.Mesh(hpBgGeo, hpBgMat);
+    hpBg.position.set(0, e.archetype === 'brute' ? 2.65 : 2.15, 0);
+    const hpBarFill = new THREE.Mesh(hpFillGeo, hpFillMat);
+    hpBarFill.position.z = 0.01;
+    hpBg.add(hpBarFill);
+    group.add(hpBg);
+
+    root.add(group);
+
+    const entry: EnemyMeshEntry = {
+      id: e.id,
+      archetype: e.archetype,
+      group,
+      proceduralGroup,
+      modelRoot,
+      modelAttached: false,
+      modelMaterials: [],
+      bodyMat,
+      webCocoon,
+      telegraphRing,
+      shieldMesh,
+      leftArm,
+      rightArm,
+      hpBarFill,
+    };
+    attachRealMeshToEnemy(entry);
+    return entry;
+  };
+
+  // --- TRIPLE ICONIC SUPERVILLAIN BOSS RIG (VULTURE, RHINO, VENOM) ---
+  const bossGroup = new THREE.Group();
+  bossGroup.visible = false;
+  root.add(bossGroup);
+
+  const bossModelSlots: Record<BossKind, BossModelBundle | null> = {
+    vulture: null,
+    rhino: null,
+    venom: null,
+    doom: null,
+  };
+  const bossLoadingState: Record<BossKind, boolean> = {
+    vulture: false,
+    rhino: false,
+    venom: false,
+    doom: false,
+  };
+  let venomCurrentClip = '';
+
+  const ensureBossModelLoaded = (kind: BossKind) => {
+    if (bossModelSlots[kind] || bossLoadingState[kind]) return;
+    bossLoadingState[kind] = true;
+    const loaderPromise =
+      kind === 'vulture'
+        ? loadVultureModel(castShadows)
+        : kind === 'rhino'
+        ? loadRhinoModel(castShadows)
+        : kind === 'doom'
+        ? loadDrDoomModel(castShadows)
+        : loadVenomModel(castShadows);
+
+    loaderPromise
+      .then((bundle) => {
+        if (disposed) return;
+        bossModelSlots[kind] = bundle;
+        bundle.model.visible = false;
+        bossGroup.add(bundle.model);
+        if (bundle.mixer && bundle.clips.Idle_C) {
+          bundle.mixer.clipAction(bundle.clips.Idle_C).play();
+          venomCurrentClip = 'Idle_C';
+        } else if (bundle.mixer && bundle.clips.idle) {
+          bundle.mixer.clipAction(bundle.clips.idle).play();
+        }
+      })
+      .catch(() => {
+        bossLoadingState[kind] = false;
+      });
+  };
+
+  // Load each iconic boss (Vulture, Rhino, Venom) on demand in syncBoss so active chapters get 100% bandwidth!
+
+  // Procedural Boss Fallback silhouette (only visible for the brief fraction of a second while a boss model loads)
+  const fallbackBossGroup = new THREE.Group();
+  bossGroup.add(fallbackBossGroup);
+  const fbArmorMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      bumpMap: textures.bumpGrid,
+      bumpScale: 0.04,
+      roughness: 0.34,
+      metalness: 0.78,
+    })
+  );
+  const fbCoreMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      emissive: 0xef4444,
+      emissiveIntensity: 2.0,
+    })
+  );
+  const fbBody = new THREE.Mesh(tg(new THREE.BoxGeometry(1.3, 1.5, 0.9)), fbArmorMat);
+  fbBody.position.y = 1.6;
+  const fbHead = new THREE.Mesh(tg(new THREE.SphereGeometry(0.4, 12, 12)), fbCoreMat);
+  fbHead.position.y = 2.6;
+  fallbackBossGroup.add(fbBody, fbHead);
+
+  // Boss Telegraph Ring & Web Restraint Overlay
+  const bossTelegraphRing = new THREE.Mesh(
+    tg(new THREE.RingGeometry(0.88, 1.0, 32)),
+    tm(
+      new THREE.MeshBasicMaterial({
+        color: 0xef4444,
+        transparent: true,
+        opacity: 0.76,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    )
+  );
+  bossTelegraphRing.rotation.x = -Math.PI / 2;
+  bossTelegraphRing.position.y = 0.25;
+  bossTelegraphRing.visible = false;
+  bossGroup.add(bossTelegraphRing);
+
+  const bossWebMesh = new THREE.Mesh(tg(new THREE.SphereGeometry(1.35, 12, 10)), webMat);
+  bossWebMesh.position.y = 1.55;
+  bossWebMesh.visible = false;
+  bossGroup.add(bossWebMesh);
+
+  // --- SIGNATURE 3D PLAYSTATION VILLAIN FX ---
+  // 1. Venom Erupting Obsidian-Violet Symbiote Ground Spikes (8 jagged spikes erupting on intro/slam/phase!)
+  const symbioteSpikesGroup = new THREE.Group();
+  const symSpikeMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0x0f071c,
+      emissive: 0x9333ea,
+      emissiveIntensity: 1.35,
+      roughness: 0.18,
+      metalness: 0.45,
+    })
+  );
+  const symSpikeGeo = tg(new THREE.ConeGeometry(0.42, 3.4, 5));
+  for (let i = 0; i < 8; i++) {
+    const ang = (i / 8) * Math.PI * 2;
+    const rad = 2.6 + (i % 2) * 1.35;
+    const sp = new THREE.Mesh(symSpikeGeo, symSpikeMat);
+    sp.position.set(Math.cos(ang) * rad, 1.3, Math.sin(ang) * rad);
+    sp.rotation.z = -Math.cos(ang) * 0.42;
+    sp.rotation.x = Math.sin(ang) * 0.42;
+    symbioteSpikesGroup.add(sp);
+  }
+  symbioteSpikesGroup.visible = false;
+  bossGroup.add(symbioteSpikesGroup);
+
+  // 2. Vulture Emerald Chitauri Wing-Jet Glow Thrusters
+  const vultureJetsGroup = new THREE.Group();
+  const vultureJetMat = tm(
+    new THREE.MeshBasicMaterial({
+      color: 0x34d399,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+    })
+  );
+  const jetConeGeo = tg(new THREE.ConeGeometry(0.32, 1.85, 8));
+  for (const side of [-1, 1]) {
+    const jet = new THREE.Mesh(jetConeGeo, vultureJetMat);
+    jet.position.set(side * 1.15, 1.45, 0.75);
+    jet.rotation.x = Math.PI * 0.58;
+    jet.rotation.z = -side * 0.25;
+    vultureJetsGroup.add(jet);
+  }
+  vultureJetsGroup.visible = false;
+  bossGroup.add(vultureJetsGroup);
+
+  // 3. Boss Armor / Symbiote Shield Energy Shell (visible when Rhino Armor or Venom Symbiote Shield > 0!)
+  const bossShieldMat = tm(
+    new THREE.MeshBasicMaterial({
+      color: 0xa855f7,
+      transparent: true,
+      opacity: 0.22,
+      wireframe: true,
+      depthWrite: false,
+    })
+  );
+  const bossShieldMesh = new THREE.Mesh(tg(new THREE.IcosahedronGeometry(1.95, 1)), bossShieldMat);
+  bossShieldMesh.position.y = 1.65;
+  bossShieldMesh.visible = false;
+  bossGroup.add(bossShieldMesh);
+
+  // 4. Dr. Doom Signature Rotating Emerald Arcane Mystic Sigil Rings!
+  const doomRingsGroup = new THREE.Group();
+  const doomRingMat = tm(
+    new THREE.MeshBasicMaterial({
+      color: 0x10b981,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  const doomGoldRingMat = tm(
+    new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  const doomOuterRing = new THREE.Mesh(tg(new THREE.TorusGeometry(2.1, 0.045, 8, 36)), doomRingMat);
+  doomOuterRing.rotation.x = Math.PI / 2;
+  doomOuterRing.position.y = 0.25;
+  const doomInnerRing = new THREE.Mesh(tg(new THREE.TorusGeometry(1.45, 0.035, 8, 28)), doomGoldRingMat);
+  doomInnerRing.position.y = 1.55;
+  const doomHaloRing = new THREE.Mesh(tg(new THREE.TorusGeometry(1.8, 0.04, 8, 32)), doomRingMat);
+  doomHaloRing.position.y = 1.55;
+  doomRingsGroup.add(doomOuterRing, doomInnerRing, doomHaloRing);
+  doomRingsGroup.visible = false;
+  bossGroup.add(doomRingsGroup);
+
+  const selectVenomClip = (action: BossState['action']): string => {
+    switch (action) {
+      case 'intro':
+      case 'phase_transition':
+        return 'Fight_Start';
+      case 'stalk':
+      case 'overdrive_charge':
+        return 'Run_Fwd_C';
+      case 'leap_slam':
+      case 'volt_storm':
+        return 'Smashing';
+      case 'claw_combo':
+      case 'volt_blink':
+        return '103511_Attack01';
+      case 'plasma_sweep':
+      case 'hover_barrage':
+        return '103521_Tentacles_01';
+      case 'staggered':
+        return 'Giddiness';
+      case 'defeated':
+        return 'Knockout';
+      default:
+        return 'Idle_C';
+    }
+  };
+
+  const syncBoss = (boss: BossState, elapsed: number, dt = 0.016) => {
+    if (!boss.active) {
+      bossGroup.visible = false;
+      return;
+    }
+
+    ensureBossModelLoaded(boss.kind);
+
+    bossGroup.visible = true;
+    const hoverY =
+      boss.kind === 'vulture' && boss.action !== 'staggered' && boss.action !== 'defeated'
+        ? 1.15 + Math.sin(elapsed * 4.5) * 0.35
+        : 0;
+    bossGroup.position.set(boss.position.x, boss.position.y + hoverY, boss.position.z);
+    bossGroup.rotation.y = boss.yaw;
+
+    const activeBundle = bossModelSlots[boss.kind];
+    (['vulture', 'rhino', 'venom', 'doom'] as BossKind[]).forEach((k) => {
+      const b = bossModelSlots[k];
+      if (b) b.model.visible = k === boss.kind;
+    });
+    // Never show temporary fallback cube during a cinematic intro — hold off until real 3D villain streams in
+    fallbackBossGroup.visible = !activeBundle && boss.action !== 'intro';
+
+    // Drive Venom's skeletal animations (and any clips on Vulture/Rhino)
+    if (activeBundle) {
+      if (activeBundle.mixer) {
+        if (boss.kind === 'venom') {
+          const desired = selectVenomClip(boss.action);
+          const clipName = activeBundle.clips[desired] ? desired : 'Idle_C';
+          if (clipName !== venomCurrentClip && activeBundle.clips[clipName]) {
+            const prev = activeBundle.clips[venomCurrentClip]
+              ? activeBundle.mixer.clipAction(activeBundle.clips[venomCurrentClip])
+              : null;
+            const next = activeBundle.mixer.clipAction(activeBundle.clips[clipName]);
+            next.reset().fadeIn(0.18).play();
+            if (prev) prev.fadeOut(0.18);
+            venomCurrentClip = clipName;
+          }
+        }
+        activeBundle.mixer.update(dt);
+      }
+
+      // Expressive procedural combat tilt & hit flash on real 3D boss model
+      if (boss.action === 'staggered') {
+        activeBundle.model.rotation.x = 0.24;
+        activeBundle.model.rotation.z = Math.sin(elapsed * 18) * 0.06;
+      } else if (boss.action === 'defeated') {
+        activeBundle.model.rotation.x = Math.min(Math.PI * 0.48, activeBundle.model.rotation.x + dt * 3);
+      } else if (boss.action === 'overdrive_charge' || boss.action === 'volt_blink') {
+        activeBundle.model.rotation.x = 0.28;
+        activeBundle.model.rotation.z = 0;
+      } else if (boss.action === 'claw_combo' || boss.action === 'leap_slam') {
+        activeBundle.model.rotation.x = Math.sin(elapsed * 14) * 0.22;
+        activeBundle.model.rotation.z = Math.cos(elapsed * 12) * 0.14;
+      } else {
+        activeBundle.model.rotation.x = 0;
+        activeBundle.model.rotation.z =
+          boss.kind === 'vulture' ? Math.sin(elapsed * 3.5) * 0.12 : 0;
+      }
+
+      const flash = boss.hitFlashTimer > 0 ? 0.95 : 0;
+      for (const m of activeBundle.materials) {
+        if (flash > 0) {
+          m.emissive.setRGB(flash, flash * 0.45, flash * 0.45);
+          m.emissiveIntensity = 1.2;
+        } else if (boss.kind === 'rhino') {
+          m.emissive.setHex(0xf97316);
+          m.emissiveIntensity = 0.5;
+        } else {
+          m.emissive.setRGB(0, 0, 0);
+          m.emissiveIntensity = 0;
+        }
+      }
+    }
+
+    // Telegraph shockwave ring color matched to villain
+    const ringMat = bossTelegraphRing.material as THREE.MeshBasicMaterial;
+    ringMat.color.setHex(
+      boss.kind === 'vulture'
+        ? 0x22c55e
+        : boss.kind === 'rhino'
+        ? 0xf59e0b
+        : boss.kind === 'doom'
+        ? 0x10b981
+        : 0xa855f7
+    );
+    if (boss.telegraphType !== 'none' && boss.telegraphProgress > 0.02) {
+      bossTelegraphRing.visible = true;
+      const rad = boss.telegraphRadius * (0.4 + boss.telegraphProgress * 0.6);
+      bossTelegraphRing.scale.setScalar(rad);
+      bossTelegraphRing.position.y = Math.max(0.25 - boss.position.y - hoverY, -boss.position.y - hoverY + 0.25);
+    } else {
+      bossTelegraphRing.visible = false;
+    }
+
+    bossWebMesh.visible = boss.webbedAmount > 20 || boss.action === 'staggered';
+    if (bossWebMesh.visible) {
+      const s = 0.58 + (boss.webbedAmount / 100) * 0.65;
+      bossWebMesh.scale.setScalar(boss.action === 'staggered' ? 1.18 : s);
+    }
+
+    // Animate signature 3D villain FX (Venom Symbiote Spikes, Vulture Wing Jets, Dr. Doom Arcane Rings, Shield)
+    const showSymSpikes =
+      boss.kind === 'venom' &&
+      (boss.action === 'intro' ||
+        boss.action === 'phase_transition' ||
+        boss.action === 'leap_slam' ||
+        boss.action === 'plasma_sweep');
+    symbioteSpikesGroup.visible = showSymSpikes;
+    if (showSymSpikes) {
+      const pulse = 0.72 + Math.abs(Math.sin(elapsed * 6.5)) * 0.55;
+      symbioteSpikesGroup.scale.set(1.0 + pulse * 0.2, pulse, 1.0 + pulse * 0.2);
+      symbioteSpikesGroup.rotation.y = elapsed * 0.85;
+      symbioteSpikesGroup.position.y = -boss.position.y;
+    }
+
+    vultureJetsGroup.visible = boss.kind === 'vulture' && boss.action !== 'defeated';
+    if (vultureJetsGroup.visible) {
+      const thrust = 0.85 + Math.sin(elapsed * 26) * 0.22;
+      vultureJetsGroup.scale.set(1, thrust, 1);
+    }
+
+    doomRingsGroup.visible = boss.kind === 'doom' && boss.action !== 'defeated';
+    if (doomRingsGroup.visible) {
+      doomOuterRing.rotation.z = elapsed * 1.4;
+      doomInnerRing.rotation.y = -elapsed * 2.2;
+      doomInnerRing.rotation.x = Math.PI * 0.35 + Math.sin(elapsed * 2.0) * 0.25;
+      doomHaloRing.rotation.y = elapsed * 1.6;
+      doomHaloRing.rotation.x = -Math.PI * 0.28 + Math.cos(elapsed * 1.7) * 0.22;
+    }
+
+    const hasShield =
+      Boolean(activeBundle) &&
+      boss.armorShield > 0 &&
+      boss.action !== 'staggered' &&
+      boss.action !== 'defeated';
+    bossShieldMesh.visible = hasShield;
+    if (hasShield) {
+      bossShieldMat.color.setHex(
+        boss.kind === 'rhino' ? 0xf59e0b : boss.kind === 'doom' ? 0x10b981 : 0xa855f7
+      );
+      bossShieldMat.opacity = 0.14 + Math.sin(elapsed * 5.2) * 0.06;
+      bossShieldMesh.rotation.y = elapsed * 0.9;
+      bossShieldMesh.rotation.x = Math.sin(elapsed * 1.4) * 0.2;
+    }
+  };
+
+  // --- INTERACTIVE ENERGY CRATES (Web Pull / Throw Props) ---
+  const crateMat = tm(
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.7 })
+  );
+  const crateGlowMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 1.2,
+      roughness: 0.2,
+    })
+  );
+  const crateMeshes = new Map<string, THREE.Group>();
+
+  // --- CIVILIAN HOSTAGES / BYSTANDERS ---
+  const civMat = tm(new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.75 }));
+  const civSavedMat = tm(new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.75 }));
+  const civGroups: THREE.Group[] = [];
+
+  const syncEnemies = (enemies: EnemyState[], elapsed: number) => {
+    const aliveIds = new Set<string>();
+
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      aliveIds.add(e.id);
+      let entry = enemyMap.get(e.id);
+      if (!entry) {
+        entry = buildEnemyEntry(e);
+        enemyMap.set(e.id, entry);
+      } else if (!entry.modelAttached) {
+        attachRealMeshToEnemy(entry);
+      }
+
+      if (e.aiState === 'ko' && e.koTimer <= 0.01) {
+        entry.group.visible = false;
+        continue;
+      }
+      entry.group.visible = true;
+      entry.group.position.set(e.position.x, e.position.y, e.position.z);
+      entry.group.rotation.y = e.yaw;
+
+      if (e.aiState === 'ko') {
+        const koProgress = 1 - e.koTimer / 0.55;
+        entry.group.rotation.x = -koProgress * (Math.PI * 0.48);
+        entry.telegraphRing.visible = false;
+      } else {
+        entry.group.rotation.x = 0;
+        const speed = Math.hypot(e.velocity.x, e.velocity.z);
+        const bob = speed > 0.6 ? Math.abs(Math.sin(elapsed * 9 + i)) * 0.08 : 0;
+        entry.modelRoot.position.y = bob;
+        entry.modelRoot.rotation.z =
+          e.aiState === 'windup'
+            ? Math.sin(elapsed * 20) * 0.14
+            : speed > 0.6
+            ? Math.sin(elapsed * 9 + i) * 0.06
+            : 0;
+        entry.modelRoot.rotation.x = e.aiState === 'attack' ? 0.28 : 0;
+
+        const moveBob = Math.sin(elapsed * 8 + i) * 0.25;
+        entry.leftArm.rotation.x = e.aiState === 'windup' ? -1.8 : moveBob;
+        entry.rightArm.rotation.x = e.aiState === 'windup' ? -2.1 : -moveBob;
+      }
+
+      // Hit flash on both real 3D FBX materials & fallback
+      const flash = e.hitFlashTimer > 0 ? 0.9 : 0;
+      entry.bodyMat.emissive.setRGB(flash, flash * 0.8, flash * 0.8);
+      for (const mm of entry.modelMaterials) {
+        mm.emissive.setRGB(flash, flash * 0.45, flash * 0.45);
+      }
+
+      entry.webCocoon.visible = e.aiState === 'webbed';
+      if (entry.shieldMesh) entry.shieldMesh.visible = e.shieldActive;
+
+      if (e.aiState === 'windup' && e.telegraphProgress > 0.02) {
+        entry.telegraphRing.visible = true;
+        const s = 0.8 + e.telegraphProgress * 1.1;
+        entry.telegraphRing.scale.setScalar(s);
+      } else {
+        entry.telegraphRing.visible = false;
+      }
+
+      const hpRatio = Math.max(0.001, e.hp / e.maxHp);
+      entry.hpBarFill.scale.x = hpRatio;
+      entry.hpBarFill.position.x = -(1 - hpRatio) * 0.5;
+    }
+
+    enemyMap.forEach((entry, id) => {
+      if (!aliveIds.has(id)) entry.group.visible = false;
+    });
+  };
+
+  const syncCrates = (crates: ThrowCrate[], elapsed: number) => {
+    for (const cr of crates) {
+      let mesh = crateMeshes.get(cr.id);
+      if (!mesh) {
+        mesh = new THREE.Group();
+        const box = new THREE.Mesh(crateGeo, crateMat);
+        const band = new THREE.Mesh(crateBandGeo, crateGlowMat);
+        mesh.add(box, band);
+        root.add(mesh);
+        crateMeshes.set(cr.id, mesh);
+      }
+      mesh.visible = cr.active;
+      mesh.position.set(cr.position.x, cr.position.y, cr.position.z);
+      if (cr.thrown) {
+        mesh.rotation.x += 0.22;
+        mesh.rotation.y += 0.18;
+      } else {
+        mesh.rotation.set(0, Math.sin(elapsed + cr.position.x) * 0.05, 0);
+      }
+    }
+  };
+
+  const syncCivilians = (positions: Vec3[], savedFlags: boolean[], elapsed: number) => {
+    while (civGroups.length < positions.length) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(tg(new THREE.CapsuleGeometry(0.24, 0.9, 4, 8)), civMat);
+      body.position.y = 0.82;
+      const head = new THREE.Mesh(headGeo, civMat);
+      head.position.y = 1.52;
+      g.add(body, head);
+      root.add(g);
+      civGroups.push(g);
+    }
+    for (let i = 0; i < civGroups.length; i++) {
+      const g = civGroups[i];
+      if (i >= positions.length) {
+        g.visible = false;
+        continue;
+      }
+      g.visible = true;
+      const p = positions[i];
+      const saved = savedFlags[i];
+      const bounce = saved ? Math.abs(Math.sin(elapsed * 6 + i)) * 0.22 : 0;
+      g.position.set(p.x, p.y + bounce, p.z);
+      (g.children[0] as THREE.Mesh).material = saved ? civSavedMat : civMat;
+    }
+  };
+
+  // --- AUTONOMOUS 3D HOVERING SPIDER-DRONES ---
+  const droneBodyMat = tm(
+    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.22, metalness: 0.85 })
+  );
+  const droneEyeMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 2.0,
+    })
+  );
+  const droneCoreGeo = tg(new THREE.OctahedronGeometry(0.26, 0));
+  const droneRingGeo = tg(new THREE.TorusGeometry(0.36, 0.04, 6, 16));
+  const droneGroups: THREE.Group[] = [];
+
+  const syncDrones = (drones: SpiderDroneState[], elapsed: number) => {
+    while (droneGroups.length < drones.length) {
+      const g = new THREE.Group();
+      const core = new THREE.Mesh(droneCoreGeo, droneBodyMat);
+      core.scale.set(1.1, 0.65, 1.3);
+      const eye = new THREE.Mesh(tg(new THREE.SphereGeometry(0.11, 8, 8)), droneEyeMat);
+      eye.position.z = -0.22;
+      const ring = new THREE.Mesh(droneRingGeo, droneEyeMat);
+      ring.rotation.x = Math.PI / 2;
+      g.add(core, eye, ring);
+      root.add(g);
+      droneGroups.push(g);
+    }
+    for (let i = 0; i < droneGroups.length; i++) {
+      const g = droneGroups[i];
+      if (i >= drones.length) {
+        g.visible = false;
+        continue;
+      }
+      g.visible = true;
+      const d = drones[i];
+      g.position.set(d.position.x, d.position.y, d.position.z);
+      g.rotation.y = elapsed * 4 + i;
+    }
+  };
+
+  return {
+    root,
+    syncEnemies,
+    syncBoss,
+    isBossModelReady: (kind: BossKind) => Boolean(bossModelSlots[kind]),
+    syncCrates,
+    syncCivilians,
+    syncDrones,
+    dispose: () => {
+      disposed = true;
+      (['vulture', 'rhino', 'venom', 'doom'] as BossKind[]).forEach((k) => {
+        bossModelSlots[k]?.mixer?.stopAllAction();
+        bossModelSlots[k]?.materials.forEach((m) => m.dispose());
+      });
+      geos.forEach((g) => g.dispose());
+      mats.forEach((m) => m.dispose());
+    },
+  };
+}

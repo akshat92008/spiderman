@@ -1,0 +1,1466 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { AnimationState, PlayableHeroId, PlayerState, SuitId } from '../game/types';
+import type { ProceduralTextureSet } from './textures';
+import { getSuitMeta } from '../game/gadgetsAndStory';
+import { clamp, damp } from '../game/math';
+import {
+  loadHulkHeroModel,
+  loadHulkbusterHeroModel,
+  loadSpiderManAssets,
+  loadSpiderManSuitModel,
+  type BossModelBundle,
+  type SpiderManAssetBundle,
+  type SpiderSuitModelBundle,
+} from './modelLoader';
+
+export interface HeroRig {
+  root: THREE.Group;
+  contactShadow: THREE.Mesh;
+  leftWristMarker: THREE.Object3D;
+  rightWristMarker: THREE.Object3D;
+  setHero: (heroId: PlayableHeroId) => void;
+  setSuit: (suitId: SuitId) => void;
+  loadCustomModel: (url: string, name: string) => Promise<void>;
+  clearCustomModel: () => void;
+  getCustomModelName: () => string | null;
+  update: (player: PlayerState, dt: number, elapsed: number, suitPowerActive?: boolean) => void;
+  getWristWorldPosition: (hand: 'left' | 'right', target: THREE.Vector3) => THREE.Vector3;
+  dispose: () => void;
+}
+
+/**
+ * Builds Scarlet Weaver — a high-detail sculpted 32+ part composite 3D superhero rig
+ * with beveled chest/abdominal plates, 8-legged metallic arachnid chest & back emblem,
+ * expressive shutter eye lenses, wrist web-shooters, 4 articulated Iron-Arachnid mechanical
+ * golden spider-arms, live 4-Suit switcher, and optional GLTF/GLB custom model import!
+ */
+export function createHeroRig(textures: ProceduralTextureSet, castShadows: boolean): HeroRig {
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  root.add(bodyPivot);
+
+  // Container for procedural fallback rig vs real 3D Spider-Man FBX vs user-imported .glb
+  const proceduralRoot = new THREE.Group();
+  bodyPivot.add(proceduralRoot);
+
+  let activeHeroId: PlayableHeroId = 'spiderman';
+  let spiderAsset: SpiderManAssetBundle | null = null;
+  let spiderMixer: THREE.AnimationMixer | null = null;
+  const spiderActions: Record<string, THREE.AnimationAction> = {};
+  let currentClipKey = '';
+  let activeSuitId: SuitId = 'advanced_scarlet';
+  let disposed = false;
+
+  // Real Mixamo-rigged 3D Spider-Man suit FBXs (Advanced Suit, Iron Spider, Symbiote Black Suit)
+  interface LoadedSuitRig {
+    bundle: SpiderSuitModelBundle;
+    mixer: THREE.AnimationMixer;
+    actions: Record<string, THREE.AnimationAction>;
+    currentClip: string;
+  }
+  const suitRigs: Partial<Record<SuitId, LoadedSuitRig>> = {};
+  const suitLoading: Partial<Record<SuitId, boolean>> = {};
+
+  // Playable Hulk (Marvel Rivals 3D animated GLB) & Hulkbuster Mark 44 (real PBR FBX + jet thrusters)
+  let hulkAsset: BossModelBundle | null = null;
+  let hulkLoading = false;
+  let hulkCurrentClip = '';
+  let hulkbusterAsset: BossModelBundle | null = null;
+  let hulkbusterLoading = false;
+
+  let customModelGroup: THREE.Object3D | null = null;
+  let customMixer: THREE.AnimationMixer | null = null;
+  let customModelName: string | null = null;
+
+  const geos: THREE.BufferGeometry[] = [];
+  const mats: THREE.Material[] = [];
+  const tg = <T extends THREE.BufferGeometry>(g: T): T => {
+    geos.push(g);
+    return g;
+  };
+  const tm = <T extends THREE.Material>(m: T): T => {
+    mats.push(m);
+    return m;
+  };
+
+  // Distinct PBR materials dynamically updated by active Suit
+  const primarySuitMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0xd11926,
+      map: textures.heroSuitRed,
+      roughness: 0.38,
+      metalness: 0.22,
+    })
+  );
+  const secondarySuitMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.heroSuitBlue,
+      roughness: 0.62,
+      metalness: 0.16,
+    })
+  );
+  const trimArmorMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0xf1f5f9,
+      roughness: 0.18,
+      metalness: 0.88,
+    })
+  );
+  const obsidianTrimMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      roughness: 0.28,
+      metalness: 0.45,
+    })
+  );
+  const eyeLensMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xeef6ff,
+      emissiveIntensity: 0.95,
+      roughness: 0.08,
+      metalness: 0.2,
+    })
+  );
+  const ironArmMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: 0x92400e,
+      emissiveIntensity: 0.3,
+      roughness: 0.16,
+      metalness: 0.92,
+    })
+  );
+
+  // Pelvis / Hips root (y = 0.96 when standing)
+  const hips = new THREE.Group();
+  hips.position.y = 0.96;
+  proceduralRoot.add(hips);
+
+  const pelvisMesh = new THREE.Mesh(tg(new THREE.CylinderGeometry(0.18, 0.16, 0.18, 12)), secondarySuitMat);
+  pelvisMesh.scale.set(1.08, 1, 0.72);
+  pelvisMesh.castShadow = castShadows;
+  hips.add(pelvisMesh);
+
+  // Sculpted V-shaped athletic waist belt
+  const belt = new THREE.Mesh(tg(new THREE.BoxGeometry(0.38, 0.065, 0.24)), primarySuitMat);
+  belt.position.y = 0.07;
+  hips.add(belt);
+  const beltBuckle = new THREE.Mesh(tg(new THREE.OctahedronGeometry(0.045, 0)), trimArmorMat);
+  beltBuckle.scale.set(1.2, 0.8, 0.4);
+  beltBuckle.position.set(0, 0.07, -0.125);
+  hips.add(beltBuckle);
+
+  // Torso (Sculpted athletic chest + pec armor + abs + 8-legged arachnid emblem)
+  const torso = new THREE.Group();
+  torso.position.y = 0.11;
+  hips.add(torso);
+
+  const chestMesh = new THREE.Mesh(
+    tg(new THREE.CylinderGeometry(0.25, 0.17, 0.48, 14)),
+    primarySuitMat
+  );
+  chestMesh.scale.set(1.14, 1, 0.7);
+  chestMesh.position.y = 0.24;
+  chestMesh.castShadow = castShadows;
+  torso.add(chestMesh);
+
+  // Sculpted pectoral & abdominal contour plates
+  const pecGeo = tg(new THREE.SphereGeometry(0.115, 10, 8));
+  const leftPec = new THREE.Mesh(pecGeo, primarySuitMat);
+  leftPec.scale.set(1.1, 0.85, 0.6);
+  leftPec.position.set(-0.095, 0.35, -0.125);
+  const rightPec = leftPec.clone();
+  rightPec.position.x = 0.095;
+  torso.add(leftPec, rightPec);
+
+  const absPlate = new THREE.Mesh(tg(new THREE.BoxGeometry(0.2, 0.2, 0.08)), primarySuitMat);
+  absPlate.position.set(0, 0.16, -0.125);
+  torso.add(absPlate);
+
+  // Trapezius / collar ridge
+  const collar = new THREE.Mesh(tg(new THREE.TorusGeometry(0.14, 0.032, 8, 16)), trimArmorMat);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.set(0, 0.47, 0);
+  torso.add(collar);
+
+  // Oblique secondary armor panels
+  const sidePanelGeo = tg(new THREE.BoxGeometry(0.085, 0.35, 0.21));
+  const leftSide = new THREE.Mesh(sidePanelGeo, secondarySuitMat);
+  leftSide.position.set(-0.21, 0.2, 0);
+  const rightSide = new THREE.Mesh(sidePanelGeo, secondarySuitMat);
+  rightSide.position.set(0.21, 0.2, 0);
+  torso.add(leftSide, rightSide);
+
+  // Sculpted 8-legged Metallic Arachnid Chest & Back Emblem
+  const buildSpiderEmblem = (zPos: number, scaleMult: number) => {
+    const emb = new THREE.Group();
+    emb.position.set(0, 0.32, zPos);
+    emb.scale.setScalar(scaleMult);
+    const core = new THREE.Mesh(tg(new THREE.OctahedronGeometry(0.055, 0)), trimArmorMat);
+    core.scale.set(0.75, 1.35, 0.32);
+    emb.add(core);
+    const legGeo = tg(new THREE.BoxGeometry(0.14, 0.018, 0.018));
+    for (let side of [-1, 1]) {
+      for (let k = 0; k < 4; k++) {
+        const leg = new THREE.Mesh(legGeo, trimArmorMat);
+        leg.position.set(side * 0.075, 0.045 - k * 0.032, 0);
+        leg.rotation.z = side * (0.55 - k * 0.35);
+        emb.add(leg);
+      }
+    }
+    return emb;
+  };
+  torso.add(buildSpiderEmblem(-0.18, 1.0));
+  torso.add(buildSpiderEmblem(0.175, 1.18));
+
+  // --- 4 ARTICULATED IRON-SPIDER MECHANICAL BACK ARMS (mounted on bodyPivot so they work on the real 3D Spider-Man FBX!) ---
+  const ironArmsGroup = new THREE.Group();
+  ironArmsGroup.position.set(0, 1.38, 0.14);
+  ironArmsGroup.scale.setScalar(1.38);
+  ironArmsGroup.visible = false;
+  bodyPivot.add(ironArmsGroup);
+
+  const ironArmJoints: { base: THREE.Group; tip: THREE.Group; side: number; idx: number }[] = [];
+  const segGeo = tg(new THREE.CylinderGeometry(0.028, 0.038, 0.62, 8));
+  const tipGeo = tg(new THREE.ConeGeometry(0.036, 0.56, 8));
+  for (const side of [-1, 1]) {
+    for (let idx = 0; idx < 2; idx++) {
+      const base = new THREE.Group();
+      base.position.set(side * 0.12, idx === 0 ? 0.08 : -0.06, 0.02);
+      const upper = new THREE.Mesh(segGeo, ironArmMat);
+      upper.position.set(side * 0.22, 0.25, 0.14);
+      upper.rotation.z = -side * 0.65;
+      upper.rotation.x = 0.4;
+      base.add(upper);
+
+      const tip = new THREE.Group();
+      tip.position.set(side * 0.44, 0.48, 0.26);
+      const pincer = new THREE.Mesh(tipGeo, ironArmMat);
+      pincer.position.set(side * 0.12, 0.04, -0.26);
+      pincer.rotation.x = -Math.PI * 0.52;
+      pincer.rotation.z = side * 0.25;
+      tip.add(pincer);
+      base.add(tip);
+
+      ironArmsGroup.add(base);
+      ironArmJoints.push({ base, tip, side, idx });
+    }
+  }
+
+  // Head & Expressive Mechanical Shutter Lenses
+  const headGroup = new THREE.Group();
+  headGroup.position.y = 0.54;
+  torso.add(headGroup);
+
+  const neck = new THREE.Mesh(tg(new THREE.CylinderGeometry(0.068, 0.082, 0.11, 10)), primarySuitMat);
+  neck.position.y = 0.02;
+  headGroup.add(neck);
+
+  const cranium = new THREE.Mesh(tg(new THREE.SphereGeometry(0.146, 18, 16)), primarySuitMat);
+  cranium.scale.set(0.92, 1.09, 1.02);
+  cranium.position.y = 0.145;
+  cranium.castShadow = castShadows;
+  headGroup.add(cranium);
+
+  // Subtle sculpted jawline contour
+  const jaw = new THREE.Mesh(tg(new THREE.ConeGeometry(0.095, 0.12, 10)), primarySuitMat);
+  jaw.rotation.x = Math.PI;
+  jaw.position.set(0, 0.04, -0.04);
+  headGroup.add(jaw);
+
+  const makeEye = (side: number) => {
+    const eyeGrp = new THREE.Group();
+    eyeGrp.position.set(side * 0.052, 0.155, -0.128);
+    eyeGrp.rotation.y = side * -0.28;
+    eyeGrp.rotation.z = side * 0.24;
+
+    const rim = new THREE.Mesh(tg(new THREE.BoxGeometry(0.072, 0.048, 0.025)), obsidianTrimMat);
+    const lens = new THREE.Mesh(tg(new THREE.BoxGeometry(0.054, 0.03, 0.029)), eyeLensMat);
+    lens.position.z = -0.004;
+    eyeGrp.add(rim, lens);
+    return eyeGrp;
+  };
+  const leftEye = makeEye(-1);
+  const rightEye = makeEye(1);
+  headGroup.add(leftEye, rightEye);
+
+  // Articulated Sculpted Arms (Shoulder -> Deltoid -> Bicep -> Elbow -> Gauntlet -> Web-Shooter -> Hand)
+  const makeArm = (side: -1 | 1) => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.295, 0.44, 0);
+    torso.add(shoulder);
+
+    const deltoid = new THREE.Mesh(tg(new THREE.SphereGeometry(0.092, 12, 10)), primarySuitMat);
+    deltoid.scale.set(1.0, 1.15, 0.95);
+    shoulder.add(deltoid);
+
+    const upperArm = new THREE.Mesh(
+      tg(new THREE.CapsuleGeometry(0.064, 0.22, 6, 10)),
+      secondarySuitMat
+    );
+    upperArm.position.y = -0.15;
+    upperArm.castShadow = castShadows;
+    shoulder.add(upperArm);
+
+    const elbow = new THREE.Group();
+    elbow.position.y = -0.31;
+    shoulder.add(elbow);
+
+    const forearm = new THREE.Mesh(
+      tg(new THREE.CapsuleGeometry(0.055, 0.2, 6, 10)),
+      primarySuitMat
+    );
+    forearm.position.y = -0.13;
+    forearm.castShadow = castShadows;
+    elbow.add(forearm);
+
+    // Metallic Wrist Web-Shooter Cuff + Glowing Emitter Core
+    const shooter = new THREE.Mesh(
+      tg(new THREE.CylinderGeometry(0.062, 0.056, 0.075, 12)),
+      trimArmorMat
+    );
+    shooter.position.y = -0.24;
+    elbow.add(shooter);
+
+    const emitter = new THREE.Mesh(tg(new THREE.SphereGeometry(0.022, 8, 8)), eyeLensMat);
+    emitter.position.set(0, -0.25, -0.055);
+    elbow.add(emitter);
+
+    const hand = new THREE.Mesh(tg(new THREE.BoxGeometry(0.07, 0.095, 0.058)), primarySuitMat);
+    hand.position.y = -0.305;
+    elbow.add(hand);
+
+    const wristMarker = new THREE.Object3D();
+    wristMarker.position.set(0, -0.28, -0.045);
+    elbow.add(wristMarker);
+
+    return { shoulder, elbow, wristMarker };
+  };
+
+  const leftArm = makeArm(-1);
+  const rightArm = makeArm(1);
+
+  // Articulated Sculpted Legs (Hip -> Thigh -> Knee Armor -> Shin -> Tactical Boot)
+  const makeLeg = (side: -1 | 1) => {
+    const hipJoint = new THREE.Group();
+    hipJoint.position.set(side * 0.125, -0.06, 0);
+    hips.add(hipJoint);
+
+    const thigh = new THREE.Mesh(
+      tg(new THREE.CapsuleGeometry(0.086, 0.3, 6, 10)),
+      secondarySuitMat
+    );
+    thigh.position.y = -0.21;
+    thigh.castShadow = castShadows;
+    hipJoint.add(thigh);
+
+    const thighStripe = new THREE.Mesh(tg(new THREE.BoxGeometry(0.03, 0.26, 0.06)), primarySuitMat);
+    thighStripe.position.set(side * 0.075, -0.2, 0);
+    hipJoint.add(thighStripe);
+
+    const knee = new THREE.Group();
+    knee.position.y = -0.44;
+    hipJoint.add(knee);
+
+    const shin = new THREE.Mesh(
+      tg(new THREE.CapsuleGeometry(0.068, 0.3, 6, 10)),
+      primarySuitMat
+    );
+    shin.position.y = -0.21;
+    shin.castShadow = castShadows;
+    knee.add(shin);
+
+    const kneePad = new THREE.Mesh(tg(new THREE.BoxGeometry(0.085, 0.095, 0.055)), obsidianTrimMat);
+    kneePad.position.set(0, -0.02, -0.06);
+    knee.add(kneePad);
+
+    const boot = new THREE.Mesh(tg(new THREE.BoxGeometry(0.115, 0.105, 0.25)), primarySuitMat);
+    boot.position.set(0, -0.43, -0.052);
+    boot.castShadow = castShadows;
+    knee.add(boot);
+
+    const sole = new THREE.Mesh(tg(new THREE.BoxGeometry(0.12, 0.026, 0.26)), obsidianTrimMat);
+    sole.position.set(0, -0.48, -0.052);
+    knee.add(sole);
+
+    return { hipJoint, knee };
+  };
+
+  const leftLeg = makeLeg(-1);
+  const rightLeg = makeLeg(1);
+
+  // Soft Grounded Contact Shadow Disc
+  const contactShadow = new THREE.Mesh(
+    tg(new THREE.CircleGeometry(0.88, 20)),
+    tm(
+      new THREE.MeshBasicMaterial({
+        map: textures.contactShadow,
+        transparent: true,
+        opacity: 0.65,
+        depthWrite: false,
+      })
+    )
+  );
+  contactShadow.rotation.x = -Math.PI / 2;
+
+  const applySuitToSpiderMesh = (suitId: SuitId) => {
+    if (!spiderAsset) return;
+    for (const mat of spiderAsset.materials) {
+      if (suitId === 'advanced_scarlet') {
+        // Authentic Stark Enhanced Spider-Man texture
+        mat.map = spiderAsset.diffuseMap;
+        mat.color.setHex(0xffffff);
+        mat.emissive.setHex(0x000000);
+        mat.emissiveIntensity = 0;
+        mat.roughness = 0.42;
+        mat.metalness = 0.15;
+      } else if (suitId === 'stealth_noir') {
+        // Sleek Symbiote Black Suit
+        mat.map = spiderAsset.diffuseMap;
+        mat.color.setHex(0x1e222e);
+        mat.emissive.setHex(0x0b1220);
+        mat.emissiveIntensity = 0.35;
+        mat.roughness = 0.18;
+        mat.metalness = 0.45;
+      } else if (suitId === 'iron_arachnid') {
+        // Metallic Crimson-Gold Iron Spider Nano-Armor
+        mat.map = spiderAsset.diffuseMap;
+        mat.color.setHex(0xffd2b8);
+        mat.emissive.setHex(0x450a0a);
+        mat.emissiveIntensity = 0.25;
+        mat.roughness = 0.2;
+        mat.metalness = 0.78;
+      } else {
+        // Velocity MK-II Electric Cobalt Suit
+        mat.map = spiderAsset.diffuseMap;
+        mat.color.setHex(0x60a5fa);
+        mat.emissive.setHex(0x0284c7);
+        mat.emissiveIntensity = 0.38;
+        mat.roughness = 0.24;
+        mat.metalness = 0.62;
+      }
+      mat.needsUpdate = true;
+    }
+  };
+
+  // --- HULKBUSTER JET THRUSTERS & CHEST ARC REACTOR FX ---
+  const hulkbusterFxGroup = new THREE.Group();
+  hulkbusterFxGroup.visible = false;
+  bodyPivot.add(hulkbusterFxGroup);
+
+  const thrusterMat = tm(
+    new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    })
+  );
+  const arcCoreMat = tm(
+    new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.95,
+    })
+  );
+  const bootJetGeo = tg(new THREE.ConeGeometry(0.22, 1.35, 10));
+  const leftBootJet = new THREE.Mesh(bootJetGeo, thrusterMat);
+  leftBootJet.position.set(-0.42, -0.45, 0.12);
+  leftBootJet.rotation.x = Math.PI;
+  const rightBootJet = new THREE.Mesh(bootJetGeo, thrusterMat);
+  rightBootJet.position.set(0.42, -0.45, 0.12);
+  rightBootJet.rotation.x = Math.PI;
+
+  const backJetGeo = tg(new THREE.ConeGeometry(0.18, 1.1, 8));
+  const leftBackJet = new THREE.Mesh(backJetGeo, thrusterMat);
+  leftBackJet.position.set(-0.36, 1.95, 0.68);
+  leftBackJet.rotation.x = Math.PI * 0.65;
+  const rightBackJet = new THREE.Mesh(backJetGeo, thrusterMat);
+  rightBackJet.position.set(0.36, 1.95, 0.68);
+  rightBackJet.rotation.x = Math.PI * 0.65;
+
+  const chestArc = new THREE.Mesh(tg(new THREE.CircleGeometry(0.22, 16)), arcCoreMat);
+  chestArc.position.set(0, 1.98, -0.68);
+  chestArc.rotation.y = Math.PI;
+  hulkbusterFxGroup.add(leftBootJet, rightBootJet, leftBackJet, rightBackJet, chestArc);
+
+  // --- HULK GAMMA RAGE AURA RING ---
+  const hulkAuraMat = tm(
+    new THREE.MeshBasicMaterial({
+      color: 0x22c55e,
+      transparent: true,
+      opacity: 0.35,
+      wireframe: true,
+      depthWrite: false,
+    })
+  );
+  const hulkAuraMesh = new THREE.Mesh(tg(new THREE.IcosahedronGeometry(1.75, 1)), hulkAuraMat);
+  hulkAuraMesh.position.y = 1.45;
+  hulkAuraMesh.visible = false;
+  bodyPivot.add(hulkAuraMesh);
+
+  const getActiveSuitRig = (): LoadedSuitRig | null => {
+    if (activeHeroId !== 'spiderman' || customModelGroup) return null;
+    return suitRigs[activeSuitId] ?? null;
+  };
+
+  const syncActiveHeroVisibility = () => {
+    const isSpider = activeHeroId === 'spiderman';
+    const isHulk = activeHeroId === 'hulk';
+    const isBuster = activeHeroId === 'hulkbuster';
+    const activeSuitRig = getActiveSuitRig();
+
+    if (customModelGroup) {
+      customModelGroup.visible = isSpider;
+    }
+    for (const key of Object.keys(suitRigs) as SuitId[]) {
+      const rig = suitRigs[key];
+      if (rig) {
+        rig.bundle.model.visible = isSpider && !customModelGroup && key === activeSuitId;
+      }
+    }
+    if (spiderAsset) {
+      spiderAsset.model.visible = isSpider && !customModelGroup && !activeSuitRig;
+    }
+    if (hulkAsset) {
+      hulkAsset.model.visible = isHulk;
+    }
+    if (hulkbusterAsset) {
+      hulkbusterAsset.model.visible = isBuster;
+    }
+    // Show procedural fallback only if active hero mesh hasn't finished streaming yet
+    const hasLoadedActiveMesh =
+      (isSpider && (Boolean(activeSuitRig) || Boolean(spiderAsset) || Boolean(customModelGroup))) ||
+      (isHulk && Boolean(hulkAsset)) ||
+      (isBuster && Boolean(hulkbusterAsset));
+    proceduralRoot.visible = !hasLoadedActiveMesh;
+    ironArmsGroup.visible = isSpider && getSuitMeta(activeSuitId).hasIronArms;
+    hulkbusterFxGroup.visible = isBuster;
+  };
+
+  const ensureSuitModelLoaded = (suitId: SuitId) => {
+    if (suitRigs[suitId] || suitLoading[suitId]) return;
+    if (suitId !== 'advanced_scarlet' && suitId !== 'iron_arachnid' && suitId !== 'stealth_noir') return;
+    suitLoading[suitId] = true;
+    loadSpiderManSuitModel(suitId, castShadows)
+      .then((bundle) => {
+        if (disposed || !bundle) return;
+        const mixer = new THREE.AnimationMixer(bundle.model);
+        const actions: Record<string, THREE.AnimationAction> = {};
+        if (spiderAsset) {
+          for (const [clipName, clip] of Object.entries(spiderAsset.clips)) {
+            actions[clipName] = mixer.clipAction(clip);
+          }
+        }
+        let currentClip = '';
+        if (actions.stand) {
+          actions.stand.play();
+          currentClip = 'stand';
+        }
+        bodyPivot.add(bundle.model);
+        suitRigs[suitId] = { bundle, mixer, actions, currentClip };
+        syncActiveHeroVisibility();
+      })
+      .catch(() => {
+        suitLoading[suitId] = false;
+      });
+  };
+
+  const setHero = (heroId: PlayableHeroId) => {
+    activeHeroId = heroId;
+    if (heroId === 'hulk' && !hulkAsset && !hulkLoading) {
+      hulkLoading = true;
+      loadHulkHeroModel(castShadows)
+        .then((bundle) => {
+          if (disposed) return;
+          hulkAsset = bundle;
+          bodyPivot.add(bundle.model);
+          if (bundle.mixer && bundle.clips.Idle_C) {
+            bundle.mixer.clipAction(bundle.clips.Idle_C).play();
+            hulkCurrentClip = 'Idle_C';
+          }
+          syncActiveHeroVisibility();
+        })
+        .catch(() => {
+          hulkLoading = false;
+        });
+    } else if (heroId === 'hulkbuster' && !hulkbusterAsset && !hulkbusterLoading) {
+      hulkbusterLoading = true;
+      loadHulkbusterHeroModel(castShadows)
+        .then((bundle) => {
+          if (disposed) return;
+          hulkbusterAsset = bundle;
+          bodyPivot.add(bundle.model);
+          syncActiveHeroVisibility();
+        })
+        .catch(() => {
+          hulkbusterLoading = false;
+        });
+    }
+    syncActiveHeroVisibility();
+  };
+
+  const setSuit = (suitId: SuitId) => {
+    activeSuitId = suitId;
+    const meta = getSuitMeta(suitId);
+    primarySuitMat.color.setHex(meta.primaryHex);
+    primarySuitMat.metalness = meta.metalness;
+    primarySuitMat.roughness = meta.roughness;
+    secondarySuitMat.color.setHex(meta.secondaryHex);
+    secondarySuitMat.metalness = Math.max(0.15, meta.metalness * 0.7);
+    trimArmorMat.color.setHex(meta.trimHex);
+    eyeLensMat.emissive.setHex(meta.emissiveHex);
+    eyeLensMat.emissiveIntensity = meta.emissiveIntensity;
+    applySuitToSpiderMesh(suitId);
+    ensureSuitModelLoaded(suitId);
+    syncActiveHeroVisibility();
+  };
+  setSuit('advanced_scarlet');
+
+  // Stream the real Spider-Man FBX & all 17 Mixamo clips (binding clips to BOTH base mesh AND all 3D suit FBXs!)
+  loadSpiderManAssets(castShadows, (name, clip) => {
+    if (disposed) return;
+    if (spiderMixer) {
+      spiderActions[name] = spiderMixer.clipAction(clip);
+    }
+    for (const rig of Object.values(suitRigs)) {
+      if (rig) {
+        rig.actions[name] = rig.mixer.clipAction(clip);
+      }
+    }
+  })
+    .then((bundle) => {
+      if (disposed) return;
+      spiderAsset = bundle;
+      spiderMixer = new THREE.AnimationMixer(bundle.model);
+      for (const [key, clip] of Object.entries(bundle.clips)) {
+        spiderActions[key] = spiderMixer.clipAction(clip);
+        for (const rig of Object.values(suitRigs)) {
+          if (rig && !rig.actions[key]) {
+            rig.actions[key] = rig.mixer.clipAction(clip);
+            if (key === 'stand' && !rig.currentClip) {
+              rig.actions[key].play();
+              rig.currentClip = 'stand';
+            }
+          }
+        }
+      }
+      if (spiderActions.stand) {
+        spiderActions.stand.play();
+        currentClipKey = 'stand';
+      }
+      bodyPivot.add(bundle.model);
+      applySuitToSpiderMesh(activeSuitId);
+      syncActiveHeroVisibility();
+    })
+    .catch(() => {
+      // Procedural fallback remains visible seamlessly if network/asset unavailable
+    });
+
+  const clearCustomModel = () => {
+    if (customModelGroup) {
+      bodyPivot.remove(customModelGroup);
+      customModelGroup = null;
+    }
+    customMixer = null;
+    customModelName = null;
+    if (spiderAsset) {
+      spiderAsset.model.visible = true;
+      proceduralRoot.visible = false;
+    } else {
+      proceduralRoot.visible = true;
+    }
+  };
+
+  const loadCustomModel = async (url: string, name: string): Promise<void> => {
+    const loader = new GLTFLoader();
+    const gltf = await loader.loadAsync(url);
+    clearCustomModel();
+
+    const model = gltf.scene;
+    const box = new THREE.Box3().setFromObject(model);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    const scale = size.y > 0.01 ? 1.82 / size.y : 1.0;
+    model.scale.setScalar(scale);
+    box.setFromObject(model);
+    model.position.y -= box.min.y;
+    model.rotation.y = Math.PI;
+    model.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        (obj as THREE.Mesh).castShadow = castShadows;
+      }
+    });
+
+    if (gltf.animations && gltf.animations.length > 0) {
+      customMixer = new THREE.AnimationMixer(model);
+      customMixer.clipAction(gltf.animations[0]).play();
+    }
+
+    customModelGroup = model;
+    customModelName = name;
+    bodyPivot.add(model);
+    proceduralRoot.visible = false;
+    if (spiderAsset) spiderAsset.model.visible = false;
+  };
+
+  const selectClipForState = (state: AnimationState): { key: string; speed: number } => {
+    switch (state) {
+      case 'idle':
+        return { key: 'stand', speed: 1.0 };
+      case 'walk':
+        return { key: 'run', speed: 0.72 };
+      case 'run':
+        return { key: 'run', speed: 1.15 };
+      case 'sprint':
+      case 'wall_run_vertical':
+      case 'wall_run_left':
+      case 'wall_run_right':
+      case 'wall_climb':
+        return { key: 'run', speed: 1.48 };
+      case 'jump':
+      case 'double_jump':
+      case 'flip':
+      case 'ledge_vault':
+        return { key: 'jumpUp', speed: 1.15 };
+      case 'fall':
+      case 'dive':
+      case 'ground_slam':
+        return { key: 'braceDrop', speed: 1.05 };
+      case 'land_hard':
+      case 'slide':
+        return { key: 'jumpDown', speed: 1.2 };
+      case 'swing_left':
+      case 'swing_right':
+        return { key: 'hanging', speed: 1.0 };
+      case 'swing_release':
+      case 'web_zip':
+        return { key: 'swingEnd', speed: 1.25 };
+      case 'dodge':
+        return { key: 'strafeLeft', speed: 1.45 };
+      case 'melee_1':
+        return { key: 'punch1', speed: 1.45 };
+      case 'melee_2':
+        return { key: 'crossPunch', speed: 1.45 };
+      case 'melee_3':
+        return { key: 'hookPunch', speed: 1.45 };
+      case 'melee_4':
+        return { key: 'roundhouseKick', speed: 1.38 };
+      case 'heavy_attack':
+        return { key: 'kick', speed: 1.35 };
+      case 'uppercut':
+        return { key: 'punch2', speed: 1.45 };
+      case 'air_attack':
+      case 'finisher':
+        return { key: 'roundhouseKick', speed: 1.5 };
+      case 'web_shot':
+      case 'web_pull':
+        return { key: 'swingStart', speed: 1.65 };
+      default:
+        return { key: 'stand', speed: 1.0 };
+    }
+  };
+
+  const selectHulkClip = (state: AnimationState): { key: string; speed: number } => {
+    switch (state) {
+      case 'walk':
+        return { key: 'Walk_Fwd_C', speed: 1.05 };
+      case 'run':
+      case 'sprint':
+        return { key: 'Run_Fwd_C', speed: 1.18 };
+      case 'jump':
+      case 'double_jump':
+      case 'flip':
+      case 'swing_left':
+      case 'swing_right':
+        return { key: 'Jump_Start_C', speed: 1.05 };
+      case 'fall':
+      case 'dive':
+        return { key: 'Jump_Falling_C', speed: 1.0 };
+      case 'land_hard':
+      case 'ground_slam':
+        return { key: '101291_Jump_Attack_Land', speed: 1.15 };
+      case 'melee_1':
+      case 'melee_2':
+      case 'melee_3':
+      case 'melee_4':
+      case 'heavy_attack':
+      case 'uppercut':
+      case 'air_attack':
+      case 'finisher':
+        return { key: 'Smashing', speed: 1.35 };
+      case 'web_shot':
+      case 'web_pull':
+        return { key: '101199_Throw_Start', speed: 1.35 };
+      default:
+        return { key: 'Idle_C', speed: 1.0 };
+    }
+  };
+
+  // Joint smoothing targets
+  const pose = {
+    hipsY: 0.96,
+    bodyPitch: 0,
+    bodyRoll: 0,
+    torsoPitch: 0,
+    torsoYaw: 0,
+    headPitch: 0,
+    lShX: 0,
+    lShZ: 0.12,
+    lElX: -0.25,
+    rShX: 0,
+    rShZ: -0.12,
+    rElX: -0.25,
+    lHipX: 0,
+    lKneeX: 0.1,
+    rHipX: 0,
+    rKneeX: 0.1,
+    eyeSquint: 1,
+  };
+
+  const update = (player: PlayerState, dt: number, elapsed: number, suitPowerActive = false) => {
+    root.position.set(player.position.x, player.position.y, player.position.z);
+    root.rotation.y = player.yaw;
+
+    if (customMixer) {
+      customMixer.update(dt);
+    }
+
+    // Contact shadow follows hero X/Z at current ground/rooftop Y and fades with altitude
+    const alt = Math.max(0, player.position.y - player.groundY);
+    contactShadow.position.set(player.position.x, player.groundY + 0.04, player.position.z);
+    const shadowScale = THREE.MathUtils.clamp(1.1 - alt * 0.02, 0.35, 1.15);
+    contactShadow.scale.setScalar(shadowScale);
+    (contactShadow.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.clamp(
+      0.65 - alt * 0.018,
+      0.08,
+      0.65
+    );
+
+    // Hit flash or Suit Power overdrive glow
+    if (player.hitFlashTimer > 0) {
+      primarySuitMat.emissive.setRGB(0.65, 0.2, 0.2);
+    } else if (suitPowerActive) {
+      const pulse = 0.28 + Math.sin(elapsed * 12) * 0.14;
+      primarySuitMat.emissive.setRGB(pulse * 0.3, pulse * 0.75, pulse);
+    } else {
+      primarySuitMat.emissive.setRGB(0, 0, 0);
+    }
+
+    // Animate Iron-Arachnid back pincers smoothly when equipped
+    if (ironArmsGroup.visible) {
+      const freq = suitPowerActive ? 11 : 3.2;
+      const amp = suitPowerActive ? 0.42 : 0.14;
+      for (const arm of ironArmJoints) {
+        const phase = elapsed * freq + arm.idx * 1.4 + (arm.side > 0 ? 0.7 : 0);
+        arm.base.rotation.z = arm.side * (0.12 + Math.sin(phase) * amp);
+        arm.tip.rotation.x = Math.cos(phase) * (amp * 0.8);
+      }
+    }
+
+    const t = player.animTime;
+    const gait = player.distanceTraveled * 2.15;
+    let hipsY = 0.96;
+    let bodyPitch = 0;
+    let bodyRoll = player.roll;
+    let torsoPitch = 0.08;
+    let torsoYaw = 0;
+    let headPitch = 0;
+    let lShX = 0.1;
+    let lShZ = 0.14;
+    let lElX = -0.35;
+    let rShX = 0.1;
+    let rShZ = -0.14;
+    let rElX = -0.35;
+    let lHipX = 0.05;
+    let lKneeX = 0.12;
+    let rHipX = -0.05;
+    let rKneeX = 0.12;
+    let eyeSquint = 1.0;
+
+    switch (player.animState) {
+      case 'idle': {
+        const breath = Math.sin(elapsed * 2.6);
+        hipsY = 0.94 + breath * 0.015;
+        torsoPitch = 0.12 + breath * 0.02;
+        lShX = 0.18;
+        lShZ = 0.16;
+        lElX = -0.55;
+        rShX = 0.14;
+        rShZ = -0.16;
+        rElX = -0.52;
+        lHipX = -0.12;
+        lKneeX = 0.24;
+        rHipX = 0.1;
+        rKneeX = 0.2;
+        break;
+      }
+      case 'walk':
+      case 'run':
+      case 'sprint': {
+        const isSprint = player.animState === 'sprint';
+        const amp = isSprint ? 1.05 : player.animState === 'run' ? 0.8 : 0.45;
+        const s = Math.sin(gait);
+        const c = Math.cos(gait);
+        hipsY = 0.92 + Math.abs(c) * 0.06;
+        torsoPitch = isSprint ? 0.42 : 0.22;
+        torsoYaw = s * 0.18;
+        lHipX = s * amp;
+        rHipX = -s * amp;
+        lKneeX = Math.max(0.1, -c * amp * 1.15);
+        rKneeX = Math.max(0.1, c * amp * 1.15);
+        lShX = -s * amp * 0.9;
+        rShX = s * amp * 0.9;
+        lElX = -1.15;
+        rElX = -1.15;
+        lShZ = 0.15;
+        rShZ = -0.15;
+        eyeSquint = isSprint ? 0.78 : 0.95;
+        break;
+      }
+      case 'swing_left':
+      case 'swing_right': {
+        const isRight = player.animState === 'swing_right';
+        const vy = player.velocity.y;
+        bodyPitch = THREE.MathUtils.clamp(-vy * 0.025, -0.45, 0.55);
+        torsoPitch = 0.28;
+        torsoYaw = isRight ? 0.3 : -0.3;
+        if (isRight) {
+          rShX = -2.85;
+          rShZ = -0.15;
+          rElX = -0.12;
+          lShX = 0.85;
+          lShZ = 0.65;
+          lElX = -0.8;
+        } else {
+          lShX = -2.85;
+          lShZ = 0.15;
+          lElX = -0.12;
+          rShX = 0.85;
+          rShZ = -0.65;
+          rElX = -0.8;
+        }
+        lHipX = -1.05;
+        lKneeX = 1.45;
+        rHipX = -0.45;
+        rKneeX = 1.05;
+        hipsY = 1.04;
+        eyeSquint = 0.72;
+        break;
+      }
+      case 'swing_release':
+      case 'flip': {
+        bodyPitch = -(t * 10.5) % (Math.PI * 2);
+        lHipX = -1.3;
+        lKneeX = 1.9;
+        rHipX = -1.25;
+        rKneeX = 1.85;
+        lShX = -0.7;
+        rShX = -0.7;
+        lElX = -1.5;
+        rElX = -1.5;
+        eyeSquint = 1.15;
+        break;
+      }
+      case 'dive': {
+        bodyPitch = 1.42;
+        torsoPitch = -0.25;
+        headPitch = -0.75;
+        lShX = 0.95;
+        lShZ = 0.32;
+        lElX = -0.25;
+        rShX = 0.95;
+        rShZ = -0.32;
+        rElX = -0.25;
+        lHipX = 0.25;
+        lKneeX = 0.45;
+        rHipX = 0.15;
+        rKneeX = 0.35;
+        eyeSquint = 0.65;
+        break;
+      }
+      case 'jump':
+      case 'double_jump':
+      case 'fall': {
+        torsoPitch = 0.35;
+        lHipX = -0.95;
+        lKneeX = 1.35;
+        rHipX = -0.35;
+        rKneeX = 0.8;
+        lShX = -0.95;
+        lShZ = 0.55;
+        lElX = -0.65;
+        rShX = -0.65;
+        rShZ = -0.55;
+        rElX = -0.85;
+        break;
+      }
+      case 'wall_run_vertical':
+      case 'wall_climb': {
+        const s = Math.sin(elapsed * (player.animState === 'wall_run_vertical' ? 16 : 7));
+        bodyPitch = -1.32;
+        torsoPitch = 0.2;
+        lHipX = s * 0.9;
+        rHipX = -s * 0.9;
+        lKneeX = 0.7;
+        rKneeX = 0.7;
+        lShX = -1.6 - s * 0.6;
+        rShX = -1.6 + s * 0.6;
+        lElX = -0.9;
+        rElX = -0.9;
+        break;
+      }
+      case 'wall_run_left':
+      case 'wall_run_right': {
+        const sign = player.animState === 'wall_run_right' ? 1 : -1;
+        const s = Math.sin(elapsed * 16);
+        bodyRoll = sign * 1.15;
+        torsoPitch = 0.35;
+        lHipX = s * 0.95;
+        rHipX = -s * 0.95;
+        lKneeX = 0.65;
+        rKneeX = 0.65;
+        lShX = -s * 0.8;
+        rShX = s * 0.8;
+        lElX = -1.0;
+        rElX = -1.0;
+        break;
+      }
+      case 'slide': {
+        hipsY = 0.45;
+        bodyPitch = -0.78;
+        lHipX = -0.9;
+        lKneeX = 0.15;
+        rHipX = 0.2;
+        rKneeX = 1.5;
+        lShX = 0.7;
+        rShX = -0.4;
+        break;
+      }
+      case 'dodge': {
+        bodyPitch = (t * 14) % (Math.PI * 2);
+        lHipX = -1.1;
+        lKneeX = 1.7;
+        rHipX = -1.1;
+        rKneeX = 1.7;
+        eyeSquint = 1.25;
+        break;
+      }
+      case 'ledge_vault': {
+        hipsY = 1.1;
+        bodyPitch = 0.65;
+        lHipX = -1.2;
+        lKneeX = 1.4;
+        rHipX = -0.8;
+        rKneeX = 1.2;
+        lShX = 0.8;
+        rShX = 0.8;
+        break;
+      }
+      case 'web_zip': {
+        bodyPitch = 0.85;
+        lShX = -2.4;
+        rShX = -2.4;
+        lElX = -0.15;
+        rElX = -0.15;
+        lHipX = 0.45;
+        rHipX = 0.25;
+        lKneeX = 0.9;
+        rKneeX = 0.6;
+        eyeSquint = 0.7;
+        break;
+      }
+      case 'melee_1': {
+        torsoYaw = -0.75;
+        torsoPitch = 0.25;
+        rShX = -1.65;
+        rElX = -0.15;
+        lShX = 0.4;
+        lElX = -1.1;
+        lHipX = -0.3;
+        rHipX = 0.35;
+        eyeSquint = 0.65;
+        break;
+      }
+      case 'melee_2': {
+        torsoYaw = 0.75;
+        torsoPitch = 0.28;
+        lShX = -1.7;
+        lElX = -0.15;
+        rShX = 0.4;
+        rElX = -1.1;
+        rHipX = -0.35;
+        lHipX = 0.3;
+        eyeSquint = 0.65;
+        break;
+      }
+      case 'melee_3':
+      case 'melee_4':
+      case 'heavy_attack': {
+        torsoYaw = t * 14;
+        torsoPitch = -0.2;
+        rHipX = -1.65;
+        rKneeX = 0.1;
+        lHipX = 0.25;
+        lShX = -0.7;
+        rShX = 0.8;
+        eyeSquint = 0.58;
+        break;
+      }
+      case 'uppercut': {
+        torsoYaw = -0.65;
+        torsoPitch = -0.35;
+        rShX = -2.75;
+        rElX = -0.3;
+        lHipX = -0.8;
+        lKneeX = 1.2;
+        eyeSquint = 0.62;
+        break;
+      }
+      case 'air_attack': {
+        bodyPitch = 0.35;
+        torsoYaw = Math.sin(t * 22) * 0.9;
+        rHipX = -1.45;
+        rKneeX = 0.25;
+        lHipX = -0.6;
+        lKneeX = 1.4;
+        rShX = -1.5;
+        lShX = 0.7;
+        eyeSquint = 0.6;
+        break;
+      }
+      case 'ground_slam': {
+        bodyPitch = 0.65;
+        lShX = -2.2;
+        rShX = -2.2;
+        lElX = -0.3;
+        rElX = -0.3;
+        lHipX = -0.9;
+        rHipX = -0.9;
+        lKneeX = 1.2;
+        rKneeX = 1.2;
+        eyeSquint = 0.55;
+        break;
+      }
+      case 'finisher': {
+        bodyPitch = (t * 16) % (Math.PI * 2);
+        rShX = -2.4;
+        lShX = -2.4;
+        rHipX = -1.4;
+        lHipX = 0.6;
+        eyeSquint = 0.5;
+        break;
+      }
+      case 'hit_react': {
+        torsoPitch = -0.45;
+        lShX = 0.5;
+        rShX = 0.5;
+        lShZ = 0.7;
+        rShZ = -0.7;
+        eyeSquint = 1.35;
+        break;
+      }
+      default:
+        break;
+    }
+
+    if (player.spiderSenseActive) eyeSquint = 1.38;
+
+    const blend = 16;
+    pose.hipsY = damp(pose.hipsY, hipsY, blend, dt);
+    pose.bodyPitch =
+      player.animState === 'flip' || player.animState === 'dodge' || player.animState === 'finisher'
+        ? bodyPitch
+        : damp(pose.bodyPitch, bodyPitch, blend, dt);
+    pose.bodyRoll = damp(pose.bodyRoll, bodyRoll, blend, dt);
+    pose.torsoPitch = damp(pose.torsoPitch, torsoPitch, blend, dt);
+    pose.torsoYaw = damp(pose.torsoYaw, torsoYaw, blend, dt);
+    pose.headPitch = damp(pose.headPitch, headPitch, blend, dt);
+    pose.lShX = damp(pose.lShX, lShX, blend, dt);
+    pose.lShZ = damp(pose.lShZ, lShZ, blend, dt);
+    pose.lElX = damp(pose.lElX, lElX, blend, dt);
+    pose.rShX = damp(pose.rShX, rShX, blend, dt);
+    pose.rShZ = damp(pose.rShZ, rShZ, blend, dt);
+    pose.rElX = damp(pose.rElX, rElX, blend, dt);
+    pose.lHipX = damp(pose.lHipX, lHipX, blend, dt);
+    pose.lKneeX = damp(pose.lKneeX, lKneeX, blend, dt);
+    pose.rHipX = damp(pose.rHipX, rHipX, blend, dt);
+    pose.rKneeX = damp(pose.rKneeX, rKneeX, blend, dt);
+    pose.eyeSquint = damp(pose.eyeSquint, eyeSquint, 14, dt);
+
+    // --- HULK ANIMATED 3D HERO DRIVE ---
+    if (activeHeroId === 'hulk' && hulkAsset) {
+      hulkAuraMesh.visible = suitPowerActive;
+      if (suitPowerActive) {
+        hulkAuraMesh.rotation.y = elapsed * 2.2;
+        hulkAuraMat.opacity = 0.24 + Math.sin(elapsed * 9) * 0.12;
+      }
+      if (hulkAsset.mixer) {
+        const hTarget = selectHulkClip(player.animState);
+        const clipKey = hulkAsset.clips[hTarget.key] ? hTarget.key : 'Idle_C';
+        if (clipKey !== hulkCurrentClip && hulkAsset.clips[clipKey]) {
+          const prev = hulkAsset.clips[hulkCurrentClip]
+            ? hulkAsset.mixer.clipAction(hulkAsset.clips[hulkCurrentClip])
+            : null;
+          const next = hulkAsset.mixer.clipAction(hulkAsset.clips[clipKey]);
+          next.reset().setEffectiveTimeScale(hTarget.speed).fadeIn(0.14).play();
+          if (prev) prev.fadeOut(0.14);
+          hulkCurrentClip = clipKey;
+        } else if (hulkAsset.clips[clipKey]) {
+          hulkAsset.mixer.clipAction(hulkAsset.clips[clipKey]).setEffectiveTimeScale(hTarget.speed);
+        }
+        hulkAsset.mixer.update(dt);
+      }
+      for (const m of hulkAsset.materials) {
+        if (player.hitFlashTimer > 0) {
+          m.emissive.setRGB(0.85, 0.25, 0.25);
+          m.emissiveIntensity = 0.9;
+        } else if (suitPowerActive) {
+          m.emissive.setHex(0x16a34a);
+          m.emissiveIntensity = 0.45 + Math.sin(elapsed * 10) * 0.2;
+        } else {
+          m.emissive.setRGB(0, 0, 0);
+          m.emissiveIntensity = 0;
+        }
+      }
+      bodyPivot.scale.set(player.squashScale.x, player.squashScale.y, player.squashScale.z);
+      bodyPivot.rotation.set(
+        player.grounded ? 0 : clamp(-player.velocity.y * 0.015, -0.35, 0.35),
+        0,
+        clamp(player.roll * 0.5, -0.25, 0.25)
+      );
+      return;
+    }
+
+    // --- HULKBUSTER MARK 44 PROCEDURAL FLIGHT & COMBAT RIG DRIVE ---
+    if (activeHeroId === 'hulkbuster' && hulkbusterAsset) {
+      hulkAuraMesh.visible = false;
+      const horizSpeed = Math.hypot(player.velocity.x, player.velocity.z);
+      const flying = Boolean(player.isFlying) || !player.grounded;
+      const thrustScale = flying ? 0.9 + Math.sin(elapsed * 32) * 0.25 + horizSpeed * 0.025 : 0.12;
+      leftBootJet.visible = flying || suitPowerActive;
+      rightBootJet.visible = flying || suitPowerActive;
+      leftBackJet.visible = flying || horizSpeed > 5 || suitPowerActive;
+      rightBackJet.visible = flying || horizSpeed > 5 || suitPowerActive;
+      leftBootJet.scale.set(1, thrustScale, 1);
+      rightBootJet.scale.set(1, thrustScale, 1);
+      leftBackJet.scale.set(1, thrustScale * 0.9, 1);
+      rightBackJet.scale.set(1, thrustScale * 0.9, 1);
+      arcCoreMat.color.setHex(suitPowerActive ? 0xffffff : 0x7dd3fc);
+      chestArc.scale.setScalar(suitPowerActive ? 1.65 + Math.sin(elapsed * 22) * 0.25 : 1.0);
+
+      for (const m of hulkbusterAsset.materials) {
+        if (player.hitFlashTimer > 0) {
+          m.emissive.setRGB(0.85, 0.3, 0.2);
+          m.emissiveIntensity = 0.85;
+        } else if (suitPowerActive) {
+          m.emissive.setHex(0x0284c7);
+          m.emissiveIntensity = 0.65;
+        } else {
+          m.emissive.setRGB(0, 0, 0);
+          m.emissiveIntensity = 0;
+        }
+      }
+
+      // Expressive flight pitch, banking, heavy mechanical walk bob & hydraulic punch twist!
+      const isMelee = player.animState.startsWith('melee_') || player.animState === 'heavy_attack' || player.animState === 'uppercut';
+      const walkBob = player.grounded && horizSpeed > 1.2 ? Math.abs(Math.sin(elapsed * 8.5)) * 0.14 : 0;
+      const hoverBob = flying ? Math.sin(elapsed * 4.5) * 0.12 : 0;
+      hulkbusterAsset.model.position.y = walkBob + hoverBob;
+
+      const targetPitch = flying
+        ? clamp(horizSpeed * 0.026, 0.08, 0.82)
+        : isMelee
+        ? 0.24
+        : 0;
+      const targetYaw = isMelee
+        ? Math.sin(elapsed * 24) * 0.45
+        : player.grounded && horizSpeed > 1.2
+        ? Math.sin(elapsed * 8.5) * 0.08
+        : 0;
+      const targetRoll = flying
+        ? clamp(player.roll * 0.85, -0.42, 0.42)
+        : player.grounded && horizSpeed > 1.2
+        ? Math.cos(elapsed * 8.5) * 0.06
+        : 0;
+
+      bodyPivot.scale.set(player.squashScale.x, player.squashScale.y, player.squashScale.z);
+      bodyPivot.rotation.set(
+        damp(bodyPivot.rotation.x, targetPitch, 10, dt),
+        damp(bodyPivot.rotation.y, targetYaw, 14, dt),
+        damp(bodyPivot.rotation.z, targetRoll, 10, dt)
+      );
+      return;
+    }
+
+    hulkAuraMesh.visible = false;
+
+    const activeSuitRig = getActiveSuitRig();
+    if (activeHeroId === 'spiderman' && (activeSuitRig || (spiderMixer && spiderAsset)) && !customModelGroup) {
+      const target = selectClipForState(player.animState);
+      if (activeSuitRig) {
+        const chosenKey = activeSuitRig.actions[target.key] ? target.key : 'stand';
+        if (chosenKey !== activeSuitRig.currentClip && activeSuitRig.actions[chosenKey]) {
+          const prev = activeSuitRig.actions[activeSuitRig.currentClip];
+          const next = activeSuitRig.actions[chosenKey];
+          next.reset().setEffectiveTimeScale(target.speed).fadeIn(0.12).play();
+          if (prev) prev.fadeOut(0.12);
+          activeSuitRig.currentClip = chosenKey;
+        } else if (activeSuitRig.actions[chosenKey]) {
+          activeSuitRig.actions[chosenKey].setEffectiveTimeScale(target.speed);
+        }
+        activeSuitRig.mixer.update(dt);
+
+        for (const m of activeSuitRig.bundle.materials) {
+          if (player.hitFlashTimer > 0) {
+            m.emissive.setRGB(0.85, 0.25, 0.25);
+            m.emissiveIntensity = 1.0;
+          } else if (suitPowerActive) {
+            const pulse = 0.3 + Math.sin(elapsed * 12) * 0.14;
+            m.emissive.setRGB(pulse * 0.3, pulse * 0.75, pulse);
+            m.emissiveIntensity = 0.8;
+          } else {
+            m.emissive.setRGB(0, 0, 0);
+            m.emissiveIntensity = 0;
+          }
+        }
+      } else if (spiderMixer && spiderAsset) {
+        const chosenKey = spiderActions[target.key] ? target.key : 'stand';
+        if (chosenKey !== currentClipKey && spiderActions[chosenKey]) {
+          const prev = spiderActions[currentClipKey];
+          const next = spiderActions[chosenKey];
+          next.reset().setEffectiveTimeScale(target.speed).fadeIn(0.12).play();
+          if (prev) prev.fadeOut(0.12);
+          currentClipKey = chosenKey;
+        } else if (spiderActions[chosenKey]) {
+          spiderActions[chosenKey].setEffectiveTimeScale(target.speed);
+        }
+        spiderMixer.update(dt);
+
+        if (player.hitFlashTimer > 0) {
+          for (const m of spiderAsset.materials) {
+            m.emissive.setRGB(0.85, 0.25, 0.25);
+            m.emissiveIntensity = 1.0;
+          }
+        } else if (player.hitFlashTimer <= 0 && activeSuitId === 'advanced_scarlet') {
+          for (const m of spiderAsset.materials) {
+            m.emissive.setRGB(0, 0, 0);
+            m.emissiveIntensity = 0;
+          }
+        }
+      }
+
+      // Expressive body banking & combat twist for real FBX Spider-Man
+      bodyPivot.scale.set(player.squashScale.x, player.squashScale.y, player.squashScale.z);
+      let rootPitch = pose.bodyPitch;
+      let rootRoll = pose.bodyRoll;
+      const rootYaw = 0;
+      if (player.animState === 'swing_left' || player.animState === 'swing_right') {
+        rootPitch = clamp(-player.velocity.y * 0.025, -0.5, 0.55);
+        rootRoll = clamp(player.roll, -0.45, 0.45);
+      } else if (player.animState === 'dive') {
+        rootPitch = 1.05;
+      } else if (player.animState === 'wall_run_vertical') {
+        rootPitch = -0.35;
+      } else if (player.animState === 'wall_run_left') {
+        rootRoll = 0.45;
+      } else if (player.animState === 'wall_run_right') {
+        rootRoll = -0.45;
+      }
+      bodyPivot.rotation.set(rootPitch, rootYaw, rootRoll);
+      return;
+    }
+
+    bodyPivot.scale.set(player.squashScale.x, player.squashScale.y, player.squashScale.z);
+    bodyPivot.rotation.set(pose.bodyPitch, 0, pose.bodyRoll);
+    hips.position.y = pose.hipsY;
+    torso.rotation.set(pose.torsoPitch, pose.torsoYaw, 0);
+    headGroup.rotation.set(pose.headPitch, 0, 0);
+    leftEye.scale.y = pose.eyeSquint;
+    rightEye.scale.y = pose.eyeSquint;
+
+    leftArm.shoulder.rotation.set(pose.lShX, 0, pose.lShZ);
+    leftArm.elbow.rotation.set(pose.lElX, 0, 0);
+    rightArm.shoulder.rotation.set(pose.rShX, 0, pose.rShZ);
+    rightArm.elbow.rotation.set(pose.rElX, 0, 0);
+
+    leftLeg.hipJoint.rotation.set(pose.lHipX, 0, 0);
+    leftLeg.knee.rotation.set(pose.lKneeX, 0, 0);
+    rightLeg.hipJoint.rotation.set(pose.rHipX, 0, 0);
+    rightLeg.knee.rotation.set(pose.rKneeX, 0, 0);
+  };
+
+  const getWristWorldPosition = (hand: 'left' | 'right', target: THREE.Vector3) => {
+    root.updateMatrixWorld(true);
+    if (customModelGroup) {
+      target.set(
+        root.position.x + (hand === 'left' ? -0.35 : 0.35),
+        root.position.y + 1.55,
+        root.position.z
+      );
+      return target;
+    }
+    const activeSuitRig = getActiveSuitRig();
+    if (activeSuitRig) {
+      const bone = hand === 'left' ? activeSuitRig.bundle.leftHandBone : activeSuitRig.bundle.rightHandBone;
+      if (bone) return bone.getWorldPosition(target);
+      target.set(hand === 'left' ? -0.34 : 0.34, 1.58, -0.22);
+      bodyPivot.localToWorld(target);
+      return target;
+    }
+    if (spiderAsset) {
+      const bone = hand === 'left' ? spiderAsset.leftHandBone : spiderAsset.rightHandBone;
+      if (bone) {
+        return bone.getWorldPosition(target);
+      }
+      const offX = hand === 'left' ? -0.34 : 0.34;
+      target.set(offX, 1.58, -0.22);
+      bodyPivot.localToWorld(target);
+      return target;
+    }
+    const marker = hand === 'left' ? leftArm.wristMarker : rightArm.wristMarker;
+    return marker.getWorldPosition(target);
+  };
+
+  return {
+    root,
+    contactShadow,
+    leftWristMarker: leftArm.wristMarker,
+    rightWristMarker: rightArm.wristMarker,
+    setHero,
+    setSuit,
+    loadCustomModel,
+    clearCustomModel,
+    getCustomModelName: () =>
+      customModelName ??
+      (activeHeroId === 'hulk'
+        ? 'The Hulk (Marvel Rivals 3D · 11 Anims)'
+        : activeHeroId === 'hulkbuster'
+        ? 'Hulkbuster Mark 44 (Veronica PBR 3D)'
+        : suitRigs[activeSuitId]
+        ? `Spider-Man ${getSuitMeta(activeSuitId).name} (3D FBX + 17 Clips)`
+        : spiderAsset
+        ? 'Spider-Man Stark Enhanced (FBX + 17 Combat Clips)'
+        : null),
+    update,
+    getWristWorldPosition,
+    dispose: () => {
+      disposed = true;
+      spiderMixer?.stopAllAction();
+      hulkAsset?.mixer?.stopAllAction();
+      for (const rig of Object.values(suitRigs)) {
+        rig?.mixer.stopAllAction();
+        rig?.bundle.materials.forEach((m) => m.dispose());
+      }
+      geos.forEach((g) => g.dispose());
+      mats.forEach((m) => m.dispose());
+      spiderAsset?.materials.forEach((m) => m.dispose());
+      spiderAsset?.diffuseMap.dispose();
+      hulkAsset?.materials.forEach((m) => m.dispose());
+      hulkbusterAsset?.materials.forEach((m) => m.dispose());
+    },
+  };
+}
