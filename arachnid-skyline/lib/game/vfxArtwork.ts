@@ -25,6 +25,8 @@ export function artworkLayers(ev:CombatEvent):FxLayer[]{
   const vulture=ev.source==='vulture';
   return [layer(vulture?trace:slash,vulture?3.2:3.8,.32,.72,'attack',vulture?0xd7e8ec:0xd9bf95),layer(spark,1.8,.23,.67,'camera',0xf0dfc0,{delay:.045})];
  }
+ if(ev.source==='hulk'&&['melee_hit','heavy_hit','finisher'].includes(ev.type))return [layer(['dirt_01','dirt_02','dirt_03'],2.3,.35,.73,'camera',0xc6b6a0),layer(slash,2.8,.28,.65,'attack',0xb6c39b)];
+ if(ev.source==='hulkbuster'&&ev.type==='melee_hit')return [layer(spark,1.8,.23,.72,'camera',0xf2d4aa),layer(slash,2.4,.28,.68,'attack',0xc0dbe7)];
  if(ev.type==='melee_hit'||ev.type==='heavy_hit'||ev.type==='finisher')return [layer(slash,ev.type==='melee_hit'?1.4:2.5,.22,.7,'attack',0xf1e5d3),layer(spark,ev.type==='melee_hit'?.8:1.5,.2,.72,'camera',0xffdcad,{blend:'add'})];
  if(ev.type==='electric_arc')return [layer(magic,2.2,.35,.68,'camera',0xa3dcf1,{blend:'add'}),layer(spark,1.6,.22,.64,'camera',0xdceef4)];
  if(ev.type==='web_bomb_detonate')return [layer(['twirl_01','twirl_03','circle_03'],3.8,.43,.76,'camera',0xf0eee6,{grow:1.55}),layer(spark,2,.32,.55,'camera',0xced9e1)];

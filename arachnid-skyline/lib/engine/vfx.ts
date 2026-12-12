@@ -244,6 +244,7 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
   const _scale = new THREE.Vector3();
   const _mat4 = new THREE.Matrix4();
   const _color = new THREE.Color();
+  const _cameraForward=new THREE.Vector3(0,0,1),_trailRight=new THREE.Vector3(),_trailNormal=new THREE.Vector3(),_trailBasis=new THREE.Matrix4();
 
   const orientCylinder = (mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3, radiusScale = 1) => {
     _dir.subVectors(to, from);
@@ -318,6 +319,7 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
 
   const stepParticles = (dt: number,cameraRotation?:THREE.Quaternion) => {
     artwork.step(dt,cameraRotation);
+    if(cameraRotation)_cameraForward.set(0,0,1).applyQuaternion(cameraRotation);
     for(const a of arcs){if(a.life<=0)continue;a.life=Math.max(0,a.life-dt);const t=1-a.life/a.duration;a.mesh.scale.setScalar(a.size*(.65+.5*t));a.mesh.rotation.z=a.yaw-Math.PI/2+t*.5;a.material.opacity=.58*(1-t)**1.6;a.mesh.visible=a.life>0;}
     for(const d of dust){if(d.life<=0)continue;d.life=Math.max(0,d.life-dt);const t=1-d.life/d.duration;d.mesh.position.x+=d.vx*dt;d.mesh.position.z+=d.vz*dt;d.mesh.position.y+=dt*.45;if(cameraRotation)d.mesh.quaternion.copy(cameraRotation);d.mesh.scale.setScalar(d.size*(.35+t*1.45));d.material.opacity=.22*Math.sin(Math.PI*Math.min(1,t));d.mesh.visible=d.life>0;}
     for(const r of impactRings){
@@ -394,6 +396,8 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
       _mat4.compose(_a,_quat,_scale);projInst.setMatrixAt(i,_mat4);
       _color.setHex(fx.color);projInst.setColorAt(i,_color);
       _a.addScaledVector(_dir,-fx.length*.65);
+      _trailRight.crossVectors(_dir,_cameraForward);
+      if(_trailRight.lengthSq()>.0001){_trailRight.normalize();_trailNormal.crossVectors(_trailRight,_dir).normalize();_trailBasis.makeBasis(_trailRight,_dir,_trailNormal);_quat.setFromRotationMatrix(_trailBasis);}
       _scale.set(fx.width*3.6,fx.length*1.7,1);_mat4.compose(_a,_quat,_scale);trailInst.setMatrixAt(i,_mat4);trailInst.setColorAt(i,_color);
     }
     projInst.count = count;trailInst.count=artwork.isReady()?count:0;

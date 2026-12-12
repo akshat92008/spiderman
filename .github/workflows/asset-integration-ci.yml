@@ -32,6 +32,8 @@ jobs:
         run: |
           bun add --no-save playwright
           bun x playwright install --with-deps chromium
+      - name: Verify authored combat VFX in isolated WebGL
+        run: bun scripts/verify-vfx-artwork.mjs
       - name: Verify real models in WebGL
         env:
           REQUIRE_FULL_MANHATTAN: '1'
