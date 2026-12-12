@@ -213,7 +213,7 @@ test('Chapter 3 Boss Rhino runs 2 phases and unlocks Chapter 4 on defeat', () =>
   assert.equal(world.mission.chapter, 4, 'Defeating Rhino must advance to Chapter 4');
 });
 
-test('3-phase Venom final boss fight progresses through all phases to victory', () => {
+test('3-phase Venom fight progresses through all phases and unlocks Hulk', () => {
   const city = generateCityLayout();
   const world = createInitialCombatWorld(city, 'campaign');
   const player = createInitialPlayerState(
@@ -232,7 +232,7 @@ test('3-phase Venom final boss fight progresses through all phases to victory', 
   const phasesSeen = new Set<number>([world.boss.phase]);
   let swarmSpawned = false;
   let guard = 0;
-  while (world.boss.hp > 0 && guard < 1800) {
+  while (world.boss.kind === 'venom' && world.boss.hp > 0 && guard < 1800) {
     guard++;
     player.hp = 100;
     player.position.x = world.boss.position.x;
@@ -258,8 +258,9 @@ test('3-phase Venom final boss fight progresses through all phases to victory', 
   assert.equal(phasesSeen.has(1), true, 'Venom must run Phase 1');
   assert.equal(phasesSeen.has(2), true, 'Venom must transition to Phase 2');
   assert.equal(phasesSeen.has(3), true, 'Venom must transition to Phase 3');
-  assert.equal(world.boss.action, 'defeated', 'Venom should be defeatable');
-  assert.equal(world.outcome, 'victory', 'Defeating Venom must trigger victory');
+  assert.equal(world.boss.kind, 'hulk', 'Venom defeat unlocks Hulk');
+  assert.equal(world.outcome, 'none', 'Campaign continues to chapter six');
+  assert.equal(world.mission.chapter, 6);
 });
 
 test('Playable Hulk and Hulkbuster combat abilities trigger unique hero events and damage', () => {

@@ -43,6 +43,16 @@ const BOSS_INTRO_SPECS: Record<BossKind, BossIntroSpec> = {
     dropStartHeight: 28,
     impactProgress: 0.26,
   },
+  hulk: {
+    title: 'HULK',
+    alias: 'BRUCE BANNER',
+    subtitle: 'GAMMA RAMPAGE · CHAPTER 06',
+    quote: '“HULK SMASH!”',
+    accent: 'emerald',
+    duration: 4.8,
+    dropStartHeight: 24,
+    impactProgress: 0.26,
+  },
   doom: {
     title: 'DR. DOOM',
     alias: 'VICTOR VON DOOM',

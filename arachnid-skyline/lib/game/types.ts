@@ -388,7 +388,7 @@ export interface CrimeEvent {
   civilianPositions: Vec3[];
 }
 
-export type BossKind = 'vulture' | 'rhino' | 'venom' | 'doom';
+export type BossKind = 'vulture' | 'rhino' | 'venom' | 'doom' | 'hulk';
 export type BossPhase = 0 | 1 | 2 | 3; // 0 = inactive, 1..3 = active phases
 export type BossAction =
   | 'intro'

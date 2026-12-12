@@ -594,7 +594,7 @@ export function buildCityScene(
   if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
   trunkInst.computeBoundingSphere();
   canopyInst.computeBoundingSphere();
-  root.add(trunkInst, canopyInst);
+  outerRoot.add(trunkInst, canopyInst);
 
   // --- 7. INSTANCED STREET LAMPS & TRAFFIC LIGHTS ---
   const lampPositions: [number, number][] = [];
@@ -636,7 +636,7 @@ export function buildCityScene(
   bulbInst.instanceMatrix.needsUpdate = true;
   poleInst.computeBoundingSphere();
   bulbInst.computeBoundingSphere();
-  root.add(poleInst, bulbInst);
+  outerRoot.add(poleInst, bulbInst);
 
   // --- 8. ILLUMINATED DISTANT MANHATTAN SKYLINE SILHOUETTE RING ---
   const skylineCount = 62;
@@ -670,10 +670,10 @@ export function buildCityScene(
   }
   skylineInst.instanceMatrix.needsUpdate = true;
   skylineInst.computeBoundingSphere();
-  root.add(skylineInst);
+  outerRoot.add(skylineInst);
 
   // Build Iconic PlayStation Manhattan Landmarks (Avengers Tower, Oscorp Tower, Crosswalks, Subways, Steam Vents!)
-  const landmarks = buildManhattanLandmarks(root, city);
+  const landmarks = buildManhattanLandmarks(outerRoot, city);
 
   // --- 9. MOVING STREET TRAFFIC (Aligned to Real NYC Manhattan Avenues & Cross-Streets!) ---
   const cars: TrafficCar[] = [];
@@ -749,7 +749,7 @@ export function buildCityScene(
     carBodyInst.setColorAt(idx, carColor);
   });
   if (carBodyInst.instanceColor) carBodyInst.instanceColor.needsUpdate = true;
-  root.add(carBodyInst, carCabinInst, carHeadInst, carTailInst);
+  outerRoot.add(carBodyInst, carCabinInst, carHeadInst, carTailInst);
 
   // --- 9B. MIDTOWN NEON SKYSCRAPER BILLBOARDS (Times-Square Style Visual Depth!) ---
   const billboardMatA = trackMat(
@@ -934,7 +934,7 @@ export function buildCityScene(
     pedInst.setColorAt(idx, carColor);
   });
   if (pedInst.instanceColor) pedInst.instanceColor.needsUpdate = true;
-  root.add(pedInst);
+  outerRoot.add(pedInst);
 
   // --- 11. REAL 3D NYC MANHATTAN CITY + 100% REAL 3D VEHICLES & RIGGED NYPD / CITIZEN NPCs ---
   const realCarMap = new Map<number, { mesh: THREE.Object3D; sirenRed?: THREE.Mesh; sirenBlue?: THREE.Mesh }>();
@@ -954,7 +954,8 @@ export function buildCityScene(
       applyWeatherToRealNyc(activeWeather);
     })
     .catch(() => {
-      // Procedural fallback remains visible seamlessly if network fails
+      // Procedural fallback remains visible if the supplied city fails to load.
+      console.warn('Manhattan GLB unavailable; using procedural city');
     });
 
   // Replace 100% of street traffic with real 3D GLB vehicles (NYPD Crown Vic, NYC Yellow Taxi, Sport Sedan, Muscle Coupe, SUV, Retro Car!)

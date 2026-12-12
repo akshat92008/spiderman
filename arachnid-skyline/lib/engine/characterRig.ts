@@ -49,7 +49,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   let spiderMixer: THREE.AnimationMixer | null = null;
   const spiderActions: Record<string, THREE.AnimationAction> = {};
   let currentClipKey = '';
-  let activeSuitId: SuitId = 'advanced_scarlet';
+  let activeSuitId: SuitId = 'iron_arachnid';
   let disposed = false;
 
   // Real Mixamo-rigged 3D Spider-Man suit FBXs (Advanced Suit, Iron Spider, Symbiote Black Suit)
@@ -618,7 +618,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     ensureSuitModelLoaded(suitId);
     syncActiveHeroVisibility();
   };
-  setSuit('advanced_scarlet');
+  setSuit('iron_arachnid');
 
   // Stream the real Spider-Man FBX & all 17 Mixamo clips (binding clips to BOTH base mesh AND all 3D suit FBXs!)
   loadSpiderManAssets(castShadows, (name, clip) => {

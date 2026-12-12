@@ -41,7 +41,7 @@ export function loadSaveData(): SaveData {
     xp: 0,
     skillPoints: 2,
     unlockedSkills: [],
-    activeSuit: 'advanced_scarlet',
+    activeSuit: 'iron_arachnid',
     activeHero: 'spiderman',
     weatherMode: 'sunset',
     highestChapter: 1,

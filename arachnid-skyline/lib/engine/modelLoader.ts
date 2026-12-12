@@ -339,6 +339,7 @@ export async function loadVenomModel(castShadows: boolean): Promise<BossModelBun
 
 export interface EnemyTemplateAsset {
   template: THREE.Group;
+  clips?: Record<string, THREE.AnimationClip>;
   cloneInstance: (tintHex: number) => { group: THREE.Group; materials: THREE.MeshStandardMaterial[] };
 }
 
@@ -403,14 +404,46 @@ async function loadEnemyFbxTemplate(
   };
 }
 
-export function loadGangsterTemplate(castShadows: boolean): Promise<EnemyTemplateAsset> {
-  return loadEnemyFbxTemplate(
+export async function loadGangsterTemplate(castShadows: boolean): Promise<EnemyTemplateAsset> {
+  const template = await loadEnemyFbxTemplate(
     '/models/gangster/gangster.fbx',
     '/models/gangster/d.jpg',
     '/models/gangster/bump.jpg',
     1.84,
     castShadows
   );
+  // Bind only matching skeletal rotation tracks. The source and destination FBXs may
+  // use different namespace prefixes; preserve the gangster's own bone translations.
+  const normalize = (name: string) => name.split(':').pop()!.replace(/^mixamorig\d*/i, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+  const bones = new Map<string, string>();
+  template.template.traverse(obj => {
+    if (obj instanceof THREE.Bone) bones.set(normalize(obj.name), obj.name);
+  });
+  const specs = { idle: 'idle', aim: 'idle-aiming', walk: 'walk-forward', run: 'run-forward', strafe: 'walk-right', ko: 'death-from-front' };
+  const clips: Record<string, THREE.AnimationClip> = {};
+  await Promise.all(Object.entries(specs).map(async ([key, file]) => {
+    try {
+      const asset = await loadFbxAsync('/models/gangster/animations/' + file + '.fbx');
+      const source = asset.animations[0];
+      if (!source) return;
+      const tracks: THREE.KeyframeTrack[] = [];
+      for (const track of source.tracks) {
+        if (!track.name.endsWith('.quaternion')) continue;
+        const name = track.name.slice(0, -'.quaternion'.length);
+        const target = bones.get(normalize(name));
+        if (!target) continue;
+        const mapped = track.clone();
+        mapped.name = target + '.quaternion';
+        tracks.push(mapped);
+      }
+      if (tracks.length >= 8) clips[key] = new THREE.AnimationClip(key, source.duration, tracks);
+      else console.warn('Gangster animation skeleton mismatch:', key, tracks.length);
+    } catch (error) {
+      console.warn('Gangster animation unavailable:', key, error);
+    }
+  }));
+  template.clips = clips;
+  return template;
 }
 
 export function loadBruteTemplate(castShadows: boolean): Promise<EnemyTemplateAsset> {

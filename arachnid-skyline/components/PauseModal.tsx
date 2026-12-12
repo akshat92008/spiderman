@@ -113,7 +113,7 @@ export default function PauseModal({
   }, [listeningKey, bindings, onUpdateBindings]);
 
   const weatherMode: WeatherMode = hud?.weatherMode ?? 'sunset';
-  const activeSuit: SuitId = hud?.activeSuit ?? 'advanced_scarlet';
+  const activeSuit: SuitId = hud?.activeSuit ?? 'iron_arachnid';
   const unlockedSkills: SkillId[] = hud?.unlockedSkills ?? [];
   const skillPoints = hud?.skillPoints ?? 0;
   const level = hud?.level ?? 1;

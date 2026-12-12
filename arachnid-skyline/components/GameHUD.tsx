@@ -459,7 +459,7 @@ export default function GameHUD({
                   ? 'Break Armor with Crates [Q] & Electric Webs [4]'
                   : hud.boss.kind === 'doom'
                   ? 'Switch Heroes [H] · Unibeam & Thunderclap Shatter Shield'
-                  : 'Sonic Blasts [5] & Suit Power [V] Break Symbiote'}
+                  : hud.boss.kind === 'hulk' ? 'Evade gamma slams · counter during recovery' : 'Sonic Blasts [5] & Suit Power [V] Break Symbiote'}
               </span>
             </div>
           </div>

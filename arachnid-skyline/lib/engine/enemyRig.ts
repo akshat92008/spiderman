@@ -13,6 +13,7 @@ import {
   loadBruteTemplate,
   loadDrDoomModel,
   loadGangsterTemplate,
+  loadHulkHeroModel,
   loadRhinoModel,
   loadVenomModel,
   loadVultureModel,
@@ -27,6 +28,10 @@ export interface EnemyMeshEntry {
   proceduralGroup: THREE.Group;
   modelRoot: THREE.Group;
   modelAttached: boolean;
+  mixer?: THREE.AnimationMixer;
+  clips?: Record<string, THREE.AnimationClip>;
+  currentClip?: string;
+  lastPosition?: THREE.Vector3;
   modelMaterials: THREE.MeshStandardMaterial[];
   bodyMat: THREE.MeshStandardMaterial;
   webCocoon: THREE.Mesh;
@@ -142,6 +147,10 @@ export function createActorsVisualManager(
     entry.modelRoot.add(inst.group);
     entry.modelMaterials = inst.materials;
     entry.modelAttached = true;
+    if (tpl.clips && Object.keys(tpl.clips).length) {
+      entry.mixer = new THREE.AnimationMixer(inst.group);
+      entry.clips = tpl.clips;
+    }
     entry.proceduralGroup.visible = false;
   };
 
@@ -274,14 +283,16 @@ export function createActorsVisualManager(
     rhino: null,
     venom: null,
     doom: null,
+    hulk: null,
   };
   const bossLoadingState: Record<BossKind, boolean> = {
     vulture: false,
     rhino: false,
     venom: false,
     doom: false,
+    hulk: false,
   };
-  let venomCurrentClip = '';
+  const bossCurrentClips: Partial<Record<BossKind, string>> = {};
 
   const ensureBossModelLoaded = (kind: BossKind) => {
     if (bossModelSlots[kind] || bossLoadingState[kind]) return;
@@ -293,6 +304,8 @@ export function createActorsVisualManager(
         ? loadRhinoModel(castShadows)
         : kind === 'doom'
         ? loadDrDoomModel(castShadows)
+        : kind === 'hulk'
+        ? loadHulkHeroModel(castShadows)
         : loadVenomModel(castShadows);
 
     loaderPromise
@@ -303,7 +316,7 @@ export function createActorsVisualManager(
         bossGroup.add(bundle.model);
         if (bundle.mixer && bundle.clips.Idle_C) {
           bundle.mixer.clipAction(bundle.clips.Idle_C).play();
-          venomCurrentClip = 'Idle_C';
+          bossCurrentClips[kind] = 'Idle_C';
         } else if (bundle.mixer && bundle.clips.idle) {
           bundle.mixer.clipAction(bundle.clips.idle).play();
         }
@@ -498,7 +511,7 @@ export function createActorsVisualManager(
     bossGroup.rotation.y = boss.yaw;
 
     const activeBundle = bossModelSlots[boss.kind];
-    (['vulture', 'rhino', 'venom', 'doom'] as BossKind[]).forEach((k) => {
+    (['vulture', 'rhino', 'venom', 'doom', 'hulk'] as BossKind[]).forEach((k) => {
       const b = bossModelSlots[k];
       if (b) b.model.visible = k === boss.kind;
     });
@@ -508,17 +521,21 @@ export function createActorsVisualManager(
     // Drive Venom's skeletal animations (and any clips on Vulture/Rhino)
     if (activeBundle) {
       if (activeBundle.mixer) {
-        if (boss.kind === 'venom') {
-          const desired = selectVenomClip(boss.action);
+        if (boss.kind === 'venom' || boss.kind === 'hulk') {
+          const desired = boss.kind === 'hulk'
+            ? boss.action === 'stalk' || boss.action === 'overdrive_charge' ? 'Run_Fwd_C'
+              : boss.action === 'leap_slam' ? (boss.position.y > 0.2 ? 'Jump_Falling_C' : '101291_Jump_Attack_Land')
+              : boss.action === 'claw_combo' ? 'Smashing' : 'Idle_C'
+            : selectVenomClip(boss.action);
           const clipName = activeBundle.clips[desired] ? desired : 'Idle_C';
-          if (clipName !== venomCurrentClip && activeBundle.clips[clipName]) {
-            const prev = activeBundle.clips[venomCurrentClip]
-              ? activeBundle.mixer.clipAction(activeBundle.clips[venomCurrentClip])
+          if (clipName !== (bossCurrentClips[boss.kind] ?? '') && activeBundle.clips[clipName]) {
+            const prev = activeBundle.clips[(bossCurrentClips[boss.kind] ?? '')]
+              ? activeBundle.mixer.clipAction(activeBundle.clips[(bossCurrentClips[boss.kind] ?? '')])
               : null;
             const next = activeBundle.mixer.clipAction(activeBundle.clips[clipName]);
             next.reset().fadeIn(0.18).play();
             if (prev) prev.fadeOut(0.18);
-            venomCurrentClip = clipName;
+            bossCurrentClips[boss.kind] = clipName;
           }
         }
         activeBundle.mixer.update(dt);
@@ -564,7 +581,7 @@ export function createActorsVisualManager(
         ? 0x22c55e
         : boss.kind === 'rhino'
         ? 0xf59e0b
-        : boss.kind === 'doom'
+        : boss.kind === 'doom' || boss.kind === 'hulk'
         ? 0x10b981
         : 0xa855f7
     );
@@ -648,7 +665,10 @@ export function createActorsVisualManager(
   const civSavedMat = tm(new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.75 }));
   const civGroups: THREE.Group[] = [];
 
+  let lastEnemyFrame = 0;
   const syncEnemies = (enemies: EnemyState[], elapsed: number) => {
+    const dt = Math.max(0, Math.min(0.1, elapsed - lastEnemyFrame));
+    lastEnemyFrame = elapsed;
     const aliveIds = new Set<string>();
 
     for (let i = 0; i < enemies.length; i++) {
@@ -669,23 +689,42 @@ export function createActorsVisualManager(
       entry.group.visible = true;
       entry.group.position.set(e.position.x, e.position.y, e.position.z);
       entry.group.rotation.y = e.yaw;
+      const moving = entry.lastPosition ? Math.hypot(e.position.x - entry.lastPosition.x, e.position.z - entry.lastPosition.z) / Math.max(dt, 0.001) : 0;
+      if (!entry.lastPosition) entry.lastPosition = new THREE.Vector3();
+      entry.lastPosition.set(e.position.x, e.position.y, e.position.z);
+      const animated = Boolean(entry.mixer && entry.clips);
+      if (entry.mixer && entry.clips) {
+        const desired = e.aiState === 'ko' ? 'ko'
+          : e.archetype === 'marksman' && (e.aiState === 'windup' || e.aiState === 'attack') ? 'aim'
+          : moving > 3 ? 'run' : moving > 0.5 ? (e.aiState === 'strafe' ? 'strafe' : 'walk') : 'idle';
+        const clip = entry.clips[desired] || entry.clips.idle;
+        if (clip && entry.currentClip !== clip.name) {
+          const previous = entry.currentClip && entry.clips[entry.currentClip];
+          if (previous) entry.mixer.clipAction(previous).fadeOut(0.15);
+          const next = entry.mixer.clipAction(clip).reset().fadeIn(0.15);
+          if (desired === 'ko') { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; }
+          next.play();
+          entry.currentClip = clip.name;
+        }
+        entry.mixer.update(dt);
+      }
 
       if (e.aiState === 'ko') {
         const koProgress = 1 - e.koTimer / 0.55;
-        entry.group.rotation.x = -koProgress * (Math.PI * 0.48);
+        entry.group.rotation.x = entry.clips?.ko ? 0 : -koProgress * (Math.PI * 0.48);
         entry.telegraphRing.visible = false;
       } else {
         entry.group.rotation.x = 0;
         const speed = Math.hypot(e.velocity.x, e.velocity.z);
         const bob = speed > 0.6 ? Math.abs(Math.sin(elapsed * 9 + i)) * 0.08 : 0;
-        entry.modelRoot.position.y = bob;
-        entry.modelRoot.rotation.z =
+        entry.modelRoot.position.y = animated ? 0 : bob;
+        entry.modelRoot.rotation.z = animated ? 0 :
           e.aiState === 'windup'
             ? Math.sin(elapsed * 20) * 0.14
             : speed > 0.6
             ? Math.sin(elapsed * 9 + i) * 0.06
             : 0;
-        entry.modelRoot.rotation.x = e.aiState === 'attack' ? 0.28 : 0;
+        entry.modelRoot.rotation.x = animated ? 0 : e.aiState === 'attack' ? 0.28 : 0;
 
         const moveBob = Math.sin(elapsed * 8 + i) * 0.25;
         entry.leftArm.rotation.x = e.aiState === 'windup' ? -1.8 : moveBob;
@@ -716,7 +755,12 @@ export function createActorsVisualManager(
     }
 
     enemyMap.forEach((entry, id) => {
-      if (!aliveIds.has(id)) entry.group.visible = false;
+      if (!aliveIds.has(id)) {
+        entry.mixer?.stopAllAction();
+        entry.modelMaterials.forEach(m => m.dispose());
+        root.remove(entry.group);
+        enemyMap.delete(id);
+      }
     });
   };
 
@@ -819,7 +863,8 @@ export function createActorsVisualManager(
     syncDrones,
     dispose: () => {
       disposed = true;
-      (['vulture', 'rhino', 'venom', 'doom'] as BossKind[]).forEach((k) => {
+      enemyMap.forEach(entry => { entry.mixer?.stopAllAction(); entry.modelMaterials.forEach(m => m.dispose()); });
+      (['vulture', 'rhino', 'venom', 'doom', 'hulk'] as BossKind[]).forEach((k) => {
         bossModelSlots[k]?.mixer?.stopAllAction();
         bossModelSlots[k]?.materials.forEach((m) => m.dispose());
       });

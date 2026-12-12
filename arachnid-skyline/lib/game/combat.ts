@@ -195,6 +195,11 @@ export function createBossState(kind: BossKind, arenaCenter: Vec3): BossState {
       animTime: 0,
     };
   }
+  if (kind === 'hulk') {
+    const base = createBossState('rhino', arenaCenter);
+    return { ...base, kind: 'hulk', name: 'HULK', title: 'BRUCE BANNER · GAMMA RAMPAGE',
+      hp: 580, maxHp: 580, armorShield: 0, maxArmorShield: 0, maxPhases: 2 };
+  }
   if (kind === 'doom') {
     return {
       active: false,
@@ -438,7 +443,7 @@ export function createInitialCombatWorld(
     mission,
     activeGadget: 'web_shooter',
     gadgets: createInitialGadgetSlots(false),
-    activeSuit: 'advanced_scarlet',
+    activeSuit: 'iron_arachnid',
     suitPowerCharge: 100, // Start charged so players can test Suit Power immediately!
     suitPowerActiveTimer: 0,
     xp: 0,
@@ -605,7 +610,7 @@ export function jumpToStoryChapter(
   } else {
     // Chapter 6: Avengers Endgame Final Boss — DR. DOOM at Midtown Park Plaza!
     world.voltDefeated = true;
-    world.boss = createBossState('doom', parkCenter);
+    world.boss = createBossState('hulk', parkCenter);
     world.boss.active = true;
     world.boss.introPlayed = true;
     world.boss.phase = 1;
@@ -615,17 +620,17 @@ export function jumpToStoryChapter(
     world.mission.stage = 'boss_fight';
     world.mission.chapter = 6;
     world.mission.chapterCode = STORY_CHAPTERS[5].code;
-    world.mission.title = 'FINAL BOSS: DR. DOOM';
-    world.mission.objective = 'Shatter Doom’s Latverian Arcane Shield & switch Heroes [H] to defeat Victor Von Doom!';
+    world.mission.title = 'BOSS: HULK';
+    world.mission.objective = 'Stop the gamma rampage and free Hulk from Doom’s control.';
     world.mission.waypoint = { ...parkCenter };
     world.banner = {
-      title: 'CHAPTER 06 · DR. DOOM',
-      subtitle: 'Victor Von Doom · Sovereign of Latveria — Press [H] to summon Hulk or Hulkbuster!',
+      title: 'CHAPTER 06 · GAMMA RAMPAGE',
+      subtitle: 'Doom has corrupted Hulk — dodge his ground slams and counter during recovery!',
       accent: 'gold',
       timer: 5.0,
     };
     dest = { x: parkCenter.x, y: 0.4, z: parkCenter.z + 19 };
-    queueStoryComms(world, 'chapter6_intro');
+    queueStoryComms(world, 'chapter6_hulk');
   }
 
   player.position = { ...dest };
@@ -1798,6 +1803,40 @@ function applyDamageToBoss(
     return;
   }
 
+  // Hulk is a dedicated two-phase gamma-rampage encounter preceding Doom.
+  if (boss.kind === 'hulk') {
+    if (boss.hp <= 0) {
+      boss.action = 'defeated';
+      boss.active = false;
+      world.score += 2800;
+      grantXp(world, 1000);
+      player.hp = Math.min(player.maxHp, player.hp + 40);
+      const next = createBossState('doom', boss.position);
+      Object.assign(next, { active: true, introPlayed: true, phase: 1, action: 'intro', actionTimer: 0, actionDuration: 1.6 });
+      world.boss = next;
+      world.mission.title = 'FINAL BOSS: DR. DOOM';
+      world.mission.objective = 'Hulk is free. Defeat the architect of the gamma rampage!';
+      world.banner = { title: 'HULK FREED · DOOM ARRIVES', subtitle: 'Final encounter · Hulk is available as an ally again', accent: 'gold', timer: 5 };
+      queueStoryComms(world, 'chapter6_intro');
+      events.push({ type: 'boss_intro', position: { ...next.position }, intensity: 1.9 });
+    } else if (hpRatio <= 0.15 && !boss.finisherReady) {
+      boss.finisherReady = true;
+      boss.action = 'staggered';
+      boss.staggerTimer = 5;
+      boss.telegraphType = 'none';
+    } else if (boss.phase === 1 && hpRatio <= 0.5) {
+      boss.phase = 2;
+      boss.action = 'phase_transition';
+      boss.actionTimer = 0;
+      boss.actionDuration = 1.4;
+      boss.telegraphType = 'ring';
+      boss.telegraphRadius = 13;
+      world.banner = { title: 'PHASE II · GAMMA FURY', subtitle: 'Evade the shockwave and punish the recovery!', accent: 'gold', timer: 4 };
+      events.push({ type: 'boss_phase', position: { ...boss.position }, intensity: 1.8 });
+    }
+    return;
+  }
+
   // --- DR. DOOM (CHAPTER 6 AVENGERS ENDGAME FINAL BOSS) 3-PHASE TRANSITIONS ---
   if (boss.kind === 'doom') {
     if (boss.hp <= 0) {
@@ -1890,29 +1929,25 @@ function applyDamageToBoss(
     return;
   }
 
-  // --- VENOM (CHAPTER 5 FINAL BOSS) 3-PHASE TRANSITIONS ---
+  // Defeating Venom unlocks chapter six instead of ending the campaign early.
   if (boss.hp <= 0) {
     boss.action = 'defeated';
-    boss.actionTimer = 0;
-    boss.telegraphType = 'none';
-    boss.finisherReady = false;
-    world.mission.stage = 'victory';
-    world.mission.chapter = 5;
-    world.mission.chapterCode = 'CAMPAIGN COMPLETE';
-    world.mission.title = 'MANHATTAN SAVED';
-    world.mission.objective = 'Venom defeated — Midtown Harbor secured!';
+    boss.active = false;
     world.score += 3500;
     grantXp(world, STORY_CHAPTERS[4].xpReward);
-    world.outcome = 'victory';
-    world.outcomeDelayTimer = 1.1;
-    world.banner = {
-      title: 'VENOM DEFEATED · MANHATTAN SAVED',
-      subtitle: 'The Symbiote invasion is stopped · Campaign Victory!',
-      accent: 'gold',
-      timer: 5.0,
-    };
-    queueStoryComms(world, 'victory_epilogue');
-    events.push({ type: 'victory', position: { ...boss.position }, intensity: 2.0 });
+    player.hp = Math.min(player.maxHp, player.hp + 40);
+    const next = createBossState('hulk', boss.position);
+    Object.assign(next, { active: true, introPlayed: true, phase: 1, action: 'intro', actionTimer: 0, actionDuration: 1.6 });
+    world.boss = next;
+    world.mission.stage = 'boss_fight';
+    world.mission.chapter = 6;
+    world.mission.chapterCode = STORY_CHAPTERS[5].code;
+    world.mission.title = 'BOSS: HULK';
+    world.mission.objective = 'Stop the gamma rampage and free Hulk from Doom’s control.';
+    world.mission.waypoint = { ...next.position };
+    world.banner = { title: 'VENOM DEFEATED · GAMMA RAMPAGE', subtitle: 'Chapter 06 unlocked — Hulk is under Doom’s control!', accent: 'gold', timer: 5 };
+    queueStoryComms(world, 'chapter6_hulk');
+    events.push({ type: 'boss_intro', position: { ...next.position }, intensity: 1.9 });
     return;
   }
 
@@ -2699,7 +2734,7 @@ function stepBossAI(
     } else if (b.position.y > 0.05) {
       b.position.y = 0;
       world.cameraTrauma = Math.min(1, world.cameraTrauma + 0.75);
-      events.push({ type: 'boss_slam', position: { ...b.position }, intensity: 1.7 });
+      events.push({ type: b.kind === 'hulk' ? 'hulk_smash' : 'boss_slam', position: { ...b.position }, intensity: 1.7 });
       if (horizDistVec3(player.position, b.position) < b.telegraphRadius && player.position.y < 3.2) {
         damagePlayer(player, 20, world, events);
       }
@@ -2917,6 +2952,20 @@ function stepBossAI(
         b.targetPos = { ...player.position };
         b.telegraphType = 'ring';
         b.telegraphRadius = 6.8;
+      }
+    } else if (b.kind === 'hulk') {
+      b.actionTimer = 0;
+      if (hDist > 7 || roll < (b.phase === 2 ? 0.65 : 0.4)) {
+        b.action = 'leap_slam';
+        b.actionDuration = b.phase === 2 ? 1.2 : 1.55;
+        b.targetPos = { ...player.position };
+        b.telegraphType = 'ring';
+        b.telegraphRadius = b.phase === 2 ? 10 : 8;
+      } else {
+        b.action = 'claw_combo';
+        b.actionDuration = 1.2;
+        b.telegraphType = 'ring';
+        b.telegraphRadius = 4.4;
       }
     } else if (b.kind === 'rhino') {
       if (roll < 0.52) {
