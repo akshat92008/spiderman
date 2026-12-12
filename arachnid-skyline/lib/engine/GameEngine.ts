@@ -1196,6 +1196,8 @@ export class GameEngine {
       document.documentElement.dataset.nycPosition=JSON.stringify(p);
       document.documentElement.dataset.nycHero=this.player.activeHero;
       document.documentElement.dataset.nycBoss=this.combatWorld.boss.active?this.combatWorld.boss.kind:'none';
+      document.documentElement.dataset.nycChapter=String(this.combatWorld.mission.chapter);
+      document.documentElement.dataset.nycBossModel=this.combatWorld.boss.active&&this.actorsMgr.isBossModelReady(this.combatWorld.boss.kind)?'ready':'waiting';
     }
 
     if (this.isSoftwareGl) {
