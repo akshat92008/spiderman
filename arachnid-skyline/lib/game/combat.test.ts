@@ -887,3 +887,32 @@ test('phase 7: rescue requires enemies defeated and three seconds in the evacuat
  for(let i=0;i<200;i++)tickSideActivity(world,run,p,city,1/60,createEnemy);
  assert.equal(run.stage,'completed');
 });
+
+
+test('release: Doom checkpoint resumes the final encounter without replaying Hulk',()=>{
+ const city=generateCityLayout(),w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
+ assert.deepEqual(normalizeCampaignCheckpoint({chapter:6,index:4,encounter:'doom'}),{chapter:6,index:4,encounter:'doom'});
+ assert.deepEqual(normalizeCampaignCheckpoint({chapter:5,index:4,encounter:'doom'}),{chapter:5,index:4});
+ jumpToStoryChapter(w,p,city,6,'doom');
+ assert.equal(w.boss.kind,'doom');assert.equal(w.boss.active,true);
+ assert.equal(w.mission.chapter,6);assert.equal(w.mission.stage,'boss_fight');
+ w.campaignProgress=createCampaignProgress(6,4);stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
+ assert.equal(w.boss.kind,'doom');assert.equal(w.campaignProgress.finished,true);
+});
+
+test('release: all 24 campaign operations can complete in a controlled progression simulation',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ for(const chapter of [1,2,3,4,5,6] as const){
+  const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
+  jumpToStoryChapter(w,p,city,chapter);w.enemies=[];
+  w.campaignProgress=createCampaignProgress(chapter);const progress=w.campaignProgress;
+  for(let i=0;i<1200&&!progress.finished;i++){
+   const site=progress.site??(progress.heldBoss?.position??w.mission.waypoint??p.position);
+   p.position={...(progress.route[progress.routeIndex]??site)};p.hp=p.maxHp;p.invulnTimer=1;
+   for(const enemy of w.enemies){if(enemy.crimeId.startsWith('operation_')){enemy.hp=0;enemy.aiState='ko';}}
+   stepCombatAndAI(p,w,makeInput(),city,.1,[]);
+  }
+  assert.equal(progress.completed,chapter*4,'chapter '+chapter+' operation count');
+  assert.equal(progress.finished,true,'chapter '+chapter+' completion');
+ }
+});

@@ -628,7 +628,7 @@ export interface RunSummary {
   chapterReached?: StoryChapterId;
 }
 
-export interface CampaignCheckpoint {chapter:StoryChapterId;index:number}
+export interface CampaignCheckpoint {chapter:StoryChapterId;index:number;encounter?:'doom'}
 
 export interface SaveData {
   bestScore: number;

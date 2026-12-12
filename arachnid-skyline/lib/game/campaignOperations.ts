@@ -17,10 +17,10 @@ export const CAMPAIGN_OPERATIONS:Record<StoryChapterId,CampaignObjective[]>={
  5:[recon('THE SYMBIOTE TRACE','Investigate the corrupted signal.'),combat('INFESTATION','Defeat the corrupted syndicate squads.',[['acrobat','brute','thug'],['brute','acrobat','enforcer'],['marksman','brute','acrobat']]),rescue('LAST SAFE HAVEN','Reach the remaining survivors.'),recon('EDDIE’S SIGNAL','Confirm Venom’s position before the confrontation.')],
  6:[recon('GAMMA DISTURBANCE','Investigate the energy surge.'),combat('LATVERIAN ADVANCE','Neutralize Doom’s advance guard.',[['enforcer','marksman','thug'],['brute','enforcer','marksman'],['enforcer','acrobat','marksman']]),intercept('VERONICA LINK','Follow the signal to establish the Hulkbuster uplink.'),rescue('THE LAST EVACUATION','Secure the civilian evacuation point before the final battle.')]
 };
-export interface CampaignProgress {chapter:StoryChapterId;index:number;stage:'travel'|'active';site:Vec3|null;wave:number;hold:number;route:Vec3[];routeIndex:number;completed:number;original:Pick<MissionState,'title'|'objective'|'waypoint'>|null;heldBoss:BossState|null;finished:boolean;retryAt:number;siteIds:Vec3[]}
+export interface CampaignProgress {chapter:StoryChapterId;index:number;stage:'travel'|'active';site:Vec3|null;wave:number;hold:number;route:Vec3[];routeIndex:number;completed:number;original:Pick<MissionState,'title'|'objective'|'waypoint'>|null;heldBoss:BossState|null;finished:boolean;retryAt:number;attempt:number;siteIds:Vec3[]}
 export function createCampaignProgress(chapter:StoryChapterId=1,index=0):CampaignProgress{
  const i=Math.max(0,Math.min(CAMPAIGN_OPERATIONS[chapter].length,Math.floor(index)||0));
- return {chapter,index:i,stage:'travel',site:null,wave:0,hold:0,route:[],routeIndex:0,completed:(chapter-1)*4+i,original:null,heldBoss:null,finished:i>=4,retryAt:0,siteIds:[]};
+ return {chapter,index:i,stage:'travel',site:null,wave:0,hold:0,route:[],routeIndex:0,completed:(chapter-1)*4+i,original:null,heldBoss:null,finished:i>=4,retryAt:0,attempt:0,siteIds:[]};
 }
 const horizontal=(a:Vec3,b:Vec3)=>Math.hypot(a.x-b.x,a.z-b.z);
 function anchor(city:CityLayout,chapter:StoryChapterId):Vec3{
@@ -31,7 +31,8 @@ function anchor(city:CityLayout,chapter:StoryChapterId):Vec3{
  return {x,y:city.groundHeightAt?.(x,z)??0,z};
 }
 export function campaignGroundPoint(city:CityLayout,x:number,z:number,r=1):Vec3|null{
- if(city.landAt&&!city.landAt(x,z))return null;
+ const bounds=city.worldBounds??{minX:-city.worldHalfSize,maxX:city.worldHalfSize,minZ:-city.worldHalfSize,maxZ:city.worldHalfSize};
+ if(x<bounds.minX+r||x>bounds.maxX-r||z<bounds.minZ+r||z>bounds.maxZ-r||city.landAt&&!city.landAt(x,z))return null;
  const y=city.groundHeightAt?.(x,z)??0;
  if(!Number.isFinite(y)||city.buildings.some(b=>b.minY<y+2.5&&b.maxY>y+.2&&x+r>b.minX&&x-r<b.maxX&&z+r>b.minZ&&z-r<b.maxZ&&(!b.footprint||footprintOverlaps(x,z,r,b.footprint))))return null;
  return {x,y,z};
@@ -49,7 +50,7 @@ type Spawn=(id:string,archetype:EnemyArchetype,pos:Vec3,crimeId:string)=>EnemySt
 function spawnWave(w:WorldCombatState,city:CityLayout,p:CampaignProgress,types:EnemyArchetype[],spawn:Spawn){
  const site=p.site!;const id='operation_'+p.chapter+'_'+p.index;
  const points:Vec3[]=[];
- for(let i=0;i<types.length;i++){const point=chooseCampaignSite(city,site,i+p.wave*3,points,14)??chooseCampaignSite(city,site,i+p.wave*3,points,22);if(!point)return false;points.push(point);}
+ for(let i=0;i<types.length;i++){const point=chooseCampaignSite(city,site,i+p.wave*3+p.attempt,points,14)??chooseCampaignSite(city,site,i+p.wave*3+p.attempt,points,22);if(!point)return false;points.push(point);}
  w.enemies=w.enemies.filter(e=>e.crimeId!==id);
  w.enemies.push(...types.map((kind,i)=>spawn(id+'_'+p.wave+'_'+i,kind,points[i],id)));
  return true;
@@ -66,7 +67,7 @@ function finish(w:WorldCombatState,p:CampaignProgress,player:PlayerState,events:
  w.banner={title:'OBJECTIVE COMPLETE',subtitle:op.title,accent:'cyan',timer:3};
  events.push({type:'crime_clear',position:{...player.position},intensity:.7});
  if(p.site)p.siteIds.push(p.site);
- p.index++;p.completed++;p.site=null;p.wave=0;p.hold=0;p.route=[];p.routeIndex=0;p.stage='travel';p.retryAt=0;
+ p.index++;p.completed++;p.site=null;p.wave=0;p.hold=0;p.route=[];p.routeIndex=0;p.stage='travel';p.retryAt=0;p.attempt=0;
  if(p.index>=CAMPAIGN_OPERATIONS[p.chapter].length){
   p.finished=true;
   if(p.original)Object.assign(w.mission,p.original);
@@ -102,7 +103,7 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
   w.mission.waypoint={...center,y:city.groundHeightAt?.(center.x,center.z)??center.y};w.mission.objective='Reach the operation district · '+op.brief;
   if(horizontal(player.position,center)>90||w.elapsedSec<p.retryAt)return true;
   p.retryAt=w.elapsedSec+1;
-  p.site=chooseCampaignSite(city,center,p.chapter*4+p.index,p.siteIds);
+  p.site=chooseCampaignSite(city,center,p.chapter*4+p.index+p.attempt++,p.siteIds);
   if(!p.site){w.mission.objective='Move toward an open street to establish a safe operation point.';return true;}
  }
  const site=p.site;
@@ -127,8 +128,9 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
    return true;
   }
   if(op.kind==='combat'&&p.wave+1<op.waves!.length){
-   p.wave++;
-   if(!spawnWave(w,city,p,op.waves![p.wave],spawn)){p.wave--;return true;}
+   if(w.elapsedSec<p.retryAt)return true;
+   p.retryAt=w.elapsedSec+1;p.wave++;
+   if(!spawnWave(w,city,p,op.waves![p.wave],spawn)){p.wave--;p.attempt++;return true;}
    w.banner={title:'REINFORCEMENTS',subtitle:op.title,accent:'crimson',timer:2};return true;
   }
   if(op.kind==='combat'){finish(w,p,player,events,reward);return true;}

@@ -36,7 +36,7 @@ export function normalizeCampaignCheckpoint(value:unknown):CampaignCheckpoint|nu
  if(!value||typeof value!=='object')return null;
  const v=value as Partial<CampaignCheckpoint>;
  if(!Number.isInteger(v.chapter)||!Number.isInteger(v.index)||v.chapter!<1||v.chapter!>6||v.index!<0||v.index!>4)return null;
- return {chapter:v.chapter!,index:v.index!};
+ return {chapter:v.chapter!,index:v.index!,...(v.chapter===6&&v.index===4&&v.encounter==='doom'?{encounter:'doom' as const}:{})};
 }
 
 export function loadSaveData(): SaveData {

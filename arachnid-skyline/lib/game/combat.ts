@@ -526,7 +526,8 @@ export function jumpToStoryChapter(
   world: WorldCombatState,
   player: PlayerState,
   city: CityLayout,
-  chapterId: StoryChapterId
+  chapterId: StoryChapterId,
+  encounter?:'doom'
 ): Vec3 {
   // Redeploy from a clean encounter snapshot, preserving the player's upgrades and XP.
   const fresh = createInitialCombatWorld(city, 'campaign');
@@ -668,6 +669,13 @@ export function jumpToStoryChapter(
     };
     dest = { x: parkCenter.x, y: 0.4, z: parkCenter.z + 19 };
     queueStoryComms(world, 'chapter6_hulk');
+    if(encounter==='doom'){
+      world.boss=createBossState('doom',parkCenter);
+      Object.assign(world.boss,{active:true,introPlayed:true,phase:1,action:'intro',actionTimer:0,actionDuration:1.6});
+      world.mission.title='FINAL BOSS: DR. DOOM';world.mission.objective='Hulk is free. Defeat the architect of the gamma rampage!';
+      world.banner={title:'FINAL ENCOUNTER · DR. DOOM',subtitle:'Resume the fight against Doom',accent:'gold',timer:4};
+      world.commsQueue=[];queueStoryComms(world,'chapter6_intro');
+    }
   }
 
   if(city.groundHeightAt){dest.y=city.groundHeightAt(dest.x,dest.z)+.4;player.groundY=dest.y-.4;}

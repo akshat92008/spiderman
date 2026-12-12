@@ -600,15 +600,15 @@ export class GameEngine {
     this.emitHud();
   }
 
-  public jumpToChapter(chapterId: StoryChapterId, skipIntro = false): void {
+  public jumpToChapter(chapterId: StoryChapterId, skipIntro = false,encounter?:'doom'): void {
     if(this.city.mapKind==='manhattan-preview'&&!this.mapWorldInitialized){this.queuedChapter={id:chapterId,skipIntro};return;}
     if (this.screen !== 'playing' && this.screen !== 'paused') return;
     this.mode = 'campaign';
     this.combatWorld.mode = 'campaign';
     this.sideRun=null;
     this.cinematic.reset();this.radioSeen.clear();this.radioChapter=chapterId;this.combatMusicHold=0;
-    const dest = jumpToStoryChapter(this.combatWorld, this.player, this.city, chapterId);
-    if (this.combatWorld.boss.kind === 'hulk' && this.combatWorld.boss.active) this.setPlayableHero('hulkbuster', false);
+    const dest = jumpToStoryChapter(this.combatWorld, this.player, this.city, chapterId,encounter);
+    if ((this.combatWorld.boss.kind === 'hulk'||encounter==='doom') && this.combatWorld.boss.active) this.setPlayableHero('hulkbuster', false);
     this.camYaw = 0;
     this.camPitch = 0.22;
     this.camPos.set(dest.x, dest.y + 3.6, dest.z + 8.5);
@@ -698,6 +698,7 @@ export class GameEngine {
   public startGame(mode: GameMode,resume=false): void {
     this.resumeCheckpoint=resume&&mode==='campaign'&&this.city.mapKind==='manhattan-preview'?loadSaveData().campaignCheckpoint??null:null;
     this.lastCheckpointKey='';
+    if(mode==='campaign'&&!resume&&this.city.mapKind==='manhattan-preview')saveProgress({campaignCheckpoint:{chapter:1,index:0}});
     this.mapWorldInitialized=this.city.mapKind!=='manhattan-preview';
     this.sideRun=null;this.sideSelected=0;this.sideRecords=loadSaveData().sideRecords??{};
     this.combatMusicHold=0;this.musicCue='none';this.radioSeen.clear();this.radioChapter=1;this.cinematic.reset();this.audio.stopSpeech();
@@ -1002,7 +1003,7 @@ export class GameEngine {
         return;
       }
       if (code === 'KeyR' && !this.keysDown.has(code)) {
-        this.startGame(this.mode);
+        this.startGame(this.mode,this.mode==='campaign');
         return;
       }
     }
@@ -1282,7 +1283,7 @@ export class GameEngine {
       this.mapWorldInitialized=true;
       document.documentElement.dataset.manhattanCampaign=this.mode==='campaign'?'ready':'explore';
       if(this.queuedChapter){const q=this.queuedChapter;this.queuedChapter=null;this.resumeCheckpoint=null;this.jumpToChapter(q.id,q.skipIntro);return;}
-      if(this.resumeCheckpoint){const cp=this.resumeCheckpoint;this.resumeCheckpoint=null;this.jumpToChapter(cp.chapter,true);this.combatWorld.campaignProgress=createCampaignProgress(cp.chapter,cp.index);this.lastCheckpointKey=cp.chapter+':'+cp.index;return;}
+      if(this.resumeCheckpoint){const cp=this.resumeCheckpoint;this.resumeCheckpoint=null;this.jumpToChapter(cp.chapter,true,cp.encounter);this.combatWorld.campaignProgress=createCampaignProgress(cp.chapter,cp.index);this.lastCheckpointKey=cp.chapter+':'+cp.index+':'+(cp.encounter??'');return;}
     }
 
     // --- PLAYSTATION CINEMATIC VILLAIN ENTRANCE CUTSCENE MODE ---
@@ -1444,10 +1445,11 @@ export class GameEngine {
   private persistCampaignCheckpoint():void{
     const w=this.combatWorld,p=w.campaignProgress;
     if(!p||w.mode!=='campaign')return;
-    const key=p.chapter+':'+p.index;
+    const encounter=p.chapter===6&&p.finished&&w.boss.kind==='doom'?'doom' as const:undefined;
+    const key=p.chapter+':'+p.index+':'+(encounter??'');
     if(key===this.lastCheckpointKey)return;
     this.lastCheckpointKey=key;
-    saveProgress({campaignCheckpoint:{chapter:p.chapter,index:p.index},highestChapter:p.chapter,xp:w.xp,skillPoints:w.skillPoints,unlockedSkills:w.unlockedSkills,activeSuit:w.activeSuit});
+    saveProgress({campaignCheckpoint:{chapter:p.chapter,index:p.index,...(encounter?{encounter}:{})},highestChapter:p.chapter,xp:w.xp,skillPoints:w.skillPoints,unlockedSkills:w.unlockedSkills,activeSuit:w.activeSuit});
   }
 
   private finishRun(outcome: 'victory' | 'defeat'): void {
