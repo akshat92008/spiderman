@@ -889,9 +889,9 @@ export function stepCombatAndAI(
   stepEnemiesAI(player, world, city, dt, events);
 
   // --- 6. STEP CRIME EVENTS & 5-CHAPTER STORY PROGRESSION ---
-  if(!stepCampaignOperations(world,player,city,dt,events,createEnemy,grantXp)){
+  if(!stepCampaignOperations(world,player,city,dt,events,createEnemy,grantXp,input)){
     stepCrimesAndMission(player, world, city, events);
-    if(world.campaignProgress&&world.campaignProgress.chapter!==world.mission.chapter)stepCampaignOperations(world,player,city,dt,events,createEnemy,grantXp);
+    if(world.campaignProgress&&world.campaignProgress.chapter!==world.mission.chapter)stepCampaignOperations(world,player,city,dt,events,createEnemy,grantXp,input);
   }
   if(city.mapKind==='manhattan-preview')city.streetThreats=world.enemies.filter(e=>e.hp>0&&e.aiState!=='ko'&&distanceXZ(e.position,player.position)<100).map(e=>e.position);
 

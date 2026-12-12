@@ -150,6 +150,7 @@ export interface InputState {
   dodgePressed: boolean;
   trickPressed: boolean;
   suitPowerPressed?: boolean;
+  scanHeld?:boolean;
 }
 
 export type BuildingStyle =
@@ -479,7 +480,7 @@ export interface MissionState {
   crimesRequired: number;
   civiliansSaved: number;
   enemiesDefeated: number;
-  operation?: {index:number;total:number;completed:number;totalCampaign:number;kind:'recon'|'combat'|'intercept'|'rescue';progress:number};
+  operation?: {index:number;total:number;completed:number;totalCampaign:number;kind:'recon'|'combat'|'intercept'|'rescue';progress:number;detail?:string;remaining?:number};
 }
 
 export interface CombatEvent {

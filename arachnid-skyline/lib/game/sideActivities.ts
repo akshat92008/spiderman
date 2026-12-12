@@ -62,7 +62,7 @@ export function clearSideEnemies(w:WorldCombatState,r:SideRun){w.enemies=w.enemi
 type Spawn=(id:string,kind:EnemyArchetype,position:Vec3,crimeId:string)=>EnemyState;
 function spawnWave(w:WorldCombatState,r:SideRun,city:CityLayout,spawn:Spawn):boolean{
  const types=r.activity.waves?.[r.wave]??[],points:Vec3[]=[];
- for(let i=0;i<types.length;i++){const p=sideSafePoint(city,r.site!,i+r.wave*7,points,12);if(!p)return false;points.push(p);}
+ for(let i=0;i<types.length;i++){const p=sideSafePoint(city,r.site!,i+r.wave*7,points,12)??sideSafePoint(city,r.site!,i+r.wave*7,points,22);if(!p)return false;points.push(p);}
  clearSideEnemies(w,r);
  w.enemies.push(...types.map((kind,i)=>spawn(encounterId(r)+'_'+r.wave+'_'+i,kind,points[i],encounterId(r))));
  return true;
@@ -110,7 +110,7 @@ export function tickSideActivity(w:WorldCombatState,r:SideRun,player:PlayerState
 }
 export function sideHud(selected:number,run:SideRun|null,records:SideRecords,w:WorldCombatState):SideHud{
  const a=run?.activity??SIDE_ACTIVITIES[selected],completed=Object.keys(records).length;
- let objective='J: select next activity · K: accept',progress=0;
+ let objective=']: select next activity · K: accept',progress=0;
  if(run){
   if(run.stage==='travel')objective='Reach marked district and approach the activity point';
   else if(run.stage==='active'){
@@ -119,8 +119,8 @@ export function sideHud(selected:number,run:SideRun|null,records:SideRecords,w:W
     objective=alive?'Wave '+(run.wave+1)+'/'+a.waves!.length+' · '+alive+' hostiles':a.kind==='rescue'?'Secure evacuation point · '+Math.round(Math.min(1,run.hold/3)*100)+'%':'Preparing reinforcements';
     progress=a.kind==='rescue'?Math.min(1,run.hold/3):run.wave/a.waves!.length;
    }
-  }else if(run.stage==='completed'){objective=(run.medal??'gold').toUpperCase()+' · '+(run.xp? '+'+run.xp+' XP':'Personal best challenge')+' · K: replay / J: next';progress=1;}
-  else objective='Time expired · K: retry / J: next';
+  }else if(run.stage==='completed'){objective=(run.medal??'gold').toUpperCase()+' · '+(run.xp? '+'+run.xp+' XP':'Personal best challenge')+' · K: replay / ]: next';progress=1;}
+  else objective='Time expired · K: retry / ]: next';
  }
  return {title:a.title,kind:a.kind,selected:selected+1,total:SIDE_ACTIVITIES.length,completed,stage:run?.stage??'idle',objective,elapsed:run?.elapsed??0,limit:a.limit,progress,medal:run?.medal??null,best:records[a.id]??null};
 }

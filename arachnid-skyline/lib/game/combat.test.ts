@@ -8,7 +8,7 @@ import { buildingsForTile, zipPointsForBuildings, tilesAround, MANHATTAN_SPAWN, 
 import { decodeTileBinary } from './vendor/nycroam/tileBinary';
 import test from 'node:test';
 import {bossPattern,bossAttackCrossed,bossRecoveryDamage} from './bossPatterns';
-import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite } from './campaignOperations';
+import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite,chooseEvacuationExit,advanceEscort,SIGNAL_LIMIT } from './campaignOperations';
 import { normalizeCampaignCheckpoint } from './storage';
 import {SIDE_ACTIVITIES,startSideActivity,tickSideActivity,sideSafePoint,sideMedal,recordSideResult,normalizeSideRecords} from './sideActivities';
 import {appendRadioLine,bossPhaseLine,chapterBridgeLine} from './storyRadio';
@@ -559,6 +559,8 @@ test('phase 5: investigation advances only when player reaches the safe site and
   const p=world.campaignProgress;assert.ok(p.site);assert.equal(p.index,0);
   player.position={...p.site};
   for(let i=0;i<190;i++)stepCombatAndAI(player,world,makeInput(),city,1/60,events);
+  assert.equal(p.index,0,'standing near evidence alone does not scan');
+  for(let i=0;i<190;i++)stepCombatAndAI(player,world,makeInput({scanHeld:true}),city,1/60,events);
   assert.equal(p.index,1);assert.equal(p.completed,1);assert.ok(world.xp>=120);
   assert.equal(world.mission.chapter,1);
 });
@@ -609,7 +611,7 @@ test('phase 5: an active boss is held during preparatory operations and cannot s
  assert.ok(cp.site);p.position={...cp.site};
  stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
  for(const e of w.enemies){e.hp=0;e.aiState='ko';}
- for(let i=0;i<190;i++)stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
+ for(let i=0;i<900&&!cp.finished;i++){if(cp.escort)p.position={...cp.escort};stepCombatAndAI(p,w,makeInput(),city,1/60,[]);}
  assert.equal(cp.finished,true);
  p.position={x:boss.position.x+100,y:boss.position.y,z:boss.position.z};
  stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
@@ -908,11 +910,31 @@ test('release: all 24 campaign operations can complete in a controlled progressi
   w.campaignProgress=createCampaignProgress(chapter);const progress=w.campaignProgress;
   for(let i=0;i<1200&&!progress.finished;i++){
    const site=progress.site??(progress.heldBoss?.position??w.mission.waypoint??p.position);
-   p.position={...(progress.route[progress.routeIndex]??site)};p.hp=p.maxHp;p.invulnTimer=1;
+   p.position={...(progress.escort??progress.route[progress.routeIndex]??site)};p.hp=p.maxHp;p.invulnTimer=1;p.velocity={x:0,y:0,z:0};
    for(const enemy of w.enemies){if(enemy.crimeId.startsWith('operation_')){enemy.hp=0;enemy.aiState='ko';}}
-   stepCombatAndAI(p,w,makeInput(),city,.1,[]);
+   stepCombatAndAI(p,w,makeInput({scanHeld:true}),city,.1,[]);
   }
   assert.equal(progress.completed,chapter*4,'chapter '+chapter+' operation count');
   assert.equal(progress.finished,true,'chapter '+chapter+' completion');
  }
+});
+
+test('polish: escort waits when the player leaves and moves only on a safe corridor',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const start={x:0,y:0,z:0},exit=chooseEvacuationExit(city,start,0);assert.ok(exit);
+ assert.deepEqual(advanceEscort(city,start,exit,{x:50,y:0,z:0},1),start);
+ const moved=advanceEscort(city,start,exit,start,1);
+ assert.ok(Math.hypot(moved.x,moved.z)>2);
+ city.landAt=()=>false;
+ assert.deepEqual(advanceEscort(city,start,exit,start,1),start);
+});
+test('polish: signal expires and requires returning to the relay without skipping checkpoints',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.crimeLocations.armoredHeist,0);
+ w.enemies=[];w.campaignProgress=createCampaignProgress(1,2);
+ const cp=w.campaignProgress;
+ stepCombatAndAI(p,w,makeInput(),city,.1,[]);assert.ok(cp.site);p.position={...cp.site};
+ stepCombatAndAI(p,w,makeInput(),city,.1,[]);assert.equal(cp.stage,'active');assert.equal(cp.route.length,3);
+ cp.routeIndex=1;cp.signalTime=.01;stepCombatAndAI(p,w,makeInput(),city,.1,[]);
+ assert.equal(cp.stage,'travel');assert.equal(cp.routeIndex,0);assert.equal(cp.index,2);assert.equal(cp.signalTime,SIGNAL_LIMIT);
 });

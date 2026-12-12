@@ -992,7 +992,7 @@ export class GameEngine {
         this.callbacks.onOpenArmory?.();
         return;
       }
-      if(this.mode==='freeswing'&&!e.repeat&&(code==='KeyJ'||code==='KeyK')){this.controlSideActivity(code==='KeyJ'?'next':'accept');return;}
+      if(this.mode==='freeswing'&&!e.repeat&&(code==='BracketRight'||code==='KeyK')){this.controlSideActivity(code==='BracketRight'?'next':'accept');return;}
       if(code==='KeyB'&&!e.repeat){
         const enabled=this.audio.toggleSpokenComms();
         this.combatWorld.banner={title:enabled?'SPOKEN COMMS ENABLED':'SPOKEN COMMS DISABLED',subtitle:'Local device voices · subtitles remain enabled',accent:'cyan',timer:2.5};
@@ -1098,6 +1098,7 @@ export class GameEngine {
     let dodgePressed = isJust(b.dodge) || isJust('AltRight');
     const trickPressed = isJust('KeyT');
     const suitPowerPressed = isJust(b.suitPower || 'KeyV');
+    let scanHeld=isDown('KeyX');
 
     // Optional Gamepad Controller Support
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -1116,6 +1117,7 @@ export class GameEngine {
       dodgePressed ||= edge(1); webZipPressed ||= edge(3); webAttackPressed ||= edge(5);
       sprintHeld ||= pressed(4); diveHeld ||= pressed(6);
       finisherPressed ||= edge(10)||edge(11);
+      scanHeld ||= pressed(8);
       this.gamepadButtons=0;
       for(let i=0;i<Math.min(16,pad.buttons.length);i++)if(pressed(i))this.gamepadButtons|=1<<i;
     }else this.gamepadButtons=0;
@@ -1143,6 +1145,7 @@ export class GameEngine {
       dodgePressed,
       trickPressed,
       suitPowerPressed,
+      scanHeld,
     };
   }
 
@@ -1618,7 +1621,7 @@ export class GameEngine {
     }
     if(this.sideRun?.stage==='active'&&this.sideRun.activity.kind==='rescue'&&this.sideRun.site){civPositions.push(this.sideRun.site);civSaved.push(false);}
     const operation=this.combatWorld.campaignProgress;
-    if(operation?.site&&!operation.finished&&this.combatWorld.mission.operation?.kind==='rescue'){civPositions.push(operation.site);civSaved.push(false);}
+    if(operation?.site&&!operation.finished&&this.combatWorld.mission.operation?.kind==='rescue'){civPositions.push(operation.escort??operation.site);civSaved.push(false);}
     this.actorsMgr.syncCivilians(civPositions, civSaved, this.elapsed);
 
     this.sunLight.target.position.set(
