@@ -32,3 +32,29 @@ test('binary FBX reads both 32-bit and 64-bit record offsets',()=>{
 test('literal asset reference extraction deduplicates and ignores dynamic expressions',()=>{
   assert.deepEqual(extractReferences("const a='/models/a.glb'; const b='/models/a.glb'; const c=\"/audio/b.ogg\"; const d='/models/'+name+'.fbx';"),['/models/a.glb','/audio/b.ogg']);
 });
+
+import {canonicalBone,coreBones,compareSkeletons,imageDimensions,estimateRGBABytes,makeQualityReport} from './audit-asset-quality.mjs';
+test('canonical names recognize common Mixamo and humanoid aliases without hiding ambiguity',()=>{
+  assert.equal(canonicalBone('mixamorig:LeftForeArm'),'leftforearm');
+  assert.equal(canonicalBone('upperarm_l'),'leftarm');
+  assert.equal(canonicalBone('Model::Pelvis'),'hips');
+  const same=compareSkeletons(coreBones,coreBones);
+  assert.equal(same.missingCore.length,0);assert.equal(same.sourceCoverage,1);
+  const duplicate=compareSkeletons([...coreBones,'pelvis'],coreBones);
+  assert.deepEqual(duplicate.ambiguous,['hips']);assert.equal(duplicate.assessment,'requires mapping');
+  assert.equal(compareSkeletons([],coreBones).assessment,'unknown');
+});
+test('texture metadata recognizes PNG, JPEG and WebP dimensions',()=>{
+  const png=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(png);png.writeUInt32BE(2048,16);png.writeUInt32BE(1024,20);
+  assert.deepEqual(imageDimensions(png),{format:'png',width:2048,height:1024});
+  const jpeg=Buffer.from([255,216,255,192,0,11,8,0,128,1,0,1,1,17,0,255,217]);
+  assert.deepEqual(imageDimensions(jpeg),{format:'jpeg',width:256,height:128});
+  const webp=Buffer.alloc(30);webp.write('RIFF',0);webp.write('WEBP',8);webp.write('VP8X',12);webp.writeUIntLE(511,24,3);webp.writeUIntLE(255,27,3);
+  assert.deepEqual(imageDimensions(webp),{format:'webp',width:512,height:256});
+  assert.equal(imageDimensions(Buffer.from('broken')),null);
+});
+test('RGBA mip budget includes non-square levels and rejects invalid dimensions',()=>{
+  assert.equal(estimateRGBABytes(4,2),44);assert.equal(estimateRGBABytes(4,2,false),32);assert.equal(estimateRGBABytes(0,2),null);
+  const q=makeQualityReport([{file:'a.png',scope:'runtime',width:4,height:2},{file:'b.png',scope:'source',width:16,height:16}]);
+  assert.equal(q.textureBudget.count,1);assert.equal(q.textureBudget.totalEstimatedBytes,44);
+});
