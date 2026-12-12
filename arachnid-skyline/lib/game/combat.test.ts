@@ -644,7 +644,9 @@ test('phase 4: Hulk thunderclap impacts exactly once and opens a counter window'
   Object.assign(b,{action:'hover_barrage',phase:2,actionTimer:0,actionDuration:1.4,telegraphType:'ring',telegraphRadius:15,attackDamage:25,attackRecovery:1.7});
   const events:CombatEvent[]=[];
   for(let i=0;i<90;i++){player.invulnTimer=0;stepCombatAndAI(player,world,makeInput(),city,1/60,events);}
-  assert.equal(events.filter(e=>e.type==='hulk_smash').length,1);
+  assert.equal(events.filter(e=>e.type==='hulk_clap').length,1);
+  assert.equal(events.find(e=>e.type==='hulk_clap')?.radius,15);
+  assert.equal(events.filter(e=>e.type==='hulk_smash').length,0);
   assert.equal(b.action,'staggered');assert.equal(b.telegraphType,'none');
   assert.ok(player.hp<player.maxHp);
 });

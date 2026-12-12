@@ -1,0 +1,2 @@
+# Combat artwork
+32 original transparent PNG sprites copied byte-for-byte from the supplied Kenney Particle Pack, together with its license. The engine packs the images into one bounded atlas and uses timed, cross-faded sprite sequences for combat, not generated geometric shapes alone. These images are authored individual particles, not an original film-rendered flipbook; the animated sequences are assembled in-engine. No third-party character-specific bespoke VFX pack is claimed.
