@@ -741,6 +741,12 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     if (spiderAsset) spiderAsset.model.visible = false;
   };
 
+  const oneShots=new Set(['jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick']);
+  const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string)=>{
+    const fallback:Record<string,string[]>={jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],run:['stand']};
+    return [key,...(fallback[key]??[]),'stand'].find(k=>!!actions[k])??'stand';
+  };
+  const beginClip=(action:THREE.AnimationAction,key:string,speed:number)=>{action.reset();action.setLoop(oneShots.has(key)?THREE.LoopOnce:THREE.LoopRepeat,oneShots.has(key)?1:Infinity);action.clampWhenFinished=oneShots.has(key);action.setEffectiveTimeScale(speed).fadeIn(.12).play();};
   const selectClipForState = (state: AnimationState): { key: string; speed: number } => {
     switch (state) {
       case 'idle':
@@ -1337,11 +1343,11 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     if (activeHeroId === 'spiderman' && (activeSuitRig || (spiderMixer && spiderAsset)) && !customModelGroup) {
       const target = selectClipForState(player.animState);
       if (activeSuitRig) {
-        const chosenKey = activeSuitRig.actions[target.key] ? target.key : 'stand';
+        const chosenKey = chooseClip(activeSuitRig.actions,target.key);
         if (chosenKey !== activeSuitRig.currentClip && activeSuitRig.actions[chosenKey]) {
           const prev = activeSuitRig.actions[activeSuitRig.currentClip];
           const next = activeSuitRig.actions[chosenKey];
-          next.reset().setEffectiveTimeScale(target.speed).fadeIn(0.12).play();
+          beginClip(next,chosenKey,target.speed);
           if (prev) prev.fadeOut(0.12);
           activeSuitRig.currentClip = chosenKey;
         } else if (activeSuitRig.actions[chosenKey]) {
@@ -1363,11 +1369,11 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
           }
         }
       } else if (spiderMixer && spiderAsset) {
-        const chosenKey = spiderActions[target.key] ? target.key : 'stand';
+        const chosenKey = chooseClip(spiderActions,target.key);
         if (chosenKey !== currentClipKey && spiderActions[chosenKey]) {
           const prev = spiderActions[currentClipKey];
           const next = spiderActions[chosenKey];
-          next.reset().setEffectiveTimeScale(target.speed).fadeIn(0.12).play();
+          beginClip(next,chosenKey,target.speed);
           if (prev) prev.fadeOut(0.12);
           currentClipKey = chosenKey;
         } else if (spiderActions[chosenKey]) {

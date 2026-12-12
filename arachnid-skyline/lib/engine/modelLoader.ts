@@ -136,7 +136,7 @@ function stripRootHorizontalMotion(clip: THREE.AnimationClip): THREE.AnimationCl
   for (const track of cloned.tracks) {
     if (
       track.name.endsWith('.position') &&
-      /hips|root|pelvis|mixamorig/i.test(track.name)
+      /hips|root|pelvis/i.test(track.name)
     ) {
       const vals = track.values;
       if (vals.length >= 3) {
@@ -937,10 +937,13 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
     { kind: 'citizen', url: '/models/npcs/fire-captain.glb' },
   ];
   const out: NpcTemplateItem[] = [];
+  let fallbackWalk:Promise<THREE.AnimationClip|undefined>|undefined;
+  const sharedWalk=()=>fallbackWalk??(fallbackWalk=loadFbxAsync('/models/gangster/animations/walk-forward.fbx').then(f=>{const clip=f.animations[0];f.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});return clip;}).catch(()=>undefined));
   for (const s of specs) {
     try {
       const { scene, animations } = await loadGltfAsync(s.url);
-      const walk=animations.find(c=>/walk/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name)&&c.duration>0);
+      let walk=animations.find(c=>/walk/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name)&&c.duration>0);
+      if(!walk){const shared=await sharedWalk();if(shared)walk=retargetClipToRig(shared,scene)??undefined;}
       const idle=animations.find(c=>/idle|stand/i.test(c.name)&&c.duration>0);
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {

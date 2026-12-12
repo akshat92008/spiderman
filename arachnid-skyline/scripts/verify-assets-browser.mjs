@@ -28,6 +28,12 @@ async function waitForHealthyNYCFrame(){
   console.log('NYC CAMERA VERIFIED',await page.evaluate(()=>({cameraClearance:document.documentElement.dataset.nycCameraClearance,playerClearance:document.documentElement.dataset.nycPlayerClearance,frames:document.documentElement.dataset.nycRenderedFrames})));
 }
 try {
+  await page.goto(base+'/',{waitUntil:'domcontentloaded',timeout:60000});
+  await page.getByTestId('studio-intro').waitFor({state:'visible',timeout:30000});
+  await page.getByTestId('skip-studio').click();
+  await page.locator('[data-start=true]').waitFor({state:'visible',timeout:60000});
+  if(await page.locator('video').count())throw Error('Unexpected video in static main menu');
+  await page.screenshot({path:'asset-verification/static-main-menu.png',timeout:60000});
   await page.goto(base + '/?map=legacy&autostart=1&chapter=1', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForSelector('[data-testid="game-canvas"]', { timeout: 90000 });
   await page.waitForFunction(() => ['city', 'hero', 'gangster', 'empire'].every(k => ['ready','error'].includes(document.documentElement.getAttribute('data-asset-' + k) || '')), undefined, { timeout: 180000 }).catch(e => console.log('Asset wait:', String(e)));
