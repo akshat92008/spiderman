@@ -7,6 +7,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { SuitId } from '../game/types';
 import { transferTexturedSurface } from './suitSkinTransfer';
+import { BRAND_NEW_DAY_DIR, parseBrandNewDay, nativeHeavyClips, standardizeHeavyMaterials } from './heavyHeroAssets';
+import { resolveHeavyClip } from '../game/heavyHeroMotion';
 import { NYC_GLB_OFFSET_X, NYC_GLB_OFFSET_Z } from '../game/nycBuildingsData';
 
 // 1x1 neutral white PNG data URI so broken embedded FBX Windows paths never trigger 404 console errors
@@ -501,7 +503,21 @@ export function loadBruteTemplate(castShadows: boolean): Promise<EnemyTemplateAs
  * Playable Marvel Rivals Hulk (repacked 8.65MB GLB with 11 real skeletal animations).
  */
 export async function loadHulkHeroModel(castShadows: boolean): Promise<BossModelBundle> {
+  try {
+    const response=await fetch(BRAND_NEW_DAY_DIR+'manifest.json',{signal:AbortSignal.timeout(5000),cache:'no-store'});
+    if(response.ok&&(await response.json()).installed===true){
+      const scene=parseBrandNewDay(await modelBytes(BRAND_NEW_DAY_DIR+'hulk.fbx','fbx'));
+      const clips=nativeHeavyClips(scene.animations);
+      if(!meshCount(scene)||!resolveHeavyClip(Object.keys(clips),'idle')||!resolveHeavyClip(Object.keys(clips),'punch'))throw Error('Missing native Hulk renderable mesh or core clips');
+      const materials=standardizeHeavyMaterials(scene,castShadows);
+      const model=normalizeCharacterModel(scene,2.68,Math.PI);
+      model.name='Brand New Day Hulk';
+      if(typeof document!=='undefined'){document.documentElement.dataset.hulkSource='brand-new-day';document.documentElement.dataset.hulkNativeClips=Object.keys(clips).join(',');}
+      return {model,mixer:new THREE.AnimationMixer(scene),clips,materials};
+    }
+  }catch(error){console.warn('Brand New Day Hulk unavailable; using original Rivals Hulk',error);}
   const { scene, animations } = await loadGltfAsync('/models/hulk/hulk.glb');
+  if(typeof document!=='undefined')document.documentElement.dataset.hulkSource='marvel-rivals-fallback';
   const materials: THREE.MeshStandardMaterial[] = [];
 
   scene.traverse((obj) => {
@@ -533,6 +549,20 @@ export async function loadHulkHeroModel(castShadows: boolean): Promise<BossModel
  * Playable Hulkbuster Mark 44 Veronica Heavy Armor (real PBR textured 3D FBX + procedural thruster rig).
  */
 export async function loadHulkbusterHeroModel(castShadows: boolean): Promise<BossModelBundle> {
+  // Optional native animated replacement. Keep the known original armor if no
+  // verified replacement has been installed.
+  try{
+    const manifest=await fetch('/models/hulkbuster/animated/manifest.json',{signal:AbortSignal.timeout(5000),cache:'no-store'});
+    if(manifest.ok&&(await manifest.json()).installed===true){
+      const {scene,animations}=await loadGltfAsync('/models/hulkbuster/animated/hulkbuster.glb');
+      const clips=nativeHeavyClips(animations);
+      if(!meshCount(scene)||!resolveHeavyClip(Object.keys(clips),'idle')||!Object.keys(clips).length)throw Error('Invalid animated Hulkbuster bundle');
+      const materials=standardizeHeavyMaterials(scene,castShadows);
+      const model=normalizeCharacterModel(scene,2.95,Math.PI);model.name='Animated Hulkbuster';
+      if(typeof document!=='undefined'){document.documentElement.dataset.hulkbusterSource='animated';document.documentElement.dataset.hulkbusterNativeClips=Object.keys(clips).join(',');}
+      return {model,mixer:new THREE.AnimationMixer(scene),clips,materials};
+    }
+  }catch(error){console.warn('Animated Hulkbuster unavailable; preserving original armor',error);}
   const fbx = await loadFbxAsync('/models/hulkbuster/hulkbuster.fbx');
   if (!meshCount(fbx)) throw new Error('Hulkbuster FBX has no renderable mesh');
   const [mapD, mapN, mapR, mapM] = await Promise.all([
@@ -562,7 +592,9 @@ export async function loadHulkbusterHeroModel(castShadows: boolean): Promise<Bos
   });
 
   const model = normalizeCharacterModel(fbx, 2.95, Math.PI);
-  return { model, mixer: null, clips: {}, materials };
+  const clips=nativeHeavyClips(fbx.animations);
+  if(typeof document!=='undefined')document.documentElement.dataset.hulkbusterSource=Object.keys(clips).length?'native-fbx':'static-fbx';
+  return { model, mixer: Object.keys(clips).length?new THREE.AnimationMixer(fbx):null, clips, materials };
 }
 
 /**
