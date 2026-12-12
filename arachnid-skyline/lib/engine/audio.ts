@@ -62,6 +62,12 @@ export class ProceduralAudio {
   private activeTrack: MusicTrackId = 'none';
   private musicElements: Partial<Record<Exclude<MusicTrackId, 'none'>, HTMLAudioElement>> = {};
   private ambienceEl: HTMLAudioElement | null = null;
+  private cityAltitude=0;
+  private cityCrowd=0;
+  private cityTraffic=0;
+  private cityActive=false;
+  private trafficGain:GainNode|null=null;
+  private crowdGain:GainNode|null=null;
 
   public unlock(): void {
     if (typeof window === 'undefined') return;
@@ -105,6 +111,12 @@ export class ProceduralAudio {
       this.windFilter.connect(this.windGain);
       this.windGain.connect(this.masterGain);
       noise.start();
+      // Two quiet filtered layers provide a fallback when the recorded city bed is missing.
+      const trafficFilter=this.ctx.createBiquadFilter();trafficFilter.type='lowpass';trafficFilter.frequency.value=170;
+      const crowdFilter=this.ctx.createBiquadFilter();crowdFilter.type='bandpass';crowdFilter.frequency.value=780;crowdFilter.Q.value=.8;
+      this.trafficGain=this.ctx.createGain();this.crowdGain=this.ctx.createGain();this.trafficGain.gain.value=this.crowdGain.gain.value=0;
+      noise.connect(trafficFilter);trafficFilter.connect(this.trafficGain);this.trafficGain.connect(this.masterGain);
+      noise.connect(crowdFilter);crowdFilter.connect(this.crowdGain);this.crowdGain.connect(this.masterGain);
 
       // Prepare looping NYC ambience + dynamic orchestral music elements
       this.ambienceEl = new Audio('/audio/ambience_nyc.mp3');
@@ -178,9 +190,9 @@ export class ProceduralAudio {
     if (!this.initialized) return;
     const wantAmbience = !this.muted && this.activeTrack !== 'none';
     if (this.ambienceEl) {
-      this.ambienceEl.volume = this.muted ? 0 : 0.13;
+      this.ambienceEl.volume = this.muted ? 0 : .05+.11*Math.exp(-this.cityAltitude/35);
       if (wantAmbience) {
-        this.ambienceEl.play().catch(() => {});
+        if(this.ambienceEl.paused)this.ambienceEl.play().catch(() => {});
       } else {
         this.ambienceEl.pause();
       }
@@ -197,10 +209,20 @@ export class ProceduralAudio {
     });
   }
 
+  public updateCityAmbience(altitude:number,traffic:number,crowd:number,active:boolean):void{
+    this.cityAltitude=Math.max(0,altitude);this.cityTraffic=Math.max(0,traffic);this.cityCrowd=Math.max(0,crowd);this.cityActive=active;
+    const near=Math.exp(-this.cityAltitude/30),enabled=active&&!this.muted&&this.activeTrack!=='none';
+    if(this.ambienceEl)this.ambienceEl.volume=enabled?.035+.13*near:0;
+    if(this.ctx&&this.trafficGain&&this.crowdGain){const now=this.ctx.currentTime;
+      this.trafficGain.gain.setTargetAtTime(enabled?near*Math.min(.045,.003*this.cityTraffic):0,now,.25);
+      this.crowdGain.gain.setTargetAtTime(enabled?near*Math.min(.021,.0009*this.cityCrowd):0,now,.25);
+    }
+  }
   public setMusicTrack(track: MusicTrackId): void {
     if (this.activeTrack === track) return;
     this.activeTrack = track;
     this.syncMusicPlayback();
+    this.updateCityAmbience(this.cityAltitude,this.cityTraffic,this.cityCrowd,this.cityActive);
   }
 
   public setMuted(mute: boolean): void {
@@ -209,6 +231,7 @@ export class ProceduralAudio {
       this.masterGain.gain.setTargetAtTime(mute ? 0 : 0.48, this.ctx.currentTime, 0.04);
     }
     this.syncMusicPlayback();
+    this.updateCityAmbience(this.cityAltitude,this.cityTraffic,this.cityCrowd,this.cityActive);
   }
 
   public isMuted(): boolean {
@@ -413,6 +436,7 @@ export class ProceduralAudio {
     this.masterGain = null;
     this.windGain = null;
     this.windFilter = null;
+    this.trafficGain=null;this.crowdGain=null;
     this.sfxBuffers.clear();
     this.sfxLoadingStarted = false;
     this.activeTrack = 'none';
