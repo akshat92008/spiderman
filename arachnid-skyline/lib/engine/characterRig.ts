@@ -4,11 +4,14 @@ import type { AnimationState, PlayableHeroId, PlayerState, SuitId } from '../gam
 import type { ProceduralTextureSet } from './textures';
 import { getSuitMeta } from '../game/gadgetsAndStory';
 import { clamp, damp } from '../game/math';
+import { reportAsset } from './assetStatus';
 import {
   loadHulkHeroModel,
   loadHulkbusterHeroModel,
   loadSpiderManAssets,
   loadSpiderManSuitModel,
+  retargetClipToRig,
+  meshCount,
   type BossModelBundle,
   type SpiderManAssetBundle,
   type SpiderSuitModelBundle,
@@ -536,7 +539,9 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       (isSpider && (Boolean(activeSuitRig) || Boolean(spiderAsset) || Boolean(customModelGroup))) ||
       (isHulk && Boolean(hulkAsset)) ||
       (isBuster && Boolean(hulkbusterAsset));
-    proceduralRoot.visible = !hasLoadedActiveMesh;
+    // Never represent the player as the block-shaped procedural rig while a real Spider-Man asset loads.
+    proceduralRoot.visible = !hasLoadedActiveMesh && !isSpider;
+    if (isSpider && activeSuitRig) reportAsset('hero', 'ready', activeSuitRig.bundle.model.name + ' · ' + meshCount(activeSuitRig.bundle.model) + ' meshes');
     ironArmsGroup.visible = isSpider && getSuitMeta(activeSuitId).hasIronArms;
     hulkbusterFxGroup.visible = isBuster;
   };
@@ -545,6 +550,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     if (suitRigs[suitId] || suitLoading[suitId]) return;
     if (suitId !== 'advanced_scarlet' && suitId !== 'iron_arachnid' && suitId !== 'stealth_noir') return;
     suitLoading[suitId] = true;
+    if (suitId === activeSuitId) reportAsset('hero', 'loading', 'Meshy suit: ' + suitId);
     loadSpiderManSuitModel(suitId, castShadows)
       .then((bundle) => {
         if (disposed || !bundle) return;
@@ -552,7 +558,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         const actions: Record<string, THREE.AnimationAction> = {};
         if (spiderAsset) {
           for (const [clipName, clip] of Object.entries(spiderAsset.clips)) {
-            actions[clipName] = mixer.clipAction(clip);
+            const mapped = retargetClipToRig(clip, bundle.model);
+            if (mapped) actions[clipName] = mixer.clipAction(mapped);
           }
         }
         let currentClip = '';
@@ -564,8 +571,10 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         suitRigs[suitId] = { bundle, mixer, actions, currentClip };
         syncActiveHeroVisibility();
       })
-      .catch(() => {
+      .catch((error) => {
         suitLoading[suitId] = false;
+        console.error('Meshy suit failed:', suitId, error);
+        if (suitId === activeSuitId) reportAsset('hero', 'error', suitId + ': ' + String(error));
       });
   };
 
@@ -615,6 +624,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     eyeLensMat.emissive.setHex(meta.emissiveHex);
     eyeLensMat.emissiveIntensity = meta.emissiveIntensity;
     applySuitToSpiderMesh(suitId);
+    if (suitId === 'velocity_mk2') reportAsset('hero', 'ready', 'Velocity: recolored original rig (not a separate Meshy model)');
     ensureSuitModelLoaded(suitId);
     syncActiveHeroVisibility();
   };
@@ -628,7 +638,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     }
     for (const rig of Object.values(suitRigs)) {
       if (rig) {
-        rig.actions[name] = rig.mixer.clipAction(clip);
+        const mapped = retargetClipToRig(clip, rig.bundle.model);
+        if (mapped) rig.actions[name] = rig.mixer.clipAction(mapped);
       }
     }
   })
@@ -640,7 +651,9 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         spiderActions[key] = spiderMixer.clipAction(clip);
         for (const rig of Object.values(suitRigs)) {
           if (rig && !rig.actions[key]) {
-            rig.actions[key] = rig.mixer.clipAction(clip);
+            const mapped = retargetClipToRig(clip, rig.bundle.model);
+            if (!mapped) continue;
+            rig.actions[key] = rig.mixer.clipAction(mapped);
             if (key === 'stand' && !rig.currentClip) {
               rig.actions[key].play();
               rig.currentClip = 'stand';
@@ -656,8 +669,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       applySuitToSpiderMesh(activeSuitId);
       syncActiveHeroVisibility();
     })
-    .catch(() => {
-      // Procedural fallback remains visible seamlessly if network/asset unavailable
+    .catch((error) => {
+      console.error('Base Spider-Man and animation stream failed:', error);
     });
 
   const clearCustomModel = () => {
@@ -671,7 +684,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       spiderAsset.model.visible = true;
       proceduralRoot.visible = false;
     } else {
-      proceduralRoot.visible = true;
+      proceduralRoot.visible = activeHeroId !== 'spiderman';
     }
   };
 

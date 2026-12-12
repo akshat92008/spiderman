@@ -9,6 +9,7 @@ import type {
   Vec3,
 } from '../game/types';
 import type { ProceduralTextureSet } from './textures';
+import { reportAsset } from './assetStatus';
 import {
   loadBruteTemplate,
   loadDrDoomModel,
@@ -32,6 +33,8 @@ export interface EnemyMeshEntry {
   clips?: Record<string, THREE.AnimationClip>;
   currentClip?: string;
   lastPosition?: THREE.Vector3;
+  rifle?: THREE.Group;
+  rifleHands?: [THREE.Object3D, THREE.Object3D];
   modelMaterials: THREE.MeshStandardMaterial[];
   bodyMat: THREE.MeshStandardMaterial;
   webCocoon: THREE.Mesh;
@@ -138,6 +141,33 @@ export function createActorsVisualManager(
 
   const enemyMap = new Map<string, EnemyMeshEntry>();
 
+  // The supplied rifle pack contains skeletal animation clips, not a rifle mesh.
+  // Use a distinct fictional weapon prop attached to the actual animated hands.
+  const rifleMaterial = tm(new THREE.MeshStandardMaterial({ color: 0x242a30, metalness: 0.7, roughness: 0.32 }));
+  const rifleAccent = tm(new THREE.MeshStandardMaterial({ color: 0x4c5962, metalness: 0.5, roughness: 0.48 }));
+  const rifleBody = tg(new THREE.BoxGeometry(0.10, 0.12, 0.48));
+  const rifleFront = tg(new THREE.BoxGeometry(0.065, 0.075, 0.30));
+  const rifleStock = tg(new THREE.BoxGeometry(0.07, 0.10, 0.22));
+  const rifleGrip = tg(new THREE.BoxGeometry(0.055, 0.12, 0.09));
+  function createRifle(): THREE.Group {
+    const group = new THREE.Group();
+    group.name = 'Fictional gangster weapon visual';
+    for (const [geometry, material, y, z] of [
+      [rifleBody, rifleMaterial, 0, 0.05],
+      [rifleFront, rifleAccent, 0.01, 0.40],
+      [rifleStock, rifleAccent, -0.01, -0.29],
+      [rifleGrip, rifleMaterial, -0.10, 0.02],
+    ] as [THREE.BufferGeometry, THREE.Material, number, number][]) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(0, y, z);
+      mesh.castShadow = castShadows;
+      group.add(mesh);
+    }
+    return group;
+  }
+  const handA = new THREE.Vector3(), handB = new THREE.Vector3(), rifleDir = new THREE.Vector3();
+  const rifleForward = new THREE.Vector3(0, 0, 1);
+
   const attachRealMeshToEnemy = (entry: EnemyMeshEntry) => {
     if (entry.modelAttached) return;
     const tpl = entry.archetype === 'brute' ? bruteTemplate : gangsterTemplate;
@@ -147,6 +177,20 @@ export function createActorsVisualManager(
     entry.modelRoot.add(inst.group);
     entry.modelMaterials = inst.materials;
     entry.modelAttached = true;
+    if (entry.archetype === 'marksman') {
+      let right: THREE.Object3D | undefined, left: THREE.Object3D | undefined;
+      inst.group.traverse(o => {
+        if (!(o as THREE.Bone).isBone) return;
+        const n = o.name.toLowerCase();
+        if (n.endsWith('righthand')) right = o;
+        if (n.endsWith('lefthand')) left = o;
+      });
+      if (right && left) {
+        entry.rifle = createRifle();
+        entry.rifleHands = [right, left];
+        entry.modelRoot.add(entry.rifle);
+      }
+    }
     if (tpl.clips && Object.keys(tpl.clips).length) {
       entry.mixer = new THREE.AnimationMixer(inst.group);
       entry.clips = tpl.clips;
@@ -160,7 +204,7 @@ export function createActorsVisualManager(
       gangsterTemplate = tpl;
       enemyMap.forEach((entry) => attachRealMeshToEnemy(entry));
     })
-    .catch(() => {});
+    .catch(error => { console.error('Gangster rig failed:', error); reportAsset('gangster', 'error', String(error)); });
 
   loadBruteTemplate(castShadows)
     .then((tpl) => {
@@ -729,6 +773,19 @@ export function createActorsVisualManager(
         const moveBob = Math.sin(elapsed * 8 + i) * 0.25;
         entry.leftArm.rotation.x = e.aiState === 'windup' ? -1.8 : moveBob;
         entry.rightArm.rotation.x = e.aiState === 'windup' ? -2.1 : -moveBob;
+      }
+
+      if (entry.rifle && entry.rifleHands) {
+        entry.rifle.visible = e.aiState !== 'ko' && e.aiState !== 'webbed';
+        entry.modelRoot.updateWorldMatrix(true, true);
+        entry.rifleHands[0].getWorldPosition(handA);
+        entry.rifleHands[1].getWorldPosition(handB);
+        entry.modelRoot.worldToLocal(handA);
+        entry.modelRoot.worldToLocal(handB);
+        rifleDir.subVectors(handB, handA);
+        if (rifleDir.lengthSq() < 0.001 || (e.aiState !== 'windup' && e.aiState !== 'attack')) rifleDir.set(0, -0.15, -1);
+        entry.rifle.position.copy(handA);
+        entry.rifle.quaternion.setFromUnitVectors(rifleForward, rifleDir.normalize());
       }
 
       // Hit flash on both real 3D FBX materials & fallback

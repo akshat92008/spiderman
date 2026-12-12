@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { reportAsset } from './assetStatus';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { SuitId } from '../game/types';
@@ -27,8 +29,10 @@ function createSafeLoadingManager(): THREE.LoadingManager {
 }
 
 const sharedManager = createSafeLoadingManager();
-const fbxLoader = new FBXLoader(sharedManager);
-const gltfLoader = new GLTFLoader(sharedManager);
+const gltfLoader = new GLTFLoader();
+const draco = new DRACOLoader();
+draco.setDecoderPath('/models/draco/');
+gltfLoader.setDRACOLoader(draco);
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 const texLoader = new THREE.TextureLoader();
 
@@ -39,21 +43,55 @@ function loadTex(url: string, isColor: boolean): THREE.Texture {
   return tex;
 }
 
-function loadFbxAsync(url: string): Promise<THREE.Group> {
-  return new Promise((resolve, reject) => {
-    fbxLoader.load(url, resolve, undefined, reject);
-  });
+async function modelBytes(url: string, format: 'glb' | 'fbx'): Promise<ArrayBuffer> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(60000) });
+  if (!response.ok) throw new Error(url + ' HTTP ' + response.status);
+  const bytes = await response.arrayBuffer();
+  const head = new TextDecoder().decode(bytes.slice(0, 32));
+  if (format === 'glb' && !head.startsWith('glTF')) throw new Error(url + ' is not a binary GLB (possibly an LFS pointer or HTML response)');
+  if (format === 'fbx' && !head.startsWith('Kaydara FBX Binary') && !head.includes('FBX')) throw new Error(url + ' is not an FBX');
+  return bytes;
 }
 
-function loadGltfAsync(url: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
-  return new Promise((resolve, reject) => {
-    gltfLoader.load(
-      url,
-      (gltf) => resolve({ scene: gltf.scene, animations: gltf.animations || [] }),
-      undefined,
-      reject
-    );
-  });
+async function loadFbxAsync(url: string): Promise<THREE.Group> {
+  const bytes = await modelBytes(url, 'fbx');
+  // A separate parser for each source: do not reuse mutable FBXLoader state.
+  return new FBXLoader(sharedManager).parse(bytes, url.slice(0, url.lastIndexOf('/') + 1));
+}
+
+async function loadGltfAsync(url: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
+  const bytes = await modelBytes(url, 'glb');
+  const gltf = await gltfLoader.parseAsync(bytes, url.slice(0, url.lastIndexOf('/') + 1));
+  return { scene: gltf.scene, animations: gltf.animations || [] };
+}
+
+async function loadVerifiedTexture(url: string, isColor: boolean): Promise<THREE.Texture> {
+  const texture = await texLoader.loadAsync(url);
+  texture.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+export function meshCount(root: THREE.Object3D): number {
+  let count = 0;
+  root.traverse(obj => { if ((obj as THREE.Mesh).isMesh && (obj as THREE.Mesh).geometry?.attributes.position?.count) count++; });
+  return count;
+}
+
+export function retargetClipToRig(clip: THREE.AnimationClip, root: THREE.Object3D): THREE.AnimationClip | null {
+  const normalize = (name: string) => name.split(':').pop()!.replace(/^mixamorig\d*/i, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+  const bones = new Map<string, string>();
+  root.traverse(obj => { if ((obj as THREE.Bone).isBone) bones.set(normalize(obj.name), obj.name); });
+  const tracks: THREE.KeyframeTrack[] = [];
+  for (const track of clip.tracks) {
+    if (!track.name.endsWith('.quaternion')) continue;
+    const target = bones.get(normalize(track.name.slice(0, -'.quaternion'.length)));
+    if (!target) continue;
+    const mapped = track.clone();
+    mapped.name = target + '.quaternion';
+    tracks.push(mapped);
+  }
+  return tracks.length >= 8 ? new THREE.AnimationClip(clip.name, clip.duration, tracks) : null;
 }
 
 /**
@@ -351,8 +389,8 @@ async function loadEnemyFbxTemplate(
   castShadows: boolean
 ): Promise<EnemyTemplateAsset> {
   const fbx = await loadFbxAsync(fbxUrl);
-  const mapD = loadTex(diffuseUrl, true);
-  const mapB = bumpUrl ? loadTex(bumpUrl, false) : null;
+  if (!meshCount(fbx)) throw new Error('Enemy FBX has no renderable mesh: ' + fbxUrl);
+  const [mapD, mapB] = await Promise.all([loadVerifiedTexture(diffuseUrl, true), bumpUrl ? loadVerifiedTexture(bumpUrl, false) : Promise.resolve(null)]);
 
   fbx.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
@@ -405,6 +443,7 @@ async function loadEnemyFbxTemplate(
 }
 
 export async function loadGangsterTemplate(castShadows: boolean): Promise<EnemyTemplateAsset> {
+  reportAsset('gangster', 'loading', 'Supplied Gangster 2255 rig');
   const template = await loadEnemyFbxTemplate(
     '/models/gangster/gangster.fbx',
     '/models/gangster/d.jpg',
@@ -443,6 +482,7 @@ export async function loadGangsterTemplate(castShadows: boolean): Promise<EnemyT
     }
   }));
   template.clips = clips;
+  reportAsset('gangster', 'ready', 'Gangster 2255 · ' + Object.keys(clips).length + ' matched rifle animations');
   return template;
 }
 
@@ -573,8 +613,21 @@ export interface RealNycCityBundle {
  * aligned 1:1 with `NYC_REAL_BUILDINGS` physics/web-swinging coordinates.
  */
 export async function loadRealNycCity(castShadows: boolean): Promise<RealNycCityBundle> {
-  const { scene } = await loadGltfAsync('/models/city/nyc_manhattan.glb');
+  reportAsset('city', 'loading', 'Original supplied NYC GLB');
+  let scene: THREE.Group;
+  let source = '/models/city/nyc_original.glb';
+  try {
+    scene = (await loadGltfAsync(source)).scene;
+    if (!meshCount(scene)) throw new Error('Original city has no renderable meshes');
+  } catch (error) {
+    console.warn('Original NYC GLB failed, trying its optimized copy', error);
+    source = '/models/city/nyc_manhattan.glb';
+    scene = (await loadGltfAsync(source)).scene;
+    if (!meshCount(scene)) throw new Error('Optimized city has no renderable meshes');
+  }
+  scene.name = source.includes('original') ? 'Supplied NYC original GLB' : 'Supplied NYC optimized GLB';
   scene.position.set(NYC_GLB_OFFSET_X, 0, NYC_GLB_OFFSET_Z);
+  reportAsset('city', 'ready', scene.name + ' · ' + meshCount(scene) + ' meshes');
 
   const roadMaterials: THREE.MeshStandardMaterial[] = [];
   const buildingMaterials: THREE.MeshStandardMaterial[] = [];
@@ -612,6 +665,24 @@ export async function loadRealNycCity(castShadows: boolean): Promise<RealNycCity
   return { scene, roadMaterials, buildingMaterials };
 }
 
+// This is the user's exact LFS landmark, never a procedural substitute.
+export async function loadEmpireStateModel(castShadows: boolean): Promise<THREE.Group> {
+  reportAsset('empire', 'loading', 'Supplied Empire State Building');
+  let scene: THREE.Group;
+  try {
+    scene = (await loadGltfAsync('/models/city/empire_state.glb')).scene;
+  } catch {
+    scene = (await loadGltfAsync('https://media.githubusercontent.com/media/akshat92008/spiderman/main/models/environments/empire_state_building_new_york_city_ny_usa.glb')).scene;
+  }
+  if (!meshCount(scene)) throw new Error('Empire State Building has no meshes');
+  scene.traverse(obj => {
+    if ((obj as THREE.Mesh).isMesh) { (obj as THREE.Mesh).castShadow = castShadows; (obj as THREE.Mesh).receiveShadow = true; }
+  });
+  const model = normalizeCharacterModel(scene, 185, 0);
+  model.name = 'Supplied Empire State Building GLB';
+  return model;
+}
+
 export interface SpiderSuitModelBundle {
   suitId: SuitId;
   model: THREE.Group;
@@ -637,28 +708,28 @@ const SUIT_FBX_SPECS: Partial<
 > = {
   advanced_scarlet: {
     fbx: '/models/suits/advanced_suit.fbx',
-    d: '/models/suits/advanced_suit_d.jpg',
-    n: '/models/suits/advanced_suit_n.jpg',
-    m: '/models/suits/advanced_suit_m.jpg',
-    r: '/models/suits/advanced_suit_r.jpg',
+    d: '/models/suits/advanced_suit_d_original.png',
+    n: '/models/suits/advanced_suit_n_original.png',
+    m: '/models/suits/advanced_suit_m_original.png',
+    r: '/models/suits/advanced_suit_r_original.png',
     metalness: 0.24,
     roughness: 0.44,
   },
   iron_arachnid: {
     fbx: '/models/suits/iron_spider.fbx',
-    d: '/models/suits/iron_spider_d.jpg',
-    n: '/models/suits/iron_spider_n.jpg',
-    m: '/models/suits/iron_spider_m.jpg',
-    r: '/models/suits/iron_spider_r.jpg',
+    d: '/models/suits/iron_spider_d_original.png',
+    n: '/models/suits/iron_spider_n_original.png',
+    m: '/models/suits/iron_spider_m_original.png',
+    r: '/models/suits/iron_spider_r_original.png',
     metalness: 0.78,
     roughness: 0.24,
   },
   stealth_noir: {
     fbx: '/models/suits/symbiote_suit.fbx',
-    d: '/models/suits/symbiote_suit_d.jpg',
-    n: '/models/suits/symbiote_suit_n.jpg',
-    m: '/models/suits/symbiote_suit_m.jpg',
-    r: '/models/suits/symbiote_suit_r.jpg',
+    d: '/models/suits/symbiote_suit_d_original.png',
+    n: '/models/suits/symbiote_suit_n_original.png',
+    m: '/models/suits/symbiote_suit_m_original.png',
+    r: '/models/suits/symbiote_suit_r_original.png',
     metalness: 0.36,
     roughness: 0.22,
   },
@@ -676,10 +747,13 @@ export async function loadSpiderManSuitModel(
   if (!spec) return null;
 
   const fbx = await loadFbxAsync(spec.fbx);
-  const mapD = loadTex(spec.d, true);
-  const mapN = loadTex(spec.n, false);
-  const mapM = loadTex(spec.m, false);
-  const mapR = loadTex(spec.r, false);
+  if (!meshCount(fbx)) throw new Error('Suit FBX has no renderable mesh: ' + spec.fbx);
+  const [mapD, mapN, mapM, mapR] = await Promise.all([
+    loadVerifiedTexture(spec.d, true),
+    loadVerifiedTexture(spec.n, false),
+    loadVerifiedTexture(spec.m, false),
+    loadVerifiedTexture(spec.r, false),
+  ]);
 
   const materials: THREE.MeshStandardMaterial[] = [];
   let leftHandBone: THREE.Object3D | null = null;
@@ -711,6 +785,7 @@ export async function loadSpiderManSuitModel(
   });
 
   const model = normalizeCharacterModel(fbx, 1.84, Math.PI);
+  model.name = 'Supplied Meshy Mixamo suit: ' + suitId;
   return { suitId, model, materials, leftHandBone, rightHandBone, spineBone };
 }
 

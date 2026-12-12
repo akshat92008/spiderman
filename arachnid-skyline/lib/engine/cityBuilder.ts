@@ -5,9 +5,11 @@ import type { ProceduralTextureSet } from './textures';
 import type { Vec3, WeatherMode } from '../game/types';
 import { seededRandom } from '../game/math';
 import { buildManhattanLandmarks } from './manhattanLandmarks';
+import { reportAsset } from './assetStatus';
 import {
   loadNpcTemplates,
   loadRealNycCity,
+  loadEmpireStateModel,
   loadVehicleTemplates,
   type RealNycCityBundle,
 } from './modelLoader';
@@ -953,10 +955,35 @@ export function buildCityScene(
       root.visible = false;
       applyWeatherToRealNyc(activeWeather);
     })
-    .catch(() => {
-      // Procedural fallback remains visible if the supplied city fails to load.
-      console.warn('Manhattan GLB unavailable; using procedural city');
+    .catch((error) => {
+      console.error('Both supplied NYC GLBs failed:', error);
+      reportAsset('city', 'error', String(error));
     });
+
+  // Put the exact landmark on an unoccupied north-west skyline lot; keep the
+  // existing model-aligned street and mission collision layout intact.
+  loadEmpireStateModel(castShadows).then(model => {
+    if (disposed) return;
+    model.position.set(-215, 0, -174);
+    outerRoot.add(model);
+    model.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(model);
+    const size = bounds.getSize(new THREE.Vector3());
+    const overlaps = city.buildings.some(b => bounds.min.x < b.maxX && bounds.max.x > b.minX && bounds.min.z < b.maxZ && bounds.max.z > b.minZ);
+    if (!overlaps && size.x > 0 && size.z > 0) {
+      city.buildings.push({
+        id: 'supplied_empire_state', x: (bounds.min.x + bounds.max.x) / 2, z: (bounds.min.z + bounds.max.z) / 2,
+        width: size.x, depth: size.z, height: bounds.max.y,
+        minX: bounds.min.x, maxX: bounds.max.x, minY: 0, maxY: bounds.max.y, minZ: bounds.min.z, maxZ: bounds.max.z,
+        style: 'spire_landmark', colorIndex: 0, hasSpire: true, hasHelipad: false, hasWaterTower: false,
+        isClimbable: true, isSwingable: true,
+      });
+    }
+    reportAsset('empire', 'ready', 'Original Empire State Building · north-west skyline');
+  }).catch(error => {
+    console.error('Empire State LFS asset unavailable:', error);
+    reportAsset('empire', 'error', 'Empire State Building unavailable: ' + String(error));
+  });
 
   // Replace 100% of street traffic with real 3D GLB vehicles (NYPD Crown Vic, NYC Yellow Taxi, Sport Sedan, Muscle Coupe, SUV, Retro Car!)
   loadVehicleTemplates(castShadows).then((vehicleSet) => {
