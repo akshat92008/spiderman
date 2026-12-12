@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "installed": true,
+  "files": [
+    {
+      "file": "low-crawl.fbx",
+      "source": "low-crawl-spiderman.zip",
+      "bytes": 751312,
+      "sha256": "b9adb410b6ca3b44b737c12caffdcdeb349ef6369fc85e8a6b39d26c806bc8fc"
+    },
+    {
+      "file": "run-to-roll.fbx",
+      "source": "run-to-rolling-spiderman-animation.zip",
+      "bytes": 12073520,
+      "sha256": "0e945d452015c1a66cbfb48339db19a682c64a2e4e0d8f748ef439daa68c9643"
+    },
+    {
+      "file": "swing-alternate.fbx",
+      "source": "spiderman-swinging-animation.zip",
+      "bytes": 12072544,
+      "sha256": "c11cac9ef12b903c3c65544ac604fd688c2d3792e6926cc63e15a3e2985c7b0b"
+    },
+    {
+      "file": "web-swing.fbx",
+      "source": "spiderman-web-swinging.zip",
+      "bytes": 23874224,
+      "sha256": "5e5c257e05a8ed577fceceed9023f01f1111e527420a1497b8ba908c0b34d177"
+    },
+    {
+      "file": "swing-to-land.fbx",
+      "source": "swing-to-land-spider-man-rig-update.zip",
+      "bytes": 1485040,
+      "sha256": "ea292d30623ef00ebd61cefc1f198af5d5911abcb5ea79e5a45956edb3c9ab0c"
+    },
+    {
+      "file": "ual2-standard.glb",
+      "source": "Universal Animation Library 2[Standard] (1).zip",
+      "bytes": 8091444,
+      "sha256": "8cee20ab1bc55130092447e810e26df22dd2803eccc54f52137a7d54d7ab88a8"
+    }
+  ]
+}

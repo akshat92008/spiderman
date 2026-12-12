@@ -1,0 +1,671 @@
+{
+  "state": {
+    "city": {
+      "status": "ready",
+      "detail": "Supplied NYC optimized GLB · 952 meshes"
+    },
+    "hero": {
+      "status": "ready",
+      "detail": "advanced_scarlet · original Stark FBX rig · 1 meshes"
+    },
+    "gangster": {
+      "status": "ready",
+      "detail": "Gangster 2255 · 6 matched rifle animations"
+    },
+    "empire": {
+      "status": "ready",
+      "detail": "Original Empire State Building · north-west skyline"
+    },
+    "armed-enemy": {
+      "status": "ready",
+      "detail": null
+    }
+  },
+  "media": [
+    {
+      "path": "/audio/ambience_nyc.mp3",
+      "ok": true,
+      "duration": 29.99997732426304,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_manhattan.mp3",
+      "ok": true,
+      "duration": 29.99997732426304,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_boss.mp3",
+      "ok": true,
+      "duration": 29.99997732426304,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_doom.mp3",
+      "ok": true,
+      "duration": 29.99997732426304,
+      "channels": 2
+    },
+    {
+      "path": "/audio/sfx_cutscene_sting.mp3",
+      "ok": true,
+      "duration": 7.999977324263039,
+      "channels": 2
+    },
+    {
+      "path": "/audio/sfx_web_thwip.mp3",
+      "ok": true,
+      "duration": 3,
+      "channels": 2
+    },
+    {
+      "path": "/audio/sfx_repulsor.mp3",
+      "ok": true,
+      "duration": 3,
+      "channels": 2
+    },
+    {
+      "path": "/audio/sfx_hulk_smash.mp3",
+      "ok": true,
+      "duration": 7.999977324263039,
+      "channels": 2
+    },
+    {
+      "path": "/audio/sfx_hulk_roar.mp3",
+      "ok": true,
+      "duration": 6,
+      "channels": 2
+    },
+    {
+      "path": "/audio/sfx_hulk_clap.mp3",
+      "ok": true,
+      "duration": 4.999977324263039,
+      "channels": 2
+    },
+    {
+      "path": "/audio/sfx_doom_blast.mp3",
+      "ok": true,
+      "duration": 4.999977324263039,
+      "channels": 2
+    },
+    {
+      "path": "/audio/sfx_doom_shield.mp3",
+      "ok": true,
+      "duration": 4.999977324263039,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_menu.mp3",
+      "ok": true,
+      "duration": 169.3866439909297,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_traversal.mp3",
+      "ok": true,
+      "duration": 167.99997732426303,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_night_patrol.mp3",
+      "ok": true,
+      "duration": 169.3866439909297,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_rain_exploration.mp3",
+      "ok": true,
+      "duration": 179.4346485260771,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_sunset.mp3",
+      "ok": true,
+      "duration": 180.5226530612245,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_dawn.mp3",
+      "ok": true,
+      "duration": 149.97349206349207,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_street_combat.mp3",
+      "ok": true,
+      "duration": 175.8719954648526,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_pursuit.mp3",
+      "ok": true,
+      "duration": 182.67732426303854,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_rescue.mp3",
+      "ok": true,
+      "duration": 122.38931972789116,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_stealth.mp3",
+      "ok": true,
+      "duration": 149.9733106575964,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_colossus.mp3",
+      "ok": true,
+      "duration": 179.9039909297052,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_symbiosis.mp3",
+      "ok": true,
+      "duration": 179.9039909297052,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_sovereign.mp3",
+      "ok": true,
+      "duration": 161.40798185941043,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_talon.mp3",
+      "ok": true,
+      "duration": 180.94931972789115,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_shockwave.mp3",
+      "ok": true,
+      "duration": 150.65598639455783,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_final_stand.mp3",
+      "ok": true,
+      "duration": 179.3066439909297,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_manhattan_alt_1.mp3",
+      "ok": true,
+      "duration": 29.99997732426304,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_manhattan_alt_2.mp3",
+      "ok": true,
+      "duration": 29.99997732426304,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_manhattan_alt_3.mp3",
+      "ok": true,
+      "duration": 29.99997732426304,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_doom_alt_1.mp3",
+      "ok": true,
+      "duration": 29.99997732426304,
+      "channels": 2
+    },
+    {
+      "path": "/audio/music_doom_alt_2.mp3",
+      "ok": true,
+      "duration": 29.99997732426304,
+      "channels": 2
+    },
+    {
+      "path": "/audio/vendor/kenney/punch_medium.ogg",
+      "ok": true,
+      "duration": 0.43054421768707485,
+      "channels": 2
+    },
+    {
+      "path": "/audio/vendor/kenney/punch_heavy.ogg",
+      "ok": true,
+      "duration": 0.6490249433106576,
+      "channels": 2
+    },
+    {
+      "path": "/audio/vendor/kenney/footstep_1.ogg",
+      "ok": true,
+      "duration": 0.10301587301587302,
+      "channels": 2
+    },
+    {
+      "path": "/audio/vendor/kenney/footstep_2.ogg",
+      "ok": true,
+      "duration": 0.10473922902494331,
+      "channels": 2
+    },
+    {
+      "path": "/models/suits/advanced_suit_d_original.png",
+      "ok": true,
+      "width": 2048,
+      "height": 2048
+    },
+    {
+      "path": "/models/suits/advanced_suit_n_original.png",
+      "ok": true,
+      "width": 2048,
+      "height": 2048
+    },
+    {
+      "path": "/models/suits/advanced_suit_m_original.png",
+      "ok": true,
+      "width": 2048,
+      "height": 2048
+    },
+    {
+      "path": "/models/suits/advanced_suit_r_original.png",
+      "ok": true,
+      "width": 2048,
+      "height": 2048
+    },
+    {
+      "path": "/models/suits/iron_spider_d_original.png",
+      "ok": true,
+      "width": 2048,
+      "height": 2048
+    },
+    {
+      "path": "/models/suits/iron_spider_n_original.png",
+      "ok": true,
+      "width": 2048,
+      "height": 2048
+    },
+    {
+      "path": "/models/suits/iron_spider_m_original.png",
+      "ok": true,
+      "width": 2048,
+      "height": 2048
+    },
+    {
+      "path": "/models/suits/iron_spider_r_original.png",
+      "ok": true,
+      "width": 2048,
+      "height": 2048
+    },
+    {
+      "path": "/models/suits/symbiote_suit_d_original.png",
+      "ok": true,
+      "width": 2048,
+      "height": 2048
+    },
+    {
+      "path": "/models/suits/symbiote_suit_n_original.png",
+      "ok": true,
+      "width": 2048,
+      "height": 2048
+    },
+    {
+      "path": "/models/suits/symbiote_suit_m_original.png",
+      "ok": true,
+      "width": 2048,
+      "height": 2048
+    },
+    {
+      "path": "/models/suits/symbiote_suit_r_original.png",
+      "ok": true,
+      "width": 2048,
+      "height": 2048
+    },
+    {
+      "path": "/models/hulkbuster/d_original.png",
+      "ok": true,
+      "width": 2048,
+      "height": 2048
+    },
+    {
+      "path": "/models/hulkbuster/n_original.png",
+      "ok": true,
+      "width": 2048,
+      "height": 2048
+    },
+    {
+      "path": "/models/hulkbuster/m_original.png",
+      "ok": true,
+      "width": 2048,
+      "height": 2048
+    },
+    {
+      "path": "/models/hulkbuster/r_original.png",
+      "ok": true,
+      "width": 2048,
+      "height": 2048
+    }
+  ],
+  "diagnostics": [
+    "info: [skyline asset] city loading Optimized supplied NYC GLB",
+    "info: [skyline asset] empire loading Supplied Empire State Building",
+    "info: [skyline asset] hero loading Original Stark FBX rig",
+    "info: [skyline asset] gangster loading Supplied Gangster 2255 rig",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] hero ready advanced_scarlet · original Stark FBX rig · 1 meshes",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] gangster ready Gangster 2255 · 6 matched rifle animations",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] city ready Supplied NYC optimized GLB · 952 meshes",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] empire ready Original Empire State Building · north-west skyline",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] hero loading Suit: advanced_suit",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "info: [skyline asset] hero ready Supplied Mixamo suit: advanced_suit · UV/PBR skin transfer · 1 meshes",
+    "info: [skyline asset] hero loading Suit: stealth_noir",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "info: [skyline asset] hero ready Supplied Mixamo suit: stealth_noir · UV/PBR skin transfer · 1 meshes",
+    "info: [skyline asset] hero loading Suit: iron_arachnid",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "info: [skyline asset] hero ready Supplied Mixamo suit: iron_arachnid · UV/PBR skin transfer · 1 meshes",
+    "info: [skyline asset] hero ready velocity_mk2 · original Stark FBX rig · 1 meshes",
+    "info: [skyline asset] hero ready advanced_scarlet · original Stark FBX rig · 1 meshes",
+    "info: [skyline asset] city loading Loading geographic map index",
+    "info: [skyline asset] empire ready Original Empire State model retained in original campaign",
+    "info: [skyline asset] hero loading Original Stark FBX rig",
+    "info: [skyline asset] gangster loading Supplied Gangster 2255 rig",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] hero ready advanced_scarlet · original Stark FBX rig · 1 meshes",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] gangster ready Gangster 2255 · 6 matched rifle animations",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] empire loading Supplied Empire State Building",
+    "info: [skyline asset] city ready NYC Roam full dataset · polygon buildings and matched collision",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] city loading Loading geographic map index",
+    "info: [skyline asset] empire ready Original Empire State model retained in original campaign",
+    "info: [skyline asset] hero loading Original Stark FBX rig",
+    "info: [skyline asset] gangster loading Supplied Gangster 2255 rig",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] hero ready advanced_scarlet · original Stark FBX rig · 1 meshes",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] gangster ready Gangster 2255 · 6 matched rifle animations",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] empire loading Supplied Empire State Building",
+    "info: [skyline asset] city ready NYC Roam full dataset · polygon buildings and matched collision",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] city loading Loading geographic map index",
+    "info: [skyline asset] empire ready Original Empire State model retained in original campaign",
+    "info: [skyline asset] hero loading Original Stark FBX rig",
+    "info: [skyline asset] gangster loading Supplied Gangster 2255 rig",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] hero ready advanced_scarlet · original Stark FBX rig · 1 meshes",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] gangster ready Gangster 2255 · 6 matched rifle animations",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] empire loading Supplied Empire State Building",
+    "info: [skyline asset] city ready NYC Roam full dataset · polygon buildings and matched collision",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] city loading Loading geographic map index",
+    "info: [skyline asset] empire ready Original Empire State model retained in original campaign",
+    "info: [skyline asset] hero loading Original Stark FBX rig",
+    "info: [skyline asset] gangster loading Supplied Gangster 2255 rig",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] hero ready advanced_scarlet · original Stark FBX rig · 1 meshes",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] gangster ready Gangster 2255 · 6 matched rifle animations",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] empire loading Supplied Empire State Building",
+    "info: [skyline asset] city ready NYC Roam full dataset · polygon buildings and matched collision",
+    "info: [skyline asset] city loading Loading geographic map index",
+    "info: [skyline asset] empire ready Original Empire State model retained in original campaign",
+    "info: [skyline asset] hero loading Original Stark FBX rig",
+    "info: [skyline asset] gangster loading Supplied Gangster 2255 rig",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] hero ready advanced_scarlet · original Stark FBX rig · 1 meshes",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "info: [skyline asset] gangster ready Gangster 2255 · 6 matched rifle animations",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] empire loading Supplied Empire State Building",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] city ready NYC Roam full dataset · polygon buildings and matched collision",
+    "info: [skyline asset] city loading Loading geographic map index",
+    "info: [skyline asset] empire ready Original Empire State model retained in original campaign",
+    "info: [skyline asset] hero loading Original Stark FBX rig",
+    "info: [skyline asset] gangster loading Supplied Gangster 2255 rig",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] hero ready advanced_scarlet · original Stark FBX rig · 1 meshes",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] gangster ready Gangster 2255 · 6 matched rifle animations",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] empire loading Supplied Empire State Building",
+    "info: [skyline asset] city ready NYC Roam full dataset · polygon buildings and matched collision",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "info: [skyline asset] city loading Loading geographic map index",
+    "info: [skyline asset] empire ready Original Empire State model retained in original campaign",
+    "info: [skyline asset] hero loading Original Stark FBX rig",
+    "info: [skyline asset] gangster loading Supplied Gangster 2255 rig",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] hero ready advanced_scarlet · original Stark FBX rig · 1 meshes",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] gangster ready Gangster 2255 · 6 matched rifle animations",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "warning: THREE.FBXLoader: Vertex has more than 4 skinning weights assigned to vertex. Deleting additional weights.",
+    "info: [skyline asset] empire loading Supplied Empire State Building",
+    "info: [skyline asset] city ready NYC Roam full dataset · polygon buildings and matched collision",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ShininessExponent",
+    "warning: THREE.FBXLoader: %s map is not supported in three.js, skipping texture. ReflectionFactor",
+    "warning: THREE.FBXLoader: Orthographic cameras not supported yet.",
+    "warning: THREE.FBXLoader: Orthographic cameras not supported yet.",
+    "warning: THREE.FBXLoader: Orthographic cameras not supported yet.",
+    "warning: THREE.FBXLoader: Orthographic cameras not supported yet.",
+    "warning: THREE.FBXLoader: Orthographic cameras not supported yet.",
+    "warning: THREE.FBXLoader: Orthographic cameras not supported yet.",
+    "warning: THREE.FBXLoader: Encountered an animation stack with multiple layers, this is currently not supported. Ignoring subsequent layers.",
+    "warning: THREE.FBXLoader: Encountered an animation stack with multiple layers, this is currently not supported. Ignoring subsequent layers."
+  ],
+  "performanceSamples": [
+    {
+      "scene": "midtown-traversal",
+      "streaming": "{\"resident\":19,\"required\":25,\"nearDetail\":8,\"buildCount\":1,\"buildMs\":17,\"regionBuffers\":4,\"pending\":0}",
+      "performance": "{\"sampleId\":3,\"windowSeconds\":10.302099999999976,\"p95FrameMs\":3517.2,\"fps\":0.29,\"frameMs\":3434.03,\"worstFrameMs\":3517.2,\"longFrames\":3,\"frameCount\":3,\"softwareRenderer\":true,\"streamHoldFrames\":0,\"streamHoldSimulationSeconds\":0,\"renderScale\":0.5,\"drawCalls\":759,\"triangles\":3636002,\"geometries\":178,\"textures\":184}",
+      "detail": "{\"facades\":6,\"storefronts\":2,\"infill\":3,\"facadeParts\":4941,\"lamps\":652,\"leafClusters\":5508,\"roofDetails\":991,\"streetFurniture\":266,\"signals\":3,\"roofUnits\":133,\"waterTowers\":44,\"shorelineMeters\":0}",
+      "traffic": "3",
+      "walkers": "18"
+    },
+    {
+      "scene": "night",
+      "streaming": "{\"resident\":14,\"required\":25,\"nearDetail\":8,\"buildCount\":1,\"buildMs\":21.6,\"regionBuffers\":4,\"pending\":0}",
+      "performance": "{\"sampleId\":1,\"windowSeconds\":17.261899999999994,\"p95FrameMs\":6949.6,\"fps\":0.17,\"frameMs\":5753.97,\"worstFrameMs\":6949.6,\"longFrames\":3,\"frameCount\":3,\"softwareRenderer\":true,\"streamHoldFrames\":0,\"streamHoldSimulationSeconds\":0,\"renderScale\":0.75,\"drawCalls\":619,\"triangles\":3562288,\"geometries\":138,\"textures\":180}",
+      "traffic": "3"
+    },
+    {
+      "scene": "rain",
+      "streaming": "{\"resident\":14,\"required\":25,\"nearDetail\":8,\"buildCount\":1,\"buildMs\":36.7,\"regionBuffers\":4,\"pending\":0}",
+      "performance": "{\"sampleId\":1,\"windowSeconds\":17.65429999999999,\"p95FrameMs\":7228.4,\"fps\":0.17,\"frameMs\":5884.77,\"worstFrameMs\":7228.4,\"longFrames\":3,\"frameCount\":3,\"softwareRenderer\":true,\"streamHoldFrames\":0,\"streamHoldSimulationSeconds\":0,\"renderScale\":0.75,\"drawCalls\":619,\"triangles\":3562288,\"geometries\":138,\"textures\":180}",
+      "traffic": "3"
+    }
+  ],
+  "benchmarkEnvironment": "headless Chromium / SwiftShader; not physical GPU performance"
+}

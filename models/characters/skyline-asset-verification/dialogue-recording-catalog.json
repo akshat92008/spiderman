@@ -1,0 +1,938 @@
+{
+  "total": 93,
+  "covered": 0,
+  "missing": 93,
+  "missingCharacters": 7710,
+  "lines": [
+    {
+      "id": "c6_gamma",
+      "speaker": "CAPT. YURI WATANABE",
+      "role": "NYPD",
+      "portrait": "captain",
+      "text": "Doom has turned Banner against us. Stark is deploying Hulkbuster. Keep the fight away from civilians, break the gamma control, and bring Banner back.",
+      "duration": 8,
+      "path": "/audio/dialogue/c6_gamma.mp3",
+      "recorded": false
+    },
+    {
+      "id": "c1_1",
+      "speaker": "CAPT. YURI WATANABE",
+      "role": "NYPD · MIDTOWN PRECINCT",
+      "portrait": "captain",
+      "text": "Spider-Man, Raft escapees just hit an Oscorp transport on Grand Ave. Heavily armed gangsters and a Containment Brute!",
+      "duration": 5.5,
+      "path": "/audio/dialogue/c1_1.mp3",
+      "recorded": false
+    },
+    {
+      "id": "c1_2",
+      "speaker": "SPIDER-MAN",
+      "role": "PETER PARKER · STARK SUIT",
+      "portrait": "hero",
+      "text": "I’m already swinging north! Good thing I loaded all 6 web-gadgets—hold Tab or press 1–6 to swap mid-flight.",
+      "duration": 5,
+      "path": "/audio/dialogue/c1_2.mp3",
+      "recorded": false
+    },
+    {
+      "id": "c2_1",
+      "speaker": "VULTURE",
+      "role": "ADRIAN TOOMES · AERIAL HARNESS",
+      "portrait": "vulture",
+      "text": "Look up, little spider! The sky over Midtown belongs to me—and your Stark toys won’t save you this time!",
+      "duration": 5.4,
+      "path": "/audio/dialogue/c2_1.mp3",
+      "recorded": false
+    },
+    {
+      "id": "c2_2",
+      "speaker": "MJ WATSON",
+      "role": "COMMS · INVESTIGATIVE LINK",
+      "portrait": "maya",
+      "text": "Peter, Vulture’s harness draws power from his turbine core! Tag him with Electric Webs [4] or Impact Webs [2] to ground him!",
+      "duration": 5.5,
+      "path": "/audio/dialogue/c2_2.mp3",
+      "recorded": false
+    },
+    {
+      "id": "c3_1",
+      "speaker": "RHINO",
+      "role": "ALEKSEI SYTSEVICH · MECH-SUIT",
+      "portrait": "rhino",
+      "text": "SPIDER!! You put Aleksei in the Raft—now I smash you and this whole park into dust!",
+      "duration": 5.6,
+      "path": "/audio/dialogue/c3_1.mp3",
+      "recorded": false
+    },
+    {
+      "id": "c3_2",
+      "speaker": "MJ WATSON",
+      "role": "COMMS · INVESTIGATIVE LINK",
+      "portrait": "maya",
+      "text": "Rhino’s plating is too thick for light punches—dodge his charges, web-bind him, or hurl Energy Crates [Q] to stagger him!",
+      "duration": 5.5,
+      "path": "/audio/dialogue/c3_2.mp3",
+      "recorded": false
+    },
+    {
+      "id": "c4_1",
+      "speaker": "CAPT. YURI WATANABE",
+      "role": "NYPD · MIDTOWN PRECINCT",
+      "portrait": "captain",
+      "text": "Rhino’s in custody, Spider-Man, but the syndicate took three harbor workers hostage on the South Waterfront!",
+      "duration": 5.5,
+      "path": "/audio/dialogue/c4_1.mp3",
+      "recorded": false
+    },
+    {
+      "id": "c4_2",
+      "speaker": "SPIDER-MAN",
+      "role": "PETER PARKER · STARK SUIT",
+      "portrait": "hero",
+      "text": "Swinging south now. Deploying Spider-Drones and Web Bombs—nobody gets hurt on my watch.",
+      "duration": 4.8,
+      "path": "/audio/dialogue/c4_2.mp3",
+      "recorded": false
+    },
+    {
+      "id": "c5_1",
+      "speaker": "VENOM",
+      "role": "EDDIE BROCK · SYMBIOTE OVERLORD",
+      "portrait": "venom",
+      "text": "WE ARE VENOM!! We broke Vulture and Rhino out just to bring you here, Parker. Tonight Harbor Plaza becomes your grave!",
+      "duration": 6,
+      "path": "/audio/dialogue/c5_1.mp3",
+      "recorded": false
+    },
+    {
+      "id": "c5_2",
+      "speaker": "MJ WATSON",
+      "role": "COMMS · INVESTIGATIVE LINK",
+      "portrait": "maya",
+      "text": "Peter, watch his symbiote tendril slams! Use Concussive Blasts [5], Electric Webs [4], and your Suit Power [V] to break his guard!",
+      "duration": 5.8,
+      "path": "/audio/dialogue/c5_2.mp3",
+      "recorded": false
+    },
+    {
+      "id": "c6_1",
+      "speaker": "DR. DOOM",
+      "role": "VICTOR VON DOOM · SOVEREIGN OF LATVERIA",
+      "portrait": "doom",
+      "text": "Kneel, insects! Your towers of glass mean nothing before science and sorcery perfected. Manhattan belongs to DOOM!",
+      "duration": 6.2,
+      "path": "/audio/dialogue/c6_1.mp3",
+      "recorded": false
+    },
+    {
+      "id": "c6_2",
+      "speaker": "HULKBUSTER (TONY STARK)",
+      "role": "MARK 44 VERONICA · AVENGERS COMMS",
+      "portrait": "hulkbuster",
+      "text": "Kid, I brought heavy metal and the Big Guy! Press [H] anytime to tag in Hulk or Hulkbuster and shatter Doom’s emerald shield!",
+      "duration": 6,
+      "path": "/audio/dialogue/c6_2.mp3",
+      "recorded": false
+    },
+    {
+      "id": "vic_1",
+      "speaker": "CAPT. YURI WATANABE",
+      "role": "NYPD · MIDTOWN PRECINCT",
+      "portrait": "captain",
+      "text": "Vulture, Rhino, Venom, and Doctor Doom have all been defeated! Manhattan stands victorious tonight!",
+      "duration": 5.8,
+      "path": "/audio/dialogue/vic_1.mp3",
+      "recorded": false
+    },
+    {
+      "id": "ending_yuri",
+      "speaker": "CAPT. YURI WATANABE",
+      "role": "NYPD · EMERGENCY RESPONSE",
+      "portrait": "captain",
+      "text": "The control network is down. Banner is safe, and the emergency crews have the streets. You did it.",
+      "duration": 8,
+      "path": "/audio/dialogue/ending_yuri.mp3",
+      "recorded": false
+    },
+    {
+      "id": "ending_peter",
+      "speaker": "SPIDER-MAN",
+      "role": "PETER PARKER",
+      "portrait": "hero",
+      "text": "Manhattan gets to breathe again. Tomorrow, we start rebuilding.",
+      "duration": 5,
+      "path": "/audio/dialogue/ending_peter.mp3",
+      "recorded": false
+    },
+    {
+      "id": "chapter_bridge_1",
+      "speaker": "MJ WATSON",
+      "role": "INVESTIGATIVE LINK",
+      "portrait": "maya",
+      "text": "The convoy records connect the attack to stolen Oscorp technology. We need the source of the rooftop signal.",
+      "duration": 6,
+      "path": "/audio/dialogue/chapter_bridge_1.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_1_0_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The convoy was a decoy. Scan the syndicate transmitter before they erase the evidence.",
+      "duration": 6.185185185185185,
+      "path": "/audio/dialogue/operation_1_0_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_1_0_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The transmitter carries an Oscorp transport code. The lookout crew has the next piece.",
+      "duration": 6.185185185185185,
+      "path": "/audio/dialogue/operation_1_0_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_1_1_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The transmitter belongs to a lookout crew. Clear their position before they warn their supplier.",
+      "duration": 6.555555555555555,
+      "path": "/audio/dialogue/operation_1_1_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_1_1_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "Their radio is still live. I have a relay frequency, but it is moving.",
+      "duration": 6.185185185185185,
+      "path": "/audio/dialogue/operation_1_1_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_1_2_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The lookout radio is still transmitting. Follow its relays before the signal goes dark.",
+      "duration": 6.185185185185185,
+      "path": "/audio/dialogue/operation_1_2_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_1_2_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The last relay points to a transport driver. Find them before the crew does.",
+      "duration": 6.185185185185185,
+      "path": "/audio/dialogue/operation_1_2_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_1_3_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "A transport driver saw the supplier. Get the witness out before the syndicate returns.",
+      "duration": 6.185185185185185,
+      "path": "/audio/dialogue/operation_1_3_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_1_3_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The driver's statement names a stolen flight rig. We can trace its parts.",
+      "duration": 5.814814814814815,
+      "path": "/audio/dialogue/operation_1_3_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_1_3_escort",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The area is clear. Stay beside the witness and walk them to the evacuation marker.",
+      "duration": 6.555555555555555,
+      "path": "/audio/dialogue/operation_1_3_escort.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_1_4_handoff",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The target is confirmed. Proceed to the main encounter.",
+      "duration": 5,
+      "path": "/audio/dialogue/operation_1_4_handoff.mp3",
+      "recorded": false
+    },
+    {
+      "id": "chapter_bridge_2",
+      "speaker": "MJ WATSON",
+      "role": "INVESTIGATIVE LINK",
+      "portrait": "maya",
+      "text": "Toomes was a courier, not the architect. Someone supplied the wing rig.",
+      "duration": 6,
+      "path": "/audio/dialogue/chapter_bridge_2.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_2_0_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "Compare two traces of stolen flight technology to identify the wing-rig supplier.",
+      "duration": 5.444444444444444,
+      "path": "/audio/dialogue/operation_2_0_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_2_0_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "Both signals use the same stolen turbine controller. Its supply crew is close.",
+      "duration": 5.814814814814815,
+      "path": "/audio/dialogue/operation_2_0_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_2_1_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The flight-rig batteries are being guarded. Stop the crew from moving them.",
+      "duration": 5.444444444444444,
+      "path": "/audio/dialogue/operation_2_1_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_2_1_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The batteries are secure. The controller is sending a location update.",
+      "duration": 5.0740740740740735,
+      "path": "/audio/dialogue/operation_2_1_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_2_2_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The wing-rig is communicating with a moving relay. Follow it across Midtown.",
+      "duration": 5.444444444444444,
+      "path": "/audio/dialogue/operation_2_2_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_2_2_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The relay narrows the broadcast to Midtown. One final comparison will identify the pilot.",
+      "duration": 6.185185185185185,
+      "path": "/audio/dialogue/operation_2_2_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_2_3_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "Cross-check the flight controller and its broadcast to confirm Toomes’ location.",
+      "duration": 5.0740740740740735,
+      "path": "/audio/dialogue/operation_2_3_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_2_3_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The controller belongs to Toomes. He is approaching the encounter zone.",
+      "duration": 5.0740740740740735,
+      "path": "/audio/dialogue/operation_2_3_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_2_4_handoff",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The target is confirmed. Proceed to the main encounter.",
+      "duration": 5,
+      "path": "/audio/dialogue/operation_2_4_handoff.mp3",
+      "recorded": false
+    },
+    {
+      "id": "chapter_bridge_3",
+      "speaker": "MJ WATSON",
+      "role": "INVESTIGATIVE LINK",
+      "portrait": "maya",
+      "text": "We intercepted a harbor manifest. The syndicate is moving something more dangerous than armor.",
+      "duration": 6,
+      "path": "/audio/dialogue/chapter_bridge_3.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_3_0_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "Examine two impact sites along the transport route to identify Rhino’s armor.",
+      "duration": 5.444444444444444,
+      "path": "/audio/dialogue/operation_3_0_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_3_0_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "Those impacts came from powered armor, not a conventional vehicle. The convoy is our lead.",
+      "duration": 6.555555555555555,
+      "path": "/audio/dialogue/operation_3_0_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_3_1_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The syndicate is preparing another armored shipment. Break through its escort squads.",
+      "duration": 5.444444444444444,
+      "path": "/audio/dialogue/operation_3_1_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_3_1_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The shipment is stopped. Rhino's route intersects a civilian evacuation corridor.",
+      "duration": 5.0740740740740735,
+      "path": "/audio/dialogue/operation_3_1_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_3_2_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "Rhino’s rampage has cut off the evacuation route. Escort the stranded civilian out.",
+      "duration": 5.814814814814815,
+      "path": "/audio/dialogue/operation_3_2_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_3_2_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The civilian is clear. I have a fresh reading from the armor transmitter.",
+      "duration": 5.814814814814815,
+      "path": "/audio/dialogue/operation_3_2_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_3_2_escort",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The area is clear. Stay beside the witness and walk them to the evacuation marker.",
+      "duration": 6.555555555555555,
+      "path": "/audio/dialogue/operation_3_2_escort.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_3_3_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "Follow the armor telemetry to intercept Rhino before he reaches another crowded street.",
+      "duration": 5.814814814814815,
+      "path": "/audio/dialogue/operation_3_3_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_3_3_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The telemetry is locked. Rhino is headed straight for the park.",
+      "duration": 5.0740740740740735,
+      "path": "/audio/dialogue/operation_3_3_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_3_4_handoff",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The target is confirmed. Proceed to the main encounter.",
+      "duration": 5,
+      "path": "/audio/dialogue/operation_3_4_handoff.mp3",
+      "recorded": false
+    },
+    {
+      "id": "chapter_bridge_4",
+      "speaker": "MJ WATSON",
+      "role": "INVESTIGATIVE LINK",
+      "portrait": "maya",
+      "text": "The workers are safe. The shipment points to a biological weapon.",
+      "duration": 6,
+      "path": "/audio/dialogue/chapter_bridge_4.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_4_0_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "Scan the waterfront cargo records and find the hostage holding area.",
+      "duration": 5.0740740740740735,
+      "path": "/audio/dialogue/operation_4_0_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_4_0_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The manifest matches the missing transport. The workers are being held near the waterfront.",
+      "duration": 6.185185185185185,
+      "path": "/audio/dialogue/operation_4_0_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_4_1_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The guards have sealed off the waterfront. Clear their defenses to reach the workers.",
+      "duration": 6.185185185185185,
+      "path": "/audio/dialogue/operation_4_1_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_4_1_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "Their defenses are down. One of the workers is trying to reach emergency services.",
+      "duration": 6.185185185185185,
+      "path": "/audio/dialogue/operation_4_1_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_4_2_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "A worker escaped the holding area. Escort them to the emergency rendezvous.",
+      "duration": 5.444444444444444,
+      "path": "/audio/dialogue/operation_4_2_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_4_2_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The worker is safe. Their statement identifies a container that never appeared on the manifest.",
+      "duration": 6.555555555555555,
+      "path": "/audio/dialogue/operation_4_2_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_4_2_escort",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The area is clear. Stay beside the witness and walk them to the evacuation marker.",
+      "duration": 6.555555555555555,
+      "path": "/audio/dialogue/operation_4_2_escort.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_4_3_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The cargo was moved under a false manifest. Follow its tracking signal to the next transfer.",
+      "duration": 6.925925925925926,
+      "path": "/audio/dialogue/operation_4_3_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_4_3_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The tracking trail points to an experimental biological shipment. Something is wrong.",
+      "duration": 5.444444444444444,
+      "path": "/audio/dialogue/operation_4_3_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_4_4_handoff",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The target is confirmed. Proceed to the main encounter.",
+      "duration": 5,
+      "path": "/audio/dialogue/operation_4_4_handoff.mp3",
+      "recorded": false
+    },
+    {
+      "id": "chapter_bridge_5",
+      "speaker": "MJ WATSON",
+      "role": "INVESTIGATIVE LINK",
+      "portrait": "maya",
+      "text": "The symbiote is only part of the plan. A gamma-control signal is originating nearby.",
+      "duration": 6,
+      "path": "/audio/dialogue/chapter_bridge_5.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_5_0_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "Compare two corrupted transmissions to trace the source of the symbiote outbreak.",
+      "duration": 5.444444444444444,
+      "path": "/audio/dialogue/operation_5_0_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_5_0_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The transmissions share a biological interference pattern. The outbreak is connected to the cargo.",
+      "duration": 6.185185185185185,
+      "path": "/audio/dialogue/operation_5_0_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_5_1_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The infected squads are spreading through the area. Contain them before they reach civilians.",
+      "duration": 6.185185185185185,
+      "path": "/audio/dialogue/operation_5_1_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_5_1_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The infected squads are contained. There is still a distress call nearby.",
+      "duration": 5.444444444444444,
+      "path": "/audio/dialogue/operation_5_1_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_5_2_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "One survivor is stranded near the corrupted zone. Bring them to safety.",
+      "duration": 5.444444444444444,
+      "path": "/audio/dialogue/operation_5_2_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_5_2_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The survivor is safe. They heard Eddie's voice on the corrupted broadcast.",
+      "duration": 5.444444444444444,
+      "path": "/audio/dialogue/operation_5_2_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_5_2_escort",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The area is clear. Stay beside the witness and walk them to the evacuation marker.",
+      "duration": 6.555555555555555,
+      "path": "/audio/dialogue/operation_5_2_escort.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_5_3_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "Compare the symbiote residue and the final transmission to locate Eddie.",
+      "duration": 5.0740740740740735,
+      "path": "/audio/dialogue/operation_5_3_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_5_3_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The residue and transmission match. Eddie is close, and the symbiote knows we are coming.",
+      "duration": 6.555555555555555,
+      "path": "/audio/dialogue/operation_5_3_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_5_4_handoff",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The target is confirmed. Proceed to the main encounter.",
+      "duration": 5,
+      "path": "/audio/dialogue/operation_5_4_handoff.mp3",
+      "recorded": false
+    },
+    {
+      "id": "chapter_bridge_6",
+      "speaker": "MJ WATSON",
+      "role": "INVESTIGATIVE LINK",
+      "portrait": "maya",
+      "text": "The control network is collapsing. Finish the fight and secure the city.",
+      "duration": 6,
+      "path": "/audio/dialogue/chapter_bridge_6.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_6_0_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "Scan two gamma-control signatures to find the source of Banner’s distress.",
+      "duration": 5.0740740740740735,
+      "path": "/audio/dialogue/operation_6_0_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_6_0_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "Both readings point to artificial gamma control. Someone is directing Banner's rampage.",
+      "duration": 5.444444444444444,
+      "path": "/audio/dialogue/operation_6_0_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_6_1_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "Doom’s advance guard is protecting the control network. Break through their defenses.",
+      "duration": 5.444444444444444,
+      "path": "/audio/dialogue/operation_6_1_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_6_1_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "Doom's guard is down. Stark can establish a connection to Veronica.",
+      "duration": 5.0740740740740735,
+      "path": "/audio/dialogue/operation_6_1_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_6_2_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "Establish the Veronica uplink by linking three relays before the gamma signal overwhelms them.",
+      "duration": 6.185185185185185,
+      "path": "/audio/dialogue/operation_6_2_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_6_2_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The uplink is stable. Hulkbuster is ready, but the civilians need to clear the area.",
+      "duration": 6.555555555555555,
+      "path": "/audio/dialogue/operation_6_2_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_6_3_brief",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The gamma surge is growing. Get the last stranded civilian clear of the battle zone.",
+      "duration": 6.555555555555555,
+      "path": "/audio/dialogue/operation_6_3_brief.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_6_3_complete",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "Emergency crews have the last civilian. The battle zone is clear. Bring Banner home.",
+      "duration": 6.185185185185185,
+      "path": "/audio/dialogue/operation_6_3_complete.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_6_3_escort",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The area is clear. Stay beside the witness and walk them to the evacuation marker.",
+      "duration": 6.555555555555555,
+      "path": "/audio/dialogue/operation_6_3_escort.mp3",
+      "recorded": false
+    },
+    {
+      "id": "operation_6_4_handoff",
+      "speaker": "MJ WATSON",
+      "role": "FIELD SUPPORT",
+      "portrait": "maya",
+      "text": "The target is confirmed. Proceed to the main encounter.",
+      "duration": 5,
+      "path": "/audio/dialogue/operation_6_4_handoff.mp3",
+      "recorded": false
+    },
+    {
+      "id": "intro_vulture",
+      "speaker": "VULTURE",
+      "role": "ADRIAN TOOMES",
+      "portrait": "vulture",
+      "text": "“Look up, little spider! Manhattan’s skyline belongs to the Vulture now!”",
+      "duration": 5.0740740740740735,
+      "path": "/audio/dialogue/intro_vulture.mp3",
+      "recorded": false
+    },
+    {
+      "id": "boss_phase_vulture_2",
+      "speaker": "MJ WATSON",
+      "role": "FIELD INTELLIGENCE",
+      "portrait": "maya",
+      "text": "His wing rig is losing stability. Catch him when he drops.",
+      "duration": 6,
+      "path": "/audio/dialogue/boss_phase_vulture_2.mp3",
+      "recorded": false
+    },
+    {
+      "id": "intro_rhino",
+      "speaker": "RHINO",
+      "role": "ALEKSEI SYTSEVICH",
+      "portrait": "rhino",
+      "text": "“You put Aleksei in The Raft! Now I crush Spider-Man and this whole park into dust!”",
+      "duration": 6.925925925925926,
+      "path": "/audio/dialogue/intro_rhino.mp3",
+      "recorded": false
+    },
+    {
+      "id": "boss_phase_rhino_2",
+      "speaker": "MJ WATSON",
+      "role": "FIELD INTELLIGENCE",
+      "portrait": "maya",
+      "text": "His armor cannot take another impact. Use the buildings against him.",
+      "duration": 6,
+      "path": "/audio/dialogue/boss_phase_rhino_2.mp3",
+      "recorded": false
+    },
+    {
+      "id": "intro_venom",
+      "speaker": "VENOM",
+      "role": "EDDIE BROCK",
+      "portrait": "venom",
+      "text": "“WE ARE VENOM! No more running, Parker—tonight Harbor Plaza becomes your grave!”",
+      "duration": 5.444444444444444,
+      "path": "/audio/dialogue/intro_venom.mp3",
+      "recorded": false
+    },
+    {
+      "id": "boss_phase_venom_2",
+      "speaker": "MJ WATSON",
+      "role": "FIELD INTELLIGENCE",
+      "portrait": "maya",
+      "text": "The symbiote is calling for help. Clear the swarm and disrupt its guard.",
+      "duration": 6,
+      "path": "/audio/dialogue/boss_phase_venom_2.mp3",
+      "recorded": false
+    },
+    {
+      "id": "boss_phase_venom_3",
+      "speaker": "MJ WATSON",
+      "role": "FIELD INTELLIGENCE",
+      "portrait": "maya",
+      "text": "The bond is weakening. Use the opening after the lunge.",
+      "duration": 6,
+      "path": "/audio/dialogue/boss_phase_venom_3.mp3",
+      "recorded": false
+    },
+    {
+      "id": "intro_hulk",
+      "speaker": "HULK",
+      "role": "BRUCE BANNER",
+      "portrait": "hulk",
+      "text": "“HULK SMASH!”",
+      "duration": 3.2,
+      "path": "/audio/dialogue/intro_hulk.mp3",
+      "recorded": false
+    },
+    {
+      "id": "boss_phase_hulk_2",
+      "speaker": "VERONICA",
+      "role": "STARK FIELD SUPPORT",
+      "portrait": "hulkbuster",
+      "text": "Gamma readings are climbing. Rise above the shockwave, then counter.",
+      "duration": 6,
+      "path": "/audio/dialogue/boss_phase_hulk_2.mp3",
+      "recorded": false
+    },
+    {
+      "id": "intro_doom",
+      "speaker": "DR. DOOM",
+      "role": "VICTOR VON DOOM",
+      "portrait": "doom",
+      "text": "“Kneel, insects! Your towers of glass mean nothing before science and sorcery perfected—Manhattan belongs to DOOM!”",
+      "duration": 6.925925925925926,
+      "path": "/audio/dialogue/intro_doom.mp3",
+      "recorded": false
+    },
+    {
+      "id": "boss_phase_doom_2",
+      "speaker": "MJ WATSON",
+      "role": "FIELD INTELLIGENCE",
+      "portrait": "maya",
+      "text": "Doom has deployed reinforcements. Break the shield and clear the bots.",
+      "duration": 6,
+      "path": "/audio/dialogue/boss_phase_doom_2.mp3",
+      "recorded": false
+    },
+    {
+      "id": "boss_phase_doom_3",
+      "speaker": "MJ WATSON",
+      "role": "FIELD INTELLIGENCE",
+      "portrait": "maya",
+      "text": "The reactor is overloaded. Survive the barrage and strike when exposed.",
+      "duration": 6,
+      "path": "/audio/dialogue/boss_phase_doom_3.mp3",
+      "recorded": false
+    }
+  ]
+}
