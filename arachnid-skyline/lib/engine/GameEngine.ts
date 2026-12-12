@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import type {
   CombatEvent,
@@ -90,7 +89,6 @@ interface WeatherPreset {
   rimColor: number;
   rimIntensity: number;
   exposure: number;
-  bloomStrength: number;
 }
 
 const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
@@ -108,9 +106,8 @@ const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
     sunColor: 0xffe0b2,
     sunIntensity: 2.15,
     rimColor: 0x93c5fd,
-    rimIntensity: 0.55,
-    exposure: 1.12,
-    bloomStrength: 0.34,
+    rimIntensity: 0.22,
+    exposure: 0.92,
   },
   night: {
     bg: 0x0b1224,
@@ -126,9 +123,8 @@ const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
     sunColor: 0x93c5fd,
     sunIntensity: 1.15,
     rimColor: 0xf43f5e,
-    rimIntensity: 0.68,
-    exposure: 1.18,
-    bloomStrength: 0.55,
+    rimIntensity: 0.22,
+    exposure: 0.92,
   },
   rain: {
     bg: 0x1b2434,
@@ -144,9 +140,8 @@ const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
     sunColor: 0xcbd5e1,
     sunIntensity: 1.25,
     rimColor: 0x38bdf8,
-    rimIntensity: 0.72,
-    exposure: 1.15,
-    bloomStrength: 0.48,
+    rimIntensity: 0.22,
+    exposure: 0.92,
   },
 };
 
@@ -156,7 +151,6 @@ export class GameEngine {
   private isSoftwareGl: boolean;
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
-  private bloomPass: UnrealBloomPass | null = null;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private hemiLight: THREE.HemisphereLight;
@@ -240,7 +234,7 @@ export class GameEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 0.92;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -298,16 +292,13 @@ export class GameEngine {
     this.rimLight.position.set(-90, 70, -110);
     this.scene.add(this.rimLight);
 
-    // --- Cinematic Unreal Bloom Post-Processing Pipeline (Hardware GPU only) ---
+    // --- Neutral color output pipeline (Hardware GPU only) ---
     if (!this.isSoftwareGl) {
       const composer = new EffectComposer(this.renderer);
       composer.setSize(w, h);
       composer.addPass(new RenderPass(this.scene, this.camera));
-      const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.34, 0.45, 0.84);
-      composer.addPass(bloom);
       composer.addPass(new OutputPass());
       this.composer = composer;
-      this.bloomPass = bloom;
     }
 
     // --- Build Midtown Harbor District, Hero, Enemies, Dual Bosses & VFX ---
@@ -383,8 +374,8 @@ export class GameEngine {
           vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.32, h));
           col = mix(col, topColor, smoothstep(0.28, 0.85, h));
           float sunDot = max(dot(dir, sunDir), 0.0);
-          col += vec3(1.0, 0.86, 0.62) * pow(sunDot, 48.0) * 0.72;
-          col += vec3(1.0, 0.74, 0.48) * pow(sunDot, 6.0) * 0.16;
+          col += vec3(1.0, 0.86, 0.62) * pow(sunDot, 96.0) * 0.12;
+          col += vec3(1.0, 0.74, 0.48) * pow(sunDot, 6.0) * 0.015;
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -412,9 +403,6 @@ export class GameEngine {
     this.rimLight.color.setHex(p.rimColor);
     this.rimLight.intensity = p.rimIntensity;
     this.renderer.toneMappingExposure = p.exposure;
-    if (this.bloomPass) {
-      this.bloomPass.strength = p.bloomStrength;
-    }
 
     this.cityScene.setWeatherMode(mode);
 
@@ -447,11 +435,13 @@ export class GameEngine {
   }
 
   public equipSuit(suitId: SuitId): void {
+    if (this.customModelObjectUrl) this.clearCustomHeroModel();
+    if (this.player.activeHero !== 'spiderman') this.setPlayableHero('spiderman', false);
     this.combatWorld.activeSuit = suitId;
     this.heroRig.setSuit(suitId);
     const meta = getSuitMeta(suitId);
     this.combatWorld.banner = {
-      title: `SUIT EQUIPPED · ${meta.name.toUpperCase()}`,
+      title: `SUIT SELECTED · ${meta.name.toUpperCase()}`,
       subtitle: `Suit Power [V]: ${meta.powerName}`,
       accent: 'cyan',
       timer: 3.0,

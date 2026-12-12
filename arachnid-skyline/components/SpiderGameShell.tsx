@@ -88,7 +88,8 @@ export default function SpiderGameShell() {
         suitParam === 'advanced_scarlet' ||
         suitParam === 'stealth_noir' ||
         suitParam === 'iron_arachnid' ||
-        suitParam === 'velocity_mk2'
+        suitParam === 'velocity_mk2' ||
+        suitParam === 'meshy_variant_3'
       ) {
         engine.equipSuit(suitParam);
       }

@@ -204,8 +204,8 @@ export default function PauseModal({
                 <div className="grid grid-cols-3 gap-2.5">
                   {(
                     [
-                      { id: 'sunset', label: 'Golden Sunset', Icon: Sun, desc: 'Warm Manhattan glow' },
-                      { id: 'night', label: 'Neon Night', Icon: Moon, desc: 'Lit towers & bloom' },
+                      { id: 'sunset', label: 'Golden Sunset', Icon: Sun, desc: 'Natural warm light' },
+                      { id: 'night', label: 'Night', Icon: Moon, desc: 'Soft city lighting' },
                       { id: 'rain', label: 'Storm Rain', Icon: CloudRain, desc: 'Wet asphalt & rain' },
                     ] as const
                   ).map(({ id, label, Icon, desc }) => {
@@ -394,7 +394,7 @@ export default function PauseModal({
               <div>
                 <div className="flex items-center justify-between mb-2.5">
                   <span className="text-xs font-semibold uppercase tracking-wider text-sky-300">
-                    Arachnid Suit Wardrobe (Instant Swap + Unique Suit Power [V])
+                    Supplied Spider-Man Suits · select any suit
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -412,7 +412,7 @@ export default function PauseModal({
                         <div className="flex items-start gap-3">
                           <div
                             className="w-11 h-11 shrink-0 border border-slate-600"
-                            style={{ background: suit.swatchCss }}
+                            style={{ background: suit.swatchCss, backgroundImage: `url(/models/suits/${({advanced_scarlet:'advanced_suit_d_original.png',iron_arachnid:'iron_spider_d_original.png',stealth_noir:'supplied/original_1_d.png',velocity_mk2:'supplied/original_2_d.png',meshy_variant_3:'supplied/original_3_d.png'})[suit.id]})`, backgroundSize: 'cover' }}
                           />
                           <div className="min-w-0">
                             <div className="font-display text-lg font-extrabold uppercase tracking-wider text-white leading-tight">
@@ -441,7 +441,7 @@ export default function PauseModal({
                               : 'bg-slate-800 hover:bg-[#dc2626] text-white'
                           }`}
                         >
-                          {equipped ? 'Equipped' : 'Equip Suit'}
+                          {equipped ? 'Selected · see asset status' : 'Equip Suit'}
                         </button>
                       </div>
                     );
@@ -561,7 +561,7 @@ export default function PauseModal({
                 <div className="mt-3 text-xs font-mono-tabular text-slate-400">
                   Active 3D Mesh:{' '}
                   <span className="text-white font-bold">
-                    {hud?.customModelName ?? 'Built-In Sculpted Scarlet Weaver (32+ Parts + Iron Arms)'}
+                    {hud?.customModelName ?? 'Loading supplied Spider-Man model'}
                   </span>
                 </div>
 

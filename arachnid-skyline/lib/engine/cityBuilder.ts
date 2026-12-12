@@ -871,10 +871,10 @@ export function buildCityScene(
     for (const bm of realNycBundle.buildingMaterials) {
       if (isNight) {
         bm.emissive.setHex(0x1e293b);
-        bm.emissiveIntensity = 0.25;
+        bm.emissiveIntensity = 0.12;
       } else if (isRain) {
         bm.emissive.setHex(0x0f172a);
-        bm.emissiveIntensity = 0.15;
+        bm.emissiveIntensity = 0.06;
       } else {
         bm.emissive.setHex(0x000000);
         bm.emissiveIntensity = 0;
@@ -888,15 +888,15 @@ export function buildCityScene(
     const isNight = mode === 'night';
     const isRain = mode === 'rain';
     // Glowing skyscraper interior windows pop brilliantly at Night & Storm Rain!
-    const winGlow = isNight ? 1.55 : isRain ? 1.05 : 0.22;
+    const winGlow = isNight ? 0.20 : isRain ? 0.10 : 0.03;
     glassMats.forEach((m) => (m.emissiveIntensity = winGlow));
-    artDecoMat.emissiveIntensity = isNight ? 1.25 : isRain ? 0.85 : 0.16;
-    brickMat.emissiveIntensity = isNight ? 1.15 : isRain ? 0.75 : 0.14;
-    spireMat.emissiveIntensity = isNight ? 1.65 : isRain ? 1.15 : 0.35;
-    skylineMat.emissiveIntensity = isNight ? 1.45 : isRain ? 0.95 : 0.25;
-    billboardMatA.emissiveIntensity = isNight ? 1.5 : isRain ? 1.25 : 0.85;
-    billboardMatB.emissiveIntensity = isNight ? 1.5 : isRain ? 1.25 : 0.85;
-    bulbMat.emissiveIntensity = isNight ? 3.0 : isRain ? 2.4 : 1.6;
+    artDecoMat.emissiveIntensity = isNight ? 0.2 : isRain ? 0.1 : 0.03;
+    brickMat.emissiveIntensity = isNight ? 0.2 : isRain ? 0.1 : 0.03;
+    spireMat.emissiveIntensity = isNight ? 0.2 : isRain ? 0.1 : 0.03;
+    skylineMat.emissiveIntensity = isNight ? 0.2 : isRain ? 0.1 : 0.03;
+    billboardMatA.emissiveIntensity = isNight ? 0.2 : isRain ? 0.1 : 0.03;
+    billboardMatB.emissiveIntensity = isNight ? 0.2 : isRain ? 0.1 : 0.03;
+    bulbMat.emissiveIntensity = isNight ? 0.2 : isRain ? 0.1 : 0.03;
     // Wet glossy reflective asphalt during Storm Rain!
     const roadRough = isRain ? 0.14 : isNight ? 0.42 : 0.68;
     const roadMetal = isRain ? 0.48 : isNight ? 0.18 : 0.08;

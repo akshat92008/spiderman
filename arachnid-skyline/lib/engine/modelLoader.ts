@@ -3,6 +3,7 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { reportAsset } from './assetStatus';
+import { skinSuppliedSuit } from './suitSkinning';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { SuitId } from '../game/types';
@@ -730,13 +731,31 @@ const SUIT_FBX_SPECS: Partial<
     roughness: 0.24,
   },
   stealth_noir: {
-    fbx: '/models/suits/symbiote_suit.fbx',
-    d: '/models/suits/symbiote_suit_d_original.png',
-    n: '/models/suits/symbiote_suit_n_original.png',
-    m: '/models/suits/symbiote_suit_m_original.png',
-    r: '/models/suits/symbiote_suit_r_original.png',
-    metalness: 0.36,
-    roughness: 0.22,
+    fbx: '/models/suits/supplied/original_1.fbx',
+    d: '/models/suits/supplied/original_1_d.png',
+    n: '/models/suits/supplied/original_1_n.png',
+    m: '/models/suits/supplied/original_1_m.png',
+    r: '/models/suits/supplied/original_1_r.png',
+    metalness: 0.22,
+    roughness: 0.65,
+  },
+  velocity_mk2: {
+    fbx: '/models/suits/supplied/original_2.fbx',
+    d: '/models/suits/supplied/original_2_d.png',
+    n: '/models/suits/supplied/original_2_n.png',
+    m: '/models/suits/supplied/original_2_m.png',
+    r: '/models/suits/supplied/original_2_r.png',
+    metalness: 0.22,
+    roughness: 0.65,
+  },
+  meshy_variant_3: {
+    fbx: '/models/suits/supplied/original_3.fbx',
+    d: '/models/suits/supplied/original_3_d.png',
+    n: '/models/suits/supplied/original_3_n.png',
+    m: '/models/suits/supplied/original_3_m.png',
+    r: '/models/suits/supplied/original_3_r.png',
+    metalness: 0.22,
+    roughness: 0.65,
   },
 };
 
@@ -781,16 +800,32 @@ export async function loadSpiderManSuitModel(
         normalMap: mapN,
         metalnessMap: mapM,
         roughnessMap: mapR,
-        metalness: spec.metalness,
-        roughness: spec.roughness,
+        metalness: Math.min(spec.metalness, 0.55),
+        roughness: Math.max(spec.roughness, 0.52),
+        emissive: 0x000000,
+        emissiveIntensity: 0,
+        envMapIntensity: 0.65,
       });
       obj.material = mat;
       materials.push(mat);
     }
   });
 
-  const model = normalizeCharacterModel(fbx, 1.84, Math.PI);
-  model.name = 'Supplied Meshy Mixamo suit: ' + suitId;
+  let model = normalizeCharacterModel(fbx, 1.84, Math.PI);
+  let skinned = false;
+  model.traverse(o => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned = true; });
+  if (!skinned) {
+    const donor = normalizeCharacterModel(await loadFbxAsync('/models/suits/advanced_suit.fbx'), 1.84, Math.PI);
+    model = skinSuppliedSuit(model, donor);
+    model.traverse(o => {
+      if (!(o as THREE.Bone).isBone) return;
+      const name = o.name.toLowerCase();
+      if (!leftHandBone && name.includes('lefthand')) leftHandBone = o;
+      if (!rightHandBone && name.includes('righthand')) rightHandBone = o;
+      if (!spineBone && /spine[12]/.test(name)) spineBone = o;
+    });
+  }
+  model.name = 'Supplied Meshy Mixamo suit: ' + suitId + (skinned ? ' · native rig' : ' · transferred rig');
   return { suitId, model, materials, leftHandBone, rightHandBone, spineBone };
 }
 

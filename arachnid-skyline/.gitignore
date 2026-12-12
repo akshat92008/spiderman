@@ -7,3 +7,5 @@ coverage/
 !.env.example
 
 /public/models/city/expansion/
+
+/public/models/suits/supplied/

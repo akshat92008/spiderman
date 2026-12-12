@@ -1,3 +1,4 @@
+import './prepare-spider-suits.mjs';
 import './prepare-city-expansion.mjs';
 import { mkdir, copyFile, readFile, writeFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';

@@ -53,6 +53,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   const spiderActions: Record<string, THREE.AnimationAction> = {};
   let currentClipKey = '';
   let activeSuitId: SuitId = 'iron_arachnid';
+  let displayedSuitId: SuitId | null = null;
   let disposed = false;
 
   // Real Mixamo-rigged 3D Spider-Man suit FBXs (Advanced Suit, Iron Spider, Symbiote Black Suit)
@@ -507,13 +508,15 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
 
   const getActiveSuitRig = (): LoadedSuitRig | null => {
     if (activeHeroId !== 'spiderman' || customModelGroup) return null;
-    return suitRigs[activeSuitId] ?? null;
+    return displayedSuitId ? suitRigs[displayedSuitId] ?? null : null;
   };
 
   const syncActiveHeroVisibility = () => {
     const isSpider = activeHeroId === 'spiderman';
     const isHulk = activeHeroId === 'hulk';
     const isBuster = activeHeroId === 'hulkbuster';
+    const requested = suitRigs[activeSuitId];
+    if (requested?.actions.stand) displayedSuitId = activeSuitId;
     const activeSuitRig = getActiveSuitRig();
 
     if (customModelGroup) {
@@ -522,11 +525,11 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     for (const key of Object.keys(suitRigs) as SuitId[]) {
       const rig = suitRigs[key];
       if (rig) {
-        rig.bundle.model.visible = isSpider && !customModelGroup && key === activeSuitId;
+        rig.bundle.model.visible = isSpider && !customModelGroup && key === displayedSuitId;
       }
     }
     if (spiderAsset) {
-      spiderAsset.model.visible = isSpider && !customModelGroup && !activeSuitRig;
+      spiderAsset.model.visible = false;
     }
     if (hulkAsset) {
       hulkAsset.model.visible = isHulk;
@@ -541,19 +544,25 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       (isBuster && Boolean(hulkbusterAsset));
     // Never represent the player as the block-shaped procedural rig while a real Spider-Man asset loads.
     proceduralRoot.visible = !hasLoadedActiveMesh && !isSpider;
-    if (isSpider && activeSuitRig) reportAsset('hero', 'ready', activeSuitRig.bundle.model.name + ' · ' + meshCount(activeSuitRig.bundle.model) + ' meshes');
-    ironArmsGroup.visible = isSpider && getSuitMeta(activeSuitId).hasIronArms;
+    if (isSpider && activeSuitRig && displayedSuitId === activeSuitId) {
+      reportAsset('hero', 'ready', activeSuitRig.bundle.model.name + ' · ' + meshCount(activeSuitRig.bundle.model) + ' meshes · ' + Object.keys(activeSuitRig.actions).length + ' clips');
+    }
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-visible-suit', isSpider && !customModelGroup ? displayedSuitId ?? '' : '');
+      document.documentElement.setAttribute('data-suit-clips', String(Object.keys(activeSuitRig?.actions ?? {}).length));
+    }
+    ironArmsGroup.visible = false;
     hulkbusterFxGroup.visible = isBuster;
   };
 
   const ensureSuitModelLoaded = (suitId: SuitId) => {
     if (suitRigs[suitId] || suitLoading[suitId]) return;
-    if (suitId !== 'advanced_scarlet' && suitId !== 'iron_arachnid' && suitId !== 'stealth_noir') return;
     suitLoading[suitId] = true;
     if (suitId === activeSuitId) reportAsset('hero', 'loading', 'Meshy suit: ' + suitId);
     loadSpiderManSuitModel(suitId, castShadows)
       .then((bundle) => {
         if (disposed || !bundle) return;
+        suitLoading[suitId] = false;
         const mixer = new THREE.AnimationMixer(bundle.model);
         const actions: Record<string, THREE.AnimationAction> = {};
         if (spiderAsset) {
@@ -622,9 +631,10 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     secondarySuitMat.metalness = Math.max(0.15, meta.metalness * 0.7);
     trimArmorMat.color.setHex(meta.trimHex);
     eyeLensMat.emissive.setHex(meta.emissiveHex);
-    eyeLensMat.emissiveIntensity = meta.emissiveIntensity;
+    eyeLensMat.emissiveIntensity = 0;
     applySuitToSpiderMesh(suitId);
-    if (suitId === 'velocity_mk2') reportAsset('hero', 'ready', 'Velocity: recolored original rig (not a separate Meshy model)');
+    if (customModelGroup) { bodyPivot.remove(customModelGroup); customModelGroup = null; customMixer = null; customModelName = null; }
+    if (!suitRigs[suitId]?.actions.stand) reportAsset('hero', 'loading', 'Loading supplied suit: ' + suitId);
     ensureSuitModelLoaded(suitId);
     syncActiveHeroVisibility();
   };
@@ -642,6 +652,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         if (mapped) rig.actions[name] = rig.mixer.clipAction(mapped);
       }
     }
+    syncActiveHeroVisibility();
   })
     .then((bundle) => {
       if (disposed) return;
@@ -680,12 +691,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     }
     customMixer = null;
     customModelName = null;
-    if (spiderAsset) {
-      spiderAsset.model.visible = true;
-      proceduralRoot.visible = false;
-    } else {
-      proceduralRoot.visible = activeHeroId !== 'spiderman';
-    }
+    syncActiveHeroVisibility();
   };
 
   const loadCustomModel = async (url: string, name: string): Promise<void> => {
@@ -853,15 +859,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       0.65
     );
 
-    // Hit flash or Suit Power overdrive glow
-    if (player.hitFlashTimer > 0) {
-      primarySuitMat.emissive.setRGB(0.65, 0.2, 0.2);
-    } else if (suitPowerActive) {
-      const pulse = 0.28 + Math.sin(elapsed * 12) * 0.14;
-      primarySuitMat.emissive.setRGB(pulse * 0.3, pulse * 0.75, pulse);
-    } else {
-      primarySuitMat.emissive.setRGB(0, 0, 0);
-    }
+    primarySuitMat.emissive.setRGB(0, 0, 0);
+    primarySuitMat.emissiveIntensity = 0;
 
     // Animate Iron-Arachnid back pincers smoothly when equipped
     if (ironArmsGroup.visible) {
@@ -1328,17 +1327,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         activeSuitRig.mixer.update(dt);
 
         for (const m of activeSuitRig.bundle.materials) {
-          if (player.hitFlashTimer > 0) {
-            m.emissive.setRGB(0.85, 0.25, 0.25);
-            m.emissiveIntensity = 1.0;
-          } else if (suitPowerActive) {
-            const pulse = 0.3 + Math.sin(elapsed * 12) * 0.14;
-            m.emissive.setRGB(pulse * 0.3, pulse * 0.75, pulse);
-            m.emissiveIntensity = 0.8;
-          } else {
-            m.emissive.setRGB(0, 0, 0);
-            m.emissiveIntensity = 0;
-          }
+          m.emissive.setRGB(0, 0, 0);
+          m.emissiveIntensity = 0;
         }
       } else if (spiderMixer && spiderAsset) {
         const chosenKey = spiderActions[target.key] ? target.key : 'stand';
@@ -1453,10 +1443,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         ? 'The Hulk (Marvel Rivals 3D · 11 Anims)'
         : activeHeroId === 'hulkbuster'
         ? 'Hulkbuster Mark 44 (Veronica PBR 3D)'
-        : suitRigs[activeSuitId]
-        ? `Spider-Man ${getSuitMeta(activeSuitId).name} (3D FBX + 17 Clips)`
-        : spiderAsset
-        ? 'Spider-Man Stark Enhanced (FBX + 17 Combat Clips)'
+        : displayedSuitId
+        ? `Spider-Man ${getSuitMeta(displayedSuitId).name} (supplied FBX)`
         : null),
     update,
     getWristWorldPosition,
