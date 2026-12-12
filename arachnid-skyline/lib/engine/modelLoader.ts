@@ -579,8 +579,8 @@ async function supplementHulkMotions(target:THREE.Object3D,clips:Record<string,T
    }catch(e){console.warn('Supplemental Hulk motions unavailable',e);}return out;
  })());
  const spec={jump:'Jump_Start_C',fall:'Jump_Falling_C',land:'Jump_Land_C',slam:'101291_Jump_Attack_Land',grab:'101197_PickUp_End',throw:'101199_Throw_End',clap:'101221_GammaLightning',heavy:'Smashing'};
- for(const [key,name] of Object.entries(spec)){const clip=donors.get(name)?.(target);if(clip){clip.name=key;clips[key]=clip;}}
- await addPolishClips(target,clips,{jump:'jump',land:'land'});
+ for(const [key,name] of Object.entries(spec)){const clip=donors.get(name)?.(target,true);if(clip){clip.name=key;clips[key]=clip;}}
+ await addPolishClips(target,clips,{jump:'jump',land:'land'},true);
  if(typeof document!=='undefined')document.documentElement.dataset.hulkSupplementalClips=Object.keys(spec).filter(k=>clips[k]).join(',');
 }
 export async function loadHulkHeroModel(castShadows: boolean): Promise<BossModelBundle> {
@@ -588,7 +588,7 @@ export async function loadHulkHeroModel(castShadows: boolean): Promise<BossModel
     const response=await fetch(BRAND_NEW_DAY_DIR+'manifest.json',{signal:AbortSignal.timeout(5000),cache:'no-store'});
     if(response.ok&&(await response.json()).installed===true){
       const scene=parseBrandNewDay(await modelBytes(BRAND_NEW_DAY_DIR+'hulk.fbx','fbx'));
-      const clips=nativeHeavyClips(scene.animations);
+      const clips=nativeHeavyClips(scene.animations,scene);
       if(!meshCount(scene)||!resolveHeavyClip(Object.keys(clips),'idle')||!resolveHeavyClip(Object.keys(clips),'punch'))throw Error('Missing native Hulk renderable mesh or core clips');
       const materials=standardizeHeavyMaterials(scene,castShadows);
       await supplementHulkMotions(scene,clips);
