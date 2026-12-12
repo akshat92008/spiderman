@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { safeCameraPosition,attackClipProgress,gameplayFov } from './presentation';
 import assert from 'node:assert/strict';
 import { generateCityLayout, raycastCity } from './cityData';
 import {
@@ -248,3 +249,44 @@ test('Hulkbuster jet-flight ascends and hovers cleanly in 3D airspace', () => {
   assert.ok(player.position.z < 30, 'Hulkbuster should fly forward along Manhattan avenue');
 });
 
+
+
+test('phase 2: aerial steering cannot create unlimited speed',()=>{
+  const city=generateCityLayout();city.buildings=[];city.worldHalfSize=10000;
+  const player=createInitialPlayerState({x:0,y:200,z:0},0);
+  player.grounded=false;player.velocity={x:0,y:0,z:-30};
+  for(let i=0;i<60;i++)stepPlayerPhysics(player,makeInput({moveZ:1}),city,1/60,[]);
+  assert.ok(Math.hypot(player.velocity.x,player.velocity.z)<=30.01);
+});
+
+test('phase 2: a zip crossing a solid facade aborts without granting point launch',()=>{
+  const city=generateCityLayout();
+  city.buildings=[{...city.buildings[0],footprint:undefined,minX:-4,maxX:4,minZ:-5,maxZ:-4,minY:0,maxY:30,x:0,z:-4.5,width:8,depth:1,height:30}];
+  const player=createInitialPlayerState({x:0,y:2,z:0},0);
+  player.grounded=false;player.webZip.active=true;
+  player.webZip.startPos={...player.position};player.webZip.target={x:0,y:2,z:-20};player.webZip.duration=.25;
+  for(let i=0;i<20&&player.webZip.active;i++)stepPlayerPhysics(player,makeInput(),city,1/60,[]);
+  assert.equal(player.webZip.active,false);
+  assert.equal(player.webZip.isPointLaunchReady,false);
+  assert.ok(player.position.z>-4,'Zip must stop before the obstruction');
+});
+
+
+test('phase 2: a smoothed camera boom cannot cross a facade',()=>{
+  const city=generateCityLayout();
+  city.buildings=[{...city.buildings[0],footprint:undefined,minX:-2,maxX:2,minY:0,maxY:10,minZ:3,maxZ:4,x:0,z:3.5,width:4,depth:1,height:10}];
+  const safe=safeCameraPosition({x:0,y:2,z:0},{x:0,y:2,z:10},city);
+  assert.ok(safe.z<3&&safe.z>0);
+  assert.equal(safe.y,2);
+});
+
+test('phase 2: impact animations use simulation time and wait for delayed contact',()=>{
+  const p=createInitialPlayerState({x:0,y:0,z:0},0);
+  p.attackState={active:true,type:'web_strike',timer:.3,duration:.4,hitApplied:false,comboStep:1,comboResetTimer:1,targetId:'target'};
+  assert.equal(attackClipProgress(p.attackState),.36);
+  p.attackState.hitApplied=true;
+  assert.ok(Math.abs(attackClipProgress(p.attackState)-.75)<.001);
+  p.attackState.timer=2;
+  assert.ok(attackClipProgress(p.attackState)<1);
+  assert.ok(gameplayFov(120,false,true)<gameplayFov(120,false,false));
+});

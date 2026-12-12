@@ -10,6 +10,7 @@ import type {
 } from '../game/types';
 import type { ProceduralTextureSet } from './textures';
 import { reportAsset } from './assetStatus';
+import { dampAngle, clamp } from '../game/math';
 import {
   loadBruteTemplate,
   loadDrDoomModel,
@@ -48,7 +49,7 @@ export interface EnemyMeshEntry {
 
 export interface ActorsVisualManager {
   root: THREE.Group;
-  syncEnemies: (enemies: EnemyState[], elapsed: number) => void;
+  syncEnemies: (enemies: EnemyState[], elapsed: number, simDt?: number) => void;
   syncBoss: (boss: BossState, elapsed: number, dt?: number) => void;
   isBossModelReady: (kind: BossKind) => boolean;
   syncCrates: (crates: ThrowCrate[], elapsed: number) => void;
@@ -734,8 +735,8 @@ export function createActorsVisualManager(
   const civGroups: THREE.Group[] = [];
 
   let lastEnemyFrame = 0;
-  const syncEnemies = (enemies: EnemyState[], elapsed: number) => {
-    const dt = Math.max(0, Math.min(0.1, elapsed - lastEnemyFrame));
+  const syncEnemies = (enemies: EnemyState[], elapsed: number, simDt?:number) => {
+    const dt = Math.max(0, Math.min(0.1,simDt??(elapsed-lastEnemyFrame)));
     lastEnemyFrame = elapsed;
     const aliveIds = new Set<string>();
 
@@ -756,23 +757,29 @@ export function createActorsVisualManager(
       }
       entry.group.visible = true;
       entry.group.position.set(e.position.x, e.position.y, e.position.z);
-      entry.group.rotation.y = e.yaw;
-      const moving = entry.lastPosition ? Math.hypot(e.position.x - entry.lastPosition.x, e.position.z - entry.lastPosition.z) / Math.max(dt, 0.001) : 0;
+      entry.group.rotation.y = entry.lastPosition?dampAngle(entry.group.rotation.y,e.yaw,18,dt):e.yaw;
+      const moving = entry.lastPosition && dt>.001 ? Math.hypot(e.position.x - entry.lastPosition.x, e.position.z - entry.lastPosition.z) / Math.max(dt, 0.001) : 0;
       if (!entry.lastPosition) entry.lastPosition = new THREE.Vector3();
       entry.lastPosition.set(e.position.x, e.position.y, e.position.z);
       const animated = Boolean(entry.mixer && entry.clips);
       if (entry.mixer && entry.clips) {
         const desired = e.aiState === 'ko' ? 'ko'
-          : (e.archetype === 'marksman' || e.archetype === 'enforcer' || e.archetype === 'brute') && (e.aiState === 'windup' || e.aiState === 'attack') ? 'aim'
+          : e.aiState==='webbed'||e.aiState==='stagger'||e.aiState==='launched'?'idle'
+          : e.aiState==='windup'||e.aiState==='attack'?'aim'
           : moving > 3 ? 'run' : moving > 0.5 ? (e.aiState === 'strafe' ? 'strafe' : 'walk') : 'idle';
-        const clip = entry.clips[desired] || entry.clips.idle;
-        if (clip && entry.currentClip !== clip.name) {
-          const previous = entry.currentClip && entry.clips[entry.currentClip];
-          if (previous) entry.mixer.clipAction(previous).fadeOut(0.15);
-          const next = entry.mixer.clipAction(clip).reset().fadeIn(0.15);
-          if (desired === 'ko') { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; }
-          next.play();
-          entry.currentClip = clip.name;
+        const key=entry.clips[desired]?desired:'idle';
+        const clip=entry.clips[key];
+        if(clip&&entry.currentClip!==key){
+          const previous=entry.currentClip&&entry.clips[entry.currentClip];
+          if(previous)entry.mixer.clipAction(previous).fadeOut(.10);
+          const next=entry.mixer.clipAction(clip).reset().fadeIn(.10);
+          next.setLoop(key==='ko'?THREE.LoopOnce:THREE.LoopRepeat,key==='ko'?1:Infinity);
+          next.clampWhenFinished=key==='ko';
+          next.play();entry.currentClip=key;
+        }
+        if(clip){
+          const action=entry.mixer.clipAction(clip);
+          action.setEffectiveTimeScale(key==='run'?clamp(moving/6,.65,1.6):key==='walk'?clamp(moving/2,.65,1.5):1);
         }
         entry.mixer.update(dt);
       }
@@ -813,7 +820,7 @@ export function createActorsVisualManager(
       }
 
       // Hit flash on both real 3D FBX materials & fallback
-      const flash = e.hitFlashTimer > 0 ? 0.9 : 0;
+      const flash = e.hitFlashTimer > 0 ? 0.38 : 0;
       entry.bodyMat.emissive.setRGB(flash, flash * 0.8, flash * 0.8);
       for (const mm of entry.modelMaterials) {
         mm.emissive.setRGB(flash, flash * 0.45, flash * 0.45);

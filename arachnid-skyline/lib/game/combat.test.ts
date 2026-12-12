@@ -18,6 +18,8 @@ import {
   createEnemy,
   jumpToStoryChapter,
   stepCombatAndAI,
+  createEnemy,
+  sweptHitTime,
 } from './combat';
 import type { CombatEvent, InputState } from './types';
 
@@ -534,6 +536,74 @@ test('Street population uses actual tile road coordinates, excludes bridges and 
  assert.equal(segs.length,3);assert.equal(segs[0].ax,256);assert.equal(segs[0].az,-256);assert.equal(segs[0].width,12);
  const p=streetPoint(segs[0],.5,3);assert.ok(p.x>256);assert.equal(p.z,-253);
  assert.ok(segs.every(s=>s.length<=80));
+});
+
+
+test('phase 2: swept collisions catch fast shots and miss parallel paths',()=>{
+  assert.equal(sweptHitTime({x:0,y:0,z:0},{x:10,y:0,z:0},{x:5,y:0,z:0},1),0.4);
+  assert.equal(sweptHitTime({x:0,y:2,z:0},{x:10,y:2,z:0},{x:5,y:0,z:0},1),null);
+  assert.equal(sweptHitTime({x:5,y:0,z:0},{x:5,y:0,z:0},{x:5,y:0,z:0},1),0);
+});
+
+test('phase 2: interrupted and distant enemies release attack tokens',()=>{
+  const city=generateCityLayout();city.buildings=[];
+  const world=createInitialCombatWorld(city,'campaign');
+  const player=createInitialPlayerState({x:0,y:0,z:0},0);
+  const blocked=createEnemy('blocked','brute',{x:0,y:0,z:1},'crime_heist');
+  blocked.aiState='webbed';blocked.webbedTimer=5;blocked.hasAttackToken=true;
+  const distant=createEnemy('distant','marksman',{x:1000,y:0,z:1000},'crime_heist');
+  distant.aiState='windup';distant.hasAttackToken=true;
+  const dead=createEnemy('dead','thug',{x:0,y:0,z:2},'crime_heist');
+  dead.hp=0;dead.aiState='launched';dead.hasAttackToken=true;
+  const attacker=createEnemy('attacker','thug',{x:0,y:0,z:-2},'crime_heist');
+  attacker.attackCooldown=0;
+  world.enemies=[blocked,distant,dead,attacker];
+  stepCombatAndAI(player,world,makeInput(),city,1/60,[]);
+  assert.equal(blocked.hasAttackToken,false);
+  assert.equal(distant.hasAttackToken,false);
+  assert.equal(dead.aiState,'ko');
+  assert.equal(attacker.hasAttackToken,true);
+});
+
+test('phase 2: a fast gadget hits the nearest enemy regardless of array order',()=>{
+  const city=generateCityLayout();city.buildings=[];
+  const world=createInitialCombatWorld(city,'campaign');
+  const player=createInitialPlayerState({x:0,y:0,z:0},0);
+  const near=createEnemy('near','thug',{x:0,y:0,z:-3},'crime_heist');
+  const far=createEnemy('far','thug',{x:0,y:0,z:-7},'crime_heist');
+  world.enemies=[far,near];
+  world.projectiles=[{id:'fast',fromEnemy:false,type:'drone_bolt',position:{x:0,y:1,z:0},velocity:{x:0,y:0,z:-600},radius:.2,damage:10,life:1}];
+  stepCombatAndAI(player,world,makeInput(),city,1/60,[]);
+  assert.equal(near.hp,near.maxHp-10);
+  assert.equal(far.hp,far.maxHp);
+  assert.equal(world.projectiles.length,0);
+});
+
+test('phase 2: lethal ground slam cannot resurrect a defeated enemy',()=>{
+  const city=generateCityLayout();city.buildings=[];
+  const world=createInitialCombatWorld(city,'campaign');
+  const player=createInitialPlayerState({x:0,y:0,z:0},0);
+  const enemy=createEnemy('slam','thug',{x:0,y:0,z:-1},'crime_heist');enemy.hp=1;
+  const survivor=createEnemy('survivor','thug',{x:0,y:0,z:-30},'crime_heist');
+  world.enemies=[enemy,survivor];
+  player.grounded=true;
+  player.attackState={active:true,type:'ground_slam',timer:0,duration:.52,hitApplied:false,comboStep:0,comboResetTimer:1,targetId:null};
+  stepCombatAndAI(player,world,makeInput(),city,1/60,[]);
+  assert.equal(enemy.hp,0);
+  assert.equal(enemy.aiState,'ko');
+  assert.equal(world.mission.enemiesDefeated,1);
+});
+
+test('phase 2: solid buildings block enemy fire',()=>{
+  const city=generateCityLayout();
+  city.buildings=[{...city.buildings[0],footprint:undefined,minX:-2,maxX:2,minZ:-3,maxZ:-2,minY:0,maxY:6,x:0,z:-2.5,width:4,depth:1,height:6}];
+  const world=createInitialCombatWorld(city,'campaign');
+  const player=createInitialPlayerState({x:0,y:0,z:0},0);
+  world.projectiles=[{id:'blocked',fromEnemy:true,type:'bullet',position:{x:0,y:1,z:-5},velocity:{x:0,y:0,z:400},radius:.2,damage:25,life:1}];
+  const hp=player.hp;
+  stepCombatAndAI(player,world,makeInput(),city,1/60,[]);
+  assert.equal(player.hp,hp);
+  assert.equal(world.projectiles.length,0);
 });
 
 

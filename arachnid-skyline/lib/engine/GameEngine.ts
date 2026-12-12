@@ -17,7 +17,8 @@ import type {
   Vec3,
   WeatherMode,
 } from '../game/types';
-import { generateCityLayout, raycastCity, type CityLayout } from '../game/cityData';
+import { generateCityLayout, type CityLayout } from '../game/cityData';
+import { safeCameraPosition, gameplayFov } from '../game/presentation';
 import {
   createInitialPlayerState,
   getTraversalLabel,
@@ -201,6 +202,7 @@ export class GameEngine {
   private mouseRightDown = false;
   private mouseLeftPressed = false;
   private mouseRightPressed = false;
+  private gamepadButtons = 0;
   private pointerLocked = false;
   private draggingLook = false;
   private lastMouseX = 0;
@@ -822,6 +824,7 @@ export class GameEngine {
     this.mouseLeftPressed = false;
     this.mouseRightPressed = false;
     this.draggingLook = false;
+    this.gamepadButtons = 0;
   }
 
   private bindEvents(): void {
@@ -1091,16 +1094,17 @@ export class GameEngine {
       if (Math.abs(pad.axes[2]) > 0.18) this.camYaw -= pad.axes[2] * 2.5 * dt;
       if (Math.abs(pad.axes[3]) > 0.18)
         this.camPitch = clamp(this.camPitch + pad.axes[3] * 1.8 * dt, -0.55, 1.0);
-      if (pad.buttons[7]?.pressed) swingHeld = true;
-      if (pad.buttons[0]?.pressed) jumpHeld = true;
-      if (pad.buttons[2]?.pressed) attackPressed = true;
-      if (pad.buttons[1]?.pressed) dodgePressed = true;
-      if (pad.buttons[3]?.pressed) webZipPressed = true;
-      if (pad.buttons[5]?.pressed) webAttackPressed = true;
-      if (pad.buttons[4]?.pressed) sprintHeld = true;
-      if (pad.buttons[6]?.pressed) diveHeld = true;
-      if (pad.buttons[10]?.pressed || pad.buttons[11]?.pressed) finisherPressed = true;
-    }
+      const pressed=(i:number)=>Boolean(pad.buttons[i]?.pressed);
+      const edge=(i:number)=>pressed(i)&&!(this.gamepadButtons&(1<<i));
+      swingHeld ||= pressed(7); swingPressed ||= edge(7);
+      jumpHeld ||= pressed(0); jumpPressed ||= edge(0);
+      attackHeld ||= pressed(2); attackPressed ||= edge(2);
+      dodgePressed ||= edge(1); webZipPressed ||= edge(3); webAttackPressed ||= edge(5);
+      sprintHeld ||= pressed(4); diveHeld ||= pressed(6);
+      finisherPressed ||= edge(10)||edge(11);
+      this.gamepadButtons=0;
+      for(let i=0;i<Math.min(16,pad.buttons.length);i++)if(pressed(i))this.gamepadButtons|=1<<i;
+    }else this.gamepadButtons=0;
 
     this.justPressedKeys.clear();
     this.mouseLeftPressed = false;
@@ -1323,6 +1327,7 @@ export class GameEngine {
       return;
     }
 
+    let visualDt=0;
     if (this.combatWorld.hitstopTimer > 0) {
       this.combatWorld.hitstopTimer = Math.max(0, this.combatWorld.hitstopTimer - dt);
     } else {
@@ -1333,6 +1338,7 @@ export class GameEngine {
         ? 0.45
         : 1.0;
       const simDt = dt * timeScale;
+      visualDt=simDt;
       const input = this.pollInput(dt);
 
       // Don't fire attacks/webs while hovering the Gadget Wheel
@@ -1408,7 +1414,7 @@ export class GameEngine {
     this.combatWorld.cameraTrauma = Math.max(0, this.combatWorld.cameraTrauma - dt * 1.8);
     this.vfx.stepParticles(dt);
 
-    this.syncVisuals(dt);
+    this.syncVisuals(visualDt);
     this.updateGameplayCamera(dt, speedMph);
 
     if (this.combatWorld.outcome !== 'none') {
@@ -1576,7 +1582,7 @@ export class GameEngine {
       this.elapsed
     );
 
-    this.actorsMgr.syncEnemies(this.combatWorld.enemies, this.elapsed);
+    this.actorsMgr.syncEnemies(this.combatWorld.enemies, this.elapsed, dt);
     this.actorsMgr.syncBoss(this.combatWorld.boss, this.elapsed, dt);
     this.actorsMgr.syncCrates(this.combatWorld.crates, this.elapsed);
     this.actorsMgr.syncDrones(this.combatWorld.drones, this.elapsed);
@@ -1627,9 +1633,10 @@ export class GameEngine {
   }
 
   private updateGameplayCamera(dt: number, speedMph: number): void {
-    const isBoss = this.combatWorld.boss.active && this.combatWorld.boss.action !== 'defeated';
+    const isBoss = this.combatWorld.boss.active && this.combatWorld.boss.action !== 'defeated' && horizDistVec3(this.player.position,this.combatWorld.boss.position)<45;
     const isSwinging = this.player.swing.active;
     const isDiving = this.player.diving;
+    const inCombat=isBoss||this.player.attackState.active||this.combatWorld.comboTimer>0;
 
     const isLargeHero = this.player.activeHero !== 'spiderman';
     let dist = isLargeHero ? 8.8 : 7.4;
@@ -1665,18 +1672,8 @@ export class GameEngine {
       z: cosY * cosP * dist,
     };
 
-    const rayDir = normalizeVec3(rawOffset);
-    const rayLen = Math.hypot(rawOffset.x, rawOffset.y, rawOffset.z);
-    const wallHit = raycastCity(anchor, rayDir, this.city.buildings, rayLen);
-    const safeDist = wallHit ? Math.max(this.city.groundHeightAt ? .25 : 2.1, wallHit.distance - 0.65) : rayLen;
-
-    this._desiredCamPos.set(
-      anchor.x + rayDir.x * safeDist,
-      Math.max(0.85, anchor.y + rayDir.y * safeDist),
-      anchor.z + rayDir.z * safeDist
-    );
-    const ground=this.city.groundHeightAt;
-    if(ground)this._desiredCamPos.y=Math.max(this._desiredCamPos.y,ground(this._desiredCamPos.x,this._desiredCamPos.z)+.85);
+    const target=safeCameraPosition(anchor,{x:anchor.x+rawOffset.x,y:anchor.y+rawOffset.y,z:anchor.z+rawOffset.z},this.city);
+    this._desiredCamPos.set(target.x,target.y,target.z);
 
     this._desiredLook.set(
       anchor.x - sinY * 3.5,
@@ -1690,24 +1687,21 @@ export class GameEngine {
       this._desiredLook.z += toBoss.z * 0.24;
     }
 
-    const posDamp = isSwinging ? 11.5 : 14.0;
-    this.camPos.x = damp(this.camPos.x, this._desiredCamPos.x, posDamp, dt);
-    this.camPos.y = damp(this.camPos.y, this._desiredCamPos.y, posDamp, dt);
-    this.camPos.z = damp(this.camPos.z, this._desiredCamPos.z, posDamp, dt);
-    if(ground){
-      this.camPos.y=Math.max(this.camPos.y,ground(this.camPos.x,this.camPos.z)+.85);
-      const delta={x:this.camPos.x-anchor.x,y:this.camPos.y-anchor.y,z:this.camPos.z-anchor.z};
-      const length=Math.hypot(delta.x,delta.y,delta.z);
-      if(length>.01){const dir=normalizeVec3(delta),hit=raycastCity(anchor,dir,this.city.buildings,length);
-        if(hit){const d=Math.max(.25,hit.distance-.45);this.camPos.set(anchor.x+dir.x*d,anchor.y+dir.y*d,anchor.z+dir.z*d);this.camPos.y=Math.max(this.camPos.y,ground(this.camPos.x,this.camPos.z)+.85);}
-      }
-    }
+    const distanceNow=Math.hypot(this.camPos.x-anchor.x,this.camPos.y-anchor.y,this.camPos.z-anchor.z);
+    const distanceTarget=Math.hypot(target.x-anchor.x,target.y-anchor.y,target.z-anchor.z);
+    // Retract rapidly at obstacles and extend slowly to avoid popping.
+    const posDamp=distanceTarget<distanceNow-.6?22:isSwinging?10:12;
+    this.camPos.x=damp(this.camPos.x,target.x,posDamp,dt);
+    this.camPos.y=damp(this.camPos.y,target.y,posDamp,dt);
+    this.camPos.z=damp(this.camPos.z,target.z,posDamp,dt);
+    const safe=safeCameraPosition(anchor,this.camPos,this.city);
+    this.camPos.set(safe.x,safe.y,safe.z);
 
     this.camLook.x = damp(this.camLook.x, this._desiredLook.x, 16, dt);
     this.camLook.y = damp(this.camLook.y, this._desiredLook.y, 16, dt);
     this.camLook.z = damp(this.camLook.z, this._desiredLook.z, 16, dt);
 
-    const targetFov = clamp(63 + speedMph * 0.24 + (isDiving ? 7 : 0), 63, 85);
+    const targetFov = gameplayFov(speedMph,isDiving,inCombat);
     this.camFov = damp(this.camFov, targetFov, 7, dt);
     if (Math.abs(this.camera.fov - this.camFov) > 0.05) {
       this.camera.fov = this.camFov;
@@ -1720,8 +1714,8 @@ export class GameEngine {
     const targetRoll = isSwinging ? clamp(this.player.roll * 0.14, -0.09, 0.09) : 0;
     this.camRoll = damp(this.camRoll, targetRoll, 6, dt);
     const shake = this.combatWorld.cameraTrauma * this.combatWorld.cameraTrauma;
-    const shakeX = Math.sin(this.elapsed * 57) * 0.045 * shake;
-    const shakeY = Math.cos(this.elapsed * 63) * 0.045 * shake;
+    const shakeX = Math.sin(this.elapsed * 38) * 0.022 * shake;
+    const shakeY = Math.cos(this.elapsed * 43) * 0.018 * shake;
     this.camera.rotation.z += this.camRoll + shakeX;
     this.camera.rotation.x += shakeY;
   }
