@@ -20,6 +20,7 @@ const assert = require('node:assert/strict');
     await page.goto('http://127.0.0.1:3000/', { waitUntil: 'domcontentloaded' });
     await canvas.waitFor({ timeout: 120000 });
     await attr('data-city', 'manhattan');
+    await attr('data-city-buildings', '81');
     await attr('data-skyline', 'provided-fbx');
     await page.waitForFunction(() => {
       const d = document.querySelector('[data-testid="game-canvas"]')?.dataset;

@@ -395,7 +395,7 @@ export const NYC_REAL_BUILDINGS: readonly [string, number, number, number, numbe
     17.2,
     45.23,
     0.16,
-    88.52,
+    83.22,
     -56.29,
     -35.21
   ],
