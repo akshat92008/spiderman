@@ -14,9 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Blender
-        run: sudo apt-get update && sudo apt-get install -y blender
+        run: sudo apt-get update && sudo apt-get install -y blender python3-numpy
       - name: Export exact supplied source without embedded script execution
-        run: blender --background --disable-autoexec 'models/environments/sewer modular.blend' --python-exit-code 1 --python arachnid-skyline/scripts/export-sewer.py -- 'models/environments/sewer modular.blend' arachnid-skyline/public/models/environments/sewer.glb
+        run: env -u PYTHONHOME -u PYTHONPATH blender --background --disable-autoexec 'models/environments/sewer modular.blend' --python-exit-code 1 --python arachnid-skyline/scripts/export-sewer.py -- 'models/environments/sewer modular.blend' arachnid-skyline/public/models/environments/sewer.glb
       - name: Publish conversion artifact
         uses: actions/upload-artifact@v4
         with:
