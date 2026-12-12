@@ -23,6 +23,24 @@ async function stage(){
  const binStart=20+jl+8,bin=b.subarray(binStart,binStart+b.readUInt32LE(20+jl));
  if(b.readUInt32LE(24+jl)!==0x004e4942||d.buffers?.length!==1)throw Error('Expected one embedded BIN buffer');
  const chosen=clipsWanted.map(name=>{const clip=d.animations.find(a=>a.name===name);if(!clip)throw Error('Missing source clip '+name);return structuredClone(clip);});
+ // Retargeting consumes rotations only. Keep the exact body joints needed by
+ // the Biped target; omit 250+ auxiliary/twist/face/volume tracks and unused
+ // position/scale curves without altering the source hierarchy or rest pose.
+ const core=new Set(['pelvis','spine_01','head',...['l','r'].flatMap(s=>['upperarm','lowerarm','hand','thigh','calf','foot'].map(n=>n+'_'+s))]);
+ const optional=new Set(['spine_02','spine_03','neck_01',...['l','r'].flatMap(s=>['clavicle','ball','toe','toes'].map(n=>n+'_'+s))]);
+ for(const a of chosen){
+   const old=a.samplers, remap=new Map(), samplers=[], used=new Set();
+   a.channels=a.channels.filter(c=>{
+     const name=d.nodes[c.target.node]?.name?.toLowerCase();
+     if(c.target.path!=='rotation'||!(core.has(name)||optional.has(name)))return false;
+     used.add(name);return true;
+   }).map(c=>{
+     if(!remap.has(c.sampler)){remap.set(c.sampler,samplers.length);samplers.push(old[c.sampler]);}
+     return {...c,sampler:remap.get(c.sampler)};
+   });
+   if([...core].some(n=>!used.has(n)))throw Error('Missing core rotation channel in '+a.name);
+   a.samplers=samplers;
+ }
  const views=[],accessors=[],chunks=[],viewMap=new Map(),accMap=new Map();
  let offset=0;
  function copyView(i){
