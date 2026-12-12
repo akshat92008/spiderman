@@ -24,12 +24,13 @@ let media;
 try {
   await page.goto(base + '/?autostart=1&chapter=1&suit=iron_arachnid', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForSelector('[data-testid="game-canvas"]', { timeout: 90000 });
-  await page.waitForFunction(() => ['city', 'hero', 'gangster', 'empire'].every(k => ['ready','error'].includes(document.documentElement.getAttribute('data-asset-' + k) || '')), { timeout: 180000 }).catch(e => console.log('Asset wait:', String(e)));
-  state = await page.evaluate(() => Object.fromEntries(['city', 'hero', 'gangster', 'empire', 'armed-enemy'].map(k => [k, { status: document.documentElement.getAttribute('data-asset-' + k), detail: document.documentElement.getAttribute('data-asset-' + k + '-detail') }])));
+  await page.waitForFunction(() => ['city', 'hero', 'gangster', 'empire', 'district', 'skyline'].every(k => ['ready','error'].includes(document.documentElement.getAttribute('data-asset-' + k) || '')), { timeout: 180000 }).catch(e => console.log('Asset wait:', String(e)));
+  state = await page.evaluate(() => Object.fromEntries(['city', 'hero', 'gangster', 'empire', 'armed-enemy', 'district', 'skyline'].map(k => [k, { status: document.documentElement.getAttribute('data-asset-' + k), detail: document.documentElement.getAttribute('data-asset-' + k + '-detail') }])));
   await page.screenshot({ path: 'asset-verification/gameplay.png', timeout: 60000 });
   console.log('ACTUAL ASSET STATUS', JSON.stringify(state));
   if (state.city.status !== 'ready' || !state.city.detail?.includes('original') || state.hero.status !== 'ready' || !state.hero.detail?.includes('Meshy') || state.gangster.status !== 'ready' || state['armed-enemy'].status !== 'ready') throw new Error('Required original city, Meshy hero or armed enemy failed to mount');
   if (state.empire.status !== 'ready') throw new Error('Original Empire State Building failed to mount; inspect the LFS retrieval log');
+  if (state.district.status !== 'ready' || !state.district.detail?.includes('playable buildings') || state.skyline.status !== 'ready') throw new Error('Supplied city expansion or skyline failed to mount');
   // Validate actual browser decoding, not just the presence of files or HTTP 200 responses.
   media = await page.evaluate(async () => {
     const sounds = ['ambience_nyc', 'music_manhattan', 'music_boss', 'music_doom', 'sfx_cutscene_sting', 'sfx_web_thwip', 'sfx_repulsor', 'sfx_hulk_smash', 'sfx_hulk_roar', 'sfx_hulk_clap', 'sfx_doom_blast', 'sfx_doom_shield'];

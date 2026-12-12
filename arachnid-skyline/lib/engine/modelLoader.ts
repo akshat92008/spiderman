@@ -618,13 +618,15 @@ export interface RealNycCityBundle {
 export async function loadRealNycCity(castShadows: boolean): Promise<RealNycCityBundle> {
   reportAsset('city', 'loading', 'Original supplied NYC GLB');
   let scene: THREE.Group;
-  let source = '/models/city/nyc_original.glb';
+  const optimized = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('city') === 'optimized';
+  const preferred = optimized ? '/models/city/nyc_manhattan.glb' : '/models/city/nyc_original.glb';
+  let source = preferred;
   try {
     scene = (await loadGltfAsync(source)).scene;
     if (!meshCount(scene)) throw new Error('Original city has no renderable meshes');
   } catch (error) {
-    console.warn('Original NYC GLB failed, trying its optimized copy', error);
-    source = '/models/city/nyc_manhattan.glb';
+    console.warn('Preferred NYC GLB failed, trying alternate model', error);
+    source = optimized ? '/models/city/nyc_original.glb' : '/models/city/nyc_manhattan.glb';
     scene = (await loadGltfAsync(source)).scene;
     if (!meshCount(scene)) throw new Error('Optimized city has no renderable meshes');
   }

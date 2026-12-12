@@ -5,3 +5,5 @@ coverage/
 *.log
 .env*
 !.env.example
+
+/public/models/city/expansion/

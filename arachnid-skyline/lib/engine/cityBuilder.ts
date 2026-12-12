@@ -6,6 +6,7 @@ import type { Vec3, WeatherMode } from '../game/types';
 import { seededRandom } from '../game/math';
 import { buildManhattanLandmarks } from './manhattanLandmarks';
 import { reportAsset } from './assetStatus';
+import { loadCityExpansion, loadManhattanSkyline, disposeCityExpansion } from './cityExpansion';
 import {
   loadNpcTemplates,
   loadRealNycCity,
@@ -944,6 +945,13 @@ export function buildCityScene(
   const realAssetsGroup = new THREE.Group();
   outerRoot.add(realAssetsGroup);
   let disposed = false;
+  const importedCityParts: THREE.Group[] = [];
+  const attachImportedCity = (part: THREE.Group) => {
+    if (disposed) { disposeCityExpansion(part); return false; }
+    importedCityParts.push(part);
+    outerRoot.add(part);
+    return true;
+  };
 
   // Stream the user's real 81-skyscraper 3D New York City GLB (4.0 MB Meshopt) and swap out procedural boxes!
   loadRealNycCity(castShadows)
@@ -954,10 +962,22 @@ export function buildCityScene(
       // Hide procedural fallback city boxes completely so 100% of Manhattan is the user's real 3D NYC model!
       root.visible = false;
       applyWeatherToRealNyc(activeWeather);
+      // The district is only attached after the original/optimized city has mounted.
+      loadCityExpansion(city, castShadows).then(expansion => {
+        if (!attachImportedCity(expansion.root)) return;
+        city.buildings.push(...expansion.buildings);
+        city.zipPoints.push(...expansion.zipPoints);
+        reportAsset('district', 'ready', 'Supplied FBX · ' + expansion.buildings.length + ' playable buildings · ' + expansion.missingTextures + ' external texture references remapped');
+      }).catch(error => reportAsset('district', 'error', String(error)));
+      loadManhattanSkyline().then(skyline => {
+        if (attachImportedCity(skyline)) reportAsset('skyline', 'ready', 'Supplied Manhattan OBJ + original JPEG atlas');
+      }).catch(error => reportAsset('skyline', 'error', String(error)));
     })
     .catch((error) => {
       console.error('Both supplied NYC GLBs failed:', error);
       reportAsset('city', 'error', String(error));
+      reportAsset('district', 'error', 'Main city failed to load');
+      reportAsset('skyline', 'error', 'Main city failed to load');
     });
 
   // Put the exact landmark on an unoccupied north-west skyline lot; keep the
@@ -1197,6 +1217,7 @@ export function buildCityScene(
     updateDynamicCity,
     dispose: () => {
       disposed = true;
+      importedCityParts.forEach(disposeCityExpansion);
       landmarks.dispose();
       roadTexEW.dispose();
       geometries.forEach((g) => g.dispose());
