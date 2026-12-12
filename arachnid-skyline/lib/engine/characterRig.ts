@@ -17,6 +17,46 @@ import {
   type SpiderSuitModelBundle,
 } from './modelLoader';
 
+// A rig-local skeletal crawl cycle for the supplied Mixamo-style humanoids.
+ // Compute rotations from each rig's bind-pose bone directions, rather than copying a
+ // normal running clip onto a vertical surface. Missing rigs retain the authored fallback.
+function createWallCrawlClip(model:THREE.Object3D):THREE.AnimationClip|null {
+  model.updateMatrixWorld(true);
+  const bones=new Map<string,THREE.Bone>();
+  model.traverse(o=>{if((o as THREE.Bone).isBone)bones.set(o.name.split(':').pop()!.replace(/^mixamorig\d*/i,'').replace(/[^a-z0-9]/gi,'').toLowerCase(),o as THREE.Bone);});
+  const times=[0,.25,.5,.75,1];
+  const tracks:THREE.KeyframeTrack[]=[];
+  const orientation=model.getWorldQuaternion(new THREE.Quaternion());
+  for(const side of ['left','right'] as const){
+    const arm=bones.get(side+'arm'),forearm=bones.get(side+'forearm'),hand=bones.get(side+'hand');
+    const thigh=bones.get(side+'upleg'),shin=bones.get(side+'leg'),foot=bones.get(side+'foot');
+    const sideSign=side==='left'?1:-1;
+    const bind=(bone:THREE.Bone|undefined,child:THREE.Bone|undefined,kind:string)=>{
+      if(!bone||!child||!bone.parent)return;
+      const parentQ=bone.parent.getWorldQuaternion(new THREE.Quaternion());
+      const inv=parentQ.clone().invert();
+      const from=child.getWorldPosition(new THREE.Vector3()).sub(bone.getWorldPosition(new THREE.Vector3())).normalize();
+      if(from.lengthSq()<.01)return;
+      const values:number[]=[];
+      for(const t of times){
+        const wave=Math.sin(t*Math.PI*2+(side==='right'?Math.PI:0));
+        const spread=Math.sign(from.clone().applyQuaternion(orientation.clone().invert()).x)||sideSign;
+        const target=kind==='arm'?new THREE.Vector3(spread*.6,.55+wave*.26,-.65):
+          kind==='forearm'?new THREE.Vector3(spread*.1,.85,-.5-wave*.12):
+          kind==='thigh'?new THREE.Vector3(spread*.38,-.65+wave*.22,-.68):
+          new THREE.Vector3(spread*.05,-.85,.35-wave*.2);
+        target.normalize().applyQuaternion(orientation);
+        const delta=new THREE.Quaternion().setFromUnitVectors(from,target);
+        const q=inv.clone().multiply(delta).multiply(parentQ).multiply(bone.quaternion).normalize();
+        values.push(q.x,q.y,q.z,q.w);
+      }
+      tracks.push(new THREE.QuaternionKeyframeTrack(bone.name+'.quaternion',times,values));
+    };
+    bind(arm,forearm,'arm');bind(forearm,hand,'forearm');
+    bind(thigh,shin,'thigh');bind(shin,foot,'shin');
+  }
+  return tracks.length===8?new THREE.AnimationClip('wallCrawl',1,tracks):null;
+}
 export interface HeroRig {
   root: THREE.Group;
   contactShadow: THREE.Mesh;
@@ -565,6 +605,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
             if (mapped) actions[clipName] = mixer.clipAction(mapped);
           }
         }
+        const crawl=createWallCrawlClip(bundle.model);
+        if(crawl)actions.wallCrawl=mixer.clipAction(crawl);
         let currentClip = '';
         if (actions.stand) {
           actions.stand.play();
@@ -681,6 +723,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
           }
         }
       }
+      const crawl=createWallCrawlClip(bundle.model);
+      if(crawl)spiderActions.wallCrawl=spiderMixer.clipAction(crawl);
       if (spiderActions.stand) {
         spiderActions.stand.play();
         currentClipKey = 'stand';
@@ -753,8 +797,9 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       case 'wall_run_vertical':
       case 'wall_run_left':
       case 'wall_run_right':
-      case 'wall_climb':
         return { key: 'run', speed: 1.48 };
+      case 'wall_climb':
+        return { key: 'wallCrawl', speed: 1.0 };
       case 'jump':
       case 'double_jump':
       case 'flip':
@@ -1336,8 +1381,9 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     const activeSuitRig = getActiveSuitRig();
     if (activeHeroId === 'spiderman' && (activeSuitRig || (spiderMixer && spiderAsset)) && !customModelGroup) {
       const target = selectClipForState(player.animState);
+      if(player.animState==='wall_climb')target.speed=Math.min(1.7,Math.hypot(player.velocity.x,player.velocity.y,player.velocity.z)*.35);
       if (activeSuitRig) {
-        const chosenKey = activeSuitRig.actions[target.key] ? target.key : 'stand';
+        const chosenKey = activeSuitRig.actions[target.key] ? target.key : target.key==='wallCrawl'&&activeSuitRig.actions.braceDrop?'braceDrop':'stand';
         if (chosenKey !== activeSuitRig.currentClip && activeSuitRig.actions[chosenKey]) {
           const prev = activeSuitRig.actions[activeSuitRig.currentClip];
           const next = activeSuitRig.actions[chosenKey];
@@ -1363,7 +1409,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
           }
         }
       } else if (spiderMixer && spiderAsset) {
-        const chosenKey = spiderActions[target.key] ? target.key : 'stand';
+        const chosenKey = spiderActions[target.key] ? target.key : target.key==='wallCrawl'&&spiderActions.braceDrop?'braceDrop':'stand';
         if (chosenKey !== currentClipKey && spiderActions[chosenKey]) {
           const prev = spiderActions[currentClipKey];
           const next = spiderActions[chosenKey];
@@ -1398,6 +1444,9 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         rootRoll = clamp(player.roll, -0.45, 0.45);
       } else if (player.animState === 'dive') {
         rootPitch = 1.05;
+      } else if (player.animState === 'wall_climb') {
+        rootPitch = -0.22;
+        rootRoll = 0;
       } else if (player.animState === 'wall_run_vertical') {
         rootPitch = -0.35;
       } else if (player.animState === 'wall_run_left') {
@@ -1405,7 +1454,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       } else if (player.animState === 'wall_run_right') {
         rootRoll = -0.45;
       }
-      bodyPivot.rotation.set(rootPitch, rootYaw, rootRoll);
+      bodyPivot.rotation.set(damp(bodyPivot.rotation.x,rootPitch,16,dt),rootYaw,damp(bodyPivot.rotation.z,rootRoll,16,dt));
       return;
     }
 
