@@ -248,3 +248,24 @@ test('Hulkbuster jet-flight ascends and hovers cleanly in 3D airspace', () => {
   assert.ok(player.position.z < 30, 'Hulkbuster should fly forward along Manhattan avenue');
 });
 
+
+import {isStreetFront,streetFurniture,streetDistance} from './streetVisualLayout';
+import type {StreetSegment} from './streetSegments';
+const visualStreet:StreetSegment={id:'test',ax:0,az:0,bx:60,bz:0,dx:1,dz:0,width:8,length:60};
+test('NYC storefronts face nearby streets rather than courtyards or blank rear walls',()=>{
+  assert.equal(isStreetFront(30,7,0,-1,[visualStreet]),true);
+  assert.equal(isStreetFront(30,7,0,1,[visualStreet]),false);
+  assert.equal(isStreetFront(30,25,0,-1,[visualStreet]),false);
+  assert.equal(isStreetFront(30,7,1,0,[visualStreet]),false);
+});
+test('NYC street furniture is deterministic, bounded and outside lanes and blocked sites',()=>{
+  const spots=streetFurniture([visualStreet],()=>true,2);
+  assert.equal(spots.length,2);
+  assert.deepEqual(spots,streetFurniture([visualStreet],()=>true,2));
+  assert.ok(spots.every(p=>streetDistance(visualStreet,p.x,p.z)>visualStreet.width/2));
+  assert.equal(streetFurniture([visualStreet],()=>false,10).length,0);
+  assert.equal(streetFurniture([visualStreet],()=>true,1).length,1);
+  const cross:StreetSegment={id:'cross',ax:39,az:-30,bx:39,bz:30,dx:0,dz:1,width:8,length:60};
+  const atJunction=streetFurniture([visualStreet,cross],()=>true,10);
+  assert.ok(atJunction.every(p=>[visualStreet,cross].every(s=>streetDistance(s,p.x,p.z)>s.width/2)));
+});
