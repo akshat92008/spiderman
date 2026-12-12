@@ -248,3 +248,38 @@ test('Hulkbuster jet-flight ascends and hovers cleanly in 3D airspace', () => {
   assert.ok(player.position.z < 30, 'Hulkbuster should fly forward along Manhattan avenue');
 });
 
+
+
+test('wall crawl can move sideways without forced ascent and stop in a cling', () => {
+  const city = generateCityLayout();
+  const b = city.buildings.find(b => b.isClimbable && b.height >= 40)!;
+  const player = createInitialPlayerState({x:b.minX-.551,y:b.minY+5,z:b.z},-Math.PI/2);
+  player.wall.active=true;
+  player.wall.buildingId=b.id;
+  player.wall.normal={x:-1,y:0,z:0};
+  player.wall.mode='climb';
+  player.wall.stamina=100;
+  player.grounded=false;
+  const before={...player.position};
+  stepPlayerPhysics(player,makeInput({moveX:1,cameraYaw:-Math.PI/2}),city,1/60,[]);
+  assert.equal(player.wall.active,true);
+  assert.equal(player.wall.mode,'climb');
+  assert.ok(Math.abs(player.position.y-before.y)<.01);
+  assert.ok(Math.abs(player.position.z-before.z)>.01);
+  stepPlayerPhysics(player,makeInput(),city,1/60,[]);
+  assert.equal(player.wall.active,true);
+  assert.equal(player.velocity.y,0);
+});
+
+test('hard landing retains a dedicated animation briefly',()=>{
+  const city=generateCityLayout();
+  const player=createInitialPlayerState({x:0,y:.05,z:40},0);
+  player.grounded=false;
+  player.airTime=.8;
+  player.velocity.y=-24;
+  stepPlayerPhysics(player,makeInput(),city,1/60,[]);
+  assert.equal(player.grounded,true);
+  assert.equal(player.animState,'land_hard');
+  stepPlayerPhysics(player,makeInput(),city,1/60,[]);
+  assert.equal(player.animState,'land_hard');
+});
