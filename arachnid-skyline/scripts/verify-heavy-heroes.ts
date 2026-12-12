@@ -4,7 +4,7 @@
 import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {prepareRetargetSource} from '../lib/engine/uploadedTraversal';
+import {prepareRetargetSource,importedBoneKey} from '../lib/engine/uploadedTraversal';
 import assert from 'node:assert/strict';
 import {parseBrandNewDay,standardizeHeavyMaterials,nativeHeavyClips} from '../lib/engine/heavyHeroAssets';
 import {resolveHeavyClip, type HeavyMotion} from '../lib/game/heavyHeroMotion';
@@ -39,6 +39,8 @@ async function verify(){try{
  const donorBytes=Uint8Array.from(readFileSync('public/models/hulk/motion-donor/motions.glb'));
  const gltf=await new GLTFLoader().parseAsync(donorBytes.buffer,'');
  const accepted:string[]=[],rejected:string[]=[];
+ const inspect=(o:THREE.Object3D)=>{const rows:{name:string;key:string;bone:boolean}[]=[];o.traverse(n=>rows.push({name:n.name,key:importedBoneKey(n.name),bone:(n as THREE.Bone).isBone===true}));return rows;};
+ console.log('HULK RIG DEBUG',JSON.stringify({source:inspect(gltf.scene),target:inspect(root),tracks:gltf.animations[0]?.tracks.filter(t=>t.name.endsWith('.quaternion')).map(t=>t.name)}));
  for(const c of gltf.animations){
    const mapped=prepareRetargetSource(c,gltf.scene)(root);
    if(!mapped){rejected.push(c.name);continue;}
