@@ -1,3 +1,4 @@
-import {expect,test} from 'bun:test';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import {facadeRepeat} from './architectureLayout';
-test('frontages and floors use complete window bays',()=>{expect(facadeRepeat(19.2,19.2,8)).toBe(1);expect(facadeRepeat(9.7,19.2,8)).toBe(.5);expect(facadeRepeat(3.2,25.6,8)).toBe(.125);expect(facadeRepeat(0,25.6,8)).toBe(0);});
+test('frontages and floors use complete window bays',()=>{assert.equal(facadeRepeat(19.2,19.2,8),1);assert.equal(facadeRepeat(9.7,19.2,8),.5);assert.equal(facadeRepeat(3.2,25.6,8),.125);assert.equal(facadeRepeat(0,25.6,8),0);});

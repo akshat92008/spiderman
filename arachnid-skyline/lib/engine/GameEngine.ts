@@ -260,7 +260,8 @@ export class GameEngine {
     this.container = container;
     this.callbacks = callbacks;
     this.isSoftwareGl = detectSoftwareWebGL();
-    this.highQuality = !this.isSoftwareGl && new URLSearchParams(window.location.search).get('quality') === 'high';
+    const quality=new URLSearchParams(window.location.search).get('quality');
+    this.highQuality = !this.isSoftwareGl && quality!=='low'&&(quality==='high'||window.matchMedia('(pointer:fine)').matches);
     this.bindings = loadKeyBindings();
     const initialSave = loadSaveData();
     this.bestScore = initialSave.bestScore;
@@ -275,7 +276,7 @@ export class GameEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
-    this.maxRenderScale = Math.min(window.devicePixelRatio || 1, this.highQuality ? 1.5 : 1);
+    this.maxRenderScale = Math.min(window.devicePixelRatio || 1, this.highQuality ? (quality==='high'?1.5:1.15) : 1);
     this.renderScale = this.isSoftwareGl ? 0.75 : this.maxRenderScale;
     this.renderer.setPixelRatio(this.renderScale);
     document.documentElement.dataset.nycRenderQuality=this.highQuality?'hardware-shadows':'performance';
@@ -298,8 +299,10 @@ export class GameEngine {
     this.scene.fog = new THREE.FogExp2(0xcba789, 0.0021);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    const reflectionRoom=new RoomEnvironment();
+    const reflectionTarget=pmrem.fromScene(reflectionRoom,.04);
+    this.scene.environment=reflectionTarget.texture;
+    reflectionRoom.dispose();pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(64, w / h, 0.2, this.highQuality?1150:850);
 
@@ -1955,6 +1958,7 @@ export class GameEngine {
     this.textures.dispose();
     this.skyDome.geometry.dispose();
     (this.skyDome.material as THREE.Material).dispose();
+    this.scene.environment?.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);
