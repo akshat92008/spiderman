@@ -486,6 +486,7 @@ export class GameEngine {
 
     if(this.interior){this.skyDome.visible=false;this.scene.background=new THREE.Color(0x161e24);this.scene.fog=new THREE.FogExp2(0x161e24,.009);this.hemiLight.color.setHex(0xc4d0d9);this.hemiLight.groundColor.setHex(0x6d695e);this.hemiLight.intensity=.75;this.sunLight.intensity=.25;this.sunLight.castShadow=false;this.rimLight.intensity=.12;this.scene.environmentIntensity=.32;this.renderer.toneMappingExposure=1.13;}
     this.cityScene.setWeatherMode(mode);
+    if(this.weatherStart)this.updateWeatherBlend(0);
 
     if (persist) {
       saveProgress({ weatherMode: mode });

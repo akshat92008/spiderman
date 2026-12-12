@@ -12,9 +12,7 @@ const samples=[],errors=[];
 page.on('pageerror',err=>errors.push(String(err)));
 page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text());});
 async function capture(name,weather,landmark='',roof=false){
-  await page.goto(base+'/?skipstudio=1',{waitUntil:'domcontentloaded',timeout:60000});
-  await page.evaluate(mode=>{const k='arachnid_skyline_save_v1';let save={};try{save=JSON.parse(localStorage.getItem(k)||'{}')||{};}catch{}localStorage.setItem(k,JSON.stringify({...save,weatherMode:mode}));},weather);
-  await page.goto(base+'/?map=manhattan&autostart=1&mode=freeswing'+(landmark?'&landmark='+landmark:'')+(roof?'&view=roof':''),{waitUntil:'domcontentloaded',timeout:60000});
+  await page.goto(base+'/?map=manhattan&autostart=1&mode=freeswing&weather='+weather+(landmark?'&landmark='+landmark:'')+(roof?'&view=roof':''),{waitUntil:'domcontentloaded',timeout:60000});
   await page.waitForSelector('[data-testid="game-canvas"]',{timeout:90000});
   await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.assetCity==='ready'&&Number(d.nycRenderedFrames)>=5&&Number(d.manhattanBuildings)>100&&Number(d.nycCameraClearance)>.65;},undefined,{timeout:180000});
   await page.waitForFunction(()=>{const raw=document.documentElement.dataset.nycVisualDetail;if(!raw)return false;const d=JSON.parse(raw);return d.facadeParts>0&&d.lamps>0&&d.leafClusters>0&&d.sidewalkMeters>0;},undefined,{timeout:120000});
@@ -23,6 +21,7 @@ async function capture(name,weather,landmark='',roof=false){
   // Capture actual WebGL frames, never concept art or menu artwork.
   await page.screenshot({path:dir+'/'+name+'.png',timeout:60000});
   samples.push({name,weather,diagnostics:await page.evaluate(()=>({...document.documentElement.dataset}))});
+  await writeFile(dir+'/capture-report.json',JSON.stringify({renderer:'headless Chromium SwiftShader',samples,errors},null,2));
 }
 let failed=false;
 try{
