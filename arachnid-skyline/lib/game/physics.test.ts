@@ -429,3 +429,12 @@ test('indexed land sampling matches polygon membership across row boundaries',()
 });
 
 import {createLandSampler} from './manhattanTerrain';
+
+import {prioritizedCityTiles,chooseCityBuild} from './cityStreamingBudget';
+test('city startup prioritizes collision-critical tiles over optional decoration',()=>{
+  assert.deepEqual(prioritizedCityTiles(['1_0','0_0'],['0_0','1_0','-1_0'],20,20),['0_0','1_0','-1_0']);
+  assert.equal(chooseCityBuild(true,true,true,true,true),'core');
+  assert.equal(chooseCityBuild(true,false,true,true,true),'none');
+  assert.equal(chooseCityBuild(false,false,true,true,true),'detail');
+  assert.equal(chooseCityBuild(false,false,true,true,false),'outer');
+});

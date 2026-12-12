@@ -21,3 +21,16 @@ export function cityDetailVisible(distance:number,wasVisible:boolean,high:boolea
   const near=high?310:220;
   return distance<=(wasVisible?near+45:near);
 }
+
+// Collision-critical cells come before the outer visual ring and decorative work.
+export function prioritizedCityTiles(core:readonly string[],outer:readonly string[],x:number,z:number){
+  const near=new Set(core);
+  const order=(keys:readonly string[])=>[...keys].sort((a,b)=>distanceToCityTile(a,x,z)-distanceToCityTile(b,x,z));
+  return [...order(core),...order(outer.filter(k=>!near.has(k)))];
+}
+export function chooseCityBuild(coreMissing:boolean,coreAvailable:boolean,outerAvailable:boolean,detailAvailable:boolean,preferDetail:boolean):'core'|'outer'|'detail'|'none'{
+  if(coreMissing)return coreAvailable?'core':'none';
+  if(detailAvailable&&(preferDetail||!outerAvailable))return 'detail';
+  if(outerAvailable)return 'outer';
+  return 'none';
+}

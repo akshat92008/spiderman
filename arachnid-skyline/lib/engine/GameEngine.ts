@@ -347,8 +347,9 @@ export class GameEngine {
     this.stageHeroForTitle();
     this.syncVisuals(0.016);
 
-    if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
+    // Do not synchronously compile all startup shaders before the first frame.
+    if (!this.isSoftwareGl && !manhattan) {
+      void this.renderer.compileAsync(this.scene,this.camera).catch(()=>{});
     }
 
     this.bindEvents();
@@ -1127,13 +1128,13 @@ export class GameEngine {
 
   // Hysteresis prevents resolution oscillation; never change the simulation rate.
   private adaptResolution(rawDt: number): void {
-    if (this.screen !== 'playing' || document.hidden || rawDt > 0.5) {
+    if (this.screen !== 'playing' || document.hidden) {
       this.perfSeconds = 0;
       this.perfFrames = 0;
       this.fastWindows = 0;
       return;
     }
-    this.perfSeconds += rawDt;
+    this.perfSeconds += Math.min(rawDt,2);
     this.perfFrames++;
     if (this.perfSeconds < 2) return;
     const fps = this.perfFrames / this.perfSeconds;
