@@ -123,7 +123,7 @@ export function compatibleSuitClip(clip: THREE.AnimationClip, model: THREE.Objec
   for (const original of clip.tracks) {
     const parsed = THREE.PropertyBinding.parseTrackName(original.name);
     const source = parsed.nodeName || '';
-    const exact = THREE.PropertyBinding.findNode(model, source);
+    const exact = model.getObjectByName(source);
     const node = exact?.type === 'Bone' ? exact : bones.get(canonical(source));
     if (!node || parsed.propertyName !== 'quaternion') continue;
     const track = original.clone();
