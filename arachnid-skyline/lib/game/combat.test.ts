@@ -6,7 +6,8 @@ import { getSupportHeightAt, raycastCity } from './cityData';
 import { buildingsForTile, zipPointsForBuildings, tilesAround, MANHATTAN_SPAWN, createManhattanPreviewLayout, type TileIndex } from './manhattanData';
 import { decodeTileBinary } from './vendor/nycroam/tileBinary';
 import test from 'node:test';
-import {chooseMusicCue,musicVolume,combatMusicUntil,moveVolume,type MusicContext} from './musicDirector';
+import {appendRadioLine,bossPhaseLine,chapterBridgeLine} from './storyRadio';
+import {chooseMusicCue,musicVolume,combatMusicUntil,moveVolume,stabilizeMusicCue,type MusicContext} from './musicDirector';
 import assert from 'node:assert/strict';
 import { generateCityLayout } from './cityData';
 import { createInitialPlayerState, stepPlayerPhysics } from './physics';
@@ -552,4 +553,20 @@ test('phase 6: score ducking and crossfade are bounded and combat has hysteresis
  assert.equal(combatMusicUntil(11,16,false),16);
  let v=0;for(let i=0;i<120;i++)v=moveVolume(v,.23,1/60);assert.equal(v,.23);
  for(let i=0;i<120;i++)v=moveVolume(v,0,1/60);assert.equal(v,0);
+});
+
+test('phase 6: combat and boss music enter immediately, calm cues do not thrash',()=>{
+ assert.equal(stabilizeMusicCue('traversal','sunset',.2),'traversal');
+ assert.equal(stabilizeMusicCue('traversal','sunset',3),'sunset');
+ assert.equal(stabilizeMusicCue('traversal','hulk',.1),'hulk');
+ assert.equal(stabilizeMusicCue('hulk','none',0),'none');
+});
+test('phase 6: story radio cues are unique and bounded',()=>{
+ const seen=new Set<string>(),queue=[chapterBridgeLine(1)];
+ const line=bossPhaseLine('hulk',2);
+ assert.equal(appendRadioLine(queue,null,line,seen),true);
+ assert.equal(appendRadioLine(queue,null,line,seen),false);
+ for(let i=1;i<=6;i++)appendRadioLine(queue,null,chapterBridgeLine(i as 1|2|3|4|5|6),seen);
+ assert.ok(queue.length<=8);
+ assert.equal(line.portrait,'hulkbuster');
 });

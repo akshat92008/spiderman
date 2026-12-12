@@ -181,6 +181,9 @@ export class ProceduralAudio {
       this.ambienceEl?.pause();return;
     }
     const el=this.getMusicElement(this.activeTrack);
+    // Only one outgoing deck remains audible even when cues change rapidly.
+    const outgoing=Object.values(this.musicElements).filter(v=>v&&v!==el&&!v.paused).sort((a,b)=>b.volume-a.volume);
+    for(const deck of outgoing.slice(1)){deck.pause();deck.volume=0;}
     if(el.paused)el.play().catch(()=>{});
     if(this.ambienceEl?.paused)this.ambienceEl.play().catch(()=>{});
   }

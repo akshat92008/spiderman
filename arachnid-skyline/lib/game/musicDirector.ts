@@ -30,3 +30,9 @@ export function moveVolume(current:number,target:number,dt:number,seconds=1.3):n
  const delta=Math.max(0,Math.min(.1,dt))*.3/seconds;
  return current<target?Math.min(target,current+delta):Math.max(target,current-delta);
 }
+
+/** Urgent cues supersede calm exploration immediately; calm cue changes settle first. */
+export function stabilizeMusicCue(current:MusicCue,next:MusicCue,age:number):MusicCue{
+ const calm:MusicCue[]=['traversal','sunset','rain','night'];
+ return calm.includes(current)&&calm.includes(next)&&age<3?current:next;
+}

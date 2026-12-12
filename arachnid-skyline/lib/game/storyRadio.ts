@@ -1,0 +1,31 @@
+import type { BossKind,CommsMessage,StoryChapterId } from './types';
+
+const bossLines:Record<BossKind,string[]> = {
+ vulture:['His wing rig is losing stability. Catch him when he drops.','The turbines are failing. Stay out of his flight path.'],
+ rhino:['His armor cannot take another impact. Use the buildings against him.','Keep the streets clear. Wait for him to overcommit.'],
+ venom:['The symbiote is calling for help. Clear the swarm and disrupt its guard.','The bond is weakening. Use the opening after the lunge.'],
+ hulk:['Gamma readings are climbing. Rise above the shockwave, then counter.','Banner is still in there. Keep him safe; disable the control signal.'],
+ doom:['Doom has deployed reinforcements. Break the shield and clear the bots.','The reactor is overloaded. Survive the barrage and strike when exposed.']
+};
+const chapterLines:Record<StoryChapterId,string>={
+ 1:'The convoy records connect the attack to stolen Oscorp technology. We need the source of the rooftop signal.',
+ 2:'Toomes was a courier, not the architect. Someone supplied the wing rig.',
+ 3:'We intercepted a harbor manifest. The syndicate is moving something more dangerous than armor.',
+ 4:'The workers are safe. The shipment points to a biological weapon.',
+ 5:'The symbiote is only part of the plan. A gamma-control signal is originating nearby.',
+ 6:'The control network is collapsing. Finish the fight and secure the city.'
+};
+export function bossPhaseLine(kind:BossKind,phase:number):CommsMessage{
+ const speaker=kind==='hulk'?'VERONICA':'MJ WATSON';
+ return{id:'boss_phase_'+kind+'_'+phase,speaker,role:kind==='hulk'?'STARK FIELD SUPPORT':'FIELD INTELLIGENCE',portrait:kind==='hulk'?'hulkbuster':'maya',text:bossLines[kind][phase>=3?1:0],duration:6};
+}
+export function chapterBridgeLine(chapter:StoryChapterId):CommsMessage{
+ return{id:'chapter_bridge_'+chapter,speaker:'MJ WATSON',role:'INVESTIGATIVE LINK',portrait:'maya',text:chapterLines[chapter],duration:6};
+}
+export function appendRadioLine(queue:CommsMessage[],active:CommsMessage|null,line:CommsMessage,seen:Set<string>):boolean{
+ if(seen.has(line.id)||active?.id===line.id||queue.some(q=>q.id===line.id))return false;
+ seen.add(line.id);
+ // Keep tactical instructions timely instead of building a long backlog.
+ if(queue.length>=8)queue.splice(0,queue.length-7);
+ queue.push(line);return true;
+}

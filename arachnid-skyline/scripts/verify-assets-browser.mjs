@@ -124,6 +124,8 @@ try {
   await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycHero==='hulkbuster'&&d.nycBoss==='hulk'&&d.nycBossModel==='ready'&&d.assetHulkbuster==='ready'&&Number(d.assetHulkbusterMeshes)>0;},{timeout:180000});
   await waitForHealthyNYCFrame();
   await page.screenshot({path:'asset-verification/hulkbuster-vs-hulk.png',timeout:60000});
+  await page.waitForFunction(()=>['hulk','final'].includes(document.documentElement.dataset.musicCue||''),{timeout:60000});
+  console.log('PHASE 6 CONTEXTUAL HULK SCORE',await page.locator('html').getAttribute('data-music-cue'));
   await page.goto(base+'/asset-lab/sewer',{waitUntil:'domcontentloaded',timeout:60000});
   await page.waitForFunction(()=>document.documentElement.dataset.sewerKit==='ready',{timeout:120000});
   await page.screenshot({path:'asset-verification/sewer-kit.png',timeout:60000});

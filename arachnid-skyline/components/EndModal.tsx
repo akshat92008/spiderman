@@ -34,7 +34,7 @@ export default function EndModal({ summary, onPlayAgain, onTitle }: EndModalProp
             }`}
           >
             {isVictory
-              ? 'Apex Protocol Stopped · Midtown Secured'
+              ? 'Sinister Rising · Manhattan Secured'
               : `Hero Down · Chapter 0${summary.chapterReached ?? 1}`}
           </div>
           <h2 className="font-display text-4xl font-extrabold tracking-wider uppercase text-white mt-0.5">
@@ -43,6 +43,11 @@ export default function EndModal({ summary, onPlayAgain, onTitle }: EndModalProp
         </div>
 
         <div className="p-6">
+          {isVictory&&<div data-testid="campaign-epilogue" className="mb-5 border-l-2 border-amber-500 pl-3">
+            <p className="text-[10px] uppercase tracking-widest text-amber-300">Epilogue · One more night</p>
+            <p className="mt-2 text-sm leading-relaxed text-slate-200">Doom's control network has fallen. Banner is free, and the city's emergency teams are bringing the streets back to life.</p>
+            <p className="mt-2 text-xs italic text-slate-400">Peter: “Manhattan gets to breathe again. Tomorrow, we start rebuilding.”</p>
+          </div>}
           <div className="grid grid-cols-3 gap-3 mb-5">
             <div className="p-3 bg-slate-900 border border-slate-800">
               <div className="text-[10px] uppercase tracking-wider text-slate-400">Score</div>

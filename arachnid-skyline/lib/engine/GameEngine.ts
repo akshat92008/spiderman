@@ -49,7 +49,8 @@ import { createHeroRig, type HeroRig } from './characterRig';
 import { createActorsVisualManager, type ActorsVisualManager } from './enemyRig';
 import { createVfxSystem, type VfxSystem } from './vfx';
 import { ProceduralAudio } from './audio';
-import { chooseMusicCue,combatMusicUntil } from '../game/musicDirector';
+import { chooseMusicCue,combatMusicUntil,stabilizeMusicCue,type MusicCue } from '../game/musicDirector';
+import {appendRadioLine,bossPhaseLine,chapterBridgeLine} from '../game/storyRadio';
 import { BossCinematicDirector } from './cinematicCutscene';
 
 export interface GameEngineCallbacks {
@@ -229,6 +230,10 @@ export class GameEngine {
   private resizeObserver: ResizeObserver | null = null;
   private readonly cinematic = new BossCinematicDirector();
   private combatMusicHold=0;
+  private musicCue:MusicCue='none';
+  private musicCueSince=0;
+  private radioSeen=new Set<string>();
+  private radioChapter:StoryChapterId=1;
 
   constructor(container: HTMLElement, callbacks: GameEngineCallbacks) {
     this.container = container;
@@ -530,8 +535,10 @@ export class GameEngine {
     // Operation context remains optional so this patch also works with the classic campaign.
     const objective=(w.mission as typeof w.mission&{operation?:{kind:'recon'|'combat'|'intercept'|'rescue'}}).operation?.kind;
     const cue=chooseMusicCue({playing:this.screen==='playing',boss:boss?.kind??null,bossPhase:boss?.phase??0,bossMaxPhases:boss?.maxPhases??1,cinematic:this.cinematic.isActive(),threat:threat||w.elapsedSec<this.combatMusicHold,weather:this.weatherMode,swinging:p.swing.active,objective});
-    this.audio.setMusicTrack(cue);
-    document.documentElement.dataset.musicCue=cue;
+    const next=stabilizeMusicCue(this.musicCue,cue,this.elapsed-this.musicCueSince);
+    if(next!==this.musicCue){this.musicCue=next;this.musicCueSince=this.elapsed;}
+    this.audio.setMusicTrack(next);
+    document.documentElement.dataset.musicCue=next;
   }
 
   public unlockSkill(skillId: SkillId): boolean {
@@ -581,6 +588,7 @@ export class GameEngine {
     if (this.screen !== 'playing' && this.screen !== 'paused') return;
     this.mode = 'campaign';
     this.combatWorld.mode = 'campaign';
+    this.cinematic.reset();this.radioSeen.clear();this.radioChapter=chapterId;this.combatMusicHold=0;
     const dest = jumpToStoryChapter(this.combatWorld, this.player, this.city, chapterId);
     if (this.combatWorld.boss.kind === 'hulk' && this.combatWorld.boss.active) this.setPlayableHero('hulkbuster', false);
     this.camYaw = 0;
@@ -670,7 +678,7 @@ export class GameEngine {
 
   public startGame(mode: GameMode): void {
     this.mapWorldInitialized=this.city.mapKind!=='manhattan-preview';
-    this.combatMusicHold=0;this.cinematic.reset();this.audio.stopSpeech();
+    this.combatMusicHold=0;this.musicCue='none';this.radioSeen.clear();this.radioChapter=1;this.cinematic.reset();this.audio.stopSpeech();
     this.mapRenderedFrames=0;
     this.queuedChapter=null;
     this.audio.unlock();
@@ -1353,8 +1361,13 @@ export class GameEngine {
         this.cinematic.start(this.combatWorld.boss.kind, this.combatWorld.boss,this.city.groundHeightAt?.(this.combatWorld.boss.position.x,this.combatWorld.boss.position.z)??0);
         this.syncMusicForState();
       }
+      if(ev.type==='boss_phase'&&this.combatWorld.boss.active){const b=this.combatWorld.boss;appendRadioLine(this.combatWorld.commsQueue,this.combatWorld.activeComms,bossPhaseLine(b.kind,b.phase),this.radioSeen);}
       this.vfx.spawnFromEvent(ev);
       this.handleAudioEvent(ev);
+    }
+    if(this.mode==='campaign'&&this.combatWorld.mission.chapter!==this.radioChapter){
+      appendRadioLine(this.combatWorld.commsQueue,this.combatWorld.activeComms,chapterBridgeLine(this.radioChapter),this.radioSeen);
+      this.radioChapter=this.combatWorld.mission.chapter;
     }
     this.syncMusicForState();
 
@@ -1389,6 +1402,7 @@ export class GameEngine {
     document.body.dataset.state = 'gameover';
     this.clearInputs();
     this.audio.setWindSpeed(0, false);
+    this.audio.setMusicTrack('none');this.audio.stopSpeech();
     this.audio.playFanfare(outcome === 'victory');
     if (document.pointerLockElement) {
       document.exitPointerLock?.();
