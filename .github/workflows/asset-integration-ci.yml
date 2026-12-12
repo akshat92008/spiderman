@@ -17,7 +17,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun x tsc --noEmit
-      - run: bun test lib/game/physics.test.ts lib/game/combat.test.ts lib/game/architectureLayout.test.ts lib/game/urbanInfill.test.ts lib/game/crossingTraffic.test.ts
+      - run: bun test lib/game/physics.test.ts lib/game/combat.test.ts lib/game/architectureLayout.test.ts lib/game/urbanInfill.test.ts lib/game/crossingTraffic.test.ts lib/game/interiorLayout.test.ts
       - run: bun run build
         env:
           REQUIRE_FULL_MANHATTAN: '1'
