@@ -7,6 +7,9 @@ import { getSupportHeightAt, raycastCity } from './cityData';
 import { buildingsForTile, zipPointsForBuildings, tilesAround, MANHATTAN_SPAWN, createManhattanPreviewLayout, type TileIndex } from './manhattanData';
 import { decodeTileBinary } from './vendor/nycroam/tileBinary';
 import test from 'node:test';
+import {bossPattern,bossAttackCrossed,bossRecoveryDamage} from './bossPatterns';
+import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite } from './campaignOperations';
+import { normalizeCampaignCheckpoint } from './storage';
 import {SIDE_ACTIVITIES,startSideActivity,tickSideActivity,sideSafePoint,sideMedal,recordSideResult,normalizeSideRecords} from './sideActivities';
 import {appendRadioLine,bossPhaseLine,chapterBridgeLine} from './storyRadio';
 import {chooseMusicCue,musicVolume,combatMusicUntil,moveVolume,stabilizeMusicCue,type MusicContext} from './musicDirector';
@@ -19,7 +22,6 @@ import {
   createEnemy,
   jumpToStoryChapter,
   stepCombatAndAI,
-  createEnemy,
   sweptHitTime,
 } from './combat';
 import type { CombatEvent, InputState } from './types';

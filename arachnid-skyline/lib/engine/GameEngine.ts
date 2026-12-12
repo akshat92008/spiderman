@@ -18,7 +18,7 @@ import type {
   Vec3,
   WeatherMode,
 } from '../game/types';
-import { generateCityLayout, type CityLayout } from '../game/cityData';
+import { generateCityLayout, raycastCity, type CityLayout } from '../game/cityData';
 import { safeCameraPosition, gameplayFov } from '../game/presentation';
 import {
   createInitialPlayerState,
@@ -1385,6 +1385,7 @@ export class GameEngine {
       }
 
       stepCombatAndAI(this.player, this.combatWorld, input, this.city, simDt, this._events);
+      this.persistCampaignCheckpoint();
       if(this.mode==='freeswing'&&this.sideRun){
         const r=this.sideRun;tickSideActivity(this.combatWorld,r,this.player,this.city,dt,createEnemy);
         if(r.stage==='completed'&&!r.rewarded){
@@ -1615,6 +1616,8 @@ export class GameEngine {
       }
     }
     if(this.sideRun?.stage==='active'&&this.sideRun.activity.kind==='rescue'&&this.sideRun.site){civPositions.push(this.sideRun.site);civSaved.push(false);}
+    const operation=this.combatWorld.campaignProgress;
+    if(operation?.site&&!operation.finished&&this.combatWorld.mission.operation?.kind==='rescue'){civPositions.push(operation.site);civSaved.push(false);}
     this.actorsMgr.syncCivilians(civPositions, civSaved, this.elapsed);
 
     this.sunLight.target.position.set(
@@ -1715,6 +1718,7 @@ export class GameEngine {
     this.camPos.z=damp(this.camPos.z,target.z,posDamp,dt);
     const safe=safeCameraPosition(anchor,this.camPos,this.city);
     this.camPos.set(safe.x,safe.y,safe.z);
+    if(this.city.groundHeightAt)this.camPos.y=Math.max(this.camPos.y,this.city.groundHeightAt(this.camPos.x,this.camPos.z)+.85);
 
     this.camLook.x = damp(this.camLook.x, this._desiredLook.x, 16, dt);
     this.camLook.y = damp(this.camLook.y, this._desiredLook.y, 16, dt);

@@ -35,9 +35,9 @@ async function waitForHealthyNYCFrame(){
 try {
   await page.goto(base + '/?map=legacy&autostart=1&chapter=1', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForSelector('[data-testid="game-canvas"]', { timeout: 90000 });
-  await page.waitForFunction(() => ['city', 'hero', 'gangster', 'empire'].every(k => ['ready','error'].includes(document.documentElement.getAttribute('data-asset-' + k) || '')), { timeout: 180000 }).catch(e => console.log('Asset wait:', String(e)));
+  await page.waitForFunction(() => ['city', 'hero', 'gangster', 'empire'].every(k => ['ready','error'].includes(document.documentElement.getAttribute('data-asset-' + k) || '')),undefined,{ timeout: 180000 }).catch(e => console.log('Asset wait:', String(e)));
   state = await page.evaluate(() => Object.fromEntries(['city', 'hero', 'gangster', 'empire', 'armed-enemy'].map(k => [k, { status: document.documentElement.getAttribute('data-asset-' + k), detail: document.documentElement.getAttribute('data-asset-' + k + '-detail') }])));
-  await page.waitForFunction(() => document.documentElement.getAttribute('data-asset-warehouse') === 'ready', { timeout: 90000 });
+  await page.waitForFunction(() => document.documentElement.getAttribute('data-asset-warehouse') === 'ready',undefined,{ timeout: 90000 });
   await page.waitForFunction(() => ['tactical','quilted','brawler'].every(k=>['ready','error'].includes(document.documentElement.getAttribute('data-asset-'+k)||'')),undefined,{timeout:180000});
   const variants=await page.evaluate(()=>Object.fromEntries(['tactical','quilted','brawler'].map(k=>[k,{status:document.documentElement.getAttribute('data-asset-'+k),mounted:document.documentElement.getAttribute('data-asset-'+k+'-mounted')}])));
   console.log('NEW ENEMY VARIANTS',JSON.stringify(variants));
@@ -104,7 +104,7 @@ try {
   if(await page.locator('html').getAttribute('data-manhattan-terrain')!=='ready')throw new Error('Source DEM not ready');
   console.log('NYC PREVIEW',await page.evaluate(()=>({coverage:document.documentElement.dataset.manhattanCoverage,buildings:document.documentElement.dataset.manhattanBuildings,resident:document.documentElement.dataset.manhattanResident})));
   await waitForHealthyNYCFrame();
-  await page.waitForFunction(()=>{const n=Number(document.documentElement.dataset.nycPatrolAlerts);return n>0&&n<=3;},{timeout:60000});
+  await page.waitForFunction(()=>{const n=Number(document.documentElement.dataset.nycPatrolAlerts);return n>0&&n<=3;},undefined,{timeout:60000});
   console.log('PHASE 3 DYNAMIC STREET ALERTS',await page.locator('html').getAttribute('data-nyc-patrol-alerts'));
   await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycStreetAssets==='ready'&&Number(d.nycVehicles)>0&&Number(d.nycPedestrians)>0;},undefined,{timeout:120000});
   await page.waitForFunction(()=>{const raw=document.documentElement.dataset.nycVisualDetail;if(!raw)return false;const v=JSON.parse(raw);return v.facades===6&&v.storefronts===2&&v.lamps>0&&v.leafClusters>0&&v.roofDetails>0;},undefined,{timeout:90000});

@@ -36,6 +36,7 @@ import {
 } from './math';
 import { CityLayout, getSupportHeightAt, raycastCity } from './cityData';
 import { GRAVITY } from './physics';
+import { bossPattern,bossAttackCrossed,bossRecoveryDamage } from './bossPatterns';
 import { planStreetPatrol, distanceXZ } from './streetPatrol';
 import { stepCampaignOperations,type CampaignProgress } from './campaignOperations';
 import {
@@ -85,6 +86,7 @@ export interface WorldCombatState {
   outcomeDelayTimer: number;
   elapsedSec: number;
   patrolCycle: number;
+  campaignProgress?: CampaignProgress;
   streetPatrol?: {sequence:number;completed:number;retryAt:number};
   streetPatrolAttemptAt?: number;
   topSpeedMph: number;

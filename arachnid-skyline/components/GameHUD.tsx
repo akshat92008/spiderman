@@ -457,7 +457,11 @@ export default function GameHUD({
                 {hud.mission.title}
               </span>
             </div>
-            <div className="text-xs text-slate-200 truncate">{hud.mission.objective}</div>
+            <div className="text-xs text-slate-200">{hud.mission.objective}</div>
+            {hud.mission.operation&&<div data-testid="campaign-operation" className="mt-2 text-left text-[11px] text-slate-300">
+              <div className="flex justify-between gap-3"><span className="uppercase text-sky-300">{hud.mission.operation.kind} · {hud.mission.operation.index}/{hud.mission.operation.total}</span><span>{hud.mission.operation.completed}/{hud.mission.operation.totalCampaign} operations</span></div>
+              <div className="mt-1 h-1 bg-slate-700"><div className="h-full bg-sky-400" style={{width:`${hud.mission.operation.progress*100}%`}}/></div>
+            </div>}
             {hud.sideActivity&&<div data-testid="side-activity" className="mt-3 border-t border-slate-600 pt-2 text-left">
               <div className="flex justify-between gap-3 text-[10px] uppercase tracking-wider text-sky-300"><span>City activities · {hud.sideActivity.selected}/{hud.sideActivity.total}</span><span>{hud.sideActivity.completed}/{hud.sideActivity.total} mastered</span></div>
               <div className="text-sm font-bold text-white">{hud.sideActivity.title}</div>
@@ -467,7 +471,7 @@ export default function GameHUD({
               <div className="mt-1 text-[10px] text-slate-400">{hud.sideActivity.best?'Best '+hud.sideActivity.best.medal.toUpperCase()+' · '+hud.sideActivity.best.bestSeconds.toFixed(1)+'s':''}</div>
               <div className="mt-2 flex gap-2 pointer-events-auto"><button type="button" data-testid="side-next" onClick={()=>onSideActivity?.('next')} className="border border-slate-600 px-2 py-1 text-[11px] text-white hover:bg-slate-700">Next [J]</button><button type="button" data-testid="side-accept" onClick={()=>onSideActivity?.('accept')} className="border border-sky-700 bg-sky-950 px-2 py-1 text-[11px] text-white hover:bg-sky-800">{hud.sideActivity.stage==='travel'||hud.sideActivity.stage==='active'?'Cancel':hud.sideActivity.stage==='completed'||hud.sideActivity.stage==='failed'?'Replay':'Accept'} [K]</button></div>
             </div>}
-            {hud.activeCrime &&
+            {hud.activeCrime && !hud.mission.operation &&
               (hud.mission.stage === 'stop_crimes' || hud.mission.stage === 'harbor_siege' || hud.mode==='freeswing') && (
                 <div className="text-[11px] font-mono-tabular text-amber-300 mt-0.5">
                   {hud.activeCrime.title} · {hud.activeCrime.distanceM}m ·{' '}
