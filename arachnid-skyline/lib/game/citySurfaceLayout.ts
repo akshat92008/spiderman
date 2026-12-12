@@ -13,3 +13,16 @@ export function insideCrossStreet(x:number,z:number,dx:number,dz:number,roads:re
     return Math.abs((x-s.ax)*s.dz-(z-s.az)*s.dx)<s.width/2+margin;
   });
 }
+
+/** Local road query for repeated surface clipping; retain exact segment tests at call sites. */
+export function createRoadSurfaceIndex(roads:readonly StreetSegment[],cell=24){
+ const grid=new Map<string,StreetSegment[]>();
+ for(const s of roads){
+   const pad=s.width/2+5;
+   for(let x=Math.floor((Math.min(s.ax,s.bx)-pad)/cell);x<=Math.floor((Math.max(s.ax,s.bx)+pad)/cell);x++)
+    for(let z=Math.floor((Math.min(s.az,s.bz)-pad)/cell);z<=Math.floor((Math.max(s.az,s.bz)+pad)/cell);z++){
+     const key=x+':'+z,arr=grid.get(key);if(arr)arr.push(s);else grid.set(key,[s]);
+    }
+ }
+ return (x:number,z:number):readonly StreetSegment[]=>grid.get(Math.floor(x/cell)+':'+Math.floor(z/cell))??[];
+}
