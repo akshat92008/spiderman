@@ -66,15 +66,15 @@ function validate(original,result){
     }
   }
 }
-const report={schema:1,notes:['Review assets only; source hierarchy, materials, texture bytes and transforms checked after round trip.','Triangle targets are best effort, not guarantees. Static vehicle meshes only; no skeletal/morph assets.','Bounds checks do not establish visual quality or actual FPS.'],assets:[]};
+const report={schema:1,notes:['Review assets only; source hierarchy, materials, texture bytes and transforms checked after round trip.','Triangle targets are best effort, not guarantees. Static vehicle meshes only; no skeletal/morph assets. Distant variants use a higher error tolerance and require extra silhouette review.','Bounds checks do not establish visual quality or actual FPS.'],assets:[]};
 for(const source of sources){
   const row={...source,variants:[]};report.assets.push(row);
   try{
     const file=path.join(root,source.file),bytes=await readFile(file);
     row.sourceBytes=bytes.length;row.sha256=hash(bytes);
-    const original=metrics(await io.readBinary(bytes));row.sourceTriangles=original.triangles;
+    const original=metrics(await io.readBinary(bytes));row.sourceTriangles=original.triangles;row.sourceSkinCount=original.skins;row.sourceAnimationCount=original.animations;row.sourceMorphTargets=original.morphs;
     if(!original.triangles||original.skins||original.animations||original.morphs)throw Error('Not a static triangle vehicle; skipped');
-    for(const [level,target,error] of [['near',35000,.003],['far',8000,.012]]){
+    for(const [level,target,error] of [['near',35000,.003],['far',8000,.012],['distant',8000,.045]]){
       const v={level,target,error};row.variants.push(v);
       try{
         const doc=await io.readBinary(bytes);
