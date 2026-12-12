@@ -4,6 +4,7 @@ import type { AnimationState, PlayableHeroId, PlayerState, SuitId } from '../gam
 import type { ProceduralTextureSet } from './textures';
 import { getSuitMeta } from '../game/gadgetsAndStory';
 import { clamp, damp } from '../game/math';
+import { attackClipProgress } from '../game/presentation';
 import { reportAsset } from './assetStatus';
 import {
   loadHulkHeroModel,
@@ -834,6 +835,18 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     }
   };
 
+  // Attack clips follow the gameplay clock. The mixer still advances fades, but
+  // cannot loop a punch or race ahead during hitstop and perfect-dodge slowdown.
+  const syncActionClock=(action:THREE.AnimationAction,player:PlayerState,speed:number)=>{
+    if(player.attackState.active&&player.hitReactTimer<=0){
+      action.enabled=true;
+      action.paused=true;
+      action.time=attackClipProgress(player.attackState)*action.getClip().duration;
+    }else{
+      if(action.paused){action.paused=false;action.time=0;}
+      action.setEffectiveTimeScale(speed);
+    }
+  };
   // Joint smoothing targets
   const pose = {
     hipsY: 0.96,
@@ -1247,12 +1260,13 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         } else if (hulkAsset.clips[clipKey]) {
           hulkAsset.mixer.clipAction(hulkAsset.clips[clipKey]).setEffectiveTimeScale(hTarget.speed);
         }
+        if(hulkAsset.clips[clipKey])syncActionClock(hulkAsset.mixer.clipAction(hulkAsset.clips[clipKey]),player,hTarget.speed);
         hulkAsset.mixer.update(dt);
       }
       for (const m of hulkAsset.materials) {
         if (player.hitFlashTimer > 0) {
           m.emissive.setRGB(0.85, 0.25, 0.25);
-          m.emissiveIntensity = 0.9;
+          m.emissiveIntensity = 0.45;
         } else if (suitPowerActive) {
           m.emissive.setHex(0x16a34a);
           m.emissiveIntensity = 0.45 + Math.sin(elapsed * 10) * 0.2;
@@ -1337,7 +1351,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     if (activeHeroId === 'spiderman' && (activeSuitRig || (spiderMixer && spiderAsset)) && !customModelGroup) {
       const target = selectClipForState(player.animState);
       if (activeSuitRig) {
-        const chosenKey = activeSuitRig.actions[target.key] ? target.key : 'stand';
+        const chosenKey = activeSuitRig.actions[target.key] ? target.key : player.attackState.active&&activeSuitRig.actions.punch1?'punch1':'stand';
         if (chosenKey !== activeSuitRig.currentClip && activeSuitRig.actions[chosenKey]) {
           const prev = activeSuitRig.actions[activeSuitRig.currentClip];
           const next = activeSuitRig.actions[chosenKey];
@@ -1347,23 +1361,24 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         } else if (activeSuitRig.actions[chosenKey]) {
           activeSuitRig.actions[chosenKey].setEffectiveTimeScale(target.speed);
         }
+        if(activeSuitRig.actions[chosenKey])syncActionClock(activeSuitRig.actions[chosenKey],player,target.speed);
         activeSuitRig.mixer.update(dt);
 
         for (const m of activeSuitRig.bundle.materials) {
           if (player.hitFlashTimer > 0) {
             m.emissive.setRGB(0.85, 0.25, 0.25);
-            m.emissiveIntensity = 1.0;
+            m.emissiveIntensity = 0.42;
           } else if (suitPowerActive) {
             const pulse = 0.3 + Math.sin(elapsed * 12) * 0.14;
             m.emissive.setRGB(pulse * 0.3, pulse * 0.75, pulse);
-            m.emissiveIntensity = 0.8;
+            m.emissiveIntensity = 0.35;
           } else {
             m.emissive.setRGB(0, 0, 0);
             m.emissiveIntensity = 0;
           }
         }
       } else if (spiderMixer && spiderAsset) {
-        const chosenKey = spiderActions[target.key] ? target.key : 'stand';
+        const chosenKey = spiderActions[target.key] ? target.key : player.attackState.active&&spiderActions.punch1?'punch1':'stand';
         if (chosenKey !== currentClipKey && spiderActions[chosenKey]) {
           const prev = spiderActions[currentClipKey];
           const next = spiderActions[chosenKey];
@@ -1373,12 +1388,13 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         } else if (spiderActions[chosenKey]) {
           spiderActions[chosenKey].setEffectiveTimeScale(target.speed);
         }
+        if(spiderActions[chosenKey])syncActionClock(spiderActions[chosenKey],player,target.speed);
         spiderMixer.update(dt);
 
         if (player.hitFlashTimer > 0) {
           for (const m of spiderAsset.materials) {
             m.emissive.setRGB(0.85, 0.25, 0.25);
-            m.emissiveIntensity = 1.0;
+            m.emissiveIntensity = 0.42;
           }
         } else if (player.hitFlashTimer <= 0 && activeSuitId === 'advanced_scarlet') {
           for (const m of spiderAsset.materials) {
@@ -1405,7 +1421,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       } else if (player.animState === 'wall_run_right') {
         rootRoll = -0.45;
       }
-      bodyPivot.rotation.set(rootPitch, rootYaw, rootRoll);
+      bodyPivot.rotation.set(damp(bodyPivot.rotation.x,rootPitch,16,dt),rootYaw,damp(bodyPivot.rotation.z,rootRoll,16,dt));
       return;
     }
 
