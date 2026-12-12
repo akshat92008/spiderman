@@ -386,7 +386,7 @@ export class GameEngine {
   }
 
   private createSkyDome(): THREE.Mesh {
-    const geo = new THREE.SphereGeometry(680, 24, 16);
+    const geo = new THREE.SphereGeometry(790, 32, 20);
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -397,6 +397,8 @@ export class GameEngine {
         horizonColor: { value: new THREE.Color(0xe6b486) },
         sunDir: { value: new THREE.Vector3(0.55, 0.42, 0.35).normalize() },
         sunStrength: {value:1},
+        cloudCover: {value:.34},
+        cloudTint: {value:new THREE.Color(0xe4d6c5)},
       },
       vertexShader: `
         varying vec3 vWorldPos;
@@ -412,12 +414,20 @@ export class GameEngine {
         uniform vec3 horizonColor;
         uniform vec3 sunDir;
         uniform float sunStrength;
+        uniform float cloudCover;
+        uniform vec3 cloudTint;
         varying vec3 vWorldPos;
+        float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+        float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
         void main() {
           vec3 dir = normalize(vWorldPos);
           float h = clamp(dir.y, 0.0, 1.0);
           vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.32, h));
           col = mix(col, topColor, smoothstep(0.28, 0.85, h));
+          vec2 q=dir.xz/max(.16,dir.y+.18)*2.3;
+          float clouds=noise(q)*.57+noise(q*2.03+7.)*.28+noise(q*4.1-3.)*.15;
+          float cover=smoothstep(1.-cloudCover,1.-cloudCover+.16,clouds)*smoothstep(.025,.16,h);
+          col=mix(col,cloudTint*(.76+.24*clouds),cover*.68);
           float sunDot = max(dot(dir, sunDir), 0.0);
           col += vec3(1.0, 0.86, 0.69) * pow(sunDot, 120.0) * 0.48 * sunStrength;
           col += vec3(1.0, 0.82, 0.64) * pow(sunDot, 12.0) * 0.08 * sunStrength;
@@ -452,6 +462,8 @@ export class GameEngine {
     this.renderer.toneMappingExposure = p.exposure;
     this.scene.environmentIntensity=mode==='night'?.22:mode==='rain'?.45:.72;
     skyMat.uniforms.sunStrength.value=mode==='sunset'?1:mode==='rain'?.08:0;
+    skyMat.uniforms.cloudCover.value=mode==='rain'?.76:mode==='night'?.24:.36;
+    skyMat.uniforms.cloudTint.value.setHex(mode==='rain'?0x647586:mode==='night'?0x142039:0xe9d7c3);
 
     this.cityScene.setWeatherMode(mode);
 
@@ -1268,7 +1280,7 @@ export class GameEngine {
       this.vfx.stepParticles(dt);
     }
 
-    this.renderScene();
+    if(this.screen!=='title')this.renderScene();
     if(this.city.mapKind==='manhattan-preview'&&this.screen==='playing'&&this.mapWorldInitialized&&this.city.groundHeightAt){
       const p=this.player.position,c=this.camera.position;
       const ground=this.city.groundHeightAt;

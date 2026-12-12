@@ -51,7 +51,7 @@ export function createArchitecturalMaterials(highQuality=true){
         reflection.addColorStop(0,'rgba(200,220,231,.22)');reflection.addColorStop(.38,'rgba(165,192,207,.05)');reflection.addColorStop(.4,'rgba(24,36,48,.12)');reflection.addColorStop(1,'rgba(15,26,35,.22)');
         ctx.fillStyle=reflection;ctx.fillRect(wx,wy,ww,wh);
       }
-      masonry.ctx.clearRect(wx-3,wy-3,ww+6,wh+7);r.fillStyle='#666';r.fillRect(wx,wy,ww,wh);b.fillStyle='#777';b.fillRect(wx,wy,ww,wh);
+      masonry.ctx.clearRect(wx-3,wy-3,ww+6,wh+7);r.fillStyle=isGlass?'#3c3c3c':'#666';r.fillRect(wx,wy,ww,wh);b.fillStyle='#777';b.fillRect(wx,wy,ww,wh);
       if(rand()<.25){
         const blind=wh*(.25+rand()*.5);ctx.fillStyle='rgba(170,167,149,.38)';ctx.fillRect(wx+2,wy+2,ww-4,blind);
         ctx.fillStyle='rgba(45,48,48,.19)';for(let yy=wy+4;yy<wy+blind;yy+=4)ctx.fillRect(wx+2,yy,ww-4,1);
@@ -61,7 +61,12 @@ export function createArchitecturalMaterials(highQuality=true){
       ctx.fillStyle=rgb(p.frame,-29);ctx.fillRect(wx+ww/2-1,wy,2,wh);ctx.fillRect(wx,wy+wh*.63,ww,1.5);
       ctx.fillStyle=rgb(p.frame,12);ctx.fillRect(wx-3,wy+wh,ww+6,shop?5:3);
       b.fillStyle='#b9b9b9';b.fillRect(wx-3,wy+wh,ww+6,3);
-      if(rand()<.18){e.fillStyle=shop?'#ae8d66':'#78624a';e.fillRect(wx+2,wy+2,ww-4,wh-4);}
+      // Interior silhouettes and selective illumination instead of uniform glowing panes.
+      if(rand()<(shop?.68:.24)){
+        ctx.fillStyle=shop?'rgba(220,183,125,.24)':'rgba(205,180,138,.18)';ctx.fillRect(wx+2,wy+2,ww-4,wh-4);
+        ctx.fillStyle='rgba(22,29,32,.38)';ctx.fillRect(wx+3,wy+wh*.78,ww-6,wh*.19);ctx.fillRect(wx+ww*.16,wy+wh*.58,ww*.25,wh*.21);
+        e.fillStyle=shop?'#b38a55':'#9b7950';e.fillRect(wx+2,wy+2,ww-4,wh-4);e.fillStyle='#231b15';e.fillRect(wx+3,wy+wh*.78,ww-6,wh*.19);
+      }
       if(!isGlass&&!shop){
         ctx.fillStyle=rgb(p.wall,-18);ctx.fillRect(x,y+ch-3,cw,2);
         if(index===2||index===3){
@@ -100,5 +105,5 @@ export function createArchitecturalMaterials(highQuality=true){
   };
   const facades=palettes.map((_,i)=>make(i));
   const storefronts=[make(2,true),make(4,true)];
-  return {facades,storefronts,setWeather(mode:WeatherMode){for(const m of materials){m.emissiveIntensity=mode==='night'?.42:mode==='rain'?.12:0;m.roughness=mode==='rain'?.77:1;}},dispose(){disposed=true;materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());}};
+  return {facades,storefronts,setWeather(mode:WeatherMode){for(const m of materials){m.emissiveIntensity=mode==='night'?.72:mode==='rain'?.15:0;m.roughness=mode==='rain'?.77:1;}},dispose(){disposed=true;materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());}};
 }
