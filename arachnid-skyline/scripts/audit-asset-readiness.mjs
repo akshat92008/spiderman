@@ -2,6 +2,7 @@
 import {readdir,readFile,open,stat,writeFile,mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {imageDimensions,makeQualityReport} from './audit-asset-quality.mjs';
 const app=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),root=path.dirname(app);
 const rel=p=>path.relative(root,p).split(path.sep).join('/');
 const media=/\.(fbx|glb|gltf|bin|png|jpe?g|webp|ogg|mp3|wav|mp4|zip|blend|obj)$/i;
@@ -100,11 +101,10 @@ async function audit(){
     else if(ext==='.fbx'){
       if(size>160*1024*1024)issue(warnings,file,'FBX_SIZE_LIMIT','Skipped metadata above 160 MiB');
       else try{Object.assign(row,summarizeFbx(await readFile(f)));}catch(e){issue(errors,file,'FBX_PARSE',String(e));}
-    }else if(ext==='.png'&&prefix.length>=24){
-      if(prefix.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))){
-        row.width=prefix.readUInt32BE(16);row.height=prefix.readUInt32BE(20);
-        if(row.width>2048||row.height>2048)issue(warnings,file,'LARGE_TEXTURE',row.width+'x'+row.height);
-      }else issue(errors,file,'PNG_HEADER','Invalid PNG signature');
+    }else if(/\.(png|jpe?g|webp)$/i.test(ext)){
+      const dims=imageDimensions(ext==='.png'?prefix:await head(f,Math.min(size,1024*1024)));
+      if(dims&&dims.width>0&&dims.height>0){Object.assign(row,dims);if(row.width>2048||row.height>2048)issue(warnings,file,'LARGE_TEXTURE',row.width+'x'+row.height);}
+      else issue(warnings,file,'IMAGE_DIMENSIONS','Image dimensions unavailable; check decode in browser');
     }
     if(scope==='runtime'&&size>25*1024*1024)issue(warnings,file,'LARGE_RUNTIME_ASSET','Over 25 MiB');
   }
@@ -115,8 +115,9 @@ async function audit(){
   for(const [uri,from] of refs)try{if(!(await stat(path.join(app,'public',uri.slice(1)))).isFile())throw Error('Missing');}catch{
     issue(uri==='/models/city/empire_state.glb'?warnings:errors,uri,'MISSING_LITERAL_REFERENCE',from.join(', '));
   }
-  const report={schema:1,notes:['Static metadata only; not proof of mounted models or correct deformation.','Literal references omit dynamic paths.','Hydrate LFS before evaluating binary integrity.'],counts:{runtime:runtime.length,source:source.length,models:assets.filter(a=>/\.(glb|gltf|fbx)$/i.test(a.file)).length,refs:refs.size,errors:errors.length,warnings:warnings.length,lfsPointers:assets.filter(a=>a.pointer).length},assets,references:[...refs].map(([uri,files])=>({uri,files})),errors,warnings};
-  const dest=path.join(app,'asset-verification','asset-readiness.json');await mkdir(path.dirname(dest),{recursive:true});await writeFile(dest,JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report.counts,null,2));for(const e of errors.slice(0,35))console.error(e.code,e.file,e.detail);console.log('Report: '+rel(dest));
+  const quality=makeQualityReport(assets);
+  const report={schema:2,quality,notes:['Static metadata only; not proof of mounted models or correct deformation.','Literal references omit dynamic paths.','Hydrate LFS before evaluating binary integrity.'],counts:{runtime:runtime.length,source:source.length,models:assets.filter(a=>/\.(glb|gltf|fbx)$/i.test(a.file)).length,refs:refs.size,errors:errors.length,warnings:warnings.length,lfsPointers:assets.filter(a=>a.pointer).length},assets,references:[...refs].map(([uri,files])=>({uri,files})),errors,warnings};
+  const dest=path.join(app,'asset-verification','asset-readiness.json');await mkdir(path.dirname(dest),{recursive:true});await writeFile(dest,JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report.counts,null,2));console.log('QUALITY SUMMARY',JSON.stringify({pairs:quality.skeletonPairs.length,compatibleByName:quality.skeletonPairs.filter(p=>p.assessment.startsWith('names compatible')).length,requiresMapping:quality.skeletonPairs.filter(p=>p.assessment==='requires mapping').length,textures:quality.textureBudget.count,estimatedTextureMiB:Math.round(quality.textureBudget.totalEstimatedBytes/1048576)}));for(const e of errors.slice(0,35))console.error(e.code,e.file,e.detail);for(const w of warnings.slice(0,35))console.warn(w.code,w.file,w.detail);console.log('Report: '+rel(dest));
   if(process.argv.includes('--strict')&&errors.length)process.exitCode=1;
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))await audit();
