@@ -443,6 +443,7 @@ export class GameEngine {
 
   private applyWeatherPreset(mode: WeatherMode, persist: boolean): void {
     this.weatherMode = mode;
+    document.documentElement.dataset.nycWeather=mode;
     const p = WEATHER_PRESETS[mode];
     this.scene.background = new THREE.Color(p.bg);
     this.scene.fog = new THREE.FogExp2(p.fogColor, p.fogDensity);

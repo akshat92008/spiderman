@@ -13,3 +13,10 @@ export function facadePhase(id:string,edge:number,shop=false){
   const h=architectureHash(id+':'+edge);
   return {u:(h% (shop?4:8))/(shop?4:8),v:shop?0:((h>>>8)%8)/8};
 }
+
+/** Integer bays over a surveyed frontage, with an upper bound on distortion. */
+export function facadeRepeat(length:number,span:number,units:number){
+  if(!Number.isFinite(length)||length<=0||!Number.isFinite(span)||span<=0)return 0;
+  const count=Math.max(1,Math.round(length/(span/units)));
+  return count/units;
+}

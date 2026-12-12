@@ -13,7 +13,7 @@ import { loadWarehouseProp } from './modelLoader';
 import { streetSegments,type StreetSegment } from '../game/streetSegments';
 import { createStreetPopulation } from './streetPopulation';
 import { createArchitecturalMaterials,facadeVariant,FACADE_SPANS } from './architecturalMaterials';
-import {facadePhase} from '../game/architectureLayout';
+import {facadePhase,facadeRepeat} from '../game/architectureLayout';
 import { createCityDetailKit } from './cityDetailKit';
 import {urbanInfill} from '../game/urbanInfill';
 import {createFacadeGeometry} from './facadeGeometry';
@@ -23,7 +23,7 @@ import {surfaceProfile,insideCrossStreet,type SurfaceProfile} from '../game/city
 import {createRiverNormal} from './riverSurface';
 import {indexShoreEdges,type ShoreEdge} from '../game/shorelineLayout';
 
-interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; streets:StreetSegment[]; zipPoints:ZipPoint[]; closeDetail:THREE.Group; farDetail:THREE.Group; profile:SurfaceProfile; shoreline:number; detail:{lamps:number;roofDetails:number;leafClusters:number;streetFurniture:number;signals:number;roofUnits:number;waterTowers:number}; infill:number; facadeParts:number; empireFallback?:THREE.Group }
+interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; streets:StreetSegment[]; zipPoints:ZipPoint[]; closeDetail:THREE.Group; farDetail:THREE.Group; profile:SurfaceProfile; shoreline:number; detail:{lamps:number;roofDetails:number;leafClusters:number;streetFurniture:number;signals:number;roofUnits:number;waterTowers:number}; infill:number; facadeParts:number; sidewalkMeters:number; empireFallback?:THREE.Group }
 interface RegionSpan { file:string; offset:number; length:number }
 const BASE='/manhattan/';
 const ROAD_WIDTHS: Record<string,number> = { primary:14,secondary:11,tertiary:9,residential:7,unclassified:7,service:4,pedestrian:5,footway:2.5,path:2,cycleway:2.5 };
@@ -61,7 +61,7 @@ function appendFootprint(b:BuildingAABB,walls:MeshData,roofs:MeshData,shop?:Mesh
     const storefront=shop&&ground&&b.minY<=ground((ax+bx)/2,(az+bz)/2)+1.5&&b.maxY-b.minY>=8&&len>=4&&isStreetFront((ax+bx)/2,(az+bz)/2,n.x,n.z,streets);
     const split=storefront?b.minY+3.8:b.minY;
     if(storefront)section(shop!,b.minY,split,len/13,1,true);
-    section(walls,split,b.maxY,len/span[0],(b.maxY-split)/span[1]);
+    section(walls,split,b.maxY,facadeRepeat(len,span[0],8),facadeRepeat(b.maxY-split,span[1],8));
   }
   const contours=rings.map(r=>{
     const out:THREE.Vector2[]=[];
@@ -110,6 +110,8 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const seawallMat=new THREE.MeshStandardMaterial({color:0x999991,map:surface('sidewalk_d',true),roughness:.95,side:THREE.DoubleSide});
   const curbMat=new THREE.MeshStandardMaterial({color:0xb7b4a8,roughness:.96,side:THREE.DoubleSide});
   const crossingMat=new THREE.MeshStandardMaterial({color:0xd3d2c7,roughness:.93,side:THREE.DoubleSide});
+  const sidewalkMat=floorMat.clone();sidewalkMat.color.setHex(0xe0ddd3);
+  const seamMat=new THREE.MeshStandardMaterial({color:0x8b8980,roughness:1,side:THREE.DoubleSide});
 
   const baseGeo=new THREE.PlaneGeometry(40000,40000);
   const riverNormal=createRiverNormal();ownedTextures.push(riverNormal);
@@ -260,7 +262,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));
       if(data.uvs.length)g.setAttribute('uv',new THREE.Float32BufferAttribute(data.uvs,2));
       if(data.colors?.length)g.setAttribute('color',new THREE.Float32BufferAttribute(data.colors,3));
-      if(material===floorMat||material===roadMat||material===parkMat){
+      if(material===floorMat||material===sidewalkMat||material===roadMat||material===parkMat){
         const colors:number[]=[];
         for(let i=0;i<data.positions.length;i+=3){const x=data.positions[i],z=data.positions[i+2];const f=material===parkMat?.83+.085*Math.sin(x*.075+z*.11)+.065*Math.cos(x*.13-z*.075):.91+.045*Math.sin(x*.17+z*.11)+.035*Math.cos(x*.07-z*.19);colors.push(f,f,f);}
         g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
@@ -282,7 +284,9 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     mesh(coast,seawallMat,false);
     walls.forEach((w,i)=>mesh(w,facades[i],castShadows));shops.forEach((s,i)=>mesh(s,architecture.storefronts[i],castShadows));mesh(roofs,roofMat,castShadows);
     mesh(empireWalls,facades[2],castShadows,empireFallback);mesh(empireRoofs,roofMat,castShadows,empireFallback);group.add(empireFallback);
-    const roadVerts:number[]=[],stripeVerts:number[]=[],curbVerts:number[]=[],crossingVerts:number[]=[],pathVerts:number[]=[];
+    const roadVerts:number[]=[],stripeVerts:number[]=[],curbVerts:number[]=[],crossingVerts:number[]=[],pathVerts:number[]=[],sidewalkVerts:number[]=[],seamVerts:number[]=[];
+    let sidewalkMeters=0;
+    const frontageClear=(x:number,z:number,r:number)=>land(x,z)&&!buildings.some(b=>x+r>b.minX&&x-r<b.maxX&&z+r>b.minZ&&z-r<b.maxZ&&b.minY<ground(x,z)+1.5&&b.maxY>ground(x,z)&&(!b.footprint||footprintOverlaps(x,z,r,b.footprint)));
     for(const road of tile.roads??[]){
       if(road.b)continue;
       const half=Math.max(.7,Math.min(20,(road.w?road.w/10:(ROAD_WIDTHS[road.c]??3))/2));
@@ -300,6 +304,19 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
         for(let k=0;k<len;k+=8){const end=Math.min(len,k+8);ribbon(isPath?pathVerts:roadVerts,ax+dx*k/len,az+dz*k/len,ax+dx*end/len,az+dz*end/len,half,isPath?.068:.06);}
         if(half>=3&&/^(primary|secondary|tertiary|residential|unclassified)$/.test(road.c)){
           for(let k=3;k+2<len-2;k+=7){const m=k+1;if(!insideCrossStreet(ax+dx*m/len,az+dz*m/len,dx/len,dz/len,localStreets,1.1))ribbon(stripeVerts,ax+dx*k/len,az+dz*k/len,ax+dx*(k+2)/len,az+dz*(k+2)/len,.075,.085);}
+          // Raised-looking slab bands (visual only) taper where actual building footprints or junctions interrupt them.
+          for(const sign of [-1,1])for(let k=0;k<len;k+=3){
+            const end=Math.min(len,k+3),mid=(k+end)/2,ux=dx/len,uz=dz/len;
+            for(const width of [2.0,1.4,.8]){
+              const off=sign*(half+.24+width/2),x=ax+ux*mid+nx*off,z=az+uz*mid+nz*off;
+              if(insideCrossStreet(x,z,ux,uz,localStreets,2.5))break;
+              const valid=[k,mid,end].every(d=>[half+.30,half+.24+width-.08].every(o=>frontageClear(ax+ux*d+nx*sign*o,az+uz*d+nz*sign*o,.08)));
+              if(!valid)continue;
+              ribbon(sidewalkVerts,ax+ux*k+nx*off,az+uz*k+nz*off,ax+ux*end+nx*off,az+uz*end+nz*off,width/2,.098);
+              const joint=end-.025;if(end-k>1)ribbon(seamVerts,ax+ux*joint+nx*off,az+uz*joint+nz*off,ax+ux*end+nx*off,az+uz*end+nz*off,width/2,.101);
+              sidewalkMeters+=end-k;break;
+            }
+          }
           for(const sign of [-1,1])for(let k=0;k<len;k+=8){const end=Math.min(len,k+8),off=sign*(half+.12),m=(k+end)/2;if(insideCrossStreet(ax+dx*m/len+nx*off,az+dz*m/len+nz*off,dx/len,dz/len,localStreets,3))continue;ribbon(curbVerts,ax+dx*k/len+nx*off,az+dz*k/len+nz*off,ax+dx*end/len+nx*off,az+dz*end/len+nz*off,.13,.115);}
           if(len>22&&half>=4&&localStreets.some(s=>Math.abs(s.dx*dx/len+s.dz*dz/len)<.65&&Math.min(Math.hypot(s.ax-ax,s.az-az),Math.hypot(s.bx-ax,s.bz-az))<4)){
             for(let off=-half+.8;off<half-.5;off+=1.1)ribbon(crossingVerts,ax+dx*4/len+nx*off,az+dz*4/len+nz*off,ax+dx*7/len+nx*off,az+dz*7/len+nz*off,.27,.093);
@@ -309,6 +326,8 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     }
     const roadUV:number[]=[];for(let i=0;i<roadVerts.length;i+=3)roadUV.push(roadVerts[i]/3,roadVerts[i+2]/3);
     mesh({positions:roadVerts,uvs:roadUV},roadMat,false);
+    const sidewalkUV:number[]=[];for(let i=0;i<sidewalkVerts.length;i+=3)sidewalkUV.push(sidewalkVerts[i]/1.8,sidewalkVerts[i+2]/1.8);
+    mesh({positions:sidewalkVerts,uvs:sidewalkUV},sidewalkMat,false);mesh({positions:seamVerts,uvs:[]},seamMat,false);
     const pathUV:number[]=[];for(let i=0;i<pathVerts.length;i+=3)pathUV.push(pathVerts[i]/2.5,pathVerts[i+2]/2.5);mesh({positions:pathVerts,uvs:pathUV},floorMat,false);mesh({positions:stripeVerts,uvs:[]},stripeMat,false);mesh({positions:curbVerts,uvs:[]},curbMat,false);mesh({positions:crossingVerts,uvs:[]},crossingMat,false);
     const parks:number[]=[];
     for(const [kind,verts] of Object.entries(tile.areas??{})){
@@ -365,7 +384,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     const closeDetail=new THREE.Group(),farDetail=new THREE.Group();closeDetail.name='near street detail';farDetail.name='distant foliage';farDetail.visible=false;group.add(closeDetail,farDetail);
     const detail=detailKit.attach(group,localStreets,buildings,ground,land,treeDetails,castShadows,closeDetail,farDetail);
     const facadeParts=facadeGeometry.attach(closeDetail,buildings.filter(b=>!isEmpireSourceBuilding(b.id)),localStreets,ground,castShadows);
-    removeDistant(key);root.add(group);residents.set(key,{group,geometry,buildings,streets:localStreets,zipPoints:zipPointsForBuildings(buildings),closeDetail,farDetail,profile,shoreline,detail,infill:infill.length,facadeParts,empireFallback});dirty=true;
+    removeDistant(key);root.add(group);residents.set(key,{group,geometry,buildings,streets:localStreets,zipPoints:zipPointsForBuildings(buildings),closeDetail,farDetail,profile,shoreline,detail,infill:infill.length,facadeParts,sidewalkMeters,empireFallback});dirty=true;
   }
   function removeTile(key:string,record:ResidentTile){
     root.remove(record.group);record.group.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();});record.geometry.forEach(g=>g.dispose());residents.delete(key);dirty=true;
@@ -408,8 +427,8 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     // Coarse skyline silhouettes use surveyed positions only. They bridge streaming gaps
     // until full geometry takes over; never enter the collision or swing-anchor lists.
     let skylineBudget=castShadows?3:1;
-    for(const key of context){
-      if(!skylineBudget)break;if(residents.has(key)||distant.has(key)||distantEmpty.has(key)||keep.has(key))continue;
+    for(const key of [...context].sort((a,b)=>distanceToCityTile(a,pos.x,pos.z)-distanceToCityTile(b,pos.x,pos.z))){
+      if(!skylineBudget)break;if(residents.has(key)||distant.has(key)||distantEmpty.has(key))continue;
       const span=spans.get(key)!,bytes=regions.get(span.file);if(!bytes)continue;
       try{
         if(span.offset+span.length>bytes.byteLength)continue;
@@ -438,7 +457,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       const details=[...residents.values()].map(t=>t.detail);
       const profiles={highrise:0,neighbourhood:0,green:0,waterfront:0};for(const r of residents.values())profiles[r.profile]++;
       document.documentElement.dataset.nycDistrictProfiles=JSON.stringify(profiles);
-      document.documentElement.dataset.nycVisualDetail=JSON.stringify({facades:facades.length,storefronts:architecture.storefronts.length,infill:[...residents.values()].reduce((n,t)=>n+t.infill,0),facadeParts:[...residents.values()].reduce((n,t)=>n+t.facadeParts,0),lamps:details.reduce((n,d)=>n+d.lamps,0),leafClusters:details.reduce((n,d)=>n+d.leafClusters,0),roofDetails:details.reduce((n,d)=>n+d.roofDetails,0),streetFurniture:details.reduce((n,d)=>n+d.streetFurniture,0),signals:details.reduce((n,d)=>n+d.signals,0),roofUnits:details.reduce((n,d)=>n+d.roofUnits,0),waterTowers:details.reduce((n,d)=>n+d.waterTowers,0),shorelineMeters:Math.round([...residents.values()].reduce((n,r)=>n+r.shoreline,0))});
+      document.documentElement.dataset.nycVisualDetail=JSON.stringify({facades:facades.length,storefronts:architecture.storefronts.length,infill:[...residents.values()].reduce((n,t)=>n+t.infill,0),facadeParts:[...residents.values()].reduce((n,t)=>n+t.facadeParts,0),lamps:details.reduce((n,d)=>n+d.lamps,0),leafClusters:details.reduce((n,d)=>n+d.leafClusters,0),roofDetails:details.reduce((n,d)=>n+d.roofDetails,0),streetFurniture:details.reduce((n,d)=>n+d.streetFurniture,0),signals:details.reduce((n,d)=>n+d.signals,0),roofUnits:details.reduce((n,d)=>n+d.roofUnits,0),waterTowers:details.reduce((n,d)=>n+d.waterTowers,0),sidewalkMeters:Math.round([...residents.values()].reduce((n,r)=>n+r.sidewalkMeters,0)),shorelineMeters:Math.round([...residents.values()].reduce((n,r)=>n+r.shoreline,0))});
       dirty=false;document.documentElement.dataset.manhattanResident=String(residents.size);
       document.documentElement.dataset.manhattanBuildings=String(buildings.length);
     }
@@ -456,6 +475,6 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     disposed=true;controller.abort();streetPopulation.dispose();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);
     for(const key of distant.keys())removeDistant(key);distantGeometry.dispose();distantMaterial.dispose();
     regions.clear();pending.clear();tileFailures.clear();shoreEdges.clear();trunkGeo.dispose();baseGeo.dispose();architecture.dispose();detailKit.dispose();facadeGeometry.dispose();
-    [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,curbMat,crossingMat,seawallMat].forEach(m=>m.dispose());ownedTextures.forEach(t=>t.dispose());
+    [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,curbMat,crossingMat,seawallMat,sidewalkMat,seamMat].forEach(m=>m.dispose());ownedTextures.forEach(t=>t.dispose());
   }};
 }
