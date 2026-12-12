@@ -16,3 +16,13 @@ This branch consolidates the independent Spider-Man motion integration, native B
 ## Acceptance gate
 
 No obvious sliding, stiff poses, T-poses or abrupt transitions during normal gameplay. This gate remains OPEN until real clips are installed, active swing and foot contacts are observed, all actors are visually reviewed, and a normal gameplay run validates each required state. Do not equate the successful automated check with this gate. Browser screenshots are captured on the isolated branch, not a production deployment.
+
+## Follow-up corrections
+- Native Hulk FBX has five independent copies of Biped bones. Native clip tracks now bind duplicate bones by UUID. Supplemental clips use the multi-skin retargeting path. Verified 8/8 original Rivals motion donors on the Brand New Day target, zero rejected: run 49018937704.
+- All 37 general donor-to-rig pairings passed the stricter resolved-bindings/nonzero-motion check: run 49018206411.
+- Hulk Shift+Q near a crate grabs it, Q while holding throws it, normal Q still performs thunderclap. Held-crate visual follows animated wrist; hero switching releases the object. Repulsor, thunderclap and roar request explicit animation poses. Two new simulation tests passed (113/113 total), with TypeScript: run 49019324973.
+- Ground IK now calibrates ankle clearance from actual idle rig; slide entry/exit use supplied clips if installed; repeated one-shots restart safely; gait transitions attempt phase continuity.
+- Browser workflow now requires observed movement, jump, real swing latch/release and foot lock; report records each required state explicitly. Run 49019410474 is the new acceptance attempt. No blanket visual pass claimed.
+- Donor optimization revision 89d7f3d filters the extracted Hulk donor to required body rotation curves, with CI verifying the eight motions again (run 49019478158).
+- Remaining source blockers: no animated Hulkbuster source found in either repository or current uploads; no dedicated rifle reload source; five uploaded Spider-Man FBXs and UAL2 still need local installation. No claim of unique authored Vulture flight or cinematic transformation clips.
+- No changes merged to main, preserving other agents' branches. The acceptance gate remains open until visual review and successful traversal/encounter playback.
