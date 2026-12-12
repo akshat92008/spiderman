@@ -1,4 +1,11 @@
 {
   "schema": 1,
-  "installed": false
+  "installed": true,
+  "files": [
+    {
+      "file": "ual2-standard.glb",
+      "bytes": 8091444,
+      "sha256": "8cee20ab1bc55130092447e810e26df22dd2803eccc54f52137a7d54d7ab88a8"
+    }
+  ]
 }
