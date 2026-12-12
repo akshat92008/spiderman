@@ -363,6 +363,7 @@ export async function loadVultureModel(castShadows: boolean): Promise<BossModelB
   if (fbx.animations && fbx.animations.length > 0) {
     clips.idle = fbx.animations[0];
   }
+  await addPolishClips(fbx,clips,{run:'run',hit:'hit',defeat:'defeat',melee:'melee'});
   const model = normalizeCharacterModel(fbx, 2.65, Math.PI);
   const mixer = Object.keys(clips).length > 0 ? new THREE.AnimationMixer(fbx) : null;
   return { model, mixer, clips, materials };
@@ -404,6 +405,7 @@ export async function loadRhinoModel(castShadows: boolean): Promise<BossModelBun
   if (fbx.animations && fbx.animations.length > 0) {
     clips.idle = fbx.animations[0];
   }
+  await addPolishClips(fbx,clips,{run:'run',hit:'hit',defeat:'defeat',melee:'melee',jump:'jump',land:'land'});
   const model = normalizeCharacterModel(fbx, 2.95, Math.PI);
   const mixer = Object.keys(clips).length > 0 ? new THREE.AnimationMixer(fbx) : null;
   return { model, mixer, clips, materials };
@@ -546,7 +548,7 @@ export async function loadGangsterTemplate(castShadows: boolean): Promise<EnemyT
       console.warn('Gangster animation unavailable:', key, error);
     }
   }));
-  await addPolishClips(template.template,clips,{cover:'cover',coverWalk:'coverWalk',hit:'hit'});
+  await addPolishClips(template.template,clips,{cover:'cover',coverWalk:'coverWalk',hit:'hit',melee:'melee'});
   template.clips = clips;
   reportAsset('gangster', clips.idle && clips.aim ? 'ready' : 'error', 'Gangster 2255 · ' + Object.keys(clips).length + ' matched rifle animations' + (clips.idle && clips.aim ? '' : ' (idle/aim missing)'));
   return template;
@@ -696,6 +698,7 @@ export async function loadDrDoomModel(castShadows: boolean): Promise<BossModelBu
   if (fbx.animations && fbx.animations.length > 0) {
     clips.idle = stripRootHorizontalMotion(fbx.animations[0]);
   }
+  await addPolishClips(fbx,clips,{run:'run',hit:'hit',defeat:'defeat',cast:'cast',area:'area',block:'block'});
   const model = normalizeCharacterModel(fbx, 2.38, Math.PI);
   const mixer = Object.keys(clips).length > 0 ? new THREE.AnimationMixer(fbx) : null;
   return { model, mixer, clips, materials };
@@ -1138,7 +1141,7 @@ export async function loadMeshyEnemyTemplate(kind:'tactical'|'quilted'|'brawler'
     }
     if(tracks.length>=8)clips[key]=new THREE.AnimationClip(key,source.duration,tracks);
   }
-  await addPolishClips(template,clips,kind==='brawler'?{hit:'hit'}:{cover:'cover',coverWalk:'coverWalk',hit:'hit'});
+  await addPolishClips(template,clips,kind==='brawler'?{hit:'hit',melee:'melee'}:{cover:'cover',coverWalk:'coverWalk',hit:'hit',melee:'melee'});
   if(!clips.idle||!clips.walk||!clips.aim)throw new Error(kind+' incomplete animation binding');
   return {template,clips,cloneInstance:()=>{
     const group=SkeletonUtils.clone(template) as THREE.Group;
