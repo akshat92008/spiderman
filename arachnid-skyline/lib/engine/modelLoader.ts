@@ -284,17 +284,23 @@ async function streamUploadedTraversal(target: THREE.Group, publish: (name:strin
     if(converted){converted.name=name;publish(name,converted);accepted.push(name);}else rejected.push(name);
     emit();
   }
+  let installedFiles:Set<string>;
   try{
     const manifest=await fetch(dir+'manifest.json',{signal:AbortSignal.timeout(5000),cache:'no-store'});
     if(!manifest.ok)return;
     const installed=await manifest.json();if(installed?.schema!==1||installed?.installed!==true)return;
+    installedFiles=new Set(Array.isArray(installed.files)?installed.files.map((f:{file?:string;name?:string;path?:string}|string)=>typeof f==='string'?f:f.file??f.name??f.path??''):[]);
+    // Legacy complete bundle manifest remains supported.
+    if(!installedFiles.size)installedFiles=new Set([...UPLOADED_FBX.map(([,file])=>file),'ual2-standard.glb']);
   }catch{return;}
   for(const [name,file] of UPLOADED_FBX){
+    if(!installedFiles.has(file))continue;
     let source:THREE.Group|undefined;
     try{source=await loadFbxAsync(dir+file);register(name,source.animations[0],source);}
     catch{rejected.push(name);emit();}
     finally{if(source)disposeDonor(source);}
   }
+  if(!installedFiles.has('ual2-standard.glb'))return;
   let source:THREE.Group|undefined;
   try{
     const gltf=await loadGltfAsync(dir+'ual2-standard.glb');source=gltf.scene;
