@@ -21,6 +21,7 @@ function rng(seed:number){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>
 function texture(c:HTMLCanvasElement,color:boolean){const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=4;return t;}
 export function createArchitecturalMaterials(highQuality=true){
   const textures:THREE.Texture[]=[],materials:THREE.MeshStandardMaterial[]=[];
+  let disposed=false;
   const make=(index:number,shop=false)=>{
     const p=palettes[index],rand=rng(4439+index*313+(shop?111:0));
     const size=512,resolution=highQuality?1024:512,{c,ctx}=canvas(resolution,resolution),{c:bump,ctx:b}=canvas(resolution,resolution),{c:rough,ctx:r}=canvas(resolution,resolution),{c:em,ctx:e}=canvas(size,size);
@@ -36,12 +37,14 @@ export function createArchitecturalMaterials(highQuality=true){
     }
     // Mineral variation, weathering and imperfect window reflections; seeded, no per-frame noise.
     for(let k=0;k<(highQuality?16000:6000);k++){const x=rand()*size,y=rand()*size;ctx.fillStyle=rand()<.5?'rgba(255,255,255,.045)':'rgba(20,24,29,.055)';ctx.fillRect(x,y,1+rand()*4,1+rand()*2);}
+    const wallMask=new Path2D();wallMask.rect(0,0,size,size);
     const cols=shop?4:8,rows=shop?1:8,cw=size/cols,ch=size/rows;
     for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
       const x=col*cw,y=row*ch;
       const inset=isGlass?3:shop?7:12;
       const top=shop?76:isGlass?3:8,bottom=shop?39:isGlass?8:15;
       const wx=x+inset,wy=y+top,ww=cw-inset*2,wh=ch-top-bottom;
+      wallMask.rect(wx-3,wy-3,ww+6,wh+6);
       ctx.fillStyle=rgb(p.frame,-24);ctx.fillRect(wx-2,wy-2,ww+4,wh+4);
       b.fillStyle='#666';b.fillRect(wx-2,wy-2,ww+4,wh+4);
       const g=ctx.createLinearGradient(wx,wy,wx+ww,wy+wh);const d=(rand()-.5)*38;
@@ -67,9 +70,21 @@ export function createArchitecturalMaterials(highQuality=true){
     }
     const maps=[texture(c,true),texture(bump,false),texture(rough,false),texture(em,true)];textures.push(...maps);
     const m=new THREE.MeshStandardMaterial({map:maps[0],bumpMap:maps[1],bumpScale:isGlass?.035:.10,roughnessMap:maps[2],roughness:1,metalness:isGlass?.34:.03,envMapIntensity:isGlass?.95:.28,emissiveMap:maps[3],emissive:0xffddb1,emissiveIntensity:0,side:THREE.DoubleSide});
+    // Layer supplied surface photography onto masonry only, retaining the authored windows.
+    if(!isGlass&&!shop){
+      const img=new Image();
+      img.onload=()=>{
+        if(disposed)return;
+        ctx.save();ctx.clip(wallMask,'evenodd');ctx.globalCompositeOperation='soft-light';ctx.globalAlpha=.42;
+        const tileSize=p.style==='brick'?128:256;
+        for(let y=0;y<size;y+=tileSize)for(let x=0;x<size;x+=tileSize)ctx.drawImage(img,x,y,tileSize,tileSize);
+        ctx.restore();maps[0].needsUpdate=true;
+      };
+      img.src='/textures/nyc/'+(p.style==='brick'?'brick_d.jpg':'stone_d.jpg');
+    }
     materials.push(m);return m;
   };
   const facades=palettes.map((_,i)=>make(i));
   const storefronts=[make(2,true),make(4,true)];
-  return {facades,storefronts,setWeather(mode:WeatherMode){for(const m of materials)m.emissiveIntensity=mode==='night'?.42:mode==='rain'?.12:0;},dispose(){materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());}};
+  return {facades,storefronts,setWeather(mode:WeatherMode){for(const m of materials)m.emissiveIntensity=mode==='night'?.42:mode==='rain'?.12:0;},dispose(){disposed=true;materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());}};
 }
