@@ -92,6 +92,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const residents=new Map<string,ResidentTile>(),known=new Set<string>(),spans=new Map<string,RegionSpan>();
   const regions=new Map<string,ArrayBuffer>(),pending=new Map<string,Promise<void>>(),failures=new Map<string,number>();
   const controller=new AbortController();
+  const tileRetryAt=new Map<string,number>();
   let disposed=false,ready=false,dirty=false,full=false;
   const streetPopulation=createStreetPopulation(root,city,castShadows);
   let activeStreets:StreetSegment[]=[];
@@ -121,6 +122,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     city.groundHeightAt=createTerrainSampler(dem as TerrainGrid);
     city.landAt=createLandSampler(outline as LandOutline);
     await landmarks.initialize();
+    if(disposed)return;
     const ground=city.groundHeightAt;
     for(const point of [city.spawnPos,city.bossArenaCenter,city.harborPlaza.center,city.crimeLocations.armoredHeist,city.crimeLocations.waterfrontHostage])point.y=ground(point.x,point.z);
     document.documentElement.dataset.manhattanTerrain='ready';
@@ -132,6 +134,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       if(index.tileSize!==256||index.tiles.length!==3237)throw new Error('Invalid full map index');
       full=true;
     }catch{
+      if(disposed)return;
       const res=await fetch(BASE+'index.json',{signal:controller.signal});
       if(!res.ok)throw new Error('Bundled Midtown index unavailable');
       index=await res.json() as TileIndex;
@@ -257,19 +260,28 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     landmarks.update(pos.x,pos.z);updateDressing(pos);
     const wanted=indexedTilesAround(pos.x,pos.z,2,known),keep=new Set(wanted);
     const neededFiles=new Set(wanted.map(k=>spans.get(k)!.file));
+    for(const key of tileRetryAt.keys())if(!keep.has(key))tileRetryAt.delete(key);
+    const now=Date.now();
     for(const [key,record] of residents)if(!keep.has(key))removeTile(key,record);
     for(const key of wanted)requestRegion(spans.get(key)!.file);
     let budget=2;
     for(const key of wanted){
       if(!budget)break;
-      if(residents.has(key))continue;
+      if(residents.has(key)||now<(tileRetryAt.get(key)??0))continue;
       const span=spans.get(key)!,bytes=regions.get(span.file);if(!bytes)continue;
+      budget--; // Failed decode/build attempts must also count against the frame budget.
       try{
         if(span.offset+span.length>bytes.byteLength)throw new Error('Invalid tile slice');
         const tile=decodeTileBinary(bytes.slice(span.offset,span.offset+span.length));
         if(key!==`${tile.x}_${tile.z}`)throw new Error('Incorrect tile coordinates');
-        addTile(key,tile);budget--;
-      }catch(e){reportAsset('city','error',String(e));}
+        addTile(key,tile);tileRetryAt.delete(key);
+      }catch(e){
+        tileRetryAt.set(key,now+5000);
+        // Discard a potentially corrupt region so the next request can recover it.
+        regions.delete(span.file);
+        failures.set(span.file,now+5000);
+        reportAsset('city','error',String(e));
+      }
     }
     // Bounded region cache; retain the current neighbourhood, evict older buffers.
     for(const file of regions.keys())if(regions.size>12&&!neededFiles.has(file))regions.delete(file);
@@ -284,14 +296,15 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       dirty=false;document.documentElement.dataset.manhattanResident=String(residents.size);
       document.documentElement.dataset.manhattanBuildings=String(buildings.length);
     }
-    if(readyAt(pos))streetPopulation.update(_elapsed,pos,activeStreets);
+    if(city.groundHeightAt)streetPopulation.update(_elapsed,pos,activeStreets);
     if(readyAt(pos))reportAsset('city','ready',(full?'NYC Roam full dataset':'NYC Roam bundled Midtown')+' · polygon buildings and matched collision');
   }
   function setWeatherMode(mode:WeatherMode){roadMat.roughness=mode==='rain'?.32:.91;floorMat.roughness=mode==='rain'?.62:.94;architecture.setWeather(mode);detailKit.setWeather(mode==='night');}
   reportAsset('empire','ready','Original Empire State model retained in original campaign');
   return {root,waterMesh,readyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
+    if(disposed)return;
     disposed=true;controller.abort();streetPopulation.dispose();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);
-    regions.clear();pending.clear();trunkGeo.dispose();baseGeo.dispose();architecture.dispose();detailKit.dispose();
+    regions.clear();pending.clear();failures.clear();tileRetryAt.clear();trunkGeo.dispose();baseGeo.dispose();architecture.dispose();detailKit.dispose();
     [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,curbMat,crossingMat].forEach(m=>m.dispose());ownedTextures.forEach(t=>t.dispose());
   }};
 }
