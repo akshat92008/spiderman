@@ -12,9 +12,10 @@ try{
    await page.goto(base+'/?autostart=1&mode=freeswing&interior='+kind,{waitUntil:'domcontentloaded',timeout:60000});
    await page.waitForFunction(k=>{const d=document.documentElement.dataset;return d.interiorReady===k&&d.assetHero==='ready'&&Number(d.nycRenderedFrames)>=5&&Number(d.interiorCollisionBlocks)>4;},kind,{timeout:90000});
    const before=await page.evaluate(()=>JSON.parse(document.documentElement.dataset.nycPosition));
-   await page.keyboard.down('KeyW');try{await page.waitForFunction(p=>{const q=JSON.parse(document.documentElement.dataset.nycPosition||'null');return q&&Math.hypot(q.x-p.x,q.z-p.z)>2;},before,{timeout:20000});}finally{await page.keyboard.up('KeyW');}
+   await page.keyboard.down('w');try{await page.waitForFunction(p=>{const q=JSON.parse(document.documentElement.dataset.nycPosition||'null');return q&&Math.hypot(q.x-p.x,q.z-p.z)>2;},before,{timeout:20000});}finally{await page.keyboard.up('w');}
    const after=await page.evaluate(()=>JSON.parse(document.documentElement.dataset.nycPosition));if(Math.abs(after.x)>=18||Math.abs(after.z)>=30)throw Error('Player left interior bounds');
    await page.screenshot({path:dir+'/'+kind+'.png',timeout:60000});report.push({kind,before,after,diagnostics:await page.evaluate(()=>({...document.documentElement.dataset}))});
+   await writeFile(dir+'/report.json',JSON.stringify({report,errors},null,2));
   }catch(e){errors.push(kind+': '+String(e));await page.screenshot({path:dir+'/'+kind+'-failure.png',timeout:30000}).catch(()=>{});}
  }
 }finally{await writeFile(dir+'/report.json',JSON.stringify({report,errors},null,2));await browser.close();}

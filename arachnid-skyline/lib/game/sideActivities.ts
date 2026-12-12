@@ -9,7 +9,7 @@ export type SideKind='collectible'|'traversal'|'combat'|'rescue'|'boss'|'investi
 export type Medal='bronze'|'silver'|'gold';
 export interface SideRecord {runs:number;bestSeconds:number;medal:Medal}
 export type SideRecords=Record<string,SideRecord>;
-export interface SideActivity {id:string;title:string;kind:SideKind;region:number;points:number;limit:number;gold:number;silver:number;waves?:EnemyArchetype[][];story?:{arc:string;brief:string;complete:string;requires?:string;boss?:'shocker'|'lizard';interior?:InteriorKind}}
+export interface SideActivity {id:string;title:string;kind:SideKind;region:number;points:number;limit:number;gold:number;silver:number;waves?:EnemyArchetype[][];rematch?:{boss:'shocker'|'lizard';requires:string};story?:{arc:string;brief:string;complete:string;requires?:string;boss?:'shocker'|'lizard';interior?:InteriorKind}}
 const item=(id:string,title:string,kind:SideKind,region:number,points:number,limit:number,gold:number,silver:number,waves?:EnemyArchetype[][]):SideActivity=>({id,title,kind,region,points,limit,gold,silver,waves});
 export const SIDE_ACTIVITIES:SideActivity[]=[
  item('cache_midtown','Midtown evidence caches','collectible',0,4,0,0,0),
@@ -26,8 +26,8 @@ export const SIDE_ACTIVITIES:SideActivity[]=[
  item('rescue_harbor','Harbor extraction','rescue',2,1,145,75,110,[['marksman','enforcer','acrobat']]),
  item('race_courier','Midtown courier circuit','traversal',0,8,160,70,112),
  item('race_waterfront','Waterfront relay sprint','traversal',2,8,180,80,125),
- item('cache_evacuation','Evacuation supply search','collectible',1,6,0,0,0),
- item('cache_smuggling','Smuggler evidence trail','collectible',2,7,0,0,0),
+ {...item('rematch_shocker','Shocker · Resonance rematch','boss',0,1,180,65,115),rematch:{boss:'shocker',requires:'story_shocker_3'}},
+ {...item('rematch_lizard','Lizard · Containment rematch','boss',2,1,210,85,145),rematch:{boss:'lizard',requires:'story_lizard_3'}},
  item('arena_marksmen','Crossfire gauntlet','combat',0,1,175,70,120,[['marksman','marksman','thug'],['marksman','acrobat','enforcer'],['marksman','brute','thug']]),
  item('arena_heavy','Gamma containment drill','combat',1,1,220,100,155,[['brute','enforcer','thug'],['brute','acrobat','enforcer'],['brute','brute','marksman']]),
  item('rescue_blackout','Blackout response','rescue',0,1,155,70,110,[['thug','enforcer','marksman'],['acrobat','marksman','thug']]),
@@ -59,7 +59,8 @@ export const NARRATIVE_SIDE_MISSIONS:SideActivity[]=[
  narrative("story_latverian_3","Manhattan Rebuilt","rescue",1,1,"Latverian remnants","Protect the engineer while emergency services secure the final control site.","The last known control site is offline. The cleanup teams can take over.","story_latverian_2")
 ];
 export const CITY_ACTIVITIES=[...SIDE_ACTIVITIES,...NARRATIVE_SIDE_MISSIONS];
-export function canStartSideActivity(a:SideActivity,records:SideRecords):boolean {
+export function canStartSideActivity(a:SideActivity,records:SideRecords,campaignCompleted=false):boolean {
+ if(a.rematch)return campaignCompleted&&Boolean(records[a.rematch.requires]);
  return !a.story||(!records[a.id]&&(!a.story.requires||Boolean(records[a.story.requires])));
 }
 export interface SideRun {activity:SideActivity;stage:'travel'|'active'|'completed'|'failed';site:Vec3|null;route:Vec3[];index:number;wave:number;elapsed:number;hold:number;retryAt:number;attempt:number;rewarded:boolean;medal:Medal|null;xp:number;boss?:BossState;escort?:Vec3;exit?:Vec3;rescueBeat?:'combat'|'escort'|'extract'}
@@ -137,10 +138,11 @@ export function tickSideActivity(w:WorldCombatState,r:SideRun,player:PlayerState
   if(!r.site){if(w.elapsedSec<r.retryAt)return;r.retryAt=w.elapsedSec+1;r.site=city.interiorKind?{...center}:sideSafePoint(city,center,CITY_ACTIVITIES.indexOf(a)+r.attempt++,[],32);if(!r.site)return;}
   if(sideDistance(player.position,r.site)>9||Math.abs(player.position.y-r.site.y)>6)return;
   if(a.kind==='boss'){
-   if(!a.story?.boss||w.boss.active)return;
+   const kind=a.story?.boss??a.rematch?.boss;if(!kind||w.boss.active)return;
    const point=city.interiorKind?{x:0,y:0,z:-20}:sideSafePoint(city,r.site,CITY_ACTIVITIES.indexOf(a)+r.attempt,[r.site],13);
    if(!point){r.site=null;r.retryAt=w.elapsedSec+2;return;}
-   const boss=createBossState(a.story.boss,point);
+   const boss=createBossState(kind,point);
+   if(a.rematch){boss.maxHp=Math.round(boss.maxHp*1.25);boss.hp=boss.maxHp;boss.attackCooldown=.4;}
    boss.position={...point};boss.active=true;boss.introPlayed=true;boss.phase=1;boss.action='intro';boss.actionTimer=0;boss.actionDuration=1.6;
    w.boss=boss;r.boss=boss;
    events.push({type:'boss_intro',position:{...point},intensity:1.5});
@@ -160,7 +162,7 @@ export function tickSideActivity(w:WorldCombatState,r:SideRun,player:PlayerState
  if(a.kind==='boss'){
   if(!r.boss||w.boss!==r.boss){r.stage='failed';return;}
   if(r.boss.hp<=0&&r.boss.action==='defeated'){r.stage='completed';clearSideEnemies(w,r);return;}
-  if(!r.boss.active||sideDistance(player.position,r.boss.arenaCenter??r.site!)>95){r.stage='failed';clearSideEnemies(w,r);}
+  if((a.limit>0&&r.elapsed>=a.limit)||!r.boss.active||sideDistance(player.position,r.boss.arenaCenter??r.site!)>95){r.stage='failed';clearSideEnemies(w,r);}
   return;
  }
  if(a.limit&&r.elapsed>=a.limit){r.stage='failed';clearSideEnemies(w,r);return;}
@@ -201,10 +203,10 @@ export function tickSideActivity(w:WorldCombatState,r:SideRun,player:PlayerState
  }
  r.stage='completed';clearSideEnemies(w,r);
 }
-export function sideHud(selected:number,run:SideRun|null,records:SideRecords,w:WorldCombatState):SideHud{
+export function sideHud(selected:number,run:SideRun|null,records:SideRecords,w:WorldCombatState,campaignCompleted=false):SideHud{
  const a=run?.activity??CITY_ACTIVITIES[selected],catalog=a.story?NARRATIVE_SIDE_MISSIONS:SIDE_ACTIVITIES,completed=catalog.filter(x=>records[x.id]).length;
- const storyDone=Boolean(a.story&&records[a.id]),locked=Boolean(a.story&&!storyDone&&!canStartSideActivity(a,records));
- let objective=storyDone?'Story mission completed':locked?'Complete the preceding mission in this story arc first':']: select next activity · K: accept',progress=storyDone?1:0;
+ const storyDone=Boolean(a.story&&records[a.id]),locked=!storyDone&&!canStartSideActivity(a,records,campaignCompleted);
+ let objective=storyDone?'Story mission completed':locked?(a.rematch?(!campaignCompleted?'Finish the main campaign to unlock villain rematches':'Complete this villain’s story arc first'):'Complete the preceding mission in this story arc first'):']: select next activity · K: accept',progress=storyDone?1:0;
  if(run){
   if(run.stage==='travel')objective=a.story?.interior?'Reach the marked interior objective':'Reach marked district and approach the activity point';
   else if(run.stage==='active'){
@@ -218,7 +220,7 @@ export function sideHud(selected:number,run:SideRun|null,records:SideRecords,w:W
     progress=a.kind==='rescue'?Math.min(1,run.hold/3):run.wave/a.waves!.length;
    }
   }else if(run.stage==='completed'){objective=a.story?a.story.complete:(run.medal??'gold').toUpperCase()+' · '+(run.xp? '+'+run.xp+' XP':'Personal best challenge')+' · K: replay / ]: next';progress=1;}
-  else objective=a.kind==='boss'?'Encounter abandoned · K: retry / ]: next':'Time expired · K: retry / ]: next';
+  else objective=a.kind==='boss'?(a.limit&&run.elapsed>=a.limit?'Time expired · K: retry / ]: next':'Encounter abandoned · K: retry / ]: next'):'Time expired · K: retry / ]: next';
  }
  return {category:a.story?'story':'challenge',arc:a.story?.arc,brief:a.story?.brief,interior:a.story?.interior,locked,storyDone,title:a.title,kind:a.kind,selected:catalog.indexOf(a)+1,total:catalog.length,completed,stage:run?.stage??'idle',objective,elapsed:run?.elapsed??0,limit:a.limit,progress,medal:run?.medal??null,best:a.story?null:records[a.id]??null};
 }

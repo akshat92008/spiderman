@@ -32,19 +32,44 @@ jobs:
         run: |
           bun add --no-save playwright
           bun x playwright install --with-deps chromium
-      - name: Verify real models in WebGL
+      - name: Start production server
+        id: serve
         env:
           REQUIRE_FULL_MANHATTAN: '1'
         run: |
           cp -a public .next/standalone/public
           mkdir -p .next/standalone/.next
           cp -a .next/static .next/standalone/.next/static
-          HOSTNAME=127.0.0.1 PORT=3100 node .next/standalone/server.js > /tmp/skyline-server.log 2>&1 &
-          result=0
-          node scripts/capture-interiors.mjs || result=1
-          node scripts/capture-city-visuals.mjs || result=1
-          node scripts/verify-assets-browser.mjs || result=1
-          exit $result
+          HOSTNAME=127.0.0.1 PORT=3100 nohup node .next/standalone/server.js > /tmp/skyline-server.log 2>&1 &
+          for n in $(seq 1 60); do curl -fsS http://127.0.0.1:3100/ > /dev/null && exit 0; sleep 1; done
+          cat /tmp/skyline-server.log
+          exit 1
+      - name: Capture interiors
+        if: steps.serve.outcome == 'success'
+        timeout-minutes: 12
+        run: node scripts/capture-interiors.mjs
+      - name: Upload interior evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: interior-captures
+          path: arachnid-skyline/asset-verification/interiors/
+          if-no-files-found: ignore
+      - name: Capture Manhattan street and rooftop
+        if: always() && steps.serve.outcome == 'success'
+        timeout-minutes: 18
+        run: node scripts/capture-city-visuals.mjs
+      - name: Upload city evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: city-visual-captures
+          path: arachnid-skyline/asset-verification/city-visuals/
+          if-no-files-found: ignore
+      - name: Verify real models in WebGL
+        if: always() && steps.serve.outcome == 'success'
+        timeout-minutes: 30
+        run: node scripts/verify-assets-browser.mjs
       - name: Upload actual gameplay screenshot and diagnostics
         if: always()
         uses: actions/upload-artifact@v4

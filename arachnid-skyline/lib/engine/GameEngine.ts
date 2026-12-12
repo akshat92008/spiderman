@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {createOutdoorReflections} from './outdoorReflections';
 import {createCityRain} from './cityRain';
 import {buildInteriorScene} from './interiorScene';
-import {createInteriorLayout,INTERIOR_NAMES,parseInterior,ROOM_CEILING,type InteriorKind} from '../game/interiorLayout';
+import {createInteriorLayout,INTERIOR_NAMES,INTERIOR_OBJECTIVES,interiorScanProgress,parseInterior,ROOM_CEILING,type InteriorKind} from '../game/interiorLayout';
 import type {
   CombatEvent,
   CampaignCheckpoint,
@@ -178,6 +178,9 @@ export class GameEngine {
   private perfSampleId=0;
   private scene: THREE.Scene;
   private interior:InteriorKind|null=null;
+  private interiorEncounter=false;
+  private interiorScan=0;
+  private interiorCleared=false;
   private outdoorReflections:ReturnType<typeof createOutdoorReflections>;
   private camera: THREE.PerspectiveCamera;
   private hemiLight: THREE.HemisphereLight;
@@ -264,6 +267,7 @@ export class GameEngine {
   private sideRun:SideRun|null=null;
   private sideSelected=0;
   private sideRecords:SideRecords={};
+  private campaignCompleted=false;
 
   constructor(container: HTMLElement, callbacks: GameEngineCallbacks) {
     this.container = container;
@@ -349,6 +353,7 @@ export class GameEngine {
     this.textures = createProceduralTextures(Math.min(4, this.renderer.capabilities.getMaxAnisotropy()));
     const mapParams=new URLSearchParams(window.location.search);
     this.interior=parseInterior(mapParams.get('interior'));
+    this.interiorEncounter=Boolean(this.interior&&mapParams.get('encounter')==='1'&&!mapParams.get('mission'));
     const manhattan=mapParams.get('map')!=='legacy';
     this.city = this.interior?createInteriorLayout(this.interior):manhattan ? createManhattanPreviewLayout() : generateCityLayout();
     if (manhattan){
@@ -486,6 +491,7 @@ export class GameEngine {
 
     if(this.interior){this.skyDome.visible=false;this.scene.background=new THREE.Color(0x161e24);this.scene.fog=new THREE.FogExp2(0x161e24,.009);this.hemiLight.color.setHex(0xc4d0d9);this.hemiLight.groundColor.setHex(0x6d695e);this.hemiLight.intensity=.75;this.sunLight.intensity=.25;this.sunLight.castShadow=false;this.rimLight.intensity=.12;this.scene.environmentIntensity=.32;this.renderer.toneMappingExposure=1.13;}
     this.cityScene.setWeatherMode(mode);
+    if(this.weatherStart)this.updateWeatherBlend(0);
 
     if (persist) {
       saveProgress({ weatherMode: mode });
@@ -744,7 +750,7 @@ export class GameEngine {
 
   private createWorld(mode: GameMode): WorldCombatState {
     const world = createInitialCombatWorld(this.city, mode);
-    if(this.interior){world.enemies=[];world.crimes=[];world.crates=[];world.mission.title=INTERIOR_NAMES[this.interior].toUpperCase();world.mission.objective=this.sideRun?'Complete the story objective. Use the exit link after extraction.':'Explore the interior. Return to Manhattan using the exit link.';world.mission.waypoint=null;world.mission.crimesRequired=0;return world;}
+    if(this.interior){world.enemies=[];world.crimes=[];world.crates=[];world.mission.title=INTERIOR_NAMES[this.interior].toUpperCase();world.mission.objective=this.sideRun?'Complete the story objective. Use the exit link after extraction.':'Explore the interior. Return to Manhattan using the exit link.';world.mission.waypoint=null;world.mission.crimesRequired=0;this.interiorScan=0;this.interiorCleared=false;if(this.interiorEncounter){const op=INTERIOR_OBJECTIVES[this.interior];world.enemies=op.spawns.map((s,i)=>createEnemy('interior_'+i,s.archetype,{x:s.x,y:s.y,z:s.z},'interior_encounter'));world.mission.title=op.title.toUpperCase();world.mission.objective='Clear the guards, then scan the evidence.';world.mission.waypoint={...op.target};}return world;}
     if(this.city.mapKind==='manhattan-preview'&&mode==='campaign')world.campaignProgress=createCampaignProgress();
     if(this.city.mapKind==='manhattan-preview'&&mode==='freeswing'){
       world.mission.title='MANHATTAN · FREE PATROL';
@@ -759,7 +765,7 @@ export class GameEngine {
     if(mode==='campaign'&&!resume&&this.city.mapKind==='manhattan-preview')saveProgress({campaignCheckpoint:{chapter:1,index:0}});
     this.mapWorldInitialized=this.city.mapKind!=='manhattan-preview';
     this.streamHoldFrames=0;this.streamHoldSeconds=0;this.epilogueElapsed=-1;
-    this.sideRun=null;this.sideSelected=0;this.sideRecords=loadSaveData().sideRecords??{};
+    this.sideRun=null;this.sideSelected=0;this.sideRecords=loadSaveData().sideRecords??{};this.campaignCompleted=loadSaveData().campaignCompleted===true;
     if(this.interior){const a=resolveInteriorActivity(new URLSearchParams(window.location.search).get('mission'),this.interior,this.sideRecords);if(a){this.sideSelected=CITY_ACTIVITIES.indexOf(a);this.sideRun=startSideActivity(a);}}
     this.combatMusicHold=0;this.musicCue='none';this.radioSeen.clear();this.radioChapter=1;this.cinematic.reset();this.audio.stopSpeech();
     this.mapRenderedFrames=0;
@@ -993,12 +999,12 @@ export class GameEngine {
 
   public controlSideActivity(action:'next'|'accept'):void{
     if(this.screen!=='playing'||this.mode!=='freeswing'||this.cinematic.isActive()||!this.mapWorldInitialized)return;
-    if(this.interior){if(action==='accept'&&this.sideRun?.stage==='failed'&&canStartSideActivity(this.sideRun.activity,this.sideRecords))this.sideRun=startSideActivity(this.sideRun.activity);this.emitHud();return;}
+    if(this.interior){if(action==='accept'&&this.sideRun?.stage==='failed'&&canStartSideActivity(this.sideRun.activity,this.sideRecords,this.campaignCompleted))this.sideRun=startSideActivity(this.sideRun.activity);this.emitHud();return;}
     const running=this.sideRun&&(this.sideRun.stage==='active'||this.sideRun.stage==='travel');
     if(action==='next'){
       if(running&&this.sideRun)clearSideEnemies(this.combatWorld,this.sideRun);
       this.sideRun=null;this.sideSelected=(this.sideSelected+1)%CITY_ACTIVITIES.length;
-    }else if(!running){const a=CITY_ACTIVITIES[this.sideSelected];if(canStartSideActivity(a,this.sideRecords)){
+    }else if(!running){const a=CITY_ACTIVITIES[this.sideSelected];if(canStartSideActivity(a,this.sideRecords,this.campaignCompleted)){
       if(a.story?.interior){saveProgress({xp:this.combatWorld.xp,skillPoints:this.combatWorld.skillPoints,unlockedSkills:this.combatWorld.unlockedSkills,sideRecords:this.sideRecords});this.clearInputs();window.location.assign('/?autostart=1&mode=freeswing&interior='+a.story.interior+'&mission='+encodeURIComponent(a.id));return;}
       this.sideRun=startSideActivity(a);
     }}
@@ -1493,6 +1499,14 @@ export class GameEngine {
 
       stepCombatAndAI(this.player, this.combatWorld, input, this.city, simDt, this._events);
       this.persistCampaignCheckpoint();
+      if(this.interior&&this.interiorEncounter&&!this.interiorCleared&&this.combatWorld.outcome==='none'){
+        const w=this.combatWorld,op=INTERIOR_OBJECTIVES[this.interior],remaining=w.enemies.filter(e=>e.hp>0&&e.aiState!=='ko').length;
+        const distance=Math.hypot(this.player.position.x-op.target.x,this.player.position.y-op.target.y,this.player.position.z-op.target.z);
+        this.interiorScan=interiorScanProgress(this.interiorScan,simDt,Boolean(input.scanHeld),remaining,distance);
+        w.mission.objective=remaining?'Clear the guards · '+remaining+' remaining':distance>3?op.scan+' · reach the marker':op.scan+' · hold X ('+Math.floor(this.interiorScan/2.5*100)+'%)';
+        document.documentElement.dataset.interiorEnemies=String(remaining);document.documentElement.dataset.interiorScan=String(this.interiorScan);
+        if(this.interiorScan>=2.5){this.interiorCleared=true;w.mission.waypoint=null;w.mission.objective='Evidence recovered. Return to Manhattan using the exit link.';w.mission.crimesCleared=1;w.mission.crimesRequired=1;w.banner={title:'INTERIOR OBJECTIVE COMPLETE',subtitle:op.title,accent:'gold',timer:4};this._events.push({type:'crime_clear',position:{...this.player.position},intensity:.7});document.documentElement.dataset.interiorObjective='complete';}
+      }
       if(this.mode==='freeswing'&&this.sideRun){
         const r=this.sideRun;tickSideActivity(this.combatWorld,r,this.player,this.city,simDt,createEnemy,this._events,input);
         if(r.stage==='completed'&&!r.rewarded){
@@ -1560,7 +1574,8 @@ export class GameEngine {
       p.velocity={x:0,y:0,z:0};p.swing.active=false;p.webZip.active=false;p.wall.active=false;p.animState='idle';p.attackState.active=false;
       w.projectiles=[];w.commsQueue=[];w.activeComms=null;w.activeCommsTimer=0;w.cameraTrauma=0;
       // Persist victory before playing the optional scene, so a reload cannot resurrect the boss.
-      saveProgress({campaignCheckpoint:null,xp:w.xp,skillPoints:w.skillPoints,unlockedSkills:w.unlockedSkills,highestChapter:6,activeSuit:w.activeSuit});
+      this.campaignCompleted=true;
+      saveProgress({campaignCompleted:true,highestMissionStage:'victory',campaignCheckpoint:null,xp:w.xp,skillPoints:w.skillPoints,unlockedSkills:w.unlockedSkills,highestChapter:6,activeSuit:w.activeSuit});
       this.audio.setWindSpeed(0,false);this.audio.setMusicTrack('sunset');this.musicCue='sunset';
     }
     this.epilogueElapsed+=dt;
@@ -1603,7 +1618,7 @@ export class GameEngine {
       highestMissionStage: this.combatWorld.mission.stage,
       crimesClearedTotal: this.combatWorld.mission.crimesCleared,
       bossDefeatedCount: outcome === 'victory' ? 1 : 0,
-      ...(outcome==='victory'&&this.combatWorld.campaignProgress?{campaignCheckpoint:null}:{}),
+      ...(outcome==='victory'&&this.mode==='campaign'&&this.combatWorld.mission.chapter===6?{campaignCompleted:true,campaignCheckpoint:null}:{}),
       topSpeedMph: this.combatWorld.topSpeedMph,
       xp: this.combatWorld.xp,
       skillPoints: this.combatWorld.skillPoints,
@@ -1913,7 +1928,7 @@ export class GameEngine {
     const sideTarget=this.sideRun&&this.mode==='freeswing'?sideWaypoint(this.city,this.sideRun,cw,p.position):null;
     const waypoint=sideTarget??cw.mission.waypoint;
     const snapshot: HudSnapshot = {
-      sideActivity:this.mode==='freeswing'&&(!this.interior||this.sideRun)?sideHud(this.sideSelected,this.sideRun,this.sideRecords,cw):undefined,
+      sideActivity:this.mode==='freeswing'&&(!this.interior||this.sideRun)?sideHud(this.sideSelected,this.sideRun,this.sideRecords,cw,this.campaignCompleted):undefined,
       screen: this.screen,
       mode: this.mode,
       activeHero: p.activeHero,

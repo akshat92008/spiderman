@@ -647,6 +647,7 @@ export interface SaveData {
   activeHero?: PlayableHeroId;
   weatherMode: WeatherMode;
   highestChapter: StoryChapterId;
+  campaignCompleted?:boolean;
   campaignCheckpoint?:CampaignCheckpoint|null;
   sideRecords?:import('./sideActivities').SideRecords;
 }

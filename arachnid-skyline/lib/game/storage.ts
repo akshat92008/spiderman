@@ -64,6 +64,7 @@ export function loadSaveData(): SaveData {
     activeHero: 'spiderman',
     weatherMode: 'sunset',
     highestChapter: 1,
+    campaignCompleted:false,
     sideRecords:{},
     campaignCheckpoint:null,
   };
@@ -88,6 +89,7 @@ export function loadSaveData(): SaveData {
       weatherMode:parsed.weatherMode==='night'||parsed.weatherMode==='rain'?parsed.weatherMode:'sunset',
       activeSuit: (['advanced_scarlet', 'advanced_suit', 'stealth_noir', 'iron_arachnid', 'velocity_mk2'] as const).some(id => id === parsed.activeSuit) ? parsed.activeSuit! : fallback.activeSuit,
       unlockedSkills: Array.isArray(parsed.unlockedSkills) ? [...new Set(parsed.unlockedSkills.filter(s=>validSkills.includes(s)))] : [],
+      campaignCompleted:parsed.campaignCompleted===true||(parsed.highestChapter===6&&parsed.highestMissionStage==='victory'),
       sideRecords:normalizeSideRecords(parsed.sideRecords),
       campaignCheckpoint:normalizeCampaignCheckpoint(parsed.campaignCheckpoint),
     };
@@ -108,6 +110,7 @@ export function saveProgress(update: Partial<SaveData>): SaveData {
     topSpeedMph:Math.max(existing.topSpeedMph,finiteNonnegative(update.topSpeedMph,0)),
     xp:Math.max(existing.xp??0,integer(update.xp,0)),
     highestChapter:Math.min(6,Math.max(existing.highestChapter??1,integer(update.highestChapter,1))) as SaveData['highestChapter'],
+    campaignCompleted:existing.campaignCompleted===true||update.campaignCompleted===true,
     savedAt: Date.now(),
   };
   if (typeof window !== 'undefined') {

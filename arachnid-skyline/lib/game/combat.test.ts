@@ -832,10 +832,10 @@ test('phase 6: story radio cues are unique and bounded',()=>{
  assert.equal(line.portrait,'hulkbuster');
 });
 
-test('phase 7: twenty authored side activities across four gameplay categories',()=>{
+test('phase 7: twenty authored side activities across five gameplay categories',()=>{
  assert.equal(SIDE_ACTIVITIES.length,20);
  assert.equal(new Set(SIDE_ACTIVITIES.map(a=>a.id)).size,20);
- assert.equal(new Set(SIDE_ACTIVITIES.map(a=>a.kind)).size,4);
+ assert.equal(new Set(SIDE_ACTIVITIES.map(a=>a.kind)).size,5);
 });
 test('phase 7: reward improvement only and persistence validation',()=>{
  const a=SIDE_ACTIVITIES.find(a=>a.kind==='traversal')!;
@@ -998,6 +998,7 @@ test('polish: all replayable challenges place and complete their objectives on b
   for(let i=0;i<2400&&run.stage!=='completed'&&run.stage!=='failed';i++){
    p.position={...(run.stage==='active'?run.route[run.index]??run.site:run.site??sideDistrict(city,activity.region))!};
    for(const e of w.enemies){e.hp=0;e.aiState='ko';}
+   if(run.boss){run.boss.hp=0;run.boss.action='defeated';run.boss.active=false;}
    w.elapsedSec+=.1;
    tickSideActivity(w,run,p,city,.1,createEnemy);
   }
@@ -1202,4 +1203,26 @@ test('sewer rescue requires escorting a real witness and staying for extraction'
  assert.equal(r.rescueBeat,'extract');assert.equal(r.stage,'active');
  p.position={...r.exit!};for(let i=0;i<31;i++)tickSideActivity(w,r,p,city,.1,createEnemy);
  assert.equal(r.stage,'completed');assert.equal(w.mission.civiliansSaved,1);
+});
+
+test('post-campaign rematches require both victory and the corresponding completed story arc',()=>{
+ for(const a of SIDE_ACTIVITIES.filter(a=>a.rematch)){
+  const prerequisite=NARRATIVE_SIDE_MISSIONS.find(n=>n.id===a.rematch!.requires)!;
+  const records=recordSideResult({},prerequisite,90).records;
+  assert.equal(canStartSideActivity(a,records,false),false);
+  assert.equal(canStartSideActivity(a,{},true),false);
+  assert.equal(canStartSideActivity(a,records,true),true);
+  const first=recordSideResult(records,a,a.silver);assert.equal(first.medal,'silver');
+  assert.equal(canStartSideActivity(a,first.records,true),true);
+  assert.equal(recordSideResult(first.records,a,a.silver+1).xp,0);
+ }
+});
+test('post-campaign boss challenge times out and cleans the encounter without awarding completion',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const a=SIDE_ACTIVITIES.find(a=>a.id==='rematch_shocker')!;
+ const w=createInitialCombatWorld(city,'freeswing'),p=createInitialPlayerState(sideDistrict(city,a.region),0),r=startSideActivity(a);
+ tickSideActivity(w,r,p,city,.1,createEnemy);p.position={...r.site!};tickSideActivity(w,r,p,city,.1,createEnemy);
+ assert.ok(r.boss?.active);assert.ok(r.boss!.maxHp>createBossState('shocker',p.position).maxHp);
+ r.elapsed=a.limit;tickSideActivity(w,r,p,city,.1,createEnemy);
+ assert.equal(r.stage,'failed');assert.equal(w.boss.active,false);assert.equal(w.outcome,'none');assert.equal(r.rewarded,false);
 });
