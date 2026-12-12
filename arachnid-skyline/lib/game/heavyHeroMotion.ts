@@ -1,5 +1,5 @@
 import type {AnimationState} from './types';
-export type HeavyMotion='idle'|'walk'|'run'|'jump'|'fall'|'land'|'punch'|'punch2'|'heavy'|'uppercut'|'throw'|'hit'|'defeat'|'flight'|'hover'|'takeoff'|'dodge'|'roar'|'clap';
+export type HeavyMotion='idle'|'walk'|'run'|'jump'|'fall'|'land'|'punch'|'punch2'|'heavy'|'uppercut'|'throw'|'hit'|'defeat'|'flight'|'hover'|'takeoff'|'dodge'|'roar'|'clap'|'cast'|'area'|'block'|'transform';
 const aliases:Record<HeavyMotion,readonly string[]>={
  idle:['Idle_C','Idle','wait','Standing Idle','Fight_Idle','Fight_Start'],walk:['Walk_Fwd_C','Walk_Fwd','Walk','Walking'],
  run:['Run_Fwd_C','Run_Fwd','Run','Running','Sprint','dash'],jump:['Jump_Start_C','Jump_Start','Jump','Standing Jump'],
@@ -13,9 +13,10 @@ const aliases:Record<HeavyMotion,readonly string[]>={
  defeat:['Knockout','Death','Defeat','Death01','die'],
  flight:['Fly_Forward','Flight','Flying','Fly','Flying_Forward'],hover:['Hover','Fly_Idle','Flight_Idle','Flying_Idle'],
  takeoff:['Takeoff','Take_Off','Fly_Start','Jump_Start'],dodge:['Dodge','Roll','Evade','Dodge_Roll'],
- roar:['Roar','Taunt','Fight_Start'],clap:['Clap','Thunderclap','Thunder_Clap','Smashing']
+ roar:['Roar','Taunt','Fight_Start'],clap:['Clap','Thunderclap','Thunder_Clap','Smashing'],
+ cast:['cast','103521_Tentacles_01','Repulsor','Fire'],area:['area','Smashing','103521_Tentacles_01'],block:['block','Shield','Guard'],transform:['transform','Fight_Start','Roar']
 };
-const fallback:Partial<Record<HeavyMotion,HeavyMotion[]>>={walk:['run'],run:['walk'],jump:['takeoff','fall'],fall:['hover','jump'],land:['fall'],punch:['heavy'],punch2:['punch','heavy'],heavy:['punch'],uppercut:['heavy','punch'],throw:['clap','heavy'],hit:['idle'],defeat:['hit'],flight:['hover','fall'],hover:['flight','fall'],takeoff:['jump','flight'],dodge:['run'],roar:['idle'],clap:['heavy']};
+const fallback:Partial<Record<HeavyMotion,HeavyMotion[]>>={walk:['run'],run:['walk'],jump:['takeoff','fall'],fall:['hover','jump'],land:['fall'],punch:['heavy'],punch2:['punch','heavy'],heavy:['punch'],uppercut:['heavy','punch'],throw:['clap','heavy'],hit:['idle'],defeat:['hit'],flight:['hover','fall'],hover:['flight','fall'],takeoff:['jump','flight'],dodge:['run'],roar:['idle'],clap:['heavy'],cast:['punch'],area:['heavy','cast'],block:['idle'],transform:['roar']};
 const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
 export function resolveHeavyClip(names:readonly string[],motion:HeavyMotion):string|null{
  const byName=new Map<string,string>();
@@ -46,9 +47,32 @@ export function heavyBossMotion(action:string,progress:number):HeavyMotion{
  if(action==='defeated')return 'defeat';
  if(action==='staggered')return 'hit';
  if(action==='intro')return 'roar';
+ if(action==='phase_transition')return 'transform';
  if(action==='stalk'||action==='overdrive_charge')return 'run';
  if(action==='leap_slam')return progress<.72?'fall':'land';
  if(action==='claw_combo')return 'punch';
  if(action==='hover_barrage')return 'clap';
+ return 'idle';
+}
+
+export function villainMotion(kind:string,action:string,progress:number):HeavyMotion{
+ if(kind==='hulk')return heavyBossMotion(action,progress);
+ if(action==='defeated')return 'defeat';
+ if(action==='staggered')return 'hit';
+ if(action==='intro'||action==='phase_transition')return 'transform';
+ if(kind==='doom'){
+   if(action==='plasma_sweep'||action==='hover_barrage'||action==='volt_blink')return 'cast';
+   if(action==='volt_storm'||action==='leap_slam')return 'area';
+   if(action==='overdrive_charge')return 'block';
+ }
+ if(kind==='vulture'){
+   if(action==='stalk'||action==='overdrive_charge')return 'flight';
+   if(action==='hover_barrage'||action==='plasma_sweep')return 'cast';
+ }
+ if(kind==='venom'&&(action==='hover_barrage'||action==='plasma_sweep'))return 'cast';
+ if(action==='stalk'||action==='overdrive_charge')return 'run';
+ if(action==='claw_combo'||action==='volt_blink')return 'punch';
+ if(action==='leap_slam')return kind==='rhino'?(progress<.72?'jump':'land'):'heavy';
+ if(action==='volt_storm')return 'heavy';
  return 'idle';
 }
