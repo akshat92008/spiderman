@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { HeavyMotionDriver } from './heavyHeroPlayback';
-import { heavyBossMotion } from '../game/heavyHeroMotion';
+import { villainMotion, resolveHeavyClip } from '../game/heavyHeroMotion';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type {
   BossKind,
@@ -370,7 +370,7 @@ export function createActorsVisualManager(
     hulk: false,
   };
   const bossCurrentClips: Partial<Record<BossKind, string>> = {};
-  const hulkBossDriver=new HeavyMotionDriver();
+  const bossDrivers:Record<BossKind,HeavyMotionDriver>={hulk:new HeavyMotionDriver(),doom:new HeavyMotionDriver(),rhino:new HeavyMotionDriver(),vulture:new HeavyMotionDriver(),venom:new HeavyMotionDriver()};
 
   const ensureBossModelLoaded = (kind: BossKind) => {
     if (bossModelSlots[kind] || bossLoadingState[kind]) return;
@@ -604,30 +604,16 @@ export function createActorsVisualManager(
     // Drive Venom's skeletal animations (and any clips on Vulture/Rhino)
     if (activeBundle) {
       if (activeBundle.mixer) {
-        if(boss.kind==='hulk'){
-          const progress=boss.actionDuration>0?boss.actionTimer/boss.actionDuration:0;
-          hulkBossDriver.step(activeBundle,heavyBossMotion(boss.action,progress),dt,1,progress);
-          document.documentElement.dataset.hulkBossAnimation=hulkBossDriver.currentClip??'none';
-        }else{
-          if (boss.kind === 'venom') {
-          const desired = selectVenomClip(boss.action);
-          const clipName = activeBundle.clips[desired] ? desired : 'Idle_C';
-          if (clipName !== (bossCurrentClips[boss.kind] ?? '') && activeBundle.clips[clipName]) {
-            const prev = activeBundle.clips[(bossCurrentClips[boss.kind] ?? '')]
-              ? activeBundle.mixer.clipAction(activeBundle.clips[(bossCurrentClips[boss.kind] ?? '')])
-              : null;
-            const next = activeBundle.mixer.clipAction(activeBundle.clips[clipName]);
-            next.reset().fadeIn(0.18).play();
-            if (prev) prev.fadeOut(0.18);
-            bossCurrentClips[boss.kind] = clipName;
-          }
-        }
-          activeBundle.mixer.update(dt);
-        }
+        const progress=boss.actionDuration>0?boss.actionTimer/boss.actionDuration:0;
+        const motion=villainMotion(boss.kind,boss.action,progress);
+        const driver=bossDrivers[boss.kind];
+        driver.step(activeBundle,motion,dt,1,progress);
+        document.documentElement.dataset.bossAnimation=driver.currentClip??'none';
+        if(boss.kind==='hulk')document.documentElement.dataset.hulkBossAnimation=driver.currentClip??'none';
       }
 
       // Expressive procedural combat tilt & hit flash on real 3D boss model
-      if(boss.kind==='hulk'&&hulkBossDriver.currentClip){
+      if(bossDrivers[boss.kind].currentClip&&bossDrivers[boss.kind].currentClip!==resolveHeavyClip(Object.keys(activeBundle.clips),'idle')){
         activeBundle.model.rotation.x=0;activeBundle.model.rotation.z=0;
       }else if (boss.action === 'staggered') {
         activeBundle.model.rotation.x = 0.24;
