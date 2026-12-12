@@ -77,7 +77,7 @@ function appendFootprint(b:BuildingAABB,walls:MeshData,roofs:MeshData,shop?:Mesh
     let [a,c,d]=face.map(i=>vertices[i]);
     if(cross(a,c,d)>0)[c,d]=[d,c]; // X/Z clockwise faces point up in Three.js.
     triangle(roofs,[a.x,b.maxY,a.y],[c.x,b.maxY,c.y],[d.x,b.maxY,d.y],
-      [a.x/12,a.y/12],[c.x/12,c.y/12],[d.x/12,d.y/12]);
+      [a.x/3,a.y/3],[c.x/3,c.y/3],[d.x/3,d.y/3]);
   }
 }
 export function buildManhattanPreviewScene(city: CityLayout,textures: ProceduralTextureSet,castShadows:boolean): CitySceneHandle {
@@ -90,11 +90,17 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const normalized=(source:THREE.Texture)=>{const t=source.clone();t.repeat.set(1,1);t.needsUpdate=true;ownedTextures.push(t);return t;};
   const streetTextureLoader=new THREE.TextureLoader();
   const surface=(name:string,color:boolean)=>{const t=streetTextureLoader.load('/textures/nyc/'+name+'.jpg');t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=4;ownedTextures.push(t);return t;};
-  const floorMat=new THREE.MeshStandardMaterial({color:0xbebdb6,map:surface('sidewalk_d',true),roughness:.94,vertexColors:true});
-  const roadMat=new THREE.MeshStandardMaterial({color:0x91979a,map:surface('asphalt_d',true),normalMap:surface('asphalt_n',false),normalScale:new THREE.Vector2(.7,.7),roughness:.91,side:THREE.DoubleSide,vertexColors:true});
+  let scansLoaded=0;
+  const scan=(name:string,color:boolean)=>{const t=streetTextureLoader.load('/textures/nyc-scans/'+name+'.png',()=>{document.documentElement.dataset.nycGroundScans=String(++scansLoaded);},undefined,error=>console.warn('NYC scan load failed',name,error));t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=castShadows?4:2;ownedTextures.push(t);return t;};
+  function scanMaterial(base:string,color:number,normalStrength:number,vertexColors=false){
+    const orm=scan(base+'-orm',false);
+    return new THREE.MeshStandardMaterial({color,map:scan(base+'-color',true),normalMap:scan(base+'-normal',false),normalScale:new THREE.Vector2(normalStrength,normalStrength),roughnessMap:orm,roughness:1,metalness:0,side:THREE.DoubleSide,vertexColors});
+  }
+  const floorMat=scanMaterial('concrete-aged',0xd7d5cb,.45,true);
+  const roadMat=scanMaterial('asphalt-worn',0xb3b3b3,.65,true);
   const stripeMat=new THREE.MeshStandardMaterial({color:0xd3c9a5,roughness:.9,side:THREE.DoubleSide});
   const parkMat=new THREE.MeshStandardMaterial({color:0xb6bb9d,map:normalized(textures.parkGrass),roughness:1,side:THREE.DoubleSide});
-  const roofMat=new THREE.MeshStandardMaterial({color:0x7b807e,map:normalized(textures.rooftopSurface),roughness:.8,side:THREE.DoubleSide});
+  const roofMat=scanMaterial('roof-gravel',0xb8b9b1,.55);
   const architecture=createArchitecturalMaterials();
   const facades=architecture.facades;
   const detailKit=createCityDetailKit();

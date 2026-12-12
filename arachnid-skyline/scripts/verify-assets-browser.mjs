@@ -109,6 +109,8 @@ try {
   console.log('PHASE 3 DYNAMIC STREET ALERTS',await page.locator('html').getAttribute('data-nyc-patrol-alerts'));
   await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycStreetAssets==='ready'&&Number(d.nycVehicles)>0&&Number(d.nycPedestrians)>0;},undefined,{timeout:120000});
   await page.waitForFunction(()=>{const raw=document.documentElement.dataset.nycVisualDetail;if(!raw)return false;const v=JSON.parse(raw);return v.facades===6&&v.storefronts===2&&v.lamps>0&&v.leafClusters>0&&v.roofDetails>0;},undefined,{timeout:90000});
+  await page.waitForFunction(()=>Number(document.documentElement.dataset.nycGroundScans)===9&&Number(document.documentElement.dataset.nycFacadeScans)===6,undefined,{timeout:120000});
+  console.log('NYC PHOTOGRAPHIC MATERIALS VERIFIED',await page.evaluate(()=>({ground:document.documentElement.dataset.nycGroundScans,facades:document.documentElement.dataset.nycFacadeScans})));
   console.log('NYC ARCHITECTURAL DETAIL VERIFIED',await page.locator('html').getAttribute('data-nyc-visual-detail'));
   console.log('NYC STREET POPULATION VERIFIED',await page.evaluate(()=>({vehicles:document.documentElement.dataset.nycVehicles,pedestrians:document.documentElement.dataset.nycPedestrians})));
   await page.screenshot({path:'asset-verification/midtown-preview.png',timeout:60000});
