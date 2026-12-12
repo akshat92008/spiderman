@@ -130,7 +130,7 @@ export default function TitleScreen({
             className="flex items-center justify-between px-6 py-3 bg-[#11192a]/90 hover:bg-[#1a263e] text-slate-100 border border-slate-600/70 font-display text-xl font-semibold tracking-wider uppercase transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer"
             style={{ clipPath: 'polygon(0 0, 100% 0, 96% 100%, 0 100%)' }}
           >
-            <span className="whitespace-nowrap">Free Swing</span>
+            <span className="whitespace-nowrap">Free Swing &amp; Patrol</span>
             <Compass className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
           </button>
 

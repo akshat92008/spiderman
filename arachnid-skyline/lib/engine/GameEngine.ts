@@ -449,7 +449,8 @@ export class GameEngine {
   }
 
   public setPlayableHero(heroId: PlayableHeroId, announce = true): void {
-    if (heroId === 'hulk' && this.combatWorld.boss.active && this.combatWorld.boss.kind === 'hulk') return;
+    if (this.combatWorld.boss.active && this.combatWorld.boss.kind === 'hulk' && heroId !== 'hulkbuster') return;
+    if (this.player.activeHero === heroId) return;
     const prevRatio = this.player.maxHp > 0 ? this.player.hp / this.player.maxHp : 1;
     this.player.activeHero = heroId;
     this.player.swing.active = false;
@@ -498,8 +499,8 @@ export class GameEngine {
 
   public cyclePlayableHero(): void {
     const idx = HERO_CATALOG.findIndex((h) => h.id === this.player.activeHero);
-    let next = HERO_CATALOG[(idx + 1) % HERO_CATALOG.length];
-    if (next.id === 'hulk' && this.combatWorld.boss.active && this.combatWorld.boss.kind === 'hulk') next = HERO_CATALOG[(idx + 2) % HERO_CATALOG.length];
+    if (this.combatWorld.boss.active && this.combatWorld.boss.kind === 'hulk') return;
+    const next = HERO_CATALOG[(idx + 1) % HERO_CATALOG.length];
     this.setPlayableHero(next.id, true);
   }
 
@@ -562,7 +563,7 @@ export class GameEngine {
     this.mode = 'campaign';
     this.combatWorld.mode = 'campaign';
     const dest = jumpToStoryChapter(this.combatWorld, this.player, this.city, chapterId);
-    if (this.combatWorld.boss.kind === 'hulk' && this.player.activeHero === 'hulk') this.setPlayableHero('spiderman', false);
+    if (this.combatWorld.boss.kind === 'hulk' && this.combatWorld.boss.active) this.setPlayableHero('hulkbuster', false);
     this.camYaw = 0;
     this.camPitch = 0.22;
     this.camPos.set(dest.x, dest.y + 3.6, dest.z + 8.5);
@@ -1250,7 +1251,7 @@ export class GameEngine {
     for (let i = 0; i < this._events.length; i++) {
       const ev = this._events[i];
       if (ev.type === 'boss_intro' && this.combatWorld.boss.active && !this.cinematic.isActive()) {
-        if (this.combatWorld.boss.kind === 'hulk' && this.player.activeHero === 'hulk') this.setPlayableHero('spiderman', false);
+        if (this.combatWorld.boss.kind === 'hulk' && this.combatWorld.boss.active) this.setPlayableHero('hulkbuster', false);
         this.cinematic.start(this.combatWorld.boss.kind, this.combatWorld.boss);
         this.syncMusicForState();
       }

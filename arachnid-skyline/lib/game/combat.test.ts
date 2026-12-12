@@ -222,7 +222,9 @@ test('3-phase Venom fight progresses through all phases and unlocks Hulk', () =>
   );
   const events: CombatEvent[] = [];
 
-  // Entering Harbor Plaza activates Venom Phase 1
+  // Reaching Harbor Plaza after the preceding chapters activates Venom Phase 1.
+  world.mission.chapter = 5;
+  world.mission.stage = 'boss_approach';
   stepCombatAndAI(player, world, makeInput(), city, 1 / 60, events);
   assert.equal(world.boss.active, true, 'Venom should activate at Harbor Plaza');
   assert.equal(world.boss.kind, 'venom');
@@ -370,3 +372,46 @@ test('Chapter 6 Hulk unlocks Dr. Doom, who runs 3 phases with Latverian Arcane S
   assert.equal(world.outcome, 'victory', 'Defeating Dr. Doom must trigger victory');
 });
 
+
+
+test('Harbor Plaza cannot skip the earlier campaign chapters', () => {
+  const city = generateCityLayout();
+  const world = createInitialCombatWorld(city, 'campaign');
+  const player = createInitialPlayerState(city.bossArenaCenter, 0);
+  stepCombatAndAI(player, world, makeInput(), city, 1 / 60, []);
+  assert.equal(world.boss.active, false);
+  assert.equal(world.mission.chapter, 1);
+});
+
+test('Free Swing has repeatable crimes with bounded actor counts and no bosses', () => {
+  const city = generateCityLayout();
+  const world = createInitialCombatWorld(city, 'freeswing');
+  const player = createInitialPlayerState({ x: 100000, y: 0, z: 100000 }, 0);
+  const count = world.enemies.length;
+  assert.ok(count > 0);
+  const oldIds = new Set(world.enemies.map(e => e.id));
+  for (const e of world.enemies) { e.hp = 0; e.aiState = 'ko'; }
+  stepCombatAndAI(player, world, makeInput(), city, 1 / 60, []);
+  assert.equal(world.patrolCycle, 1);
+  assert.equal(world.mission.crimesCleared, 3);
+  assert.equal(world.enemies.length, count);
+  assert.ok(world.enemies.every(e => !oldIds.has(e.id) && e.hp > 0));
+  assert.equal(world.boss.active, false);
+  assert.ok(world.mission.waypoint);
+});
+
+test('Chapter redeploy resets completed encounters without losing XP', () => {
+  const city = generateCityLayout();
+  const world = createInitialCombatWorld(city, 'campaign');
+  const player = createInitialPlayerState(city.spawnPos, 0);
+  world.xp = 1234;
+  world.crimes[0].completed = true;
+  world.enemies[0].hp = 0;
+  world.enemies[0].aiState = 'ko';
+  world.voltDefeated = true;
+  jumpToStoryChapter(world, player, city, 1);
+  assert.equal(world.crimes[0].completed, false);
+  assert.ok(world.enemies[0].hp > 0);
+  assert.equal(world.voltDefeated, false);
+  assert.equal(world.xp, 1234);
+});
