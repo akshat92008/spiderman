@@ -925,6 +925,7 @@ export async function loadVehicleTemplates(castShadows: boolean): Promise<Vehicl
 export interface NpcTemplateItem {
   kind: 'police' | 'citizen';
   group: THREE.Group;
+  walkClip?: THREE.AnimationClip;
 }
 
 export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplateItem[]> {
@@ -935,9 +936,11 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
     { kind: 'citizen', url: '/models/npcs/fire-captain.glb' },
   ];
   const out: NpcTemplateItem[] = [];
+  // Load one shared in-place walking source, only use it on compatible skeletons.
+  const walkSource=loadFbxAsync('/models/enemies/tactical/animations/walk.fbx').then(f=>f.animations[0]??null).catch(()=>null);
   for (const s of specs) {
     try {
-      const { scene } = await loadGltfAsync(s.url);
+      const { scene, animations } = await loadGltfAsync(s.url);
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
           obj.castShadow = castShadows;
@@ -945,10 +948,11 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
           obj.frustumCulled = !(obj as THREE.SkinnedMesh).isSkinnedMesh;
         }
       });
-      out.push({
-        kind: s.kind,
-        group: normalizeCharacterModel(scene, 1.78, Math.PI),
-      });
+      const group=normalizeCharacterModel(scene,1.78,Math.PI);
+      const native=animations.find(c=>/walk/i.test(c.name));
+      const source=native?null:await walkSource;
+      const walkClip=native?stripRootHorizontalMotion(native):source?retargetClipToRig(source,group)??undefined:undefined;
+      out.push({kind:s.kind,group,walkClip});
     } catch {
       // Non-fatal fallback
     }
