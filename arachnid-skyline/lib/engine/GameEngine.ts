@@ -20,6 +20,7 @@ import type {
 } from '../game/types';
 import { generateCityLayout, raycastCity, type CityLayout } from '../game/cityData';
 import { safeCameraPosition, gameplayFov } from '../game/presentation';
+import {renderScaleStep} from '../game/renderBudget';
 import {
   createInitialPlayerState,
   getTraversalLabel,
@@ -268,6 +269,7 @@ export class GameEngine {
     this.maxRenderScale = Math.min(window.devicePixelRatio || 1, this.highQuality ? 1.5 : 1);
     this.renderScale = this.isSoftwareGl ? 0.75 : this.maxRenderScale;
     this.renderer.setPixelRatio(this.renderScale);
+    document.documentElement.dataset.nycRenderQuality=this.highQuality?'hardware-shadows':'performance';
     this.renderer.shadowMap.enabled = this.highQuality;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -1187,19 +1189,9 @@ export class GameEngine {
     document.documentElement.dataset.skylinePerformance=JSON.stringify({fps:Number(fps.toFixed(1)),frameMs:Number((1000/fps).toFixed(2)),renderScale:this.renderScale,drawCalls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries,textures:this.renderer.info.memory.textures});
     this.perfSeconds = 0;
     this.perfFrames = 0;
-    let next = this.renderScale;
-    const floor = Math.min(0.6, this.maxRenderScale);
-    if (fps < 45) {
-      next = Math.max(floor, this.renderScale - 0.1);
-      this.fastWindows = 0;
-    } else if (fps > 57) {
-      if (++this.fastWindows >= 3) {
-        next = Math.min(this.maxRenderScale, this.renderScale + 0.05);
-        this.fastWindows = 0;
-      }
-    } else {
-      this.fastWindows = 0;
-    }
+    const budget=renderScaleStep(this.renderScale,this.maxRenderScale,this.fastWindows,fps,this.isSoftwareGl);
+    this.fastWindows=budget.fastWindows;
+    const next=budget.scale;
     if (Math.abs(next - this.renderScale) > 0.001) {
       this.renderScale = next;
       this.renderer.setPixelRatio(next);
@@ -1609,7 +1601,7 @@ export class GameEngine {
       this.elapsed
     );
 
-    this.actorsMgr.syncEnemies(this.combatWorld.enemies, this.elapsed, dt);
+    this.actorsMgr.syncEnemies(this.combatWorld.enemies, this.elapsed, dt,this.city.mapKind==='manhattan-preview'?this.player.position:undefined);
     this.actorsMgr.syncBoss(this.combatWorld.boss, this.elapsed, dt);
     this.actorsMgr.syncCrates(this.combatWorld.crates, this.elapsed);
     this.actorsMgr.syncDrones(this.combatWorld.drones, this.elapsed);

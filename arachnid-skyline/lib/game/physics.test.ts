@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {actorWithinBudget,renderScaleStep} from './renderBudget';
 import { safeCameraPosition,attackClipProgress,gameplayFov } from './presentation';
 import assert from 'node:assert/strict';
 import { generateCityLayout, raycastCity } from './cityData';
@@ -470,4 +471,19 @@ test('phase 2: impact animations use simulation time and wait for delayed contac
   p.attackState.timer=2;
   assert.ok(attackClipProgress(p.attackState)<1);
   assert.ok(gameplayFov(120,false,true)<gameplayFov(120,false,false));
+});
+
+test('release: actor streaming hysteresis prevents distance-edge thrashing',()=>{
+ const p={x:0,y:0,z:0},edge={x:125,y:0,z:0};
+ assert.equal(actorWithinBudget(edge,p,false,false),false);
+ assert.equal(actorWithinBudget(edge,p,true,false),true);
+ assert.equal(actorWithinBudget({x:160,y:0,z:0},p,true,false),false);
+ assert.equal(actorWithinBudget(edge,p,false,true),true);
+});
+test('release: render budget reduces resolution under load without rapid oscillation',()=>{
+ const slow=renderScaleStep(1,1,0,20,false);assert.equal(slow.scale,.85);
+ const fast=renderScaleStep(.85,1,0,60,false);assert.equal(fast.scale,.85);
+ const recovered=renderScaleStep(.85,1,2,60,false);assert.ok(recovered.scale>.85);
+ assert.equal(renderScaleStep(.6,1,0,20,false).scale,.6);
+ assert.equal(renderScaleStep(.5,1,0,20,true).scale,.5);
 });

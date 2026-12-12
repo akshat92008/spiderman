@@ -11,6 +11,7 @@ import type {
 import type { ProceduralTextureSet } from './textures';
 import { reportAsset } from './assetStatus';
 import { dampAngle, clamp } from '../game/math';
+import {actorWithinBudget} from '../game/renderBudget';
 import {
   loadBruteTemplate,
   loadDrDoomModel,
@@ -49,7 +50,7 @@ export interface EnemyMeshEntry {
 
 export interface ActorsVisualManager {
   root: THREE.Group;
-  syncEnemies: (enemies: EnemyState[], elapsed: number, simDt?: number) => void;
+  syncEnemies: (enemies: EnemyState[], elapsed: number, simDt?: number,viewer?:Vec3) => void;
   syncBoss: (boss: BossState, elapsed: number, dt?: number) => void;
   isBossModelReady: (kind: BossKind) => boolean;
   syncCrates: (crates: ThrowCrate[], elapsed: number) => void;
@@ -750,15 +751,16 @@ export function createActorsVisualManager(
   const civGroups: THREE.Group[] = [];
 
   let lastEnemyFrame = 0;
-  const syncEnemies = (enemies: EnemyState[], elapsed: number, simDt?:number) => {
+  const syncEnemies = (enemies: EnemyState[], elapsed: number, simDt?:number,viewer?:Vec3) => {
     const dt = Math.max(0, Math.min(0.1,simDt??(elapsed-lastEnemyFrame)));
     lastEnemyFrame = elapsed;
     const aliveIds = new Set<string>();
 
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
-      aliveIds.add(e.id);
       let entry = enemyMap.get(e.id);
+      if(viewer&&!actorWithinBudget(e.position,viewer,Boolean(entry),castShadows))continue;
+      aliveIds.add(e.id);
       if (!entry) {
         entry = buildEnemyEntry(e);
         enemyMap.set(e.id, entry);
@@ -860,6 +862,7 @@ export function createActorsVisualManager(
     enemyMap.forEach((entry, id) => {
       if (!aliveIds.has(id)) {
         entry.mixer?.stopAllAction();
+        if(entry.mixer)entry.mixer.uncacheRoot(entry.mixer.getRoot());
         entry.modelMaterials.forEach(m => m.dispose());
         root.remove(entry.group);
         enemyMap.delete(id);

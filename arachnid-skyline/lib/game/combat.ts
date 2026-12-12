@@ -2666,7 +2666,7 @@ function stepCrimesAndMission(
       world.streetPatrol={sequence:plans.length,completed:0,retryAt:0};
       world.crimes=plans.map(p=>p.crime);
       world.projectiles=[];
-      world.enemies=plans.flatMap(p=>p.spawns.map((s,i)=>createEnemy(p.crime.id+'_'+i,s.archetype,s.position,p.crime.id)));
+      world.enemies=[...world.enemies.filter(e=>e.crimeId.startsWith('side_')),...plans.flatMap(p=>p.spawns.map((s,i)=>createEnemy(p.crime.id+'_'+i,s.archetype,s.position,p.crime.id)))];
     }
   }
   let clearedCount = 0;
