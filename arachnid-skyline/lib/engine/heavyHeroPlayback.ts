@@ -14,7 +14,7 @@ export class HeavyMotionDriver {
    const clip=bundle.clips[key];
    const idle=resolveHeavyClip(Object.keys(bundle.clips),'idle');
    const loop=isHeavyLoop(motion)||key===idle;
-   const changed=key!==this.key||motion!==this.motion;
+   const changed=key!==this.key||(!loop&&motion!==this.motion);
    const restarted=!loop&&phase!==undefined&&phase+.03<this.lastPhase;
    const action=mixer.clipAction(clip);
    if(changed||restarted){
@@ -22,7 +22,7 @@ export class HeavyMotionDriver {
      action.reset().setLoop(loop?THREE.LoopRepeat:THREE.LoopOnce,loop?Infinity:1);
      action.clampWhenFinished=!loop;
      action.setEffectiveWeight(1).setEffectiveTimeScale(speed);
-     if(this.key!==key)action.fadeIn(.16);
+     if(this.key&&this.key!==key)action.fadeIn(.16);
      action.play();this.clockOwned=false;this.key=key;this.motion=motion;
    }
    if(attackProgress!==undefined&&!loop){
@@ -31,7 +31,7 @@ export class HeavyMotionDriver {
      if(this.clockOwned){action.paused=false;this.clockOwned=false;}
      action.setEffectiveTimeScale(speed);
    }
-   this.lastPhase=phase??-1;
+   this.motion=motion;this.lastPhase=phase??-1;
    mixer.update(Math.max(0,dt));
    return true;
  }
