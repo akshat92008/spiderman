@@ -306,7 +306,7 @@ test('junction signals require intersecting streets and stay outside traffic lan
   assert.equal(junctionSignals(roads,()=>true,2).length,2);
 });
 
-import {distanceToCityTile,retainedCityTiles,cityDetailVisible} from './cityStreamingBudget';
+import {distanceToCityTile,retainedCityTiles,cityDetailVisible,traversalRequiredTiles,traversalTilesReady,prioritizedCityTiles,streamingBuildBudget} from './cityStreamingBudget';
 test('city tile distance uses real bounds and handles negative coordinates',()=>{
   assert.equal(distanceToCityTile('-1_0',-10,40),0);
   assert.equal(distanceToCityTile('0_0',-10,40),10);
@@ -498,4 +498,24 @@ test('polish: grounded camera frames the hero closely and opens for traversal an
  assert.ok(ground.shoulder>0);
  assert.equal(gameplayFov(0,false,false),58);
  assert.ok(gameplayFov(100,false,false)>gameplayFov(0,false,false));
+});
+
+
+test('streaming: collision-ready traversal does not wait for distant decorative tiles',()=>{
+ const known=new Set<string>();for(let x=-2;x<=2;x++)for(let z=-2;z<=2;z++)known.add(x+'_'+z);
+ assert.deepEqual(traversalRequiredTiles(128,128,known),['0_0']);
+ assert.equal(traversalTilesReady(128,128,known,new Set(['0_0'])),true);
+ assert.equal(traversalTilesReady(245,128,known,new Set(['0_0'])),false);
+ assert.equal(traversalTilesReady(245,128,known,new Set(['0_0','1_0'])),true);
+ assert.equal(traversalTilesReady(9000,9000,known,new Set()),false);
+});
+test('streaming: collision tiles outrank look-ahead, and movement prioritizes forward tiles',()=>{
+ const keys=['-1_0','1_0','0_0','0_1','0_-1','2_0'];
+ const order=prioritizedCityTiles(keys,128,128,52,0);
+ assert.equal(order[0],'0_0');
+ assert.ok(order.indexOf('1_0')<order.indexOf('-1_0'));
+ const edge=prioritizedCityTiles(keys,12,128,52,0);
+ assert.ok(edge.indexOf('-1_0')<edge.indexOf('1_0'));
+ assert.equal(streamingBuildBudget(true,false),1);
+ assert.equal(streamingBuildBudget(false,false),2);
 });

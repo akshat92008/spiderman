@@ -16,7 +16,7 @@ import { createArchitecturalMaterials,facadeVariant,FACADE_SPANS } from './archi
 import {facadePhase} from '../game/architectureLayout';
 import { createCityDetailKit } from './cityDetailKit';
 import { isStreetFront } from '../game/streetVisualLayout';
-import {distanceToCityTile,retainedCityTiles,cityDetailVisible} from '../game/cityStreamingBudget';
+import {distanceToCityTile,retainedCityTiles,cityDetailVisible,traversalTilesReady,prioritizedCityTiles,streamingBuildBudget} from '../game/cityStreamingBudget';
 import {surfaceProfile,insideCrossStreet,type SurfaceProfile} from '../game/citySurfaceLayout';
 import {createRiverNormal} from './riverSurface';
 import {indexShoreEdges,type ShoreEdge} from '../game/shorelineLayout';
@@ -304,15 +304,17 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     const key=`${Math.floor(pos.x/256)}_${Math.floor(pos.z/256)}`;
     return ready&&known.has(key)&&indexedTilesAround(pos.x,pos.z,1,known).every(k=>residents.has(k));
   }
-  function updateDynamicCity(_dt:number,_elapsed:number,pos?:Vec3){
+  function traversalReadyAt(pos:Vec3){return ready&&traversalTilesReady(pos.x,pos.z,known,residents);}
+  function updateDynamicCity(_dt:number,_elapsed:number,pos?:Vec3,velocity?:Vec3){
     if(disposed||!ready||!pos)return;
     riverNormal.offset.set((_elapsed*.008)%1,(_elapsed*.004)%1);
     landmarks.update(pos.x,pos.z);updateDressing(pos);
-    const wanted=indexedTilesAround(pos.x,pos.z,2,known),keep=retainedCityTiles(wanted,residents.keys(),pos.x,pos.z,castShadows?8:4);
+    const wanted=prioritizedCityTiles(indexedTilesAround(pos.x,pos.z,2,known),pos.x,pos.z,velocity?.x??0,velocity?.z??0),keep=retainedCityTiles(wanted,residents.keys(),pos.x,pos.z,castShadows?8:4);
     const neededFiles=new Set(wanted.map(k=>spans.get(k)!.file));
     for(const [key,record] of residents)if(!keep.has(key))removeTile(key,record);
     for(const key of wanted)requestRegion(spans.get(key)!.file);
-    let budget=2;
+    // While playing, spread noncritical geometry construction across frames instead of batching it.
+    let budget=streamingBuildBudget(traversalReadyAt(pos),castShadows);
     const started=performance.now();
     for(const key of wanted){
       if(!budget||(budget<2&&performance.now()-started>4))break;
@@ -356,12 +358,12 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       document.documentElement.dataset.nycStreaming=JSON.stringify({resident:residents.size,required:wanted.length,nearDetail:[...residents.values()].filter(t=>t.closeDetail.visible).length,buildCount:streamBuildCount,buildMs:Number(streamBuildMs.toFixed(2)),regionBuffers:regions.size,pending:pending.size});
       lastStreamStats=_elapsed;streamBuildMs=0;streamBuildCount=0;
     }
-    if(readyAt(pos))streetPopulation.update(_elapsed,pos,activeStreets);
+    if(traversalReadyAt(pos))streetPopulation.update(_elapsed,pos,activeStreets);
     if(readyAt(pos))reportAsset('city','ready',(full?'NYC Roam full dataset':'NYC Roam bundled Midtown')+' · polygon buildings and matched collision');
   }
   function setWeatherMode(mode:WeatherMode){baseMat.color.setHex(mode==='night'?0x233646:mode==='rain'?0x3b4650:0x344d58);baseMat.roughness=mode==='rain'?.66:.48;baseMat.normalScale.setScalar(mode==='rain'?.9:.65);roadMat.roughness=mode==='rain'?.38:.91;floorMat.roughness=mode==='rain'?.62:.94;roadMat.color.setHex(mode==='rain'?0x737d82:0x91979a);floorMat.color.setHex(mode==='rain'?0xa3a8a5:0xbebdb6);roofMat.roughness=mode==='rain'?.46:.8;architecture.setWeather(mode);detailKit.setWeather(mode==='night');}
   reportAsset('empire','ready','Original Empire State model retained in original campaign');
-  return {root,waterMesh,readyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
+  return {root,waterMesh,readyAt,traversalReadyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
     disposed=true;controller.abort();streetPopulation.dispose();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);
     regions.clear();pending.clear();tileFailures.clear();shoreEdges.clear();trunkGeo.dispose();baseGeo.dispose();architecture.dispose();detailKit.dispose();
     [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,curbMat,crossingMat,seawallMat].forEach(m=>m.dispose());ownedTextures.forEach(t=>t.dispose());

@@ -21,3 +21,31 @@ export function cityDetailVisible(distance:number,wasVisible:boolean,high:boolea
   const near=high?310:220;
   return distance<=(wasVisible?near+45:near);
 }
+
+
+/** Prioritize collision-critical tiles, then the direction of travel. */
+export function traversalRequiredTiles(x:number,z:number,known:ReadonlySet<string>,clearance=92,size=256):string[]{
+ const cx=Math.floor(x/size),cz=Math.floor(z/size),out:string[]=[];
+ const radius=Math.ceil(clearance/size);
+ for(let tx=cx-radius;tx<=cx+radius;tx++)for(let tz=cz-radius;tz<=cz+radius;tz++){
+  const key=tx+'_'+tz;
+  if(known.has(key)&&distanceToCityTile(key,x,z,size)<=clearance)out.push(key);
+ }
+ return out.sort((a,b)=>distanceToCityTile(a,x,z,size)-distanceToCityTile(b,x,z,size)||a.localeCompare(b));
+}
+export function traversalTilesReady(x:number,z:number,known:ReadonlySet<string>,resident:ReadonlySet<string>|ReadonlyMap<string,unknown>):boolean{
+ return known.has(Math.floor(x/256)+'_'+Math.floor(z/256))&&traversalRequiredTiles(x,z,known).every(k=>resident.has(k));
+}
+export function prioritizedCityTiles(wanted:readonly string[],x:number,z:number,vx:number,vz:number):string[]{
+ const speed=Math.hypot(vx,vz),lead=Math.min(145,speed*2.5),dx=speed>.1?vx/speed*lead:0,dz=speed>.1?vz/speed*lead:0;
+ return [...wanted].sort((a,b)=>{
+  const da=distanceToCityTile(a,x,z),db=distanceToCityTile(b,x,z);
+  const criticalA=da<=92,criticalB=db<=92;
+  if(criticalA!==criticalB)return criticalA?-1:1;
+  const score=(k:string,d:number)=>criticalA?d:Math.min(d,distanceToCityTile(k,x+dx,z+dz))+.18*d;
+  return score(a,da)-score(b,db)||a.localeCompare(b);
+ });
+}
+export function streamingBuildBudget(criticalReady:boolean,highQuality:boolean):number{
+ return criticalReady?1:highQuality?2:2;
+}

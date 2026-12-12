@@ -187,6 +187,8 @@ export class GameEngine {
   private screen: GameScreenState = 'title';
   private mode: GameMode = 'campaign';
   private mapWorldInitialized=false;
+  private streamHoldFrames=0;
+  private streamHoldSeconds=0;
   private mapRenderedFrames=0;
   private queuedChapter:{id:StoryChapterId;skipIntro:boolean}|null=null;
   private resumeCheckpoint:CampaignCheckpoint|null=null;
@@ -702,6 +704,7 @@ export class GameEngine {
     this.lastCheckpointKey='';
     if(mode==='campaign'&&!resume&&this.city.mapKind==='manhattan-preview')saveProgress({campaignCheckpoint:{chapter:1,index:0}});
     this.mapWorldInitialized=this.city.mapKind!=='manhattan-preview';
+    this.streamHoldFrames=0;this.streamHoldSeconds=0;
     this.sideRun=null;this.sideSelected=0;this.sideRecords=loadSaveData().sideRecords??{};
     this.combatMusicHold=0;this.musicCue='none';this.radioSeen.clear();this.radioChapter=1;this.cinematic.reset();this.audio.stopSpeech();
     this.mapRenderedFrames=0;
@@ -1193,7 +1196,7 @@ export class GameEngine {
     this.perfFrames++;
     if (this.perfSeconds < 2 || this.perfFrames<3) return;
     const fps = this.perfFrames / this.perfSeconds;
-    document.documentElement.dataset.skylinePerformance=JSON.stringify({fps:Number(fps.toFixed(2)),frameMs:Number((1000/fps).toFixed(2)),worstFrameMs:Number(this.perfWorst.toFixed(1)),longFrames:this.perfLongFrames,frameCount:this.perfFrames,softwareRenderer:this.isSoftwareGl,renderScale:this.renderScale,drawCalls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries,textures:this.renderer.info.memory.textures});
+    document.documentElement.dataset.skylinePerformance=JSON.stringify({fps:Number(fps.toFixed(2)),frameMs:Number((1000/fps).toFixed(2)),worstFrameMs:Number(this.perfWorst.toFixed(1)),longFrames:this.perfLongFrames,frameCount:this.perfFrames,softwareRenderer:this.isSoftwareGl,streamHoldFrames:this.streamHoldFrames,streamHoldSimulationSeconds:Number(this.streamHoldSeconds.toFixed(2)),renderScale:this.renderScale,drawCalls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries,textures:this.renderer.info.memory.textures});
     this.perfSeconds = 0;
     this.perfFrames = 0;this.perfWorst=0;this.perfLongFrames=0;
     const budget=renderScaleStep(this.renderScale,this.maxRenderScale,this.fastWindows,fps,this.isSoftwareGl);
@@ -1268,8 +1271,10 @@ export class GameEngine {
   private stepPlayingFrame(dt: number): void {
     this._events.length = 0;
     if (this.cityScene.readyAt) {
-      this.cityScene.updateDynamicCity(dt, this.elapsed, this.player.position);
-      if (!this.cityScene.readyAt(this.player.position)) {
+      this.cityScene.updateDynamicCity(dt, this.elapsed, this.player.position,this.player.velocity);
+      const ready=this.mapWorldInitialized?(this.cityScene.traversalReadyAt??this.cityScene.readyAt):this.cityScene.readyAt;
+      if (!ready(this.player.position)) {
+        if(this.mapWorldInitialized){this.streamHoldFrames++;this.streamHoldSeconds+=dt;}
         if(!this.mapWorldInitialized&&this.city.groundHeightAt){this.player.position.y=this.city.spawnPos.y;this.player.groundY=this.city.spawnPos.y;}
         this.player.velocity.x = this.player.velocity.y = this.player.velocity.z = 0;
         this.syncVisuals(dt);
@@ -1364,7 +1369,8 @@ export class GameEngine {
 
       const previousPosition = this.cityScene.readyAt ? { ...this.player.position } : null;
       stepPlayerPhysics(this.player, input, this.city, simDt, this._events);
-      if (previousPosition && (!this.cityScene.readyAt?.(this.player.position) || (this.city.landAt && !this.city.landAt(this.player.position.x,this.player.position.z) && this.player.position.y<1.5))) {
+      if (previousPosition && (!(this.cityScene.traversalReadyAt??this.cityScene.readyAt)?.(this.player.position) || (this.city.landAt && !this.city.landAt(this.player.position.x,this.player.position.z) && this.player.position.y<1.5))) {
+        if(!(this.cityScene.traversalReadyAt??this.cityScene.readyAt)?.(this.player.position)){this.streamHoldFrames++;this.streamHoldSeconds+=dt;}
         this.player.position = previousPosition;
         this.player.velocity.x = this.player.velocity.y = this.player.velocity.z = 0;
       }
