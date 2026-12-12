@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { CombatEvent, PlayerState, Projectile, Vec3 } from '../game/types';
 import {combatFxStyle,projectileFx,combatFxBudget} from '../game/combatVfx';
+import {createArtworkVfx} from './artworkVfx';
 
 interface ParticleSlot {
   active: boolean;
@@ -44,6 +45,7 @@ export interface VfxSystem {
 export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSystem {
   const budget=combatFxBudget(highQuality,reducedMotion),POOL_SIZE=budget.sparks;
   const root = new THREE.Group();
+  const artwork=createArtworkVfx(highQuality,reducedMotion);root.add(artwork.root);
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
 
@@ -148,7 +150,8 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
   projInst.frustumCulled = false;
   projInst.count = 0;
   projInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const trailInst=new THREE.InstancedMesh(tg(new THREE.CylinderGeometry(.08,.45,1,6)),tm(new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.42,depthWrite:false})),MAX_PROJ);
+  const trailGeo=tg(new THREE.PlaneGeometry(1,1));artwork.applyTrailUV(trailGeo);
+  const trailInst=new THREE.InstancedMesh(trailGeo,tm(new THREE.MeshBasicMaterial({map:artwork.atlas,color:0xffffff,transparent:true,opacity:.72,depthWrite:false,side:THREE.DoubleSide})),MAX_PROJ);
   trailInst.frustumCulled=false;trailInst.count=0;trailInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   root.add(projInst,trailInst);
 
@@ -292,16 +295,17 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
 
   const spawnFromEvent=(ev:CombatEvent)=>{
     const fx=combatFxStyle(ev);if(!fx)return;
+    const authored=artwork.emit(ev);
     const p=ev.position,origin={x:p.x,y:p.y+fx.lift,z:p.z};
-    const n=Math.max(2,Math.round(fx.sparks*budget.emission)),intensity=Math.max(.55,Math.min(1.5,ev.intensity??1));
+    const n=Math.max(2,Math.round(fx.sparks*budget.emission*(authored?.42:1))),intensity=Math.max(.55,Math.min(1.5,ev.intensity??1));
     emitBurst(origin,n,fx.speed*intensity,fx.primary,fx.life,.62,ev.direction);
     emitBurst(origin,Math.max(2,Math.round(n*.35)),fx.speed*.72,fx.secondary,fx.life*.72,.38,ev.direction);
     if(fx.dust>0){
       emitBurst({x:p.x,y:p.y+.2,z:p.z},Math.round(fx.dust*2*budget.emission),fx.speed*.45,fx.debris,fx.life*1.35,1.0,undefined,true);
-      emitDust(p,fx.debris,Math.max(1,Math.round(fx.dust*budget.emission)),fx.ring?Math.min(3.8,fx.ring*.45):1.7);
+      if(!authored)emitDust(p,fx.debris,Math.max(1,Math.round(fx.dust*budget.emission)),fx.ring?Math.min(3.8,fx.ring*.45):1.7);
     }
-    if(fx.ring>0)emitRing(p,fx.secondary,fx.ring,Math.max(.32,fx.life));
-    if(fx.arc){
+    if(!authored&&fx.ring>0)emitRing(p,fx.secondary,fx.ring,Math.max(.32,fx.life));
+    if(!authored&&fx.arc){
       const dir=ev.direction??{x:0,y:0,z:-1},yaw=Math.atan2(dir.x,-dir.z);
       const size=ev.type==='boss_claw'?Math.min(4.8,ev.radius??3):ev.type==='boss_charge'?2.5:ev.type==='boss_beam'||ev.type==='doom_blast'||ev.type==='repulsor_blast'?1.25:ev.type==='heavy_hit'||ev.type==='finisher'?1.9:1.25;
       emitArc(p,fx.primary,yaw,size,Math.min(.32,fx.life),fx.lift);
@@ -313,6 +317,7 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
   };
 
   const stepParticles = (dt: number,cameraRotation?:THREE.Quaternion) => {
+    artwork.step(dt,cameraRotation);
     for(const a of arcs){if(a.life<=0)continue;a.life=Math.max(0,a.life-dt);const t=1-a.life/a.duration;a.mesh.scale.setScalar(a.size*(.65+.5*t));a.mesh.rotation.z=a.yaw-Math.PI/2+t*.5;a.material.opacity=.58*(1-t)**1.6;a.mesh.visible=a.life>0;}
     for(const d of dust){if(d.life<=0)continue;d.life=Math.max(0,d.life-dt);const t=1-d.life/d.duration;d.mesh.position.x+=d.vx*dt;d.mesh.position.z+=d.vz*dt;d.mesh.position.y+=dt*.45;if(cameraRotation)d.mesh.quaternion.copy(cameraRotation);d.mesh.scale.setScalar(d.size*(.35+t*1.45));d.material.opacity=.22*Math.sin(Math.PI*Math.min(1,t));d.mesh.visible=d.life>0;}
     for(const r of impactRings){
@@ -389,9 +394,9 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
       _mat4.compose(_a,_quat,_scale);projInst.setMatrixAt(i,_mat4);
       _color.setHex(fx.color);projInst.setColorAt(i,_color);
       _a.addScaledVector(_dir,-fx.length*.65);
-      _scale.set(fx.width*1.4,fx.length,fx.width*1.4);_mat4.compose(_a,_quat,_scale);trailInst.setMatrixAt(i,_mat4);trailInst.setColorAt(i,_color);
+      _scale.set(fx.width*3.6,fx.length*1.7,1);_mat4.compose(_a,_quat,_scale);trailInst.setMatrixAt(i,_mat4);trailInst.setColorAt(i,_color);
     }
-    projInst.count = count;trailInst.count=count;
+    projInst.count = count;trailInst.count=artwork.isReady()?count:0;
     trailInst.instanceMatrix.needsUpdate=true;if(trailInst.instanceColor)trailInst.instanceColor.needsUpdate=true;
     projInst.instanceMatrix.needsUpdate = true;
     if (projInst.instanceColor) projInst.instanceColor.needsUpdate = true;
@@ -442,7 +447,7 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
     spawnFromEvent,
     stepParticles,
     dispose: () => {
-      dustTexture.dispose();partInst.dispose();projInst.dispose();trailInst.dispose();
+      artwork.dispose();dustTexture.dispose();partInst.dispose();projInst.dispose();trailInst.dispose();
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
     },

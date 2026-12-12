@@ -188,7 +188,8 @@ try {
   await page.waitForSelector('[data-testid="boss-attack-readout"]',{timeout:90000});
   console.log('PHASE 4 BOSS ATTACK READOUT',await page.getByTestId('boss-attack-readout').innerText());
   await page.screenshot({path:'asset-verification/hulk-attack-telegraph.png',timeout:60000});
-  await page.waitForFunction(()=>/^(hulk_smash|hulk_clap|boss_claw|boss_charge):hulk$/.test(document.documentElement.dataset.combatFxLastBossAttack||''),undefined,{timeout:180000});
+  await page.waitForFunction(()=>document.documentElement.dataset.vfxArtwork==='ready'&&document.documentElement.dataset.vfxArtworkFrames==='32',undefined,{timeout:120000});
+  await page.waitForFunction(()=>/^(hulk_smash|hulk_clap|boss_claw|boss_charge):hulk$/.test(document.documentElement.dataset.vfxArtworkLastBossEvent||''),undefined,{timeout:180000});
   await page.screenshot({path:'asset-verification/hulk-combat-vfx.png',timeout:60000});
   console.log('BOSS COMBAT EFFECT EVENT',await page.locator('html').getAttribute('data-combat-fx-last-boss-attack'));
   await page.waitForFunction(()=>['hulk','final'].includes(document.documentElement.dataset.musicCue||''),undefined,{timeout:60000});
