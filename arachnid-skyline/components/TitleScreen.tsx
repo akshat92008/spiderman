@@ -23,15 +23,8 @@ export default function TitleScreen({
 }: TitleScreenProps) {
   const menuAudio = useRef<HTMLAudioElement | null>(null);
   const [musicOn, setMusicOn] = useState(false);
-  const [motionAllowed, setMotionAllowed] = useState(false);
   const [checkpoint,setCheckpoint]=useState<ReturnType<typeof loadSaveData>['campaignCheckpoint']>(null);
   useEffect(()=>{setCheckpoint(loadSaveData().campaignCheckpoint);},[]);
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const sync = () => setMotionAllowed(!mq.matches);
-    sync(); mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
-  }, []);
   useEffect(() => {
     const el = new Audio('/audio/music_menu.mp3');
     el.loop = true; el.volume = .23*audioChannelGain(loadAudioSettings(),'music'); el.preload = 'none'; menuAudio.current = el;
@@ -58,7 +51,6 @@ export default function TitleScreen({
   return (
     <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-8 md:p-14">
       <div className="fixed inset-0 bg-black" aria-hidden="true" style={{ backgroundImage: 'url(/images/menu_background.jpg)', backgroundSize: 'cover', backgroundPosition: 'center' }} />
-      {motionAllowed && <video autoPlay muted loop playsInline preload="metadata" poster="/images/menu_background.jpg" className="fixed inset-0 w-full h-full object-cover pointer-events-none" aria-hidden="true"><source src="/video/menu_cinematic.mp4" type="video/mp4" /></video>}
       {/* Subtle left-side contrast scrim so typography stays crisp over golden-hour skyline */}
       <div
         aria-hidden="true"

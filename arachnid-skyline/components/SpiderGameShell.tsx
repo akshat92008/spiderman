@@ -40,6 +40,12 @@ export default function SpiderGameShell() {
   const engineRef = useRef<GameEngine | null>(null);
 
   const [screen, setScreen] = useState<GameScreenState>('title');
+  const [introPending,setIntroPending]=useState(true);
+  const finishStudioIntro=useCallback(()=>setIntroPending(false),[]);
+  useEffect(()=>{
+    const params=new URLSearchParams(window.location.search);
+    if(params.get('autostart')==='1'||params.get('skipstudio')==='1'||window.matchMedia('(prefers-reduced-motion: reduce)').matches)finishStudioIntro();
+  },[finishStudioIntro]);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [buildings, setBuildings] = useState<BuildingAABB[]>([]);
   const [manhattanPreview, setManhattanPreview] = useState(false);
@@ -67,7 +73,7 @@ export default function SpiderGameShell() {
   });
 
   useEffect(() => {
-    if (!mountRef.current) return;
+    if (introPending || !mountRef.current) return;
     const engine = new GameEngine(mountRef.current, {
       onHudUpdate: (snap) => callbacksRef.current.onHudUpdate(snap),
       onScreenChange: (next, sum) => callbacksRef.current.onScreenChange(next, sum),
@@ -106,7 +112,7 @@ export default function SpiderGameShell() {
       engine.dispose();
       engineRef.current = null;
     };
-  }, []);
+  }, [introPending]);
 
   const handleStart = useCallback((mode: GameMode,resume=false) => {
     setTitleControlsOpen(false);
@@ -205,6 +211,7 @@ export default function SpiderGameShell() {
       {/* Dedicated Isolated WebGL Canvas Mount */}
       <div ref={mountRef} className="fixed inset-0 w-full h-full" />
       <PerformanceCapture/>
+      {introPending&&<StudioIntro onDone={finishStudioIntro}/>}
 
       {(screen === 'playing' || screen === 'title') && visibleAssetIssues.length>0 && (
         <div data-testid="asset-status" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[90] max-w-[90vw] rounded-md border border-slate-500/80 bg-slate-950/95 px-4 py-2 text-xs text-white shadow-xl pointer-events-none">
@@ -221,7 +228,7 @@ export default function SpiderGameShell() {
       )}
 
       {/* Title Screen */}
-      {screen === 'title' && !titleControlsOpen && (
+      {!introPending && screen === 'title' && !titleControlsOpen && (
         <TitleScreen
           bestScore={bestScore}
           bindings={bindings}
@@ -232,7 +239,7 @@ export default function SpiderGameShell() {
       )}
 
       {/* Title Screen Controls Modal */}
-      {screen === 'title' && titleControlsOpen && (
+      {!introPending && screen === 'title' && titleControlsOpen && (
         <PauseModal
           mode="campaign"
           hud={hud}
@@ -315,4 +322,25 @@ export default function SpiderGameShell() {
       )}
     </main>
   );
+}
+
+function StudioIntro({onComplete}: {onComplete: () => void}) {
+  const video = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const node = video.current;
+    const timer = window.setTimeout(onComplete, 15000);
+    const skip = (event: KeyboardEvent) => {
+      if (event.code === 'Escape' || event.code === 'Enter' || event.code === 'Space') {
+        event.preventDefault();
+        onComplete();
+      }
+    };
+    window.addEventListener('keydown', skip);
+    if (node) void node.play().catch(onComplete);
+    return () => { window.clearTimeout(timer); window.removeEventListener('keydown', skip); node?.pause(); };
+  }, [onComplete]);
+  return <div className="fixed inset-0 z-[200] bg-black flex items-center justify-center" aria-label="FZ Studios introduction">
+    <video ref={video} src="/video/studio_logo.mp4" autoPlay muted playsInline preload="auto" onEnded={onComplete} onError={onComplete} className="w-full h-full object-contain" />
+    <button type="button" onClick={onComplete} className="absolute bottom-6 right-6 px-4 py-2 text-sm text-white bg-black/70 border border-white/40 rounded focus-visible:outline-white">Skip intro</button>
+  </div>;
 }

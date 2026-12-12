@@ -56,7 +56,7 @@ export function createManhattanPreviewLayout(): CityLayout {
 }
 
 // Source footprints and baked DEM building elevations share the render/physics datum.
-export function buildingsForTile(tile: TileJson): BuildingAABB[] {
+export function buildingsForTile(tile: TileJson, ground?: (x:number,z:number)=>number): BuildingAABB[] {
   const result: BuildingAABB[] = [];
   for (let i = 0; i < (tile.buildings?.length ?? 0); i++) {
     const b = tile.buildings![i];
@@ -69,11 +69,20 @@ export function buildingsForTile(tile: TileJson): BuildingAABB[] {
       minX = Math.min(minX, x); maxX = Math.max(maxX, x);
       minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
     }
-    const base=Number.isFinite(b.b)?b.b!:0;
-    const minY = base+Math.max(0, b.m ?? 0), maxY = Math.max(minY + 1, base+b.h);
+    const elevation=ground?.((minX+maxX)/2,(minZ+maxZ)/2)??0;
+    const base=Number.isFinite(b.b)?b.b!:elevation;
+    const raised=Math.max(0,b.m??0);
+    let minY=base+raised;
+    const maxY=Math.max(minY+1,base+b.h);
+    // Ground-level walls must reach the DEM, but elevated building parts retain their surveyed clearance.
+    if(ground&&raised<.05){
+      let low=elevation;
+      for(let k=0;k+1<ring.length;k+=2)low=Math.min(low,ground(tile.x*MANHATTAN_TILE_SIZE+ring[k]/10,tile.z*MANHATTAN_TILE_SIZE+ring[k+1]/10));
+      minY=Math.min(minY,low-.12);
+    }
     const width = maxX - minX, depth = maxZ - minZ;
     if (!(width >= 1 && depth >= 1 && Number.isFinite(maxY))) continue;
-    const style: BuildingAABB['style'] = b.a === 1 || maxY >= 100 ? 'glass_tower' : b.a === 10 ? 'art_deco' : 'brick_midrise';
+    const style: BuildingAABB['style'] = b.a === 1 || maxY-base >= 100 ? 'glass_tower' : b.a === 10 ? 'art_deco' : 'brick_midrise';
     const footprint=b.p.filter(r=>r.length>=6&&r.length%2===0&&r.every(Number.isFinite)).map(r=>r.map((v,k)=>v/10+(k%2===0?tile.x:tile.z)*MANHATTAN_TILE_SIZE));
     if(!footprint.length)continue;
     result.push({ footprint,id: `osm_${tile.x}_${tile.z}_${i}`, x: (minX+maxX)/2, z: (minZ+maxZ)/2,

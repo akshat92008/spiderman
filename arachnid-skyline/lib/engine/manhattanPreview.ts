@@ -15,13 +15,15 @@ import { createStreetPopulation } from './streetPopulation';
 import { createArchitecturalMaterials,facadeVariant,FACADE_SPANS } from './architecturalMaterials';
 import {facadePhase} from '../game/architectureLayout';
 import { createCityDetailKit } from './cityDetailKit';
+import {urbanInfill} from '../game/urbanInfill';
+import {createFacadeGeometry} from './facadeGeometry';
 import { isStreetFront } from '../game/streetVisualLayout';
 import {distanceToCityTile,retainedCityTiles,cityDetailVisible,traversalTilesReady,prioritizedCityTiles,streamingBuildBudget} from '../game/cityStreamingBudget';
 import {surfaceProfile,insideCrossStreet,type SurfaceProfile} from '../game/citySurfaceLayout';
 import {createRiverNormal} from './riverSurface';
 import {indexShoreEdges,type ShoreEdge} from '../game/shorelineLayout';
 
-interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; streets:StreetSegment[]; zipPoints:ZipPoint[]; closeDetail:THREE.Group; farDetail:THREE.Group; profile:SurfaceProfile; shoreline:number; detail:{lamps:number;roofDetails:number;leafClusters:number;streetFurniture:number;signals:number;roofUnits:number;waterTowers:number}; empireFallback?:THREE.Group }
+interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; streets:StreetSegment[]; zipPoints:ZipPoint[]; closeDetail:THREE.Group; farDetail:THREE.Group; profile:SurfaceProfile; shoreline:number; detail:{lamps:number;roofDetails:number;leafClusters:number;streetFurniture:number;signals:number;roofUnits:number;waterTowers:number}; infill:number; facadeParts:number; empireFallback?:THREE.Group }
 interface RegionSpan { file:string; offset:number; length:number }
 const BASE='/manhattan/';
 const ROAD_WIDTHS: Record<string,number> = { primary:14,secondary:11,tertiary:9,residential:7,unclassified:7,service:4,pedestrian:5,footway:2.5,path:2,cycleway:2.5 };
@@ -104,6 +106,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const architecture=createArchitecturalMaterials();
   const facades=architecture.facades;
   const detailKit=createCityDetailKit();
+  const facadeGeometry=createFacadeGeometry();
   const seawallMat=new THREE.MeshStandardMaterial({color:0x999991,map:surface('sidewalk_d',true),roughness:.95,side:THREE.DoubleSide});
   const curbMat=new THREE.MeshStandardMaterial({color:0xb7b4a8,roughness:.96,side:THREE.DoubleSide});
   const crossingMat=new THREE.MeshStandardMaterial({color:0xd3d2c7,roughness:.93,side:THREE.DoubleSide});
@@ -205,8 +208,24 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     for(let x=ox;x<ox+256;x+=step)for(let z=oz;z<oz+256;z+=step){
       landTri([x,z],[x,z+step],[x+step,z]);landTri([x+step,z],[x,z+step],[x+step,z+step]);
     }
-    const buildings=buildingsForTile(tile);
     const localStreets=streetSegments(tile);
+    const neighbors:TileJson[]=[];
+    let neighborDataReady=true;
+    for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
+      if(!dx&&!dz)continue;
+      const span=spans.get((tile.x+dx)+'_'+(tile.z+dz));if(!span)continue;
+      const buffer=regions.get(span.file);
+      if(!buffer){neighborDataReady=false;continue;}
+      neighbors.push(decodeTileBinary(buffer.slice(span.offset,span.offset+span.length)));
+    }
+    const surveyed=buildingsForTile(tile,ground);
+    const protectedPoints=[
+      {point:city.spawnPos,radius:22},{point:city.bossArenaCenter,radius:70},
+      {point:city.harborPlaza.center,radius:city.harborPlaza.radius+12},
+      ...Object.values(city.crimeLocations).map(point=>({point,radius:38}))
+    ];
+    const infill=neighborDataReady?urbanInfill(tile,localStreets,surveyed,ground,land,protectedPoints,neighbors):[];
+    const buildings=surveyed.concat(infill);
     const walls:MeshData[]=facades.map(()=>({positions:[],uvs:[]}));
     const roofs:MeshData={positions:[],uvs:[]};
     const shops:MeshData[]=architecture.storefronts.map(()=>({positions:[],uvs:[]}));
@@ -295,7 +314,8 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     }
     const closeDetail=new THREE.Group(),farDetail=new THREE.Group();closeDetail.name='near street detail';farDetail.name='distant foliage';farDetail.visible=false;group.add(closeDetail,farDetail);
     const detail=detailKit.attach(group,localStreets,buildings,ground,land,treeDetails,castShadows,closeDetail,farDetail);
-    root.add(group);residents.set(key,{group,geometry,buildings,streets:localStreets,zipPoints:zipPointsForBuildings(buildings),closeDetail,farDetail,profile,shoreline,detail,empireFallback});dirty=true;
+    const facadeParts=facadeGeometry.attach(closeDetail,buildings.filter(b=>!isEmpireSourceBuilding(b.id)),localStreets,ground,castShadows);
+    root.add(group);residents.set(key,{group,geometry,buildings,streets:localStreets,zipPoints:zipPointsForBuildings(buildings),closeDetail,farDetail,profile,shoreline,detail,infill:infill.length,facadeParts,empireFallback});dirty=true;
   }
   function removeTile(key:string,record:ResidentTile){
     root.remove(record.group);record.group.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();});record.geometry.forEach(g=>g.dispose());residents.delete(key);dirty=true;
@@ -310,9 +330,11 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     riverNormal.offset.set((_elapsed*.008)%1,(_elapsed*.004)%1);
     landmarks.update(pos.x,pos.z);updateDressing(pos);
     const wanted=prioritizedCityTiles(indexedTilesAround(pos.x,pos.z,2,known),pos.x,pos.z,velocity?.x??0,velocity?.z??0),keep=retainedCityTiles(wanted,residents.keys(),pos.x,pos.z,castShadows?8:4);
-    const neededFiles=new Set(wanted.map(k=>spans.get(k)!.file));
+    const context=indexedTilesAround(pos.x,pos.z,3,known);
+    const neededFiles=new Set(context.map(k=>spans.get(k)!.file));
     for(const [key,record] of residents)if(!keep.has(key))removeTile(key,record);
     for(const key of wanted)requestRegion(spans.get(key)!.file);
+    for(const key of context)requestRegion(spans.get(key)!.file);
     // While playing, spread noncritical geometry construction across frames instead of batching it.
     let budget=streamingBuildBudget(traversalReadyAt(pos),castShadows);
     const started=performance.now();
@@ -350,7 +372,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       const details=[...residents.values()].map(t=>t.detail);
       const profiles={highrise:0,neighbourhood:0,green:0,waterfront:0};for(const r of residents.values())profiles[r.profile]++;
       document.documentElement.dataset.nycDistrictProfiles=JSON.stringify(profiles);
-      document.documentElement.dataset.nycVisualDetail=JSON.stringify({facades:facades.length,storefronts:architecture.storefronts.length,lamps:details.reduce((n,d)=>n+d.lamps,0),leafClusters:details.reduce((n,d)=>n+d.leafClusters,0),roofDetails:details.reduce((n,d)=>n+d.roofDetails,0),streetFurniture:details.reduce((n,d)=>n+d.streetFurniture,0),signals:details.reduce((n,d)=>n+d.signals,0),roofUnits:details.reduce((n,d)=>n+d.roofUnits,0),waterTowers:details.reduce((n,d)=>n+d.waterTowers,0),shorelineMeters:Math.round([...residents.values()].reduce((n,r)=>n+r.shoreline,0))});
+      document.documentElement.dataset.nycVisualDetail=JSON.stringify({facades:facades.length,storefronts:architecture.storefronts.length,infill:[...residents.values()].reduce((n,t)=>n+t.infill,0),facadeParts:[...residents.values()].reduce((n,t)=>n+t.facadeParts,0),lamps:details.reduce((n,d)=>n+d.lamps,0),leafClusters:details.reduce((n,d)=>n+d.leafClusters,0),roofDetails:details.reduce((n,d)=>n+d.roofDetails,0),streetFurniture:details.reduce((n,d)=>n+d.streetFurniture,0),signals:details.reduce((n,d)=>n+d.signals,0),roofUnits:details.reduce((n,d)=>n+d.roofUnits,0),waterTowers:details.reduce((n,d)=>n+d.waterTowers,0),shorelineMeters:Math.round([...residents.values()].reduce((n,r)=>n+r.shoreline,0))});
       dirty=false;document.documentElement.dataset.manhattanResident=String(residents.size);
       document.documentElement.dataset.manhattanBuildings=String(buildings.length);
     }
@@ -365,7 +387,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   reportAsset('empire','ready','Original Empire State model retained in original campaign');
   return {root,waterMesh,readyAt,traversalReadyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
     disposed=true;controller.abort();streetPopulation.dispose();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);
-    regions.clear();pending.clear();tileFailures.clear();shoreEdges.clear();trunkGeo.dispose();baseGeo.dispose();architecture.dispose();detailKit.dispose();
+    regions.clear();pending.clear();tileFailures.clear();shoreEdges.clear();trunkGeo.dispose();baseGeo.dispose();architecture.dispose();detailKit.dispose();facadeGeometry.dispose();
     [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,curbMat,crossingMat,seawallMat].forEach(m=>m.dispose());ownedTextures.forEach(t=>t.dispose());
   }};
 }
