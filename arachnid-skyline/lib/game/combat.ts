@@ -82,6 +82,7 @@ export interface WorldCombatState {
   outcome: 'none' | 'victory' | 'defeat';
   outcomeDelayTimer: number;
   elapsedSec: number;
+  patrolCycle: number;
   topSpeedMph: number;
   maxBlocksSwung: number;
 }
@@ -362,7 +363,7 @@ export function createInitialCombatWorld(
   ];
 
   const enemies: EnemyState[] = [];
-  if (mode === 'campaign') {
+  {
     // Crime 1: Armored Convoy Heist (all 5 archetypes represented across crimes!)
     const c1 = crimes[0].location;
     enemies.push(
@@ -410,11 +411,11 @@ export function createInitialCombatWorld(
           stage: 'swing_patrol',
           chapter: 1,
           chapterCode: 'FREE SWING',
-          title: 'MIDTOWN HARBOR PATROL',
-          objective: 'Explore Midtown — RMB Swing · Tab Gadget Wheel · U Suits & Weather',
-          waypoint: null,
+          title: 'FRIENDLY NEIGHBORHOOD PATROL',
+          objective: 'Respond to the marked crime or explore the city freely.',
+          waypoint: { ...crimes[0].location },
           crimesCleared: 0,
-          crimesRequired: 0,
+          crimesRequired: 3,
           civiliansSaved: 0,
           enemiesDefeated: 0,
         }
@@ -463,6 +464,7 @@ export function createInitialCombatWorld(
     outcome: 'none',
     outcomeDelayTimer: 0,
     elapsedSec: 0,
+    patrolCycle: 0,
     topSpeedMph: 0,
     maxBlocksSwung: 0,
   };
@@ -504,8 +506,20 @@ export function jumpToStoryChapter(
   city: CityLayout,
   chapterId: StoryChapterId
 ): Vec3 {
+  // Redeploy from a clean encounter snapshot, preserving the player's upgrades and XP.
+  const fresh = createInitialCombatWorld(city, 'campaign');
+  world.mode = 'campaign';
+  world.enemies = fresh.enemies;
+  world.crimes = fresh.crimes;
+  world.crates = fresh.crates;
+  world.projectiles = [];
+  world.drones = [];
+  world.mission = fresh.mission;
+  world.boss = fresh.boss;
+  world.voltDefeated = false;
   world.outcome = 'none';
-  world.boss.active = false;
+  world.outcomeDelayTimer = 0;
+  world.banner = null;
   world.commsQueue = [];
   world.activeComms = null;
   world.activeCommsTimer = 0;
@@ -620,8 +634,8 @@ export function jumpToStoryChapter(
     world.mission.stage = 'boss_fight';
     world.mission.chapter = 6;
     world.mission.chapterCode = STORY_CHAPTERS[5].code;
-    world.mission.title = 'BOSS: HULK';
-    world.mission.objective = 'Stop the gamma rampage and free Hulk from Doom’s control.';
+    world.mission.title = 'HULKBUSTER VS HULK';
+    world.mission.objective = 'Pilot Hulkbuster. Evade Hulk’s slams and counter with heavy strikes and repulsors.';
     world.mission.waypoint = { ...parkCenter };
     world.banner = {
       title: 'CHAPTER 06 · GAMMA RAMPAGE',
@@ -1942,8 +1956,8 @@ function applyDamageToBoss(
     world.mission.stage = 'boss_fight';
     world.mission.chapter = 6;
     world.mission.chapterCode = STORY_CHAPTERS[5].code;
-    world.mission.title = 'BOSS: HULK';
-    world.mission.objective = 'Stop the gamma rampage and free Hulk from Doom’s control.';
+    world.mission.title = 'HULKBUSTER VS HULK';
+    world.mission.objective = 'Pilot Hulkbuster. Evade Hulk’s slams and counter with heavy strikes and repulsors.';
     world.mission.waypoint = { ...next.position };
     world.banner = { title: 'VENOM DEFEATED · GAMMA RAMPAGE', subtitle: 'Chapter 06 unlocked — Hulk is under Doom’s control!', accent: 'gold', timer: 5 };
     queueStoryComms(world, 'chapter6_hulk');
@@ -2543,8 +2557,6 @@ function stepCrimesAndMission(
   city: CityLayout,
   events: CombatEvent[]
 ): void {
-  if (world.mode === 'freeswing') return;
-
   let clearedCount = 0;
   for (let i = 0; i < world.crimes.length; i++) {
     const c = world.crimes[i];
@@ -2577,6 +2589,37 @@ function stepCrimesAndMission(
 
   world.mission.crimesCleared = clearedCount;
 
+  if (world.mode === 'freeswing') {
+    // Keep the city replayable without loading additional maps or endlessly accumulating actors.
+    if (clearedCount === world.crimes.length && world.crimes.every(c =>
+      horizDistVec3(player.position, c.location) > c.radius + 15
+    )) {
+      const next = createInitialCombatWorld(city, 'freeswing');
+      world.patrolCycle += 1;
+      const variants: EnemyArchetype[] = ['thug', 'marksman', 'acrobat', 'brute', 'enforcer'];
+      world.crimes = next.crimes;
+      world.enemies = next.enemies.map((e, i) => createEnemy(
+        `patrol_${world.patrolCycle}_${i}`,
+        variants[(variants.indexOf(e.archetype) + world.patrolCycle) % variants.length],
+        e.position,
+        e.crimeId
+      ));
+      world.projectiles = [];
+      clearedCount = 0;
+      world.banner = { title: 'NEW PATROL ALERTS', subtitle: 'New enemy formations reported across the city.', accent: 'cyan', timer: 4 };
+    }
+    const remaining = world.crimes.filter(c => !c.completed);
+    const closest = remaining.reduce<CrimeEvent | null>((best, c) =>
+      !best || distVec3(player.position, c.location) < distVec3(player.position, best.location) ? c : best, null);
+    world.mission.crimesCleared = world.patrolCycle * world.crimes.length + clearedCount;
+    world.mission.crimesRequired = (world.patrolCycle + 1) * world.crimes.length;
+    world.mission.waypoint = closest ? { ...closest.location } : null;
+    world.mission.objective = closest
+      ? `Respond: ${closest.title} · ${closest.enemiesRemaining} enemies remaining`
+      : 'Patrol cleared. Leave the crime areas to receive new alerts.';
+    return; // Patrol mode never triggers campaign bosses.
+  }
+
   const parkCenter: Vec3 = {
     x: (city.parkRect.minX + city.parkRect.maxX) * 0.5,
     y: 0,
@@ -2588,7 +2631,11 @@ function stepCrimesAndMission(
   // Full 5-Chapter PlayStation-Style Spider-Man Campaign:
   // Ch.1 (Grand Ave Heist) -> Ch.2 (Vulture) -> Ch.3 (Rhino @ Midtown Park) -> Ch.4 (Waterfront Hostages) -> Ch.5 (Venom @ Harbor Plaza)
   if (world.mission.stage === 'stop_crimes') {
-    if (world.crimes[0].completed && world.mission.chapter === 1) {
+    if (world.mission.chapter === 1 && world.crimes[0].completed && !world.crimes[1].completed) {
+      world.mission.objective = 'Clear the rooftop relay raid before pursuing Vulture.';
+      world.mission.waypoint = { ...world.crimes[1].location };
+    }
+    if (world.crimes[0].completed && world.crimes[1].completed && world.mission.chapter === 1) {
       world.mission.stage = 'volt_approach';
       world.mission.chapter = 2;
       world.mission.chapterCode = STORY_CHAPTERS[1].code;
@@ -2645,9 +2692,8 @@ function stepCrimesAndMission(
   // Activate Chapter 5 Final Boss: VENOM when reaching Harbor Plaza
   if (
     !world.boss.active &&
-    world.mission.stage !== 'victory' &&
-    ((world.mission.stage === 'boss_approach' && distToBossArena < 36) ||
-      (world.mission.stage !== 'volt_fight' && distToBossArena < 22))
+    world.mission.chapter === 5 &&
+    world.mission.stage === 'boss_approach' && distToBossArena < 36
   ) {
     world.boss = createBossState('venom', city.bossArenaCenter);
     world.boss.active = true;

@@ -346,13 +346,13 @@ export const STORY_CHAPTERS: StoryChapterInfo[] = [
     title: 'Latverian Reign',
     subtitle: 'Boss Battles: HULK & DR. DOOM',
     district: 'Avengers Tower · Midtown Plaza',
-    objectiveSummary: 'Free Hulk from gamma mind control, then join forces to defeat Doctor Doom.',
+    objectiveSummary: 'Deploy Hulkbuster against the mind-controlled Hulk, then join forces to defeat Doctor Doom.',
     xpReward: 2500,
   },
 ];
 
 export const STORY_COMMS: Record<string, CommsMessage[]> = {
-  chapter6_hulk: [{ id: 'c6_gamma', speaker: 'CAPT. YURI WATANABE', role: 'NYPD', portrait: 'captain', text: 'Doom has turned Banner against us. Stop the rampage without hurting civilians. Break his control, and Hulk can help us take down Doom.', duration: 8 }],
+  chapter6_hulk: [{ id: 'c6_gamma', speaker: 'CAPT. YURI WATANABE', role: 'NYPD', portrait: 'captain', text: 'Doom has turned Banner against us. Stark is deploying Hulkbuster. Keep the fight away from civilians, break the gamma control, and bring Banner back.', duration: 8 }],
   chapter1_start: [
     {
       id: 'c1_1',
