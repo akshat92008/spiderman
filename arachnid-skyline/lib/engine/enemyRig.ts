@@ -755,7 +755,7 @@ export function createActorsVisualManager(
   const civSafeMat=tm(new THREE.MeshBasicMaterial({color:0x84c7a4,opacity:.60,transparent:true,depthWrite:false,side:THREE.DoubleSide}));
   const civShadowMat=tm(new THREE.MeshBasicMaterial({map:textures.contactShadow,opacity:.58,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
   const civBodyGeo=tg(new THREE.CapsuleGeometry(.24,.9,4,8)),civMarkerGeo=tg(new THREE.RingGeometry(.53,.60,24)),civShadowGeo=tg(new THREE.PlaneGeometry(1.4,1.4));
-  type CivilianEntry={group:THREE.Group;fallback:THREE.Group;marker:THREE.Mesh;model?:THREE.Group;mixer?:THREE.AnimationMixer;walk?:THREE.AnimationAction;idle?:THREE.AnimationAction;playing?:THREE.AnimationAction;last?:Vec3};
+  type CivilianEntry={group:THREE.Group;fallback:THREE.Group;marker:THREE.Mesh;model?:THREE.Object3D;mixer?:THREE.AnimationMixer;walk?:THREE.AnimationAction;idle?:THREE.AnimationAction;playing?:THREE.AnimationAction;last?:Vec3};
   const civGroups:CivilianEntry[]=[];
   let citizenTemplate:NpcTemplateItem|null=null,citizenLoading=false,lastCivFrame=0,citizenRetryAt=0;
   function disposeCitizenAsset(node:THREE.Object3D){
@@ -772,6 +772,148 @@ export function createActorsVisualManager(
     document.documentElement.dataset.missionCivilian='ready';
    }).catch(err=>{if(!disposed){citizenRetryAt=elapsed+10;document.documentElement.dataset.missionCivilian='fallback';console.warn('Mission civilian source model unavailable',err);}}).finally(()=>{citizenLoading=false;});
   }
+  let lastEnemyFrame = 0;
+  const syncEnemies = (enemies: EnemyState[], elapsed: number, simDt?:number,viewer?:Vec3) => {
+    const dt = Math.max(0, Math.min(0.1,simDt??(elapsed-lastEnemyFrame)));
+    lastEnemyFrame = elapsed;
+    const aliveIds = new Set<string>();
+
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      let entry = enemyMap.get(e.id);
+      if(viewer&&!actorWithinBudget(e.position,viewer,Boolean(entry),castShadows))continue;
+      aliveIds.add(e.id);
+      if (!entry) {
+        entry = buildEnemyEntry(e);
+        enemyMap.set(e.id, entry);
+      } else if (!entry.modelAttached) {
+        attachRealMeshToEnemy(entry);
+      }
+
+      if (e.aiState === 'ko' && e.koTimer <= 0.01) {
+        entry.group.visible = false;
+        continue;
+      }
+      entry.group.visible = true;
+      entry.group.position.set(e.position.x, e.position.y, e.position.z);
+      entry.group.rotation.y = entry.lastPosition?dampAngle(entry.group.rotation.y,e.yaw,18,dt):e.yaw;
+      const moving = entry.lastPosition && dt>.001 ? Math.hypot(e.position.x - entry.lastPosition.x, e.position.z - entry.lastPosition.z) / Math.max(dt, 0.001) : 0;
+      if (!entry.lastPosition) entry.lastPosition = new THREE.Vector3();
+      entry.lastPosition.set(e.position.x, e.position.y, e.position.z);
+      const animated = Boolean(entry.mixer && entry.clips);
+      if (entry.mixer && entry.clips) {
+        const desired = e.aiState === 'ko' ? 'ko'
+          : e.aiState==='webbed'||e.aiState==='stagger'||e.aiState==='launched'?'idle'
+          : e.aiState==='windup'||e.aiState==='attack'?'aim'
+          : moving > 3 ? 'run' : moving > 0.5 ? (e.aiState === 'strafe' ? 'strafe' : 'walk') : 'idle';
+        const key=entry.clips[desired]?desired:'idle';
+        const clip=entry.clips[key];
+        if(clip&&entry.currentClip!==key){
+          const previous=entry.currentClip&&entry.clips[entry.currentClip];
+          if(previous)entry.mixer.clipAction(previous).fadeOut(.10);
+          const next=entry.mixer.clipAction(clip).reset().fadeIn(.10);
+          next.setLoop(key==='ko'?THREE.LoopOnce:THREE.LoopRepeat,key==='ko'?1:Infinity);
+          next.clampWhenFinished=key==='ko';
+          next.play();entry.currentClip=key;
+        }
+        if(clip){
+          const action=entry.mixer.clipAction(clip);
+          action.setEffectiveTimeScale(key==='run'?clamp(moving/6,.65,1.6):key==='walk'?clamp(moving/2,.65,1.5):1);
+        }
+        entry.mixer.update(dt);
+      }
+
+      if (e.aiState === 'ko') {
+        const koProgress = 1 - e.koTimer / 0.55;
+        entry.group.rotation.x = entry.clips?.ko ? 0 : -koProgress * (Math.PI * 0.48);
+        entry.telegraphRing.visible = false;
+      } else {
+        entry.group.rotation.x = 0;
+        const speed = Math.hypot(e.velocity.x, e.velocity.z);
+        const bob = speed > 0.6 ? Math.abs(Math.sin(elapsed * 9 + i)) * 0.08 : 0;
+        entry.modelRoot.position.y = animated ? 0 : bob;
+        entry.modelRoot.rotation.z = animated ? 0 :
+          e.aiState === 'windup'
+            ? Math.sin(elapsed * 20) * 0.14
+            : speed > 0.6
+            ? Math.sin(elapsed * 9 + i) * 0.06
+            : 0;
+        entry.modelRoot.rotation.x = animated ? 0 : e.aiState === 'attack' ? 0.28 : 0;
+
+        const moveBob = Math.sin(elapsed * 8 + i) * 0.25;
+        entry.leftArm.rotation.x = e.aiState === 'windup' ? -1.8 : moveBob;
+        entry.rightArm.rotation.x = e.aiState === 'windup' ? -2.1 : -moveBob;
+      }
+
+      if (entry.rifle && entry.rifleHands) {
+        entry.rifle.visible = e.aiState !== 'ko' && e.aiState !== 'webbed';
+        entry.modelRoot.updateWorldMatrix(true, true);
+        entry.rifleHands[0].getWorldPosition(handA);
+        entry.rifleHands[1].getWorldPosition(handB);
+        entry.modelRoot.worldToLocal(handA);
+        entry.modelRoot.worldToLocal(handB);
+        rifleDir.subVectors(handB, handA);
+        if (rifleDir.lengthSq() < 0.001 || (e.aiState !== 'windup' && e.aiState !== 'attack')) rifleDir.set(0, -0.15, -1);
+        entry.rifle.position.copy(handA);
+        entry.rifle.quaternion.setFromUnitVectors(rifleForward, rifleDir.normalize());
+      }
+
+      // Hit flash on both real 3D FBX materials & fallback
+      const flash = e.hitFlashTimer > 0 ? 0.38 : 0;
+      entry.bodyMat.emissive.setRGB(flash, flash * 0.8, flash * 0.8);
+      for (const mm of entry.modelMaterials) {
+        mm.emissive.setRGB(flash, flash * 0.45, flash * 0.45);
+      }
+
+      entry.webCocoon.visible = e.aiState === 'webbed';
+      if (entry.shieldMesh) entry.shieldMesh.visible = e.shieldActive;
+
+      if (e.aiState === 'windup' && e.telegraphProgress > 0.02) {
+        entry.telegraphRing.visible = true;
+        const s = 0.8 + e.telegraphProgress * 1.1;
+        entry.telegraphRing.scale.setScalar(s);
+      } else {
+        entry.telegraphRing.visible = false;
+      }
+
+      const hpRatio = Math.max(0.001, e.hp / e.maxHp);
+      entry.hpBarFill.scale.x = hpRatio;
+      entry.hpBarFill.position.x = -(1 - hpRatio) * 0.5;
+    }
+
+    enemyMap.forEach((entry, id) => {
+      if (!aliveIds.has(id)) {
+        entry.mixer?.stopAllAction();
+        if(entry.mixer)entry.mixer.uncacheRoot(entry.mixer.getRoot());
+        entry.modelMaterials.forEach(m => m.dispose());
+        root.remove(entry.group);
+        enemyMap.delete(id);
+      }
+    });
+  };
+
+  const syncCrates = (crates: ThrowCrate[], elapsed: number) => {
+    for (const cr of crates) {
+      let mesh = crateMeshes.get(cr.id);
+      if (!mesh) {
+        mesh = new THREE.Group();
+        const box = new THREE.Mesh(crateGeo, crateMat);
+        const band = new THREE.Mesh(crateBandGeo, crateGlowMat);
+        mesh.add(box, band);
+        root.add(mesh);
+        crateMeshes.set(cr.id, mesh);
+      }
+      mesh.visible = cr.active;
+      mesh.position.set(cr.position.x, cr.position.y, cr.position.z);
+      if (cr.thrown) {
+        mesh.rotation.x += 0.22;
+        mesh.rotation.y += 0.18;
+      } else {
+        mesh.rotation.set(0, Math.sin(elapsed + cr.position.x) * 0.05, 0);
+      }
+    }
+  };
+
   const syncCivilians=(positions:Vec3[],savedFlags:boolean[],elapsed:number,viewer?:Vec3)=>{
    const dt=Math.max(0,Math.min(.1,elapsed-lastCivFrame));lastCivFrame=elapsed;
    const near=(p:Vec3)=>!viewer||Math.hypot(viewer.x-p.x,viewer.z-p.z)<95&&Math.abs(viewer.y-p.y)<65;
