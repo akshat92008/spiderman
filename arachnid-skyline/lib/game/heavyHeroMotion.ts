@@ -1,5 +1,5 @@
 import type {AnimationState} from './types';
-export type HeavyMotion='idle'|'walk'|'run'|'jump'|'fall'|'land'|'punch'|'punch2'|'heavy'|'uppercut'|'throw'|'hit'|'defeat'|'flight'|'hover'|'takeoff'|'dodge'|'roar'|'clap'|'cast'|'area'|'block'|'transform';
+export type HeavyMotion='idle'|'walk'|'run'|'jump'|'fall'|'land'|'punch'|'punch2'|'heavy'|'uppercut'|'throw'|'hit'|'defeat'|'flight'|'hover'|'takeoff'|'dodge'|'roar'|'clap'|'cast'|'area'|'block'|'transform'|'grab'|'slam';
 const aliases:Record<HeavyMotion,readonly string[]>={
  idle:['Idle_C','Idle','wait','Standing Idle','Fight_Idle','Fight_Start'],walk:['Walk_Fwd_C','Walk_Fwd','Walk','Walking'],
  run:['Run_Fwd_C','Run_Fwd','Run','Running','Sprint','dash'],jump:['Jump_Start_C','Jump_Start','Jump','Standing Jump'],
@@ -8,15 +8,15 @@ const aliases:Record<HeavyMotion,readonly string[]>={
  punch2:['101211_Punch_02','atk02','Punch2','Attack02','Smashing'],
  heavy:['Smashing','Smash','Heavy_Attack','HeavyAttack','Ground_Slam','Attack02','atk02'],
  uppercut:['Uppercut','Uppercut_Punch','Attack_Uppercut','Smashing'],
- throw:['101199_Throw_Start','Throw','Throw_Start','Clap','Smashing'],
+ throw:['101199_Throw_End','Throw','101199_Throw_Start','Throw_Start','Clap','Smashing'],
  hit:['Giddiness','Hit','Hit_React','Hit_Chest','Stagger','React','stun'],
  defeat:['Knockout','Death','Defeat','Death01','die'],
  flight:['Fly_Forward','Flight','Flying','Fly','Flying_Forward'],hover:['Hover','Fly_Idle','Flight_Idle','Flying_Idle'],
  takeoff:['Takeoff','Take_Off','Fly_Start','Jump_Start'],dodge:['Dodge','Roll','Evade','Dodge_Roll'],
  roar:['Roar','Taunt','Fight_Start'],clap:['Clap','Thunderclap','Thunder_Clap','Smashing'],
- cast:['cast','103521_Tentacles_01','Repulsor','Fire'],area:['area','Smashing','103521_Tentacles_01'],block:['block','Shield','Guard'],transform:['transform','Fight_Start','Roar']
+ cast:['cast','103521_Tentacles_01','Repulsor','Fire'],area:['area','Smashing','103521_Tentacles_01'],block:['block','Shield','Guard'],transform:['transform','Fight_Start','Roar'],grab:['grab','101197_PickUp_End','Grab'],slam:['slam','101291_Jump_Attack_Land','Ground_Slam','Smashing']
 };
-const fallback:Partial<Record<HeavyMotion,HeavyMotion[]>>={walk:['run'],run:['walk'],jump:['takeoff','fall'],fall:['hover','jump'],land:['fall'],punch:['heavy'],punch2:['punch','heavy'],heavy:['punch'],uppercut:['heavy','punch'],throw:['clap','heavy'],hit:['idle'],defeat:['hit'],flight:['hover','fall'],hover:['flight','fall'],takeoff:['jump','flight'],dodge:['run'],roar:['idle'],clap:['heavy'],cast:['punch'],area:['heavy','cast'],block:['idle'],transform:['roar']};
+const fallback:Partial<Record<HeavyMotion,HeavyMotion[]>>={walk:['run'],run:['walk'],jump:['takeoff','fall'],fall:['hover','jump'],land:['fall'],punch:['heavy'],punch2:['punch','heavy'],heavy:['punch'],uppercut:['heavy','punch'],throw:['clap','heavy'],hit:['idle'],defeat:['hit'],flight:['hover','fall'],hover:['flight','fall'],takeoff:['jump','flight'],dodge:['run'],roar:['idle'],clap:['heavy'],cast:['punch'],area:['heavy','cast'],block:['idle'],transform:['roar'],grab:['punch'],slam:['heavy']};
 const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
 export function resolveHeavyClip(names:readonly string[],motion:HeavyMotion):string|null{
  const byName=new Map<string,string>();
@@ -29,9 +29,11 @@ export function resolveHeavyClip(names:readonly string[],motion:HeavyMotion):str
 export function isHeavyLoop(motion:HeavyMotion):boolean{return ['idle','walk','run','fall','flight','hover'].includes(motion);}
 export function heavyHeroMotion(state:AnimationState,isBuster:boolean,flying:boolean,speed:number):HeavyMotion{
  if(state==='hit_react')return 'hit';
- if(state==='heavy_attack'||state==='ground_slam'||state==='finisher')return 'heavy';
+ if(state==='ground_slam')return 'slam';
+ if(state==='heavy_attack'||state==='finisher')return 'heavy';
  if(state==='uppercut')return 'uppercut';
- if(state==='web_shot'||state==='web_pull')return isBuster?'throw':'clap';
+ if(state==='web_shot')return isBuster?'cast':'clap';
+ if(state==='web_pull')return isBuster?'cast':'throw';
  if(state==='melee_2'||state==='melee_4')return 'punch2';
  if(state.startsWith('melee_')||state==='air_attack')return 'punch';
  if(state==='dodge')return 'dodge';
@@ -49,7 +51,7 @@ export function heavyBossMotion(action:string,progress:number):HeavyMotion{
  if(action==='intro')return 'roar';
  if(action==='phase_transition')return 'transform';
  if(action==='stalk'||action==='overdrive_charge')return 'run';
- if(action==='leap_slam')return progress<.72?'fall':'land';
+ if(action==='leap_slam')return progress<.72?'fall':'slam';
  if(action==='claw_combo')return 'punch';
  if(action==='hover_barrage')return 'clap';
  return 'idle';
