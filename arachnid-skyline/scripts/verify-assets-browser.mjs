@@ -100,6 +100,7 @@ try {
   await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycStreetAssets==='ready'&&Number(d.nycVehicles)>0&&Number(d.nycPedestrians)>0;},{timeout:120000});
   await page.waitForFunction(()=>{const raw=document.documentElement.dataset.nycVisualDetail;if(!raw)return false;const v=JSON.parse(raw);return v.facades===6&&v.storefronts===2&&v.lamps>0&&v.leafClusters>0&&v.roofDetails>0;},{timeout:90000});
   await page.waitForFunction(()=>Number(document.documentElement.dataset.nycGroundScans)===9&&Number(document.documentElement.dataset.nycFacadeScans)===6,{timeout:90000});
+  console.log('NYC RENDER QUALITY',await page.locator('html').getAttribute('data-nyc-render-quality'));
   console.log('NYC PHOTOGRAPHIC MATERIALS VERIFIED',await page.evaluate(()=>({ground:document.documentElement.dataset.nycGroundScans,facadeComposites:document.documentElement.dataset.nycFacadeScans})));
   console.log('NYC ARCHITECTURAL DETAIL VERIFIED',await page.locator('html').getAttribute('data-nyc-visual-detail'));
   console.log('NYC STREET POPULATION VERIFIED',await page.evaluate(()=>({vehicles:document.documentElement.dataset.nycVehicles,pedestrians:document.documentElement.dataset.nycPedestrians})));

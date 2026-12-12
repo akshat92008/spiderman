@@ -232,7 +232,9 @@ export class GameEngine {
     this.container = container;
     this.callbacks = callbacks;
     this.isSoftwareGl = detectSoftwareWebGL();
-    this.highQuality = !this.isSoftwareGl && new URLSearchParams(window.location.search).get('quality') === 'high';
+    const requestedQuality=new URLSearchParams(window.location.search).get('quality');
+    // Hardware desktop gets real shadows by default; software/mobile stay lightweight.
+    this.highQuality=!this.isSoftwareGl&&requestedQuality!=='low'&&(requestedQuality==='high'||window.matchMedia('(pointer:fine)').matches);
     this.bindings = loadKeyBindings();
     const initialSave = loadSaveData();
     this.bestScore = initialSave.bestScore;
@@ -247,7 +249,8 @@ export class GameEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
-    this.maxRenderScale = Math.min(window.devicePixelRatio || 1, this.highQuality ? 1.5 : 1);
+    this.maxRenderScale = Math.min(window.devicePixelRatio || 1, this.highQuality ? (requestedQuality==='high'?1.5:1.25) : 1);
+    document.documentElement.dataset.nycRenderQuality=this.highQuality?'hardware-shadows':'performance';
     this.renderScale = this.isSoftwareGl ? 0.75 : this.maxRenderScale;
     this.renderer.setPixelRatio(this.renderScale);
     this.renderer.shadowMap.enabled = this.highQuality;

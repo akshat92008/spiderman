@@ -158,6 +158,7 @@ export default function TitleScreen({
             <Compass className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
           </button>
 
+          <div className="flex gap-4 text-xs text-slate-300"><a className="underline" href={legacyMap?'/?map=legacy&quality=high':'/?quality=high'}>High graphics</a><a className="underline" href={legacyMap?'/?map=legacy&quality=low':'/?quality=low'}>Performance</a></div>
           <a href={legacyMap?'/?map=manhattan':'/?map=legacy'} className="text-sm text-slate-300 underline underline-offset-4 hover:text-white">
             {legacyMap?'Return to geographic NYC':'Original Midtown campaign (fallback)'}
           </a>

@@ -20,7 +20,7 @@ interface RegionSpan { file:string; offset:number; length:number }
 const BASE='/manhattan/';
 const ROAD_WIDTHS: Record<string,number> = { primary:14,secondary:11,tertiary:9,residential:7,unclassified:7,service:4,pedestrian:5,footway:2.5,path:2,cycleway:2.5 };
 const cross=(a:THREE.Vector2,b:THREE.Vector2,c:THREE.Vector2)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
-type MeshData={positions:number[];uvs:number[]};
+type MeshData={positions:number[];uvs:number[];colors?:number[]};
 function triangle(data:MeshData,a:number[],b:number[],c:number[],uvA:number[],uvB:number[],uvC:number[]){
   data.positions.push(...a,...b,...c);data.uvs.push(...uvA,...uvB,...uvC);
 }
@@ -35,11 +35,15 @@ function appendFootprint(b:BuildingAABB,walls:MeshData,roofs:MeshData,shop?:Mesh
     function section(target:MeshData,lo:number,hi:number,u:number,v:number){
       if(hi-lo<.03)return;
       const a=[ax,lo,az],c=[bx,hi,bz],d=[ax,hi,az],e=[bx,lo,bz];
+      const start=target.positions.length;
       if((bz-az)*n.x-(bx-ax)*n.z>0){
         triangle(target,a,c,e,[0,0],[u,v],[u,0]);triangle(target,a,d,c,[0,0],[0,v],[u,v]);
       }else{
         triangle(target,a,e,c,[0,0],[u,0],[u,v]);triangle(target,a,c,d,[0,0],[u,v],[0,v]);
       }
+      // Conservative baked crevice shading remains visible on the software/low renderer.
+      if(!target.colors)target.colors=[];
+      for(let i=start;i<target.positions.length;i+=3){const y=target.positions[i+1];const nearGround=ground&&b.minY<ground((ax+bx)/2,(az+bz)/2)+1.5;const ao=nearGround?.70+.30*Math.min(1,Math.max(0,(y-b.minY)/4)):1;const face=.93+.07*Math.max(0,n.x*.7+n.z*.3);const v=ao*face;target.colors.push(v,v,v);}
     }
     const storefront=shop&&ground&&b.minY<=ground((ax+bx)/2,(az+bz)/2)+1.5&&b.maxY-b.minY>=8&&len>=4;
     const split=storefront?b.minY+3.8:b.minY;
@@ -90,8 +94,9 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const architecture=createArchitecturalMaterials();
   const facades=architecture.facades;
   const detailKit=createCityDetailKit();
-  const curbMat=new THREE.MeshStandardMaterial({color:0xb7b4a8,roughness:.96,side:THREE.DoubleSide});
+  const curbMat=new THREE.MeshStandardMaterial({color:0x8d8f8b,roughness:.96,side:THREE.DoubleSide});
   const crossingMat=new THREE.MeshStandardMaterial({color:0xd3d2c7,roughness:.93,side:THREE.DoubleSide});
+  const groundAOMat=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1});
 
   const baseGeo=new THREE.PlaneGeometry(40000,40000);
   const baseMat=new THREE.MeshStandardMaterial({color:0x314c5b,roughness:.8});
@@ -196,6 +201,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       if(!data.positions.length)return;
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));
       if(data.uvs.length)g.setAttribute('uv',new THREE.Float32BufferAttribute(data.uvs,2));
+      if(data.colors?.length===data.positions.length)g.setAttribute('color',new THREE.Float32BufferAttribute(data.colors,3));
       g.computeVertexNormals();g.computeBoundingSphere();geometry.push(g);
       const m=new THREE.Mesh(g,material);m.castShadow=shadow;m.receiveShadow=true;parent.add(m);
     }
@@ -204,6 +210,15 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     mesh(empireWalls,facades[2],castShadows,empireFallback);mesh(empireRoofs,roofMat,castShadows,empireFallback);group.add(empireFallback);
     const roadVerts:number[]=[],stripeVerts:number[]=[],curbVerts:number[]=[],crossingVerts:number[]=[];
     const localStreets=streetSegments(tile);
+    function crossesRoad(x:number,z:number,dx:number,dz:number){
+      for(const s of localStreets){
+        if(Math.abs(s.dx*dx+s.dz*dz)>.85)continue;
+        const t=((x-s.ax)*s.dx+(z-s.az)*s.dz)/s.length;
+        if(t<-.06||t>1.06)continue;
+        const d=Math.hypot(x-(s.ax+s.dx*s.length*Math.max(0,Math.min(1,t))),z-(s.az+s.dz*s.length*Math.max(0,Math.min(1,t))));
+        if(d<s.width/2+.35)return true;
+      }return false;
+    }
     for(const road of tile.roads??[]){
       if(road.b)continue;
       const half=Math.max(.7,Math.min(20,(road.w?road.w/10:(ROAD_WIDTHS[road.c]??3))/2));
@@ -219,8 +234,8 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
         // Subdivide long segments to follow the same DEM surface as traversal.
         for(let k=0;k<len;k+=8){const end=Math.min(len,k+8);ribbon(roadVerts,ax+dx*k/len,az+dz*k/len,ax+dx*end/len,az+dz*end/len,half,.06);}
         if(half>=3&&/^(primary|secondary|tertiary|residential|unclassified)$/.test(road.c)){
-          for(let k=3;k+2<len-2;k+=7)ribbon(stripeVerts,ax+dx*k/len,az+dz*k/len,ax+dx*(k+2)/len,az+dz*(k+2)/len,.075,.085);
-          for(const sign of [-1,1])for(let k=0;k<len;k+=8){const end=Math.min(len,k+8),off=sign*(half+.12);ribbon(curbVerts,ax+dx*k/len+nx*off,az+dz*k/len+nz*off,ax+dx*end/len+nx*off,az+dz*end/len+nz*off,.13,.115);}
+          for(let k=3;k+2<len-2;k+=7){const x=ax+dx*(k+1)/len,z=az+dz*(k+1)/len;if(!crossesRoad(x,z,dx/len,dz/len))ribbon(stripeVerts,ax+dx*k/len,az+dz*k/len,ax+dx*(k+2)/len,az+dz*(k+2)/len,.075,.085);}
+          for(const sign of [-1,1])for(let k=0;k<len;k+=3){const end=Math.min(len,k+3),off=sign*(half+.12),mid=(k+end)/2;const mx=ax+dx*mid/len+nx*off,mz=az+dz*mid/len+nz*off;if(!crossesRoad(mx,mz,dx/len,dz/len))ribbon(curbVerts,ax+dx*k/len+nx*off,az+dz*k/len+nz*off,ax+dx*end/len+nx*off,az+dz*end/len+nz*off,.10,.10);}
           if(len>22&&half>=4&&localStreets.some(s=>Math.abs(s.dx*dx/len+s.dz*dz/len)<.65&&Math.min(Math.hypot(s.ax-ax,s.az-az),Math.hypot(s.bx-ax,s.bz-az))<4)){
             for(let off=-half+.8;off<half-.5;off+=1.1)ribbon(crossingVerts,ax+dx*4/len+nx*off,az+dz*4/len+nz*off,ax+dx*7/len+nx*off,az+dz*7/len+nz*off,.27,.093);
           }
@@ -229,6 +244,19 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     }
     const roadUV:number[]=[];for(let i=0;i<roadVerts.length;i+=3)roadUV.push(roadVerts[i]/3,roadVerts[i+2]/3);
     mesh({positions:roadVerts,uvs:roadUV},roadMat,false);mesh({positions:stripeVerts,uvs:[]},stripeMat,false);mesh({positions:curbVerts,uvs:[]},curbMat,false);mesh({positions:crossingVerts,uvs:[]},crossingMat,false);
+    // Baked footprint contact shading, merged per tile; no collision or extra draw per building.
+    const aoPos:number[]=[],aoCol:number[]=[];
+    for(const b of buildings){
+      if(!b.footprint||b.minY>ground(b.x,b.z)+1.8)continue;
+      for(const ring of b.footprint)for(let i=0;i<ring.length;i+=2){
+        const j=(i+2)%ring.length,ax=ring[i],az=ring[i+1],bx=ring[j],bz=ring[j+1];if(Math.hypot(bx-ax,bz-az)<.2)continue;
+        const n=edgeNormal(ax,az,bx,bz,b.footprint),w=1.35;
+        const p=(x:number,z:number)=>[x,ground(x,z)+.039,z],a=p(ax,az),c=p(bx,bz),d=p(bx+n.x*w,bz+n.z*w),e=p(ax+n.x*w,az+n.z*w);
+        aoPos.push(...a,...c,...d,...a,...d,...e);
+        for(const alpha of [.27,.27,0,.27,0,0])aoCol.push(.06,.07,.08,alpha);
+      }
+    }
+    if(aoPos.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(aoPos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(aoCol,4));g.computeBoundingSphere();geometry.push(g);const m=new THREE.Mesh(g,groundAOMat);m.renderOrder=1;group.add(m);}
     const parks:number[]=[];
     for(const [kind,verts] of Object.entries(tile.areas??{})){
       if(!/park|grass|forest|garden|green|recreation/i.test(kind))continue;
@@ -299,6 +327,6 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   return {root,waterMesh,readyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
     disposed=true;controller.abort();streetPopulation.dispose();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);
     regions.clear();pending.clear();trunkGeo.dispose();baseGeo.dispose();architecture.dispose();detailKit.dispose();
-    [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,curbMat,crossingMat].forEach(m=>m.dispose());ownedTextures.forEach(t=>t.dispose());
+    [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,curbMat,crossingMat,groundAOMat].forEach(m=>m.dispose());ownedTextures.forEach(t=>t.dispose());
   }};
 }
