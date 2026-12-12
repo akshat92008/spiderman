@@ -167,6 +167,23 @@ export function createVfxSystem(): VfxSystem {
     });
   }
   let poolCursor = 0;
+  // A fixed-size pool for short-lived shock rings; no allocations on combat hits.
+  const impactGeo=tg(new THREE.RingGeometry(.84,1,32));
+  const impactRings=Array.from({length:8},()=>{
+    const material=tm(new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false}));
+    const mesh=new THREE.Mesh(impactGeo,material);
+    mesh.rotation.x=-Math.PI/2;mesh.visible=false;
+    root.add(mesh);
+    return {mesh,material,life:0,duration:.35,radius:1};
+  });
+  let ringCursor=0;
+  const emitRing=(pos:Vec3,color:number,radius:number,duration:number)=>{
+    const r=impactRings[ringCursor];ringCursor=(ringCursor+1)%impactRings.length;
+    r.life=duration;r.duration=duration;r.radius=radius;
+    r.material.color.setHex(color);r.material.opacity=.6;
+    r.mesh.position.set(pos.x,pos.y+.12,pos.z);
+    r.mesh.scale.setScalar(.15);r.mesh.visible=true;
+  };
 
   // Pre-allocated scratch math objects (zero GC per frame)
   const _a = new THREE.Vector3();
@@ -240,8 +257,9 @@ export function createVfxSystem(): VfxSystem {
       case 'heavy_hit':
       case 'finisher':
       case 'boss_slam':
-        emitBurst({ x: pos.x, y: pos.y + 1.0, z: pos.z }, 24, 15, 0xff595e, 0.52, 1.45);
-        emitBurst({ x: pos.x, y: pos.y + 0.6, z: pos.z }, 12, 11, 0xfef08a, 0.38, 1.1);
+        emitBurst({ x: pos.x, y: pos.y + 1.0, z: pos.z }, 14, 12, 0xffc077, 0.25, 0.7);
+        emitBurst({ x: pos.x, y: pos.y + 0.6, z: pos.z }, 6, 7, 0xd6d3d1, 0.35, 0.65);
+        if(ev.label==='GROUND SLAM'||ev.type==='boss_slam')emitRing(pos,0xe7d7bd,ev.type==='boss_slam'?7:8.5,.42);
         break;
       case 'perfect_dodge':
         emitBurst({ x: pos.x, y: pos.y + 1.1, z: pos.z }, 16, 10, 0x38bdf8, 0.45, 1.15);
@@ -255,6 +273,7 @@ export function createVfxSystem(): VfxSystem {
         emitBurst({ x: pos.x, y: pos.y + 1.1, z: pos.z }, 14, 9, 0xef4444, 0.4, 1.15);
         break;
       case 'web_bomb_detonate':
+        emitRing(pos,0xe2e8f0,7,.4);
         emitBurst({ x: pos.x, y: pos.y + 0.9, z: pos.z }, 28, 16, 0xe2e8f0, 0.55, 1.4);
         emitBurst({ x: pos.x, y: pos.y + 1.0, z: pos.z }, 14, 12, 0xa78bfa, 0.45, 1.15);
         break;
@@ -263,6 +282,7 @@ export function createVfxSystem(): VfxSystem {
         emitBurst({ x: pos.x, y: pos.y + 1.1, z: pos.z }, 10, 11, 0xfacc15, 0.32, 0.95);
         break;
       case 'concussive_blast':
+        emitRing(pos,0xf5d0a9,8,.38);
         emitBurst({ x: pos.x, y: pos.y + 1.1, z: pos.z }, 26, 20, 0xfb923c, 0.42, 1.35);
         emitBurst({ x: pos.x, y: pos.y + 1.1, z: pos.z }, 12, 14, 0xfef08a, 0.35, 1.0);
         break;
@@ -274,6 +294,7 @@ export function createVfxSystem(): VfxSystem {
         emitBurst({ x: pos.x, y: pos.y + 1.2, z: pos.z }, 18, 15, 0xf8fafc, 0.55, 1.2);
         break;
       case 'hulk_smash':
+        emitRing(pos,0x9cb58c,9,.45);
         emitBurst({ x: pos.x, y: pos.y + 0.4, z: pos.z }, 30, 18, 0x22c55e, 0.6, 1.65);
         emitBurst({ x: pos.x, y: pos.y + 0.4, z: pos.z }, 18, 14, 0xf59e0b, 0.5, 1.25);
         break;
@@ -306,6 +327,14 @@ export function createVfxSystem(): VfxSystem {
   };
 
   const stepParticles = (dt: number) => {
+    for(const r of impactRings){
+      if(r.life<=0)continue;
+      r.life=Math.max(0,r.life-dt);
+      const t=1-r.life/r.duration;
+      r.mesh.scale.setScalar(.15+r.radius*(1-(1-t)**2));
+      r.material.opacity=.6*(1-t)**2;
+      r.mesh.visible=r.life>0;
+    }
     let activeCount = 0;
     _quat.identity();
     for (let i = 0; i < POOL_SIZE; i++) {

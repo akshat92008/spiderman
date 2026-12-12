@@ -248,3 +248,24 @@ test('Hulkbuster jet-flight ascends and hovers cleanly in 3D airspace', () => {
   assert.ok(player.position.z < 30, 'Hulkbuster should fly forward along Manhattan avenue');
 });
 
+
+
+test('phase 2: aerial steering cannot create unlimited speed',()=>{
+  const city=generateCityLayout();city.buildings=[];city.worldHalfSize=10000;
+  const player=createInitialPlayerState({x:0,y:200,z:0},0);
+  player.grounded=false;player.velocity={x:0,y:0,z:-30};
+  for(let i=0;i<60;i++)stepPlayerPhysics(player,makeInput({moveZ:1}),city,1/60,[]);
+  assert.ok(Math.hypot(player.velocity.x,player.velocity.z)<=30.01);
+});
+
+test('phase 2: a zip crossing a solid facade aborts without granting point launch',()=>{
+  const city=generateCityLayout();
+  city.buildings=[{...city.buildings[0],footprint:undefined,minX:-4,maxX:4,minZ:-5,maxZ:-4,minY:0,maxY:30,x:0,z:-4.5,width:8,depth:1,height:30}];
+  const player=createInitialPlayerState({x:0,y:2,z:0},0);
+  player.grounded=false;player.webZip.active=true;
+  player.webZip.startPos={...player.position};player.webZip.target={x:0,y:2,z:-20};player.webZip.duration=.25;
+  for(let i=0;i<20&&player.webZip.active;i++)stepPlayerPhysics(player,makeInput(),city,1/60,[]);
+  assert.equal(player.webZip.active,false);
+  assert.equal(player.webZip.isPointLaunchReady,false);
+  assert.ok(player.position.z>-4,'Zip must stop before the obstruction');
+});

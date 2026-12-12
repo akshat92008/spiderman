@@ -167,6 +167,14 @@ export function findWebAnchor(
   ];
   const elevationAngles = [0.58, 0.78, 0.42, 0.96];
 
+  // Broad phase once for the entire fan, not once per individual ray.
+  const nearby = buildings.filter(b=>{
+    const dx=Math.max(b.minX-origin.x,0,origin.x-b.maxX);
+    const dy=Math.max(b.minY-origin.y,0,origin.y-b.maxY);
+    const dz=Math.max(b.minZ-origin.z,0,origin.z-b.maxZ);
+    return dx*dx+dy*dy+dz*dz<=MAX_WEB_ANCHOR_DIST**2;
+  });
+  if(!nearby.length) return null;
   let bestHit: RayHit | null = null;
   let bestScore = -Infinity;
   let bestHand: 'left' | 'right' = preferredHand;
@@ -191,7 +199,7 @@ export function findWebAnchor(
         z: hz * cosEl,
       });
 
-      const hit = raycastCity(origin, dir, buildings, MAX_WEB_ANCHOR_DIST);
+      const hit = raycastCity(origin, dir, nearby, MAX_WEB_ANCHOR_DIST);
       if (!hit || !hit.building.isSwingable) continue;
       if (hit.distance < MIN_WEB_ANCHOR_DIST) continue;
 
@@ -771,6 +779,7 @@ export function stepPlayerPhysics(
   }
 
   if (player.webZip.active) {
+    const previous={...player.position};
     player.webZip.progress += dt / player.webZip.duration;
     const t = clamp(player.webZip.progress, 0, 1);
     // Ease-out cubic with slight upward arc
@@ -785,6 +794,20 @@ export function stepPlayerPhysics(
     player.position.z =
       player.webZip.startPos.z + (player.webZip.target.z - player.webZip.startPos.z) * ease;
 
+    // Sweep the travelled segment, so a fast eased zip cannot pass through a facade.
+    const delta=subVec3(player.position,previous), travel=lenVec3(delta);
+    const origin={...previous,y:previous.y+player.height*.5};
+    const obstacle=travel>.001?raycastCity(origin,scaleVec3(delta,1/travel),city.buildings,travel):null;
+    if(obstacle){
+      const safe=Math.max(0,obstacle.distance-player.radius-.05);
+      player.position=addVec3(previous,scaleVec3(delta,safe/travel));
+      player.webZip.active=false;player.webZip.isPointLaunchReady=false;
+      player.webZip.pointLaunchWindow=0;player.velocity=vec3();
+      resolveCityCollisions(player,city);
+      updateAnimationState(player,input,dt);
+      return;
+    }
+    player.distanceTraveled+=Math.hypot(player.position.x-previous.x,player.position.z-previous.z);
     if (t >= 1) {
       player.webZip.active = false;
       player.webZip.isPointLaunchReady = true;
@@ -1151,9 +1174,10 @@ export function stepPlayerPhysics(
         player.yaw = dampAngle(player.yaw, targetYaw, 14, dt);
       }
     } else {
-      // Dampen sliding during melee attacks
-      player.velocity.x = damp(player.velocity.x, 0, 9, dt);
-      player.velocity.z = damp(player.velocity.z, 0, 9, dt);
+      // Gap-closing web strike keeps its launch momentum until contact.
+      const attackDrag=player.attackState.type==='web_strike'&&!player.attackState.hitApplied?1.2:9;
+      player.velocity.x = damp(player.velocity.x, 0, attackDrag, dt);
+      player.velocity.z = damp(player.velocity.z, 0, attackDrag, dt);
     }
 
     // Ground Jump (with Coyote Time & Input Buffer)
@@ -1188,10 +1212,11 @@ export function stepPlayerPhysics(
     // Responsive air control
     if (moveInputMag > 0.05 && !player.attackState.active) {
       const airAccel = 22;
+      const beforeH=horizLenVec3(player.velocity);
       player.velocity.x += desiredDir.x * airAccel * dt;
       player.velocity.z += desiredDir.z * airAccel * dt;
       const curH = horizLenVec3(player.velocity);
-      const maxAirH = Math.max(SPRINT_SPEED, curH); // preserve high swing release speed!
+      const maxAirH = Math.max(SPRINT_SPEED, beforeH); // steer without unlimited acceleration
       if (curH > maxAirH) {
         const s = maxAirH / curH;
         player.velocity.x *= s;
@@ -1207,7 +1232,7 @@ export function stepPlayerPhysics(
     player.velocity.z *= airDrag;
 
     // Variable jump height cut if Space released early during regular jump (skip for Hulk super-leaps)
-    if (player.activeHero !== 'hulk' && !input.jumpHeld && player.velocity.y > 7 && player.airTime < 0.35) {
+    if (player.activeHero !== 'hulk' && !player.attackState.active && !input.jumpHeld && player.velocity.y > 7 && player.airTime < 0.35) {
       player.velocity.y *= Math.pow(0.45, dt * 8);
     }
 
