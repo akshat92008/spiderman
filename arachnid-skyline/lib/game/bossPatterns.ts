@@ -1,0 +1,30 @@
+import type {BossAction,BossKind,BossState,Vec3} from './types';
+import {clamp} from './math';
+export interface BossPattern {action:BossAction;label:string;duration:number;radius:number;telegraph:BossState['telegraphType'];recovery:number;damage:number;}
+const p=(action:BossAction,label:string,duration:number,radius:number,telegraph:BossState['telegraphType'],recovery:number,damage:number):BossPattern=>({action,label,duration,radius,telegraph,recovery,damage});
+const patterns:Record<BossKind,BossPattern[][]>={
+ vulture:[[p('volt_blink','WING SWOOP',1.4,3.8,'charge',1.5,17),p('leap_slam','DIVE BOMB',1.65,6.8,'ring',1.7,19)],
+ [p('volt_storm','FEATHER BARRAGE',2.1,9,'beam',1.8,12),p('volt_blink','WING SWOOP',1.25,4.2,'charge',1.3,18),p('leap_slam','DIVE BOMB',1.5,7.5,'ring',1.6,22)]],
+ rhino:[[p('overdrive_charge','ARMORED CHARGE',1.85,4.5,'charge',1.6,25),p('claw_combo','HEAVY FIST',1.4,4.5,'ring',1.3,18)],
+ [p('overdrive_charge','STAMPEDE',1.7,5,'charge',1.5,28),p('leap_slam','SEISMIC STOMP',1.8,9,'ring',1.5,24),p('claw_combo','HEAVY FIST',1.25,4.6,'ring',1.2,20)]],
+ venom:[[p('claw_combo','SYMBIOTE CLAWS',1.35,4.5,'ring',1.2,17),p('leap_slam','TENDRIL SMASH',1.65,8,'ring',1.5,23)],
+ [p('plasma_sweep','TENDRIL BARRAGE',2.2,4.2,'beam',1.5,14),p('claw_combo','SYMBIOTE CLAWS',1.3,5,'ring',1.2,19),p('leap_slam','TENDRIL SMASH',1.6,9,'ring',1.5,25)],
+ [p('overdrive_charge','SYMBIOTE LUNGE',1.5,4.6,'charge',1.6,25),p('plasma_sweep','TENDRIL BARRAGE',2,4.2,'beam',1.3,16),p('leap_slam','TENDRIL SMASH',1.5,10,'ring',1.3,27)]],
+ hulk:[[p('leap_slam','GAMMA LEAP',1.8,8,'ring',2,25),p('claw_combo','GAMMA COMBO',1.6,5.2,'ring',1.6,21),p('hover_barrage','THUNDERCLAP',1.6,12,'ring',1.8,20)],
+ [p('hover_barrage','GAMMA THUNDERCLAP',1.4,15,'ring',1.7,25),p('overdrive_charge','RAMPAGE CHARGE',1.7,5.5,'charge',1.8,29),p('leap_slam','GAMMA LEAP',1.5,11,'ring',1.7,30),p('claw_combo','GAMMA COMBO',1.4,5.5,'ring',1.3,24)]],
+ doom:[[p('plasma_sweep','ARCANE VOLLEY',2.3,5,'beam',1.6,15),p('volt_blink','MYSTIC DASH',1.5,4.5,'charge',1.5,20)],
+ [p('hover_barrage','LATVERIAN SHOCKWAVE',1.8,11,'ring',1.6,22),p('plasma_sweep','ARCANE VOLLEY',2.2,5,'beam',1.4,17),p('volt_blink','MYSTIC DASH',1.4,4.5,'charge',1.4,23)],
+ [p('plasma_sweep','SOVEREIGN BARRAGE',2.1,5,'beam',1.2,19),p('leap_slam','ARCANE METEOR',1.65,10,'ring',1.5,28),p('hover_barrage','LATVERIAN SHOCKWAVE',1.6,14,'ring',1.4,26),p('volt_blink','MYSTIC DASH',1.25,4.8,'charge',1.3,25)]]
+};
+export function bossPattern(kind:BossKind,phase:number,index:number):BossPattern {
+ const set=patterns[kind][clamp(phase-1,0,patterns[kind].length-1)];
+ return set[((index%set.length)+set.length)%set.length];
+}
+export function bossAttackCrossed(before:number,after:number,threshold:number){return before<threshold&&after>=threshold;}
+export function bossChargeEnd(start:Vec3,yaw:number,distance:number):Vec3{
+ return {x:start.x-Math.sin(yaw)*distance,y:start.y,z:start.z-Math.cos(yaw)*distance};
+}
+export function bossRecoveryDamage(kind:BossKind,staggered:boolean,heavy:boolean):number{
+ if(staggered)return kind==='hulk'?1.75:1.45;
+ return kind==='hulk'?(heavy?.85:.65):1;
+}

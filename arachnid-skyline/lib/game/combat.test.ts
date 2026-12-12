@@ -6,6 +6,7 @@ import { getSupportHeightAt, raycastCity } from './cityData';
 import { buildingsForTile, zipPointsForBuildings, tilesAround, MANHATTAN_SPAWN, createManhattanPreviewLayout, type TileIndex } from './manhattanData';
 import { decodeTileBinary } from './vendor/nycroam/tileBinary';
 import test from 'node:test';
+import {bossPattern,bossAttackCrossed,bossRecoveryDamage} from './bossPatterns';
 import assert from 'node:assert/strict';
 import { generateCityLayout } from './cityData';
 import { createInitialPlayerState, stepPlayerPhysics } from './physics';
@@ -530,4 +531,42 @@ test('Street population uses actual tile road coordinates, excludes bridges and 
  assert.equal(segs.length,3);assert.equal(segs[0].ax,256);assert.equal(segs[0].az,-256);assert.equal(segs[0].width,12);
  const p=streetPoint(segs[0],.5,3);assert.ok(p.x>256);assert.equal(p.z,-253);
  assert.ok(segs.every(s=>s.length<=80));
+});
+
+
+test('phase 4: every boss has deterministic phase-specific attacks and readable recovery',()=>{
+  assert.equal(bossPattern('hulk',2,0).label,'GAMMA THUNDERCLAP');
+  assert.equal(bossPattern('rhino',1,0).action,'overdrive_charge');
+  assert.equal(bossPattern('vulture',2,0).action,'volt_storm');
+  assert.notEqual(bossPattern('doom',1,0).label,bossPattern('doom',3,0).label);
+  assert.equal(bossPattern('venom',3,0).label,'SYMBIOTE LUNGE');
+  assert.ok(bossRecoveryDamage('hulk',true,true)>bossRecoveryDamage('hulk',false,true));
+  assert.equal(bossAttackCrossed(.61,.63,.62),true);
+  assert.equal(bossAttackCrossed(.63,.7,.62),false);
+});
+
+test('phase 4: Hulk thunderclap impacts exactly once and opens a counter window',()=>{
+  const city=generateCityLayout();city.buildings=[];
+  const world=createInitialCombatWorld(city,'campaign');
+  const player=createInitialPlayerState({x:0,y:0,z:0},0);world.enemies=[];
+  jumpToStoryChapter(world,player,city,6);world.enemies=[];
+  const b=world.boss; b.position={x:0,y:0,z:0};b.arenaCenter={...b.position};
+  player.position={x:0,y:0,z:5};
+  Object.assign(b,{action:'hover_barrage',phase:2,actionTimer:0,actionDuration:1.4,telegraphType:'ring',telegraphRadius:15,attackDamage:25,attackRecovery:1.7});
+  const events:CombatEvent[]=[];
+  for(let i=0;i<90;i++){player.invulnTimer=0;stepCombatAndAI(player,world,makeInput(),city,1/60,events);}
+  assert.equal(events.filter(e=>e.type==='hulk_smash').length,1);
+  assert.equal(b.action,'staggered');assert.equal(b.telegraphType,'none');
+  assert.ok(player.hp<player.maxHp);
+});
+
+test('phase 4: Rhino collides with architecture and loses armor instead of crossing the wall',()=>{
+  const city=generateCityLayout();
+  city.buildings=[{...city.buildings[0],footprint:undefined,minX:-3,maxX:3,minY:0,maxY:15,minZ:-5,maxZ:-4,x:0,z:-4.5,width:6,depth:1,height:15}];
+  const world=createInitialCombatWorld(city,'campaign'),player=createInitialPlayerState({x:0,y:0,z:-10},0);
+  jumpToStoryChapter(world,player,city,3);world.enemies=[];player.position={x:0,y:0,z:-10};
+  const b=world.boss;b.position={x:0,y:0,z:0};b.arenaCenter={...b.position};b.yaw=0;
+  Object.assign(b,{action:'overdrive_charge',actionTimer:.7,actionDuration:1.65,telegraphType:'charge',attackRecovery:1.5});
+  for(let i=0;i<30&&b.action==='overdrive_charge';i++)stepCombatAndAI(player,world,makeInput(),city,1/60,[]);
+  assert.equal(b.action,'staggered');assert.ok(b.position.z>-4);assert.equal(b.armorShield,45);
 });
