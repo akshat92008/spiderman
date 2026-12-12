@@ -964,6 +964,17 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
 
 
 
+/** Load a supplied citizen for real rescue/escort actors, rather than colored capsules. */
+export async function loadMissionCivilian(castShadows:boolean):Promise<NpcTemplateItem>{
+ const {scene,animations}=await loadGltfAsync('/models/npcs/citizen_1.glb');
+ if(!meshCount(scene))throw Error('Mission citizen mesh is empty');
+ scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=castShadows;o.receiveShadow=true;o.frustumCulled=!(o instanceof THREE.SkinnedMesh);}});
+ const clips=animations.map(stripRootHorizontalMotion);
+ return {kind:'citizen',group:normalizeCharacterModel(scene,1.78,Math.PI),clips,
+  walkClip:clips.find(c=>/walk|locomotion/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name)&&c.duration>0),
+  idleClip:clips.find(c=>/idle|stand/i.test(c.name)&&c.duration>0)};
+}
+
 // CC0 Warehouse Essentials: exact supplied GLBs, normalized only for world scale.
 export async function loadWarehouseProp(name: string, height: number): Promise<THREE.Group> {
   const {scene} = await loadGltfAsync('/models/vendor/warehouse/'+name+'.glb');

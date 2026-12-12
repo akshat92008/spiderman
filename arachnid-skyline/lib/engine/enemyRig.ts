@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type {
   BossKind,
   BossState,
@@ -14,6 +15,8 @@ import { dampAngle, clamp } from '../game/math';
 import {actorWithinBudget} from '../game/renderBudget';
 import {
   loadBruteTemplate,
+  loadMissionCivilian,
+  type NpcTemplateItem,
   loadDrDoomModel,
   loadGangsterTemplate,
   loadMeshyEnemyTemplate,
@@ -54,7 +57,7 @@ export interface ActorsVisualManager {
   syncBoss: (boss: BossState, elapsed: number, dt?: number) => void;
   isBossModelReady: (kind: BossKind) => boolean;
   syncCrates: (crates: ThrowCrate[], elapsed: number) => void;
-  syncCivilians: (positions: Vec3[], savedFlags: boolean[], elapsed: number) => void;
+  syncCivilians: (positions: Vec3[], savedFlags: boolean[], elapsed: number,viewer?:Vec3) => void;
   syncDrones: (drones: SpiderDroneState[], elapsed: number) => void;
   dispose: () => void;
 }
@@ -746,176 +749,68 @@ export function createActorsVisualManager(
   const crateMeshes = new Map<string, THREE.Group>();
 
   // --- CIVILIAN HOSTAGES / BYSTANDERS ---
-  const civMat = tm(new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.75 }));
-  const civSavedMat = tm(new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.75 }));
-  const civGroups: THREE.Group[] = [];
-
-  let lastEnemyFrame = 0;
-  const syncEnemies = (enemies: EnemyState[], elapsed: number, simDt?:number,viewer?:Vec3) => {
-    const dt = Math.max(0, Math.min(0.1,simDt??(elapsed-lastEnemyFrame)));
-    lastEnemyFrame = elapsed;
-    const aliveIds = new Set<string>();
-
-    for (let i = 0; i < enemies.length; i++) {
-      const e = enemies[i];
-      let entry = enemyMap.get(e.id);
-      if(viewer&&!actorWithinBudget(e.position,viewer,Boolean(entry),castShadows))continue;
-      aliveIds.add(e.id);
-      if (!entry) {
-        entry = buildEnemyEntry(e);
-        enemyMap.set(e.id, entry);
-      } else if (!entry.modelAttached) {
-        attachRealMeshToEnemy(entry);
-      }
-
-      if (e.aiState === 'ko' && e.koTimer <= 0.01) {
-        entry.group.visible = false;
-        continue;
-      }
-      entry.group.visible = true;
-      entry.group.position.set(e.position.x, e.position.y, e.position.z);
-      entry.group.rotation.y = entry.lastPosition?dampAngle(entry.group.rotation.y,e.yaw,18,dt):e.yaw;
-      const moving = entry.lastPosition && dt>.001 ? Math.hypot(e.position.x - entry.lastPosition.x, e.position.z - entry.lastPosition.z) / Math.max(dt, 0.001) : 0;
-      if (!entry.lastPosition) entry.lastPosition = new THREE.Vector3();
-      entry.lastPosition.set(e.position.x, e.position.y, e.position.z);
-      const animated = Boolean(entry.mixer && entry.clips);
-      if (entry.mixer && entry.clips) {
-        const desired = e.aiState === 'ko' ? 'ko'
-          : e.aiState==='webbed'||e.aiState==='stagger'||e.aiState==='launched'?'idle'
-          : e.aiState==='windup'||e.aiState==='attack'?'aim'
-          : moving > 3 ? 'run' : moving > 0.5 ? (e.aiState === 'strafe' ? 'strafe' : 'walk') : 'idle';
-        const key=entry.clips[desired]?desired:'idle';
-        const clip=entry.clips[key];
-        if(clip&&entry.currentClip!==key){
-          const previous=entry.currentClip&&entry.clips[entry.currentClip];
-          if(previous)entry.mixer.clipAction(previous).fadeOut(.10);
-          const next=entry.mixer.clipAction(clip).reset().fadeIn(.10);
-          next.setLoop(key==='ko'?THREE.LoopOnce:THREE.LoopRepeat,key==='ko'?1:Infinity);
-          next.clampWhenFinished=key==='ko';
-          next.play();entry.currentClip=key;
-        }
-        if(clip){
-          const action=entry.mixer.clipAction(clip);
-          action.setEffectiveTimeScale(key==='run'?clamp(moving/6,.65,1.6):key==='walk'?clamp(moving/2,.65,1.5):1);
-        }
-        entry.mixer.update(dt);
-      }
-
-      if (e.aiState === 'ko') {
-        const koProgress = 1 - e.koTimer / 0.55;
-        entry.group.rotation.x = entry.clips?.ko ? 0 : -koProgress * (Math.PI * 0.48);
-        entry.telegraphRing.visible = false;
-      } else {
-        entry.group.rotation.x = 0;
-        const speed = Math.hypot(e.velocity.x, e.velocity.z);
-        const bob = speed > 0.6 ? Math.abs(Math.sin(elapsed * 9 + i)) * 0.08 : 0;
-        entry.modelRoot.position.y = animated ? 0 : bob;
-        entry.modelRoot.rotation.z = animated ? 0 :
-          e.aiState === 'windup'
-            ? Math.sin(elapsed * 20) * 0.14
-            : speed > 0.6
-            ? Math.sin(elapsed * 9 + i) * 0.06
-            : 0;
-        entry.modelRoot.rotation.x = animated ? 0 : e.aiState === 'attack' ? 0.28 : 0;
-
-        const moveBob = Math.sin(elapsed * 8 + i) * 0.25;
-        entry.leftArm.rotation.x = e.aiState === 'windup' ? -1.8 : moveBob;
-        entry.rightArm.rotation.x = e.aiState === 'windup' ? -2.1 : -moveBob;
-      }
-
-      if (entry.rifle && entry.rifleHands) {
-        entry.rifle.visible = e.aiState !== 'ko' && e.aiState !== 'webbed';
-        entry.modelRoot.updateWorldMatrix(true, true);
-        entry.rifleHands[0].getWorldPosition(handA);
-        entry.rifleHands[1].getWorldPosition(handB);
-        entry.modelRoot.worldToLocal(handA);
-        entry.modelRoot.worldToLocal(handB);
-        rifleDir.subVectors(handB, handA);
-        if (rifleDir.lengthSq() < 0.001 || (e.aiState !== 'windup' && e.aiState !== 'attack')) rifleDir.set(0, -0.15, -1);
-        entry.rifle.position.copy(handA);
-        entry.rifle.quaternion.setFromUnitVectors(rifleForward, rifleDir.normalize());
-      }
-
-      // Hit flash on both real 3D FBX materials & fallback
-      const flash = e.hitFlashTimer > 0 ? 0.38 : 0;
-      entry.bodyMat.emissive.setRGB(flash, flash * 0.8, flash * 0.8);
-      for (const mm of entry.modelMaterials) {
-        mm.emissive.setRGB(flash, flash * 0.45, flash * 0.45);
-      }
-
-      entry.webCocoon.visible = e.aiState === 'webbed';
-      if (entry.shieldMesh) entry.shieldMesh.visible = e.shieldActive;
-
-      if (e.aiState === 'windup' && e.telegraphProgress > 0.02) {
-        entry.telegraphRing.visible = true;
-        const s = 0.8 + e.telegraphProgress * 1.1;
-        entry.telegraphRing.scale.setScalar(s);
-      } else {
-        entry.telegraphRing.visible = false;
-      }
-
-      const hpRatio = Math.max(0.001, e.hp / e.maxHp);
-      entry.hpBarFill.scale.x = hpRatio;
-      entry.hpBarFill.position.x = -(1 - hpRatio) * 0.5;
+  const civMat=tm(new THREE.MeshStandardMaterial({color:0x53636a,roughness:.86}));
+  const civHeadMat=tm(new THREE.MeshStandardMaterial({color:0xb59477,roughness:1}));
+  const civMarkerMat=tm(new THREE.MeshBasicMaterial({color:0xe5bc75,opacity:.67,transparent:true,depthWrite:false,side:THREE.DoubleSide}));
+  const civSafeMat=tm(new THREE.MeshBasicMaterial({color:0x84c7a4,opacity:.60,transparent:true,depthWrite:false,side:THREE.DoubleSide}));
+  const civShadowMat=tm(new THREE.MeshBasicMaterial({map:textures.contactShadow,opacity:.58,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
+  const civBodyGeo=tg(new THREE.CapsuleGeometry(.24,.9,4,8)),civMarkerGeo=tg(new THREE.RingGeometry(.53,.60,24)),civShadowGeo=tg(new THREE.PlaneGeometry(1.4,1.4));
+  type CivilianEntry={group:THREE.Group;fallback:THREE.Group;marker:THREE.Mesh;model?:THREE.Group;mixer?:THREE.AnimationMixer;walk?:THREE.AnimationAction;idle?:THREE.AnimationAction;playing?:THREE.AnimationAction;last?:Vec3};
+  const civGroups:CivilianEntry[]=[];
+  let citizenTemplate:NpcTemplateItem|null=null,citizenLoading=false,lastCivFrame=0,citizenRetryAt=0;
+  function disposeCitizenAsset(node:THREE.Object3D){
+   const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>(),ts=new Set<THREE.Texture>(),sk=new Set<THREE.Skeleton>();
+   node.traverse(o=>{if(o instanceof THREE.SkinnedMesh)sk.add(o.skeleton);if(o instanceof THREE.Mesh){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){ms.add(m);for(const v of Object.values(m))if(v instanceof THREE.Texture)ts.add(v);}}});
+   sk.forEach(s=>s.dispose());gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());ts.forEach(t=>t.dispose());
+  }
+  function loadCitizen(elapsed:number){
+   if(citizenLoading||citizenTemplate||elapsed<citizenRetryAt)return;
+   citizenLoading=true;
+   loadMissionCivilian(castShadows).then(asset=>{
+    if(disposed){disposeCitizenAsset(asset.group);return;}
+    citizenTemplate=asset;
+    document.documentElement.dataset.missionCivilian='ready';
+   }).catch(err=>{if(!disposed){citizenRetryAt=elapsed+10;document.documentElement.dataset.missionCivilian='fallback';console.warn('Mission civilian source model unavailable',err);}}).finally(()=>{citizenLoading=false;});
+  }
+  const syncCivilians=(positions:Vec3[],savedFlags:boolean[],elapsed:number,viewer?:Vec3)=>{
+   const dt=Math.max(0,Math.min(.1,elapsed-lastCivFrame));lastCivFrame=elapsed;
+   const near=(p:Vec3)=>!viewer||Math.hypot(viewer.x-p.x,viewer.z-p.z)<95&&Math.abs(viewer.y-p.y)<65;
+   if(positions.some(near))loadCitizen(elapsed);
+   while(civGroups.length<positions.length){
+    const g=new THREE.Group(),fallback=new THREE.Group(),body=new THREE.Mesh(civBodyGeo,civMat),head=new THREE.Mesh(headGeo,civHeadMat);
+    body.position.y=.82;head.position.y=1.52;fallback.add(body,head);g.add(fallback);
+    const ring=new THREE.Mesh(civMarkerGeo,civMarkerMat);ring.rotation.x=-Math.PI/2;ring.position.y=.065;g.add(ring);
+    const shadow=new THREE.Mesh(civShadowGeo,civShadowMat);shadow.rotation.x=-Math.PI/2;shadow.position.y=.04;g.add(shadow);
+    root.add(g);civGroups.push({group:g,fallback,marker:ring});
+   }
+   let mounted=0;
+   for(let i=0;i<civGroups.length;i++){
+    const entry=civGroups[i],g=entry.group,p=positions[i];
+    if(!p||!near(p)){g.visible=false;entry.last=undefined;continue;}
+    g.visible=true;
+    if(citizenTemplate&&!entry.model){
+     const model=SkeletonUtils.clone(citizenTemplate.group);g.add(model);entry.model=model;entry.fallback.visible=false;
+     if(citizenTemplate.walkClip||citizenTemplate.idleClip){
+      entry.mixer=new THREE.AnimationMixer(model);
+      if(citizenTemplate.walkClip)entry.walk=entry.mixer.clipAction(citizenTemplate.walkClip);
+      if(citizenTemplate.idleClip)entry.idle=entry.mixer.clipAction(citizenTemplate.idleClip);
+     }
     }
-
-    enemyMap.forEach((entry, id) => {
-      if (!aliveIds.has(id)) {
-        entry.mixer?.stopAllAction();
-        if(entry.mixer)entry.mixer.uncacheRoot(entry.mixer.getRoot());
-        entry.modelMaterials.forEach(m => m.dispose());
-        root.remove(entry.group);
-        enemyMap.delete(id);
-      }
-    });
-  };
-
-  const syncCrates = (crates: ThrowCrate[], elapsed: number) => {
-    for (const cr of crates) {
-      let mesh = crateMeshes.get(cr.id);
-      if (!mesh) {
-        mesh = new THREE.Group();
-        const box = new THREE.Mesh(crateGeo, crateMat);
-        const band = new THREE.Mesh(crateBandGeo, crateGlowMat);
-        mesh.add(box, band);
-        root.add(mesh);
-        crateMeshes.set(cr.id, mesh);
-      }
-      mesh.visible = cr.active;
-      mesh.position.set(cr.position.x, cr.position.y, cr.position.z);
-      if (cr.thrown) {
-        mesh.rotation.x += 0.22;
-        mesh.rotation.y += 0.18;
-      } else {
-        mesh.rotation.set(0, Math.sin(elapsed + cr.position.x) * 0.05, 0);
-      }
+    const dx=entry.last?p.x-entry.last.x:0,dz=entry.last?p.z-entry.last.z:0;
+    const speed=dt>.001?Math.hypot(dx,dz)/dt:0,moving=speed>.18&&speed<12;
+    if(moving)g.rotation.y=dampAngle(g.rotation.y,Math.atan2(dx,dz),12,dt);
+    g.position.set(p.x,p.y,p.z);entry.last={...p};entry.marker.material=savedFlags[i]?civSafeMat:civMarkerMat;
+    const action=moving?entry.walk??entry.idle:entry.idle;
+    if(action!==entry.playing){entry.playing?.fadeOut(.16);action?.reset().fadeIn(.16).play();entry.playing=action;}
+    if(entry.walk)entry.walk.setEffectiveTimeScale(clamp(speed/1.5,.65,1.7));
+    entry.mixer?.update(dt);
+    if(entry.model){
+     mounted++;
+     // If the source contains no walk animation, retain the actual mesh with a restrained movement bob.
+     entry.model.position.y=moving&&!entry.walk?Math.abs(Math.sin(elapsed*8))*.04:0;
     }
-  };
-
-  const syncCivilians = (positions: Vec3[], savedFlags: boolean[], elapsed: number) => {
-    while (civGroups.length < positions.length) {
-      const g = new THREE.Group();
-      const body = new THREE.Mesh(tg(new THREE.CapsuleGeometry(0.24, 0.9, 4, 8)), civMat);
-      body.position.y = 0.82;
-      const head = new THREE.Mesh(headGeo, civMat);
-      head.position.y = 1.52;
-      g.add(body, head);
-      root.add(g);
-      civGroups.push(g);
-    }
-    for (let i = 0; i < civGroups.length; i++) {
-      const g = civGroups[i];
-      if (i >= positions.length) {
-        g.visible = false;
-        continue;
-      }
-      g.visible = true;
-      const p = positions[i];
-      const saved = savedFlags[i];
-      const bounce = saved ? Math.abs(Math.sin(elapsed * 6 + i)) * 0.22 : 0;
-      g.position.set(p.x, p.y + bounce, p.z);
-      (g.children[0] as THREE.Mesh).material = saved ? civSavedMat : civMat;
-    }
+   }
+   document.documentElement.dataset.missionCivilianModels=String(mounted);
   };
 
   // --- AUTONOMOUS 3D HOVERING SPIDER-DRONES ---
@@ -969,6 +864,8 @@ export function createActorsVisualManager(
     syncDrones,
     dispose: () => {
       disposed = true;
+      for(const entry of civGroups){entry.mixer?.stopAllAction();if(entry.mixer)entry.mixer.uncacheRoot(entry.mixer.getRoot());entry.model?.traverse(o=>{if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});}
+      if(citizenTemplate)disposeCitizenAsset(citizenTemplate.group);
       enemyMap.forEach(entry => { entry.mixer?.stopAllAction(); entry.modelMaterials.forEach(m => m.dispose()); });
       (['vulture', 'rhino', 'venom', 'doom', 'hulk'] as BossKind[]).forEach((k) => {
         bossModelSlots[k]?.mixer?.stopAllAction();

@@ -45,7 +45,9 @@ try {
   console.log('NEW ENEMY VARIANTS',JSON.stringify(variants));
   if(Object.values(variants).some(v=>v.status!=='ready'||v.mounted!=='true'))throw new Error('New enemy mesh/animation transfer not verified');
   if (await page.locator('html').getAttribute('data-asset-warehouse-count') !== '7') throw new Error('Warehouse dressing failed to mount');
+  await page.waitForFunction(()=>Number(document.documentElement.dataset.missionCivilianModels)>0,undefined,{timeout:120000});
   await page.screenshot({ path: 'asset-verification/gameplay.png', timeout: 60000 });
+  console.log('SUPPLIED MISSION CIVILIAN MESH MOUNTED');
   console.log('ACTUAL ASSET STATUS', JSON.stringify(state));
   if (state.city.status !== 'ready' || !/(original|optimized)/i.test(state.city.detail || '') || state.hero.status !== 'ready' || !state.hero.detail?.includes('advanced_scarlet · original Stark FBX rig') || state.gangster.status !== 'ready' || state['armed-enemy'].status !== 'ready') throw new Error('Required original city, original Stark hero or armed enemy failed to mount');
   if (state.empire.status !== 'ready') throw new Error('Original Empire State Building failed to mount; inspect the LFS retrieval log');

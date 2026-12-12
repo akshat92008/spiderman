@@ -67,9 +67,13 @@ function spawnWave(w:WorldCombatState,r:SideRun,city:CityLayout,spawn:Spawn):boo
  w.enemies.push(...types.map((kind,i)=>spawn(encounterId(r)+'_'+r.wave+'_'+i,kind,points[i],encounterId(r))));
  return true;
 }
-export function sideWaypoint(city:CityLayout,r:SideRun):Vec3|null{
+export function sideWaypoint(city:CityLayout,r:SideRun,world?:WorldCombatState,viewer?:Vec3):Vec3|null{
  if(r.stage==='completed'||r.stage==='failed')return null;
  if(r.stage==='travel')return r.site??sideDistrict(city,r.activity.region);
+ if(world&&viewer&&(r.activity.kind==='combat'||r.activity.kind==='rescue')){
+  const enemies=world.enemies.filter(e=>e.crimeId===encounterId(r)&&e.hp>0&&e.aiState!=='ko');
+  if(enemies.length)return enemies.reduce((a,b)=>sideDistance(a.position,viewer)<=sideDistance(b.position,viewer)?a:b).position;
+ }
  return r.route[r.index]??r.site;
 }
 export function tickSideActivity(w:WorldCombatState,r:SideRun,player:PlayerState,city:CityLayout,dt:number,spawn:Spawn):void{

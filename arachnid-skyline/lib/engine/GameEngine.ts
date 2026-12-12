@@ -1599,7 +1599,7 @@ export class GameEngine {
       (this.combatWorld.boss.active &&
         horizDistVec3(this.player.position, this.combatWorld.boss.position) < 48);
     this.vfx.updateBeaconAndMarkers(
-      hideBeaconForBoss ? null : (this.sideRun&&this.mode==='freeswing'?sideWaypoint(this.city,this.sideRun)??this.combatWorld.mission.waypoint:this.combatWorld.mission.waypoint),
+      hideBeaconForBoss ? null : (this.sideRun&&this.mode==='freeswing'?sideWaypoint(this.city,this.sideRun,this.combatWorld,this.player.position)??this.combatWorld.mission.waypoint:this.combatWorld.mission.waypoint),
       this.cinematic.isActive() ? null : this.player.candidateAnchor,
       this.cinematic.isActive()
         ? null
@@ -1780,7 +1780,7 @@ export class GameEngine {
       gadgetsCopy[key] = { ...cw.gadgets[key] };
     }
 
-    const sideTarget=this.sideRun&&this.mode==='freeswing'?sideWaypoint(this.city,this.sideRun):null;
+    const sideTarget=this.sideRun&&this.mode==='freeswing'?sideWaypoint(this.city,this.sideRun,cw,p.position):null;
     const waypoint=sideTarget??cw.mission.waypoint;
     const snapshot: HudSnapshot = {
       sideActivity:this.mode==='freeswing'?sideHud(this.sideSelected,this.sideRun,this.sideRecords,cw):undefined,
