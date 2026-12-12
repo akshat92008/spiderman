@@ -34,7 +34,11 @@ export function planStreetPatrol(city:CityLayout,player:Vec3,sequence:number,occ
     const s=candidates[(k+offset)%candidates.length].s;
     const location=point(s,.5,0);
     const spawns=template.enemies.map((archetype,i)=>({archetype,position:point(s,.28+i*.44/Math.max(1,template.enemies.length-1),(i%2?1:-1)*Math.min(1.7,s.width*.18))}));
-    const civilianPositions=Array.from({length:template.civilians},(_,i)=>point(s,.18+i*.13,s.width*.5+.8));
+    const civilianPositions=Array.from({length:template.civilians},(_,i)=>{
+      const t=.18+i*.13;
+      const side=point(s,t,s.width*.5+.8),other=point(s,t,-s.width*.5-.8);
+      return streetIsClear(city,side.x,side.z)?side:streetIsClear(city,other.x,other.z)?other:point(s,t,Math.min(s.width*.34,3));
+    });
     if(![location,...spawns.map(a=>a.position),...civilianPositions].every(p=>streetIsClear(city,p.x,p.z)))continue;
     return {crime:{id:'street_patrol_'+sequence,type:'armored_heist',title:template.title,subtitle:template.subtitle,location,radius:30,active:true,completed:false,enemiesRemaining:spawns.length,totalEnemies:spawns.length,civiliansTotal:civilianPositions.length,civiliansSaved:0,civilianPositions},spawns};
   }

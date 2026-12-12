@@ -97,6 +97,8 @@ try {
   if(await page.locator('html').getAttribute('data-manhattan-terrain')!=='ready')throw new Error('Source DEM not ready');
   console.log('NYC PREVIEW',await page.evaluate(()=>({coverage:document.documentElement.dataset.manhattanCoverage,buildings:document.documentElement.dataset.manhattanBuildings,resident:document.documentElement.dataset.manhattanResident})));
   await waitForHealthyNYCFrame();
+  await page.waitForFunction(()=>{const n=Number(document.documentElement.dataset.nycPatrolAlerts);return n>0&&n<=3;},{timeout:60000});
+  console.log('PHASE 3 DYNAMIC STREET ALERTS',await page.locator('html').getAttribute('data-nyc-patrol-alerts'));
   await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycStreetAssets==='ready'&&Number(d.nycVehicles)>0&&Number(d.nycPedestrians)>0;},{timeout:120000});
   await page.waitForFunction(()=>{const raw=document.documentElement.dataset.nycVisualDetail;if(!raw)return false;const v=JSON.parse(raw);return v.facades===6&&v.storefronts===2&&v.lamps>0&&v.leafClusters>0&&v.roofDetails>0;},{timeout:90000});
   console.log('NYC ARCHITECTURAL DETAIL VERIFIED',await page.locator('html').getAttribute('data-nyc-visual-detail'));
@@ -111,6 +113,7 @@ try {
   await page.waitForFunction(()=>document.documentElement.dataset.manhattanCampaign==='ready',{timeout:150000});
   await waitForHealthyNYCFrame();
   await page.screenshot({path:'asset-verification/nyc-campaign.png',timeout:60000});
+  if(Number(await page.locator('html').getAttribute('data-nyc-patrol-alerts'))!==0)throw new Error('Dynamic street patrol leaked into story campaign');
   console.log('NYC CAMPAIGN INITIALIZED');
   await page.waitForFunction(()=>Number(document.documentElement.dataset.nycLandmarks)>=1,{timeout:120000});
   console.log('NYC LANDMARKS',await page.locator('html').getAttribute('data-nyc-landmarks'));

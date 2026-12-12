@@ -2583,8 +2583,8 @@ function stepCrimesAndMission(
     world.streetPatrolAttemptAt=world.elapsedSec+3;
     const plans=[];
     for(let i=0;i<3;i++){const plan=planStreetPatrol(city,player.position,i,plans.map(p=>p.crime.location));if(plan)plans.push(plan);else break;}
-    if(plans.length===3){
-      world.streetPatrol={sequence:3,completed:0,retryAt:0};
+    if(plans.length>0){
+      world.streetPatrol={sequence:plans.length,completed:0,retryAt:0};
       world.crimes=plans.map(p=>p.crime);
       world.projectiles=[];
       world.enemies=plans.flatMap(p=>p.spawns.map((s,i)=>createEnemy(p.crime.id+'_'+i,s.archetype,s.position,p.crime.id)));
@@ -2629,13 +2629,13 @@ function stepCrimesAndMission(
       if(world.elapsedSec>=patrol.retryAt){
         patrol.retryAt=world.elapsedSec+2;
         // Replace individual cleared or abandoned distant alerts; keep the actor budget bounded.
-        const slot=world.crimes.findIndex(c=>c.completed?distanceXZ(c.location,player.position)>c.radius+15:distanceXZ(c.location,player.position)>260);
+        const slot=world.crimes.length<3?world.crimes.length:world.crimes.findIndex(c=>c.completed?distanceXZ(c.location,player.position)>c.radius+15:distanceXZ(c.location,player.position)>260);
         if(slot>=0){
           const old=world.crimes[slot];
           const plan=planStreetPatrol(city,player.position,patrol.sequence,world.crimes.map(c=>c.location));
           if(plan){
             patrol.sequence++;
-            world.enemies=world.enemies.filter(e=>e.crimeId!==old.id);
+            if(old)world.enemies=world.enemies.filter(e=>e.crimeId!==old.id);
             world.crimes[slot]=plan.crime;
             world.enemies.push(...plan.spawns.map((s,i)=>createEnemy(plan.crime.id+'_'+i,s.archetype,s.position,plan.crime.id)));
             world.banner={title:'NEW STREET ALERT',subtitle:plan.crime.title,accent:'cyan',timer:3.5};

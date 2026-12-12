@@ -97,7 +97,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         slot.node.visible=Math.hypot(p.x-pos.x,p.z-pos.z)<160;
         if(!slot.node.visible)continue;
         slot.node.position.set(p.x,city.groundHeightAt!(p.x,p.z)+.075,p.z);
-        const yaw=slot.police&&danger?Math.atan2(danger.x-p.x,danger.z-p.z):Math.atan2(s.dx,s.dz)+(slot.direction<0?Math.PI:0);
+        const yaw=ped&&slot.police&&danger?Math.atan2(danger.x-p.x,danger.z-p.z):Math.atan2(s.dx,s.dz)+(slot.direction<0?Math.PI:0);
         const diff=Math.atan2(Math.sin(yaw-slot.node.rotation.y),Math.cos(yaw-slot.node.rotation.y));
         slot.node.rotation.y+=diff*Math.min(1,dt*8);
         if(slot.walk&&slot.mixer){slot.walk.setEffectiveTimeScale(slot.speed/1.25);slot.mixer.update(dt);animatedPedestrians++;}visible++;
