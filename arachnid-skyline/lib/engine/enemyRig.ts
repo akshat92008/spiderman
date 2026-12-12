@@ -60,7 +60,7 @@ export interface ActorsVisualManager {
   syncEnemies: (enemies: EnemyState[], elapsed: number, simDt?: number,viewer?:Vec3) => void;
   syncBoss: (boss: BossState, elapsed: number, dt?: number) => void;
   isBossModelReady: (kind: BossKind) => boolean;
-  syncCrates: (crates: ThrowCrate[], elapsed: number) => void;
+  syncCrates: (crates: ThrowCrate[], elapsed: number, held?:{id:string;position:Vec3}) => void;
   syncCivilians: (positions: Vec3[], savedFlags: boolean[], elapsed: number,viewer?:Vec3) => void;
   syncDrones: (drones: SpiderDroneState[], elapsed: number) => void;
   dispose: () => void;
@@ -891,7 +891,7 @@ export function createActorsVisualManager(
     });
   };
 
-  const syncCrates = (crates: ThrowCrate[], elapsed: number) => {
+  const syncCrates = (crates: ThrowCrate[], elapsed: number, held?:{id:string;position:Vec3}) => {
     for (const cr of crates) {
       let mesh = crateMeshes.get(cr.id);
       if (!mesh) {
@@ -903,7 +903,8 @@ export function createActorsVisualManager(
         crateMeshes.set(cr.id, mesh);
       }
       mesh.visible = cr.active;
-      mesh.position.set(cr.position.x, cr.position.y, cr.position.z);
+      const pos=held?.id===cr.id?held.position:cr.position;
+      mesh.position.set(pos.x,pos.y,pos.z);
       if (cr.thrown) {
         mesh.rotation.x += 0.22;
         mesh.rotation.y += 0.18;
