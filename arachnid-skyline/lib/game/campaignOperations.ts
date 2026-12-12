@@ -118,7 +118,7 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
    p.route=[];let last=site;
    for(let i=0;i<3;i++){const next=chooseCampaignSite(city,last,p.index+i+7,[site,...p.route],35);if(!next){p.route=[];p.site=null;p.retryAt=w.elapsedSec+2;return true;}p.route.push(next);last=next;}
   }
-  p.stage='active';comms(w,p,op.brief);
+  p.stage='active';p.retryAt=0;comms(w,p,op.brief);
  }
  const id='operation_'+p.chapter+'_'+p.index;
  if(op.kind==='combat'||op.kind==='rescue'){
@@ -129,8 +129,9 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
   }
   if(op.kind==='combat'&&p.wave+1<op.waves!.length){
    if(w.elapsedSec<p.retryAt)return true;
-   p.retryAt=w.elapsedSec+1;p.wave++;
-   if(!spawnWave(w,city,p,op.waves![p.wave],spawn)){p.wave--;p.attempt++;return true;}
+   p.wave++;
+   if(!spawnWave(w,city,p,op.waves![p.wave],spawn)){p.wave--;p.attempt++;p.retryAt=w.elapsedSec+1;return true;}
+   p.retryAt=0;
    w.banner={title:'REINFORCEMENTS',subtitle:op.title,accent:'crimson',timer:2};return true;
   }
   if(op.kind==='combat'){finish(w,p,player,events,reward);return true;}
