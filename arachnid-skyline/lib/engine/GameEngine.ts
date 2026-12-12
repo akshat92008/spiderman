@@ -57,7 +57,7 @@ import { ProceduralAudio } from './audio';
 import type {AudioSettings} from '../game/audioSettings';
 import { chooseMusicCue,combatMusicUntil,stabilizeMusicCue,type MusicCue } from '../game/musicDirector';
 import {appendRadioLine,bossPhaseLine,chapterBridgeLine,EPILOGUE_DURATION,epilogueLineAt} from '../game/storyRadio';
-import {SIDE_ACTIVITIES,startSideActivity,tickSideActivity,recordSideResult,sideWaypoint,sideHud,clearSideEnemies,type SideRun,type SideRecords} from '../game/sideActivities';
+import {CITY_ACTIVITIES,canStartSideActivity,startSideActivity,tickSideActivity,recordSideResult,sideWaypoint,sideHud,clearSideEnemies,type SideRun,type SideRecords} from '../game/sideActivities';
 import { BossCinematicDirector } from './cinematicCutscene';
 
 export interface GameEngineCallbacks {
@@ -963,8 +963,8 @@ export class GameEngine {
     const running=this.sideRun&&(this.sideRun.stage==='active'||this.sideRun.stage==='travel');
     if(action==='next'){
       if(running&&this.sideRun)clearSideEnemies(this.combatWorld,this.sideRun);
-      this.sideRun=null;this.sideSelected=(this.sideSelected+1)%SIDE_ACTIVITIES.length;
-    }else if(!running){this.sideRun=startSideActivity(SIDE_ACTIVITIES[this.sideSelected]);}
+      this.sideRun=null;this.sideSelected=(this.sideSelected+1)%CITY_ACTIVITIES.length;
+    }else if(!running){const a=CITY_ACTIVITIES[this.sideSelected];if(canStartSideActivity(a,this.sideRecords))this.sideRun=startSideActivity(a);}
     else if(this.sideRun){clearSideEnemies(this.combatWorld,this.sideRun);this.sideRun=null;}
     this.emitHud();
   }
@@ -1442,7 +1442,7 @@ export class GameEngine {
           const reward=recordSideResult(this.sideRecords,r.activity,r.elapsed);this.sideRecords=reward.records;r.medal=reward.medal;r.xp=reward.xp;r.rewarded=true;
           grantXp(this.combatWorld,reward.xp);this.combatWorld.score+=reward.xp*2;
           saveProgress({sideRecords:this.sideRecords,xp:this.combatWorld.xp,skillPoints:this.combatWorld.skillPoints,unlockedSkills:this.combatWorld.unlockedSkills});
-          this.combatWorld.banner={title:'CHALLENGE COMPLETE · '+reward.medal.toUpperCase(),subtitle:r.activity.title+' · '+reward.xp+' XP',accent:'gold',timer:4};
+          this.combatWorld.banner={title:r.activity.story?'STORY MISSION COMPLETE':'CHALLENGE COMPLETE · '+reward.medal.toUpperCase(),subtitle:r.activity.title+' · '+reward.xp+' XP',accent:'gold',timer:4};
           this._events.push({type:'crime_clear',position:{...this.player.position},intensity:.7});
         }
       }

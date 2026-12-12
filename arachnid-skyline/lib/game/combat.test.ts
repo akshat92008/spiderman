@@ -10,7 +10,7 @@ import test from 'node:test';
 import {bossPattern,bossAttackCrossed,bossRecoveryDamage} from './bossPatterns';
 import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite,chooseEvacuationExit,advanceEscort,SIGNAL_LIMIT,stepCampaignOperations,campaignGroundPoint,operationCompletion } from './campaignOperations';
 import { normalizeCampaignCheckpoint } from './storage';
-import {SIDE_ACTIVITIES,startSideActivity,tickSideActivity,sideSafePoint,sideMedal,recordSideResult,normalizeSideRecords,sideDistrict} from './sideActivities';
+import {SIDE_ACTIVITIES,NARRATIVE_SIDE_MISSIONS,CITY_ACTIVITIES,canStartSideActivity,startSideActivity,tickSideActivity,sideSafePoint,sideMedal,recordSideResult,normalizeSideRecords,sideDistrict} from './sideActivities';
 import {appendRadioLine,bossPhaseLine,chapterBridgeLine,isBossEncounterLine,radioLineDuration,EPILOGUE_DURATION,epilogueLineAt} from './storyRadio';
 import {chooseMusicCue,musicVolume,combatMusicUntil,moveVolume,stabilizeMusicCue,type MusicContext} from './musicDirector';
 import assert from 'node:assert/strict';
@@ -1051,4 +1051,30 @@ test('campaign defense: dockyard uplink requires the player to secure every sync
  for(let i=0;i<70&&cp.wave===0;i++){w.elapsedSec+=.1;stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput());}
  assert.equal(cp.wave,1);assert.equal(cp.defenseCharge,0);
  assert.equal(cp.index,1);assert.ok(w.enemies.some(e=>e.hp>0&&e.crimeId==='operation_4_1'));
+});
+
+
+test('final scope: story missions are separate from replayable challenges and unlock in order',()=>{
+ assert.equal(NARRATIVE_SIDE_MISSIONS.length,18);
+ assert.equal(CITY_ACTIVITIES.length,38);
+ assert.equal(new Set(CITY_ACTIVITIES.map(a=>a.id)).size,38);
+ const [first,next,last]=NARRATIVE_SIDE_MISSIONS;
+ assert.ok(canStartSideActivity(first,{}));assert.equal(canStartSideActivity(next,{}),false);
+ const reward=recordSideResult({},first,60);assert.equal(reward.xp,350);
+ assert.equal(canStartSideActivity(first,reward.records),false);
+ assert.ok(canStartSideActivity(next,reward.records));assert.equal(canStartSideActivity(last,reward.records),false);
+ assert.equal(recordSideResult(reward.records,first,30).xp,0);
+ assert.deepEqual(normalizeSideRecords(reward.records),reward.records);
+});
+test('final scope: all narrative missions use reachable objective placement and complete in order',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ for(const a of NARRATIVE_SIDE_MISSIONS){
+  const w=createInitialCombatWorld(city,'freeswing'),p=createInitialPlayerState(sideDistrict(city,a.region),0),run=startSideActivity(a);
+  for(let i=0;i<900&&run.stage!=='completed';i++){
+   p.position={...(run.route[run.index]??run.site??sideDistrict(city,a.region))};
+   for(const enemy of w.enemies){if(enemy.crimeId==='side_'+a.id){enemy.hp=0;enemy.aiState='ko';}}
+   w.elapsedSec+=.1;tickSideActivity(w,run,p,city,.1,createEnemy);
+  }
+  assert.equal(run.stage,'completed',a.id);
+ }
 });

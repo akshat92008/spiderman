@@ -7,7 +7,7 @@ export type SideKind='collectible'|'traversal'|'combat'|'rescue';
 export type Medal='bronze'|'silver'|'gold';
 export interface SideRecord {runs:number;bestSeconds:number;medal:Medal}
 export type SideRecords=Record<string,SideRecord>;
-export interface SideActivity {id:string;title:string;kind:SideKind;region:number;points:number;limit:number;gold:number;silver:number;waves?:EnemyArchetype[][]}
+export interface SideActivity {id:string;title:string;kind:SideKind;region:number;points:number;limit:number;gold:number;silver:number;waves?:EnemyArchetype[][];story?:{arc:string;brief:string;complete:string;requires?:string}}
 const item=(id:string,title:string,kind:SideKind,region:number,points:number,limit:number,gold:number,silver:number,waves?:EnemyArchetype[][]):SideActivity=>({id,title,kind,region,points,limit,gold,silver,waves});
 export const SIDE_ACTIVITIES:SideActivity[]=[
  item('cache_midtown','Midtown evidence caches','collectible',0,4,0,0,0),
@@ -31,18 +31,48 @@ export const SIDE_ACTIVITIES:SideActivity[]=[
  item('rescue_blackout','Blackout response','rescue',0,1,155,70,110,[['thug','enforcer','marksman'],['acrobat','marksman','thug']]),
  item('rescue_quarantine','Quarantine extraction','rescue',2,1,170,80,120,[['brute','acrobat','thug'],['enforcer','marksman','acrobat']])
 ];
+// Narrative objectives share the tested activity runtime but are counted and rewarded separately.
+function narrative(id:string,title:string,kind:SideKind,region:number,points:number,arc:string,brief:string,complete:string,requires?:string):SideActivity {
+ const waves:EnemyArchetype[][]|undefined=kind==='combat'?[['thug','marksman','enforcer'],['brute','acrobat','marksman']]:kind==='rescue'?[['thug','enforcer','acrobat']]:undefined;
+ return {...item(id,title,kind,region,points,0,0,0,waves),story:{arc,brief,complete,requires}};
+}
+export const NARRATIVE_SIDE_MISSIONS:SideActivity[]=[
+ narrative("story_shocker_1","Aftershock","collectible",0,4,"Shocker investigation","A series of bank vault failures left unusual vibration residue. Recover damaged security sensors.","The frequency matches Herman Schultz’s gauntlets.",undefined),
+ narrative("story_shocker_2","The Fence","combat",0,1,"Shocker investigation","A stolen resonator has been traced to a crew handling experimental equipment. Recover it from the guards.","The resonator contains a second address and a planned robbery date.","story_shocker_1"),
+ narrative("story_shocker_3","A Narrow Escape","rescue",0,1,"Shocker investigation","A technician knows how Schultz modified the resonator. Get them away from the pursuing gang.","The technician has given us a counter-frequency. Schultz remains at large.","story_shocker_2"),
+ narrative("story_lizard_1","Missing Samples","collectible",1,4,"Lizard investigation","Recover discarded sample canisters linked to a missing research team.","These samples contain unstable regenerative compounds.",undefined),
+ narrative("story_lizard_2","Containment Failure","rescue",2,1,"Lizard investigation","A laboratory worker escaped the transfer site. Clear the threats and secure the pickup point.","The worker identifies Connors as the source of the serum.","story_lizard_1"),
+ narrative("story_lizard_3","The Antidote Trail","collectible",2,5,"Lizard investigation","Recover the reagent packages the research team scattered along the waterfront.","The antidote ingredients are secured. Connors still needs to be found.","story_lizard_2"),
+ narrative("story_syndicate_1","Unmarked Cargo","collectible",2,4,"Syndicate fallout","The seized manifests contain discrepancies. Find the missing shipment tags.","The tags identify a syndicate depot still operating after the raids.",undefined),
+ narrative("story_syndicate_2","Depot Shutdown","combat",2,1,"Syndicate fallout","Clear the remaining depot guards before they distribute the stolen equipment.","The depot is secure; the final truck driver has requested protection.","story_syndicate_1"),
+ narrative("story_syndicate_3","Last Witness","rescue",0,1,"Syndicate fallout","Protect the driver at the rendezvous point so they can testify.","The driver's testimony connects the remaining cargo to the syndicate leadership.","story_syndicate_2"),
+ narrative("story_neighborhood_1","Signal Blackout","collectible",0,4,"Neighborhood watch","Emergency call boxes have been sabotaged. Recover the damaged components.","The damage was deliberate. A local crew is targeting the repair team.",undefined),
+ narrative("story_neighborhood_2","Repair Team","rescue",0,1,"Neighborhood watch","Defend the repair team’s temporary refuge until their evacuation is ready.","The team is safe and the repair supplies have arrived.","story_neighborhood_1"),
+ narrative("story_neighborhood_3","Safe Streets","combat",1,1,"Neighborhood watch","Remove the last crew blocking emergency access to the park.","The neighborhood’s emergency network is back online.","story_neighborhood_2"),
+ narrative("story_symbiote_1","Residual Traces","collectible",2,5,"Symbiote aftermath","Recover residual biological samples before they reach the water supply.","The samples confirm a small number of contaminated storage sites remain.",undefined),
+ narrative("story_symbiote_2","Isolation Zone","combat",2,1,"Symbiote aftermath","Clear the guards trying to retrieve contaminated containers.","The containers are quarantined and the recovery crew is ready.","story_symbiote_1"),
+ narrative("story_symbiote_3","Recovery Detail","rescue",2,1,"Symbiote aftermath","Secure the recovery crew’s evacuation point.","The remaining samples are in containment.","story_symbiote_2"),
+ narrative("story_latverian_1","Broken Network","collectible",0,5,"Latverian remnants","Recover damaged control modules left by Doom’s network.","The modules point to an unauthorized weapons cache.",undefined),
+ narrative("story_latverian_2","Remnant Cell","combat",0,1,"Latverian remnants","Defeat the cell protecting the cache before it can reactivate the hardware.","The hardware has been secured; one final engineer needs extraction.","story_latverian_1"),
+ narrative("story_latverian_3","Manhattan Rebuilt","rescue",1,1,"Latverian remnants","Protect the engineer while emergency services secure the final control site.","The last known control site is offline. The cleanup teams can take over.","story_latverian_2")
+];
+export const CITY_ACTIVITIES=[...SIDE_ACTIVITIES,...NARRATIVE_SIDE_MISSIONS];
+export function canStartSideActivity(a:SideActivity,records:SideRecords):boolean {
+ return !a.story||(!records[a.id]&&(!a.story.requires||Boolean(records[a.story.requires])));
+}
 export interface SideRun {activity:SideActivity;stage:'travel'|'active'|'completed'|'failed';site:Vec3|null;route:Vec3[];index:number;wave:number;elapsed:number;hold:number;retryAt:number;attempt:number;rewarded:boolean;medal:Medal|null;xp:number}
-export interface SideHud {title:string;kind:SideKind;selected:number;total:number;completed:number;stage:SideRun['stage']|'idle';objective:string;elapsed:number;limit:number;progress:number;medal:Medal|null;best:SideRecord|null}
+export interface SideHud {category:'story'|'challenge';arc?:string;brief?:string;locked:boolean;storyDone:boolean;title:string;kind:SideKind;selected:number;total:number;completed:number;stage:SideRun['stage']|'idle';objective:string;elapsed:number;limit:number;progress:number;medal:Medal|null;best:SideRecord|null}
 export function sideMedal(a:SideActivity,seconds:number):Medal{return !a.limit||seconds<=a.gold?'gold':seconds<=a.silver?'silver':'bronze';}
 const rank:Record<Medal,number>={bronze:1,silver:2,gold:3};
 export function normalizeSideRecords(value:unknown):SideRecords{
  const out:SideRecords={};if(!value||typeof value!=='object')return out;
- for(const a of SIDE_ACTIVITIES){const v=(value as Record<string,unknown>)[a.id] as Partial<SideRecord>|undefined;
+ for(const a of CITY_ACTIVITIES){const v=(value as Record<string,unknown>)[a.id] as Partial<SideRecord>|undefined;
   if(v&&Number.isInteger(v.runs)&&v.runs!>0&&Number.isFinite(v.bestSeconds)&&v.bestSeconds!>=0&&['bronze','silver','gold'].includes(v.medal??''))out[a.id]={runs:v.runs!,bestSeconds:v.bestSeconds!,medal:v.medal!};
  }return out;
 }
 export function recordSideResult(records:SideRecords,a:SideActivity,seconds:number){
  const medal=sideMedal(a,seconds),previous=records[a.id];
+ if(a.story)return {records:previous?records:{...records,[a.id]:{runs:1,bestSeconds:seconds,medal:'gold' as const}},medal:'gold' as const,xp:previous?0:350};
  const improved=!previous||rank[medal]>rank[previous.medal];
  return {records:{...records,[a.id]:{runs:(previous?.runs??0)+1,bestSeconds:Math.min(previous?.bestSeconds??Infinity,seconds),medal:!previous||rank[medal]>=rank[previous.medal]?medal:previous.medal}},medal,xp:improved?(!previous?200:100)*rank[medal]:0};
 }
@@ -89,11 +119,11 @@ export function tickSideActivity(w:WorldCombatState,r:SideRun,player:PlayerState
  const a=r.activity,center=sideDistrict(city,a.region);
  if(r.stage==='travel'){
   if(sideDistance(player.position,center)>90)return;
-  if(!r.site){if(w.elapsedSec<r.retryAt)return;r.retryAt=w.elapsedSec+1;r.site=sideSafePoint(city,center,SIDE_ACTIVITIES.indexOf(a)+r.attempt++,[],32);if(!r.site)return;}
+  if(!r.site){if(w.elapsedSec<r.retryAt)return;r.retryAt=w.elapsedSec+1;r.site=sideSafePoint(city,center,CITY_ACTIVITIES.indexOf(a)+r.attempt++,[],32);if(!r.site)return;}
   if(sideDistance(player.position,r.site)>9||Math.abs(player.position.y-r.site.y)>6)return;
   if(a.kind==='collectible'||a.kind==='traversal'){
    const points:Vec3[]=[];let last=r.site;
-   for(let i=0;i<a.points;i++){const p=sideSafePoint(city,last,i+SIDE_ACTIVITIES.indexOf(a)*3+r.attempt,[r.site,...points],a.kind==='traversal'?48:28);if(!p){r.site=null;r.retryAt=w.elapsedSec+2;return;}points.push(p);last=p;}
+   for(let i=0;i<a.points;i++){const p=sideSafePoint(city,last,i+CITY_ACTIVITIES.indexOf(a)*3+r.attempt,[r.site,...points],a.kind==='traversal'?48:28);if(!p){r.site=null;r.retryAt=w.elapsedSec+2;return;}points.push(p);last=p;}
    r.route=points;
   }else if(!spawnWave(w,r,city,spawn)){r.site=null;r.retryAt=w.elapsedSec+2;return;}
   r.stage='active';r.elapsed=0;return;
@@ -121,8 +151,9 @@ export function tickSideActivity(w:WorldCombatState,r:SideRun,player:PlayerState
  r.stage='completed';clearSideEnemies(w,r);
 }
 export function sideHud(selected:number,run:SideRun|null,records:SideRecords,w:WorldCombatState):SideHud{
- const a=run?.activity??SIDE_ACTIVITIES[selected],completed=Object.keys(records).length;
- let objective=']: select next activity · K: accept',progress=0;
+ const a=run?.activity??CITY_ACTIVITIES[selected],catalog=a.story?NARRATIVE_SIDE_MISSIONS:SIDE_ACTIVITIES,completed=catalog.filter(x=>records[x.id]).length;
+ const storyDone=Boolean(a.story&&records[a.id]),locked=Boolean(a.story&&!storyDone&&!canStartSideActivity(a,records));
+ let objective=storyDone?'Story mission completed':locked?'Complete the preceding mission in this story arc first':']: select next activity · K: accept',progress=storyDone?1:0;
  if(run){
   if(run.stage==='travel')objective='Reach marked district and approach the activity point';
   else if(run.stage==='active'){
@@ -131,8 +162,8 @@ export function sideHud(selected:number,run:SideRun|null,records:SideRecords,w:W
     objective=alive?'Wave '+(run.wave+1)+'/'+a.waves!.length+' · '+alive+' hostiles':a.kind==='rescue'?'Secure evacuation point · '+Math.round(Math.min(1,run.hold/3)*100)+'%':'Preparing reinforcements';
     progress=a.kind==='rescue'?Math.min(1,run.hold/3):run.wave/a.waves!.length;
    }
-  }else if(run.stage==='completed'){objective=(run.medal??'gold').toUpperCase()+' · '+(run.xp? '+'+run.xp+' XP':'Personal best challenge')+' · K: replay / ]: next';progress=1;}
+  }else if(run.stage==='completed'){objective=a.story?a.story.complete:(run.medal??'gold').toUpperCase()+' · '+(run.xp? '+'+run.xp+' XP':'Personal best challenge')+' · K: replay / ]: next';progress=1;}
   else objective='Time expired · K: retry / ]: next';
  }
- return {title:a.title,kind:a.kind,selected:selected+1,total:SIDE_ACTIVITIES.length,completed,stage:run?.stage??'idle',objective,elapsed:run?.elapsed??0,limit:a.limit,progress,medal:run?.medal??null,best:records[a.id]??null};
+ return {category:a.story?'story':'challenge',arc:a.story?.arc,brief:a.story?.brief,locked,storyDone,title:a.title,kind:a.kind,selected:catalog.indexOf(a)+1,total:catalog.length,completed,stage:run?.stage??'idle',objective,elapsed:run?.elapsed??0,limit:a.limit,progress,medal:run?.medal??null,best:a.story?null:records[a.id]??null};
 }
