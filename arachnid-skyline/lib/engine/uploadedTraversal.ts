@@ -69,6 +69,10 @@ function convert(clip:THREE.AnimationClip,source:Rig,target:Rig):THREE.Animation
 export function retargetUploadedClip(clip:THREE.AnimationClip,sourceRoot:THREE.Object3D,target:THREE.Object3D):THREE.AnimationClip|null {
   cacheImportedTargetPose(target);return convert(clip,snapshot(sourceRoot),targetCache.get(target)!);
 }
+export function prepareRetargetSource(clip:THREE.AnimationClip,root:THREE.Object3D){
+  const source=snapshot(root);
+  return (target:THREE.Object3D)=>{cacheImportedTargetPose(target);return convert(clip,source,targetCache.get(target)!);};
+}
 export function isUploadedClip(clip:THREE.AnimationClip):boolean{return imported.has(clip);}
 export function retargetUploadedToSuit(clip:THREE.AnimationClip,target:THREE.Object3D):THREE.AnimationClip|null {
   const data=imported.get(clip);if(!data)return null;
