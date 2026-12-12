@@ -590,3 +590,24 @@ test('phase 5: wave objectives cannot complete until every reinforcement wave is
  stepCombatAndAI(p,w,makeInput(),city,1/60,events);
  assert.equal(progress.index,2);
 });
+
+
+test('phase 5: an active boss is held during preparatory operations and cannot start from a distant district',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
+ jumpToStoryChapter(w,p,city,6);w.enemies=[];w.campaignProgress=createCampaignProgress(6,3);
+ const boss=w.boss;
+ stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
+ const cp=w.campaignProgress;assert.equal(w.boss.active,false);assert.equal(cp.heldBoss,boss);
+ assert.ok(cp.site);p.position={...cp.site};
+ stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
+ for(const e of w.enemies){e.hp=0;e.aiState='ko';}
+ for(let i=0;i<190;i++)stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
+ assert.equal(cp.finished,true);
+ p.position={x:boss.position.x+100,y:boss.position.y,z:boss.position.z};
+ stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
+ assert.equal(w.boss.active,false);
+ p.position={x:boss.position.x+12,y:boss.position.y,z:boss.position.z};
+ const events:CombatEvent[]=[];stepCombatAndAI(p,w,makeInput(),city,1/60,events);
+ assert.equal(w.boss.active,true);assert.ok(events.some(e=>e.type==='boss_intro'));
+});

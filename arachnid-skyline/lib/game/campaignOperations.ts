@@ -49,7 +49,7 @@ type Spawn=(id:string,archetype:EnemyArchetype,pos:Vec3,crimeId:string)=>EnemySt
 function spawnWave(w:WorldCombatState,city:CityLayout,p:CampaignProgress,types:EnemyArchetype[],spawn:Spawn){
  const site=p.site!;const id='operation_'+p.chapter+'_'+p.index;
  const points:Vec3[]=[];
- for(let i=0;i<types.length;i++){const point=chooseCampaignSite(city,site,i+p.wave*3,points,10);if(!point)return false;points.push(point);}
+ for(let i=0;i<types.length;i++){const point=chooseCampaignSite(city,site,i+p.wave*3,points,14)??chooseCampaignSite(city,site,i+p.wave*3,points,22);if(!point)return false;points.push(point);}
  w.enemies=w.enemies.filter(e=>e.crimeId!==id);
  w.enemies.push(...types.map((kind,i)=>spawn(id+'_'+p.wave+'_'+i,kind,points[i],id)));
  return true;
@@ -61,6 +61,7 @@ function finish(w:WorldCombatState,p:CampaignProgress,player:PlayerState,events:
  const op=CAMPAIGN_OPERATIONS[p.chapter][p.index],id='operation_'+p.chapter+'_'+p.index;
  w.enemies=w.enemies.filter(e=>e.crimeId!==id);
  reward(w,op.kind==='combat'?240:120);w.score+=op.kind==='combat'?450:200;
+ if(op.kind==='rescue')w.mission.civiliansSaved++;
  player.hp=Math.min(player.maxHp,player.hp+12);
  w.banner={title:'OBJECTIVE COMPLETE',subtitle:op.title,accent:'cyan',timer:3};
  events.push({type:'crime_clear',position:{...player.position},intensity:.7});
@@ -69,7 +70,6 @@ function finish(w:WorldCombatState,p:CampaignProgress,player:PlayerState,events:
  if(p.index>=CAMPAIGN_OPERATIONS[p.chapter].length){
   p.finished=true;
   if(p.original)Object.assign(w.mission,p.original);
-  if(p.heldBoss){w.boss=p.heldBoss;w.boss.active=true;events.push({type:'boss_intro',position:{...w.boss.position},intensity:1.5});p.heldBoss=null;}
   w.mission.operation=undefined;
   comms(w,p,'Good work. The target is confirmed. Proceed to the main encounter.');
  }
@@ -78,17 +78,28 @@ function finish(w:WorldCombatState,p:CampaignProgress,player:PlayerState,events:
 export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,city:CityLayout,dt:number,events:CombatEvent[],spawn:Spawn,reward:(w:WorldCombatState,xp:number)=>void):boolean{
  let p=w.campaignProgress;if(!p||w.mode!=='campaign')return false;
  if(p.chapter!==w.mission.chapter){p=w.campaignProgress=createCampaignProgress(w.mission.chapter);}
- if(p.finished){w.mission.operation=undefined;return false;}
+ if(p.finished){
+  w.mission.operation=undefined;
+  if(p.heldBoss){
+   const target=p.heldBoss.position;
+   w.mission.waypoint={...target};w.mission.objective='Reach the main encounter · '+p.heldBoss.name;
+   if(horizontal(player.position,target)>38||Math.abs(player.position.y-target.y)>12)return true;
+   if(p.original)Object.assign(w.mission,p.original);
+   w.boss=p.heldBoss;w.boss.active=true;w.boss.action='intro';w.boss.actionTimer=0;p.heldBoss=null;
+   events.push({type:'boss_intro',position:{...w.boss.position},intensity:1.5});
+  }
+  return false;
+ }
  if(!p.original){
   p.original={title:w.mission.title,objective:w.mission.objective,waypoint:w.mission.waypoint?{...w.mission.waypoint}:null};
   if(w.boss.active){p.heldBoss=w.boss;w.boss={...w.boss,active:false};for(let i=events.length-1;i>=0;i--)if(events[i].type==='boss_intro')events.splice(i,1);}
   comms(w,p,CAMPAIGN_OPERATIONS[p.chapter][p.index].brief);
  }
- const op=CAMPAIGN_OPERATIONS[p.chapter][p.index],center=anchor(city,p.chapter);
+ const op=CAMPAIGN_OPERATIONS[p.chapter][p.index],center=p.heldBoss?{...p.heldBoss.position}:anchor(city,p.chapter);
  w.mission.title=op.title;
  w.mission.operation={index:p.index+1,total:4,completed:p.completed,totalCampaign:24,kind:op.kind,progress:0};
  if(!p.site){
-  w.mission.waypoint=center;w.mission.objective='Reach the operation district · '+op.brief;
+  w.mission.waypoint={...center,y:city.groundHeightAt?.(center.x,center.z)??center.y};w.mission.objective='Reach the operation district · '+op.brief;
   if(horizontal(player.position,center)>90||w.elapsedSec<p.retryAt)return true;
   p.retryAt=w.elapsedSec+1;
   p.site=chooseCampaignSite(city,center,p.chapter*4+p.index,p.siteIds);
@@ -100,11 +111,11 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
   if(horizontal(player.position,site)>10||Math.abs(player.position.y-site.y)>6)return true;
   if(op.kind==='combat'||op.kind==='rescue'){
    const types=op.kind==='rescue'?['thug','marksman','acrobat'] as EnemyArchetype[]:op.waves![0];
-   if(!spawnWave(w,city,p,types,spawn))return true;
+   if(!spawnWave(w,city,p,types,spawn)){p.site=null;p.retryAt=w.elapsedSec+2;return true;}
   }
   if(op.kind==='intercept'){
    p.route=[];let last=site;
-   for(let i=0;i<3;i++){const next=chooseCampaignSite(city,last,p.index+i+7,[site,...p.route],35);if(!next){p.route=[];return true;}p.route.push(next);last=next;}
+   for(let i=0;i<3;i++){const next=chooseCampaignSite(city,last,p.index+i+7,[site,...p.route],35);if(!next){p.route=[];p.site=null;p.retryAt=w.elapsedSec+2;return true;}p.route.push(next);last=next;}
   }
   p.stage='active';comms(w,p,op.brief);
  }
