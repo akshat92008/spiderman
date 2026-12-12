@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { cacheImportedTargetPose } from './uploadedTraversal';
+import { cacheImportedTargetPose, importedBoneKey } from './uploadedTraversal';
 import { HeavyMotionDriver } from './heavyHeroPlayback';
 import { heavyHeroMotion } from '../game/heavyHeroMotion';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -1671,6 +1671,13 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         root.position.z
       );
       return target;
+    }
+    const heavyModel=activeHeroId==='hulk'?hulkAsset?.model:activeHeroId==='hulkbuster'?hulkbusterAsset?.model:undefined;
+    if(heavyModel){
+      let bone:THREE.Bone|undefined;
+      heavyModel.traverse(o=>{if(!bone&&o instanceof THREE.Bone&&importedBoneKey(o.name)===hand+'hand')bone=o;});
+      if(bone)return (bone as THREE.Bone).getWorldPosition(target);
+      return bodyPivot.localToWorld(target.set(hand==='left'?-.75:.75,1.65,-.35));
     }
     const activeSuitRig = getActiveSuitRig();
     if (activeSuitRig) {
