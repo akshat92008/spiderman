@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cacheImportedTargetPose } from './uploadedTraversal';
 import { HeavyMotionDriver } from './heavyHeroPlayback';
 import { heavyHeroMotion } from '../game/heavyHeroMotion';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -672,6 +673,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       .then((bundle) => {
         if (disposed) return;
         if(!bundle){suitLoading[suitId]=false;if(suitId===activeSuitId)reportAsset('hero','error','Suit model unavailable: '+suitId);return;}
+        cacheImportedTargetPose(bundle.model);
         const mixer = new THREE.AnimationMixer(bundle.model);
         const actions: Record<string, THREE.AnimationAction> = {};
         if (spiderAsset) {
@@ -858,10 +860,11 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     if (spiderAsset) spiderAsset.model.visible = false;
   };
 
+  let lastSwingAt=-Infinity;
   const attackClockOwned=new WeakSet<THREE.AnimationAction>();
-  const oneShots=new Set(['jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick']);
+  const oneShots=new Set(['jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
   const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string,attack:boolean)=>{
-    const fallback:Record<string,string[]>={wallCrawl:['braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],run:['stand']};
+    const fallback:Record<string,string[]>={importedSwingA:['importedSwingB','hanging','swingStart'],importedSwingB:['importedSwingA','hanging','swingStart'],importedRoll:['strafeLeft'],importedSwingLand:['importedLand','jumpDown'],importedVault:['jumpUp'],importedJump:['jumpUp'],importedAir:['braceDrop'],importedLand:['jumpDown'],importedSlide:['jumpDown'],importedHit:['stand'],importedHook:['hookPunch'],wallCrawl:['importedLowCrawl','braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],run:['stand']};
     return [key,...(fallback[key]??[]),...(attack?['punch1']:[]),'stand',...Object.keys(actions)].find(k=>!!actions[k])??'stand';
   };
   const startSpiderAction=(action:THREE.AnimationAction,key:string,speed:number)=>{
@@ -885,30 +888,37 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         return { key: 'wallCrawl', speed: 1.0 };
       case 'jump':
       case 'double_jump':
+        return { key: 'importedJump', speed: 1.15 };
       case 'flip':
-      case 'ledge_vault':
         return { key: 'jumpUp', speed: 1.15 };
+      case 'ledge_vault':
+        return { key: 'importedVault', speed: 1.15 };
       case 'fall':
+        return { key: 'importedAir', speed: 1.0 };
       case 'dive':
       case 'ground_slam':
         return { key: 'braceDrop', speed: 1.05 };
       case 'land_hard':
+        return { key: 'importedLand', speed: 1.2 };
       case 'slide':
-        return { key: 'jumpDown', speed: 1.2 };
+        return { key: 'importedSlide', speed: 1.0 };
       case 'swing_left':
+        return { key: 'importedSwingA', speed: 1.0 };
       case 'swing_right':
-        return { key: 'hanging', speed: 1.0 };
+        return { key: 'importedSwingB', speed: 1.0 };
       case 'swing_release':
       case 'web_zip':
         return { key: 'swingEnd', speed: 1.25 };
       case 'dodge':
-        return { key: 'strafeLeft', speed: 1.45 };
+        return { key: 'importedRoll', speed: 1.45 };
+      case 'hit_react':
+        return { key: 'importedHit', speed: 1.0 };
       case 'melee_1':
         return { key: 'punch1', speed: 1.45 };
       case 'melee_2':
         return { key: 'crossPunch', speed: 1.45 };
       case 'melee_3':
-        return { key: 'hookPunch', speed: 1.45 };
+        return { key: 'importedHook', speed: 1.45 };
       case 'melee_4':
         return { key: 'roundhouseKick', speed: 1.38 };
       case 'heavy_attack':
@@ -1468,6 +1478,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     const activeSuitRig = getActiveSuitRig();
     if (activeHeroId === 'spiderman' && (activeSuitRig || (spiderMixer && spiderAsset)) && !customModelGroup) {
       const target = selectClipForState(player.animState);
+      if(player.animState==='swing_left'||player.animState==='swing_right')lastSwingAt=elapsed;
+      if(player.animState==='land_hard'&&elapsed-lastSwingAt<1.5)target.key='importedSwingLand';
       if(player.animState==='wall_climb')target.speed=Math.min(1.7,Math.hypot(player.velocity.x,player.velocity.y,player.velocity.z)*.35);
       const available=activeSuitRig?.actions??spiderActions;
       const actual=chooseClip(available,target.key,player.attackState.active);
@@ -1549,9 +1561,9 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       }
       bodyPivot.rotation.set(damp(bodyPivot.rotation.x,rootPitch,16,dt),rootYaw,damp(bodyPivot.rotation.z,rootRoll,16,dt));
       const model=activeSuitRig?.bundle.model??spiderAsset?.model;
-      const crawlAction=activeSuitRig?activeSuitRig.actions.wallCrawl:spiderActions.wallCrawl;
+      const crawlAction=available[actual];
       if(model){
-        if(player.wall.active&&player.animState==='wall_climb'&&crawlAction&&player.animTime>.12)applyCrawlContacts(model,player,crawlAction.time/Math.max(.01,crawlAction.getClip().duration));
+        if(player.wall.active&&player.animState==='wall_climb'&&crawlAction&&(actual==='wallCrawl'||actual==='importedLowCrawl')&&player.animTime>.12)applyCrawlContacts(model,player,crawlAction.time/Math.max(.01,crawlAction.getClip().duration));
         else resetCrawlContacts(model);
       }
       return;
