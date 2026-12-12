@@ -131,6 +131,51 @@ function applyCrawlContacts(model:THREE.Object3D,player:PlayerState,phase:number
 }
 function resetCrawlContacts(model:THREE.Object3D){const state=crawlContacts.get(model);if(state){state.building='';state.chains.forEach(c=>c.anchor=null);}}
 
+// Limited post-mixer contact correction on the current physics ground plane.
+type GroundLock={anchor:THREE.Vector3|null;weight:number};
+const groundLocks=new WeakMap<THREE.Object3D,Map<THREE.Bone,GroundLock>>();
+const upVector=new THREE.Vector3(0,1,0);
+function blendContact(chain:CrawlChain,target:THREE.Vector3,normal:THREE.Vector3,weight:number){
+  const a=chain.upper.quaternion.clone(),b=chain.lower.quaternion.clone();
+  solveContact(chain,target,normal);
+  chain.upper.quaternion.copy(a.slerp(chain.upper.quaternion,weight));
+  chain.lower.quaternion.copy(b.slerp(chain.lower.quaternion,weight));
+  chain.upper.updateWorldMatrix(true,true);
+}
+function applyGroundContacts(model:THREE.Object3D,player:PlayerState,dt:number){
+  const moving=['walk','run','sprint'].includes(player.animState);
+  if(!player.grounded||!moving||player.wall.active||player.attackState.active||Math.abs(player.position.y-player.groundY)>.18){groundLocks.delete(model);return;}
+  let state=groundLocks.get(model);if(!state){state=new Map();groundLocks.set(model,state);}
+  model.updateWorldMatrix(true,true);
+  for(const chain of contactRig(model).chains.filter(c=>c.clearance>.08)){
+    let lock=state.get(chain.tip);if(!lock){lock={anchor:null,weight:0};state.set(chain.tip,lock);}
+    const tip=chain.tip.getWorldPosition(new THREE.Vector3()),base=chain.upper.getWorldPosition(new THREE.Vector3()),mid=chain.lower.getWorldPosition(new THREE.Vector3());
+    const reach=base.distanceTo(mid)+mid.distanceTo(tip);
+    const y=player.groundY+chain.clearance;
+    // Hysteresis distinguishes contact from swing. Reject stretched and teleported targets.
+    const low=tip.y-y<(lock.anchor ? .10 : .035)&&tip.y-y>-.24;
+    if(low&&!lock.anchor)lock.anchor=new THREE.Vector3(tip.x,y,tip.z);
+    if(lock.anchor&&(lock.anchor.distanceTo(base)>reach*.97||Math.hypot(lock.anchor.x-tip.x,lock.anchor.z-tip.z)>.28||Math.abs(lock.anchor.y-y)>.12))lock.anchor=null;
+    if(!low)lock.anchor=null;
+    lock.weight=damp(lock.weight,lock.anchor?1:0,18,dt);
+    if(lock.anchor&&lock.weight>.01)blendContact(chain,lock.anchor,upVector,lock.weight*.85);
+  }
+}
+function applySwingHandContact(model:THREE.Object3D,player:PlayerState){
+  if(!player.swing.active||!['swing_left','swing_right'].includes(player.animState))return;
+  const arm=contactRig(model).chains.find(c=>c.clearance<.08&&c.tip.name.toLowerCase().includes(player.swing.hand));
+  if(!arm)return;
+  model.updateWorldMatrix(true,true);
+  const shoulder=arm.upper.getWorldPosition(new THREE.Vector3()),elbow=arm.lower.getWorldPosition(new THREE.Vector3()),hand=arm.tip.getWorldPosition(new THREE.Vector3());
+  const dir=new THREE.Vector3(player.swing.anchor.x,player.swing.anchor.y,player.swing.anchor.z).sub(shoulder);
+  if(dir.lengthSq()<.01)return;
+  const reach=shoulder.distanceTo(elbow)+elbow.distanceTo(hand);
+  const goal=shoulder.clone().addScaledVector(dir.normalize(),reach*.88);
+  // Guide the wrist toward the web direction rather than stretching to the remote anchor.
+  goal.lerp(hand,.28);
+  blendContact(arm,goal,upVector,.65);
+}
+
 export interface HeroRig {
   root: THREE.Group;
   contactShadow: THREE.Mesh;
@@ -864,7 +909,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   const attackClockOwned=new WeakSet<THREE.AnimationAction>();
   const oneShots=new Set(['jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
   const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string,attack:boolean)=>{
-    const fallback:Record<string,string[]>={importedSwingA:['importedSwingB','hanging','swingStart'],importedSwingB:['importedSwingA','hanging','swingStart'],importedRoll:['strafeLeft'],importedSwingLand:['importedLand','jumpDown'],importedVault:['jumpUp'],importedJump:['jumpUp'],importedAir:['braceDrop'],importedLand:['jumpDown'],importedSlide:['jumpDown'],importedHit:['stand'],importedHook:['hookPunch'],wallCrawl:['importedLowCrawl','braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],run:['stand']};
+    const fallback:Record<string,string[]>={importedSwingA:['importedSwingB','hanging','swingStart'],importedSwingB:['importedSwingA','hanging','swingStart'],importedRoll:['strafeLeft'],importedSwingLand:['importedLand','jumpDown'],importedVault:['jumpUp'],importedJump:['jumpUp'],importedAir:['braceDrop'],importedLand:['jumpDown'],importedSlide:['jumpDown'],importedHit:['stand'],importedHook:['hookPunch'],wallCrawl:['importedLowCrawl','braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],sprint:['run','walk'],run:['stand']};
     return [key,...(fallback[key]??[]),...(attack?['punch1']:[]),'stand',...Object.keys(actions)].find(k=>!!actions[k])??'stand';
   };
   const startSpiderAction=(action:THREE.AnimationAction,key:string,speed:number)=>{
@@ -880,6 +925,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       case 'run':
         return { key: 'run', speed: 1.15 };
       case 'sprint':
+        return {key:'sprint',speed:1};
       case 'wall_run_vertical':
       case 'wall_run_left':
       case 'wall_run_right':
@@ -1483,6 +1529,10 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       if(player.animState==='wall_climb')target.speed=Math.min(1.7,Math.hypot(player.velocity.x,player.velocity.y,player.velocity.z)*.35);
       const available=activeSuitRig?.actions??spiderActions;
       const actual=chooseClip(available,target.key,player.attackState.active);
+      if(player.grounded&&['walk','run','sprint'].includes(player.animState)){
+        const speed=Math.hypot(player.velocity.x,player.velocity.z),nominal=actual==='walk'?2.1:actual==='sprint'?8.5:5.5;
+        target.speed=clamp(speed/nominal,.25,1.85);
+      }
       if(document.documentElement.dataset.heroAnimation!==actual)document.documentElement.dataset.heroAnimation=actual;
       const clipNames=Object.keys(available).join(',');
       if(document.documentElement.dataset.heroAnimationClips!==clipNames)document.documentElement.dataset.heroAnimationClips=clipNames;
@@ -1565,6 +1615,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       if(model){
         if(player.wall.active&&player.animState==='wall_climb'&&crawlAction&&(actual==='wallCrawl'||actual==='importedLowCrawl')&&player.animTime>.12)applyCrawlContacts(model,player,crawlAction.time/Math.max(.01,crawlAction.getClip().duration));
         else resetCrawlContacts(model);
+        applyGroundContacts(model,player,dt);
+        applySwingHandContact(model,player);
       }
       return;
     }
