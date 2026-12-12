@@ -289,7 +289,8 @@ async function streamUploadedTraversal(target: THREE.Group, publish: (name:strin
     const manifest=await fetch(dir+'manifest.json',{signal:AbortSignal.timeout(5000),cache:'no-store'});
     if(!manifest.ok)return;
     const installed=await manifest.json();if(installed?.schema!==1||installed?.installed!==true)return;
-    installedFiles=new Set(Array.isArray(installed.files)?installed.files.map((f:{file?:string;name?:string;path?:string}|string)=>typeof f==='string'?f:f.file??f.name??f.path??''):[]);
+    const entries=installed.files??installed.assets;
+    installedFiles=new Set(Array.isArray(entries)?entries.map((f:{file?:string;name?:string;path?:string}|string)=>typeof f==='string'?f:f.file??f.name??f.path??''):[]);
     // Legacy complete bundle manifest remains supported.
     if(!installedFiles.size)installedFiles=new Set([...UPLOADED_FBX.map(([,file])=>file),'ual2-standard.glb']);
   }catch{return;}
