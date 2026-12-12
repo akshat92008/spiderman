@@ -22,6 +22,7 @@ page.on('response', response => { if (response.url().includes('/models/') && res
 let state;
 let media;
 let latestCityDiagnostics;
+const performanceSamples=[];
 async function waitForHealthyNYCFrame(){
   try{
     await page.waitForFunction(()=>{const d=document.documentElement.dataset;return Number(d.nycRenderedFrames)>=5&&Number(d.nycCameraClearance)>=.7&&Number(d.nycPlayerClearance)>=-.08&&Number(d.nycPlayerClearance)<500;},undefined,{timeout:120000});
@@ -125,13 +126,16 @@ try {
   try{await page.waitForFunction(p=>{const q=JSON.parse(document.documentElement.dataset.nycPosition||'null');return q&&Math.hypot(q.x-p.x,q.z-p.z)>1;},before,{timeout:30000});}finally{await page.keyboard.up('KeyW');}
   await waitForHealthyNYCFrame();
   await page.screenshot({path:'asset-verification/nyc-traversal.png',timeout:60000});
-  console.log('NYC RENDER METRICS',await page.evaluate(()=>({streaming:document.documentElement.dataset.nycStreaming,performance:document.documentElement.dataset.skylinePerformance,detail:document.documentElement.dataset.nycVisualDetail,traffic:document.documentElement.dataset.nycConnectedTraffic,walkers:document.documentElement.dataset.nycWalkingPedestrians})));
+  const metrics=await page.evaluate(()=>({streaming:document.documentElement.dataset.nycStreaming,performance:document.documentElement.dataset.skylinePerformance,detail:document.documentElement.dataset.nycVisualDetail,traffic:document.documentElement.dataset.nycConnectedTraffic,walkers:document.documentElement.dataset.nycWalkingPedestrians}));
+  console.log('NYC RENDER METRICS',metrics);
+  performanceSamples.push({scene:'midtown-traversal',...metrics});
   for(const weather of ['night','rain']){
     await page.evaluate(mode=>{const key='arachnid_skyline_save_v1';const save=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...save,weatherMode:mode}));},weather);
     await page.goto(base+'/?map=manhattan&autostart=1&mode=freeswing',{waitUntil:'domcontentloaded',timeout:60000});
     await waitForHealthyNYCFrame();
     await page.waitForFunction(()=>document.documentElement.dataset.nycStreetAssets==='ready'&&Number(document.documentElement.dataset.nycVehicles)>0, undefined, {timeout:120000});
     await page.screenshot({path:'asset-verification/nyc-'+weather+'.png',timeout:60000});
+    performanceSamples.push(await page.evaluate(scene=>({scene,streaming:document.documentElement.dataset.nycStreaming,performance:document.documentElement.dataset.skylinePerformance,traffic:document.documentElement.dataset.nycConnectedTraffic}),weather));
   }
   await page.evaluate(()=>{const key='arachnid_skyline_save_v1';const save=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...save,weatherMode:'sunset'}));});
   await page.goto(base+'/?autostart=1&mode=campaign',{waitUntil:'domcontentloaded',timeout:60000});
@@ -159,6 +163,17 @@ try {
   await page.screenshot({path:'asset-verification/hulk-attack-telegraph.png',timeout:60000});
   await page.waitForFunction(()=>['hulk','final'].includes(document.documentElement.dataset.musicCue||''),undefined,{timeout:60000});
   console.log('PHASE 6 CONTEXTUAL HULK SCORE',await page.locator('html').getAttribute('data-music-cue'));
+  // Seed a known legitimate checkpoint to verify persistence/rehydration in the real UI.
+  // This is a resume smoke test, not proof that a human beat the preceding encounters.
+  await page.evaluate(()=>{const key='arachnid_skyline_save_v1';const saved=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...saved,campaignCheckpoint:{chapter:6,index:4,encounter:'doom'}}));});
+  await page.goto(base+'/?map=manhattan',{waitUntil:'domcontentloaded',timeout:60000});
+  await page.getByTestId('continue-campaign').waitFor({timeout:90000});
+  if(!(await page.getByTestId('continue-campaign').innerText()).includes('Doctor Doom'))throw new Error('Doom checkpoint missing from Continue Campaign menu');
+  await page.getByTestId('continue-campaign').click({timeout:60000});
+  await page.waitForFunction(()=>document.documentElement.dataset.nycChapter==='6'&&document.documentElement.dataset.nycBoss==='doom',undefined,{timeout:180000});
+  await waitForHealthyNYCFrame();
+  await page.screenshot({path:'asset-verification/doom-checkpoint-resume.png',timeout:60000});
+  console.log('FINAL ENCOUNTER CHECKPOINT RESUME VERIFIED');
   await page.goto(base+'/asset-lab/sewer',{waitUntil:'domcontentloaded',timeout:60000});
   await page.waitForFunction(()=>document.documentElement.dataset.sewerKit==='ready',undefined,{timeout:120000});
   await page.screenshot({path:'asset-verification/sewer-kit.png',timeout:60000});
@@ -169,6 +184,6 @@ try {
   await page.screenshot({path:'asset-verification/failure-state.png',timeout:60000}).catch(()=>{});
   throw error;
 } finally {
-  await writeFile('asset-verification/diagnostics.json', JSON.stringify({ state, media, diagnostics,latestCityDiagnostics }, null, 2));
+  await writeFile('asset-verification/diagnostics.json', JSON.stringify({ state, media, diagnostics,latestCityDiagnostics,performanceSamples,benchmarkEnvironment:'headless Chromium / SwiftShader; not physical GPU performance' }, null, 2));
   await browser.close();
 }
