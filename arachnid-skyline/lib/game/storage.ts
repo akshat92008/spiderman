@@ -10,8 +10,10 @@ export function loadKeyBindings(): KeyBindings {
   try {
     const raw = window.localStorage.getItem(KEYS_STORAGE);
     if (!raw) return { ...DEFAULT_KEY_BINDINGS };
-    const parsed = JSON.parse(raw) as Partial<KeyBindings>;
-    return { ...DEFAULT_KEY_BINDINGS, ...parsed };
+    const parsed = JSON.parse(raw) as Partial<KeyBindings>|null;
+    const bindings={...DEFAULT_KEY_BINDINGS};
+    if(parsed&&typeof parsed==='object')for(const key of Object.keys(bindings) as (keyof KeyBindings)[]){const value=parsed[key];if(typeof value==='string'&&value.length>0&&value.length<64)bindings[key]=value;}
+    return bindings;
   } catch {
     return { ...DEFAULT_KEY_BINDINGS };
   }
@@ -39,6 +41,10 @@ export function normalizeCampaignCheckpoint(value:unknown):CampaignCheckpoint|nu
  return {chapter:v.chapter!,index:v.index!,...(v.chapter===6&&v.index===4&&v.encounter==='doom'?{encounter:'doom' as const}:{})};
 }
 
+const validStages:SaveData['highestMissionStage'][]=['swing_patrol','stop_crimes','volt_approach','volt_fight','harbor_siege','boss_approach','boss_fight','victory'];
+const validSkills:SaveData['unlockedSkills']=['velocity_webs','impact_mastery','expanded_cells','titanium_weave','arc_capacitor','focus_surge'];
+const finiteNonnegative=(value:unknown,fallback:number)=>typeof value==='number'&&Number.isFinite(value)&&value>=0?value:fallback;
+const integer=(value:unknown,fallback:number)=>Math.floor(finiteNonnegative(value,fallback));
 export function loadSaveData(): SaveData {
   const fallback: SaveData = {
     bestScore: 0,
@@ -62,11 +68,22 @@ export function loadSaveData(): SaveData {
     const raw = window.localStorage.getItem(SAVE_STORAGE);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<SaveData>;
+    if(!parsed||typeof parsed!=='object')return fallback;
     return {
       ...fallback,
-      ...parsed,
+      bestScore:integer(parsed.bestScore,0),
+      crimesClearedTotal:integer(parsed.crimesClearedTotal,0),
+      bossDefeatedCount:integer(parsed.bossDefeatedCount,0),
+      topSpeedMph:finiteNonnegative(parsed.topSpeedMph,0),
+      savedAt:integer(parsed.savedAt,0),
+      xp:integer(parsed.xp,0),
+      skillPoints:integer(parsed.skillPoints,2),
+      highestChapter:Math.min(6,Math.max(1,integer(parsed.highestChapter,1))) as SaveData['highestChapter'],
+      highestMissionStage:validStages.includes(parsed.highestMissionStage!)?parsed.highestMissionStage!:fallback.highestMissionStage,
+      activeHero:parsed.activeHero==='hulk'||parsed.activeHero==='hulkbuster'?parsed.activeHero:'spiderman',
+      weatherMode:parsed.weatherMode==='night'||parsed.weatherMode==='rain'?parsed.weatherMode:'sunset',
       activeSuit: (['advanced_scarlet', 'advanced_suit', 'stealth_noir', 'iron_arachnid', 'velocity_mk2'] as const).some(id => id === parsed.activeSuit) ? parsed.activeSuit! : fallback.activeSuit,
-      unlockedSkills: Array.isArray(parsed.unlockedSkills) ? parsed.unlockedSkills : [],
+      unlockedSkills: Array.isArray(parsed.unlockedSkills) ? [...new Set(parsed.unlockedSkills.filter(s=>validSkills.includes(s)))] : [],
       sideRecords:normalizeSideRecords(parsed.sideRecords),
       campaignCheckpoint:normalizeCampaignCheckpoint(parsed.campaignCheckpoint),
     };
@@ -80,10 +97,13 @@ export function saveProgress(update: Partial<SaveData>): SaveData {
   const merged: SaveData = {
     ...existing,
     ...update,
-    bestScore: Math.max(existing.bestScore, update.bestScore ?? 0),
-    topSpeedMph: Math.max(existing.topSpeedMph, update.topSpeedMph ?? 0),
-    xp: Math.max(existing.xp ?? 0, update.xp ?? 0),
-    highestChapter: Math.max(existing.highestChapter ?? 1, update.highestChapter ?? 1) as SaveData['highestChapter'],
+    bestScore:Math.max(existing.bestScore,finiteNonnegative(update.bestScore,0)),
+    highestMissionStage:validStages.indexOf(update.highestMissionStage??existing.highestMissionStage)>validStages.indexOf(existing.highestMissionStage)?update.highestMissionStage!:existing.highestMissionStage,
+    crimesClearedTotal:Math.max(existing.crimesClearedTotal,integer(update.crimesClearedTotal,0)),
+    bossDefeatedCount:Math.max(existing.bossDefeatedCount,integer(update.bossDefeatedCount,0)),
+    topSpeedMph:Math.max(existing.topSpeedMph,finiteNonnegative(update.topSpeedMph,0)),
+    xp:Math.max(existing.xp??0,integer(update.xp,0)),
+    highestChapter:Math.min(6,Math.max(existing.highestChapter??1,integer(update.highestChapter,1))) as SaveData['highestChapter'],
     savedAt: Date.now(),
   };
   if (typeof window !== 'undefined') {

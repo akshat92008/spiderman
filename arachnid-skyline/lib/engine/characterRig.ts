@@ -18,6 +18,116 @@ import {
   type SpiderSuitModelBundle,
 } from './modelLoader';
 
+// A rig-local skeletal crawl cycle for the supplied Mixamo-style humanoids.
+ // Compute rotations from each rig's bind-pose bone directions, rather than copying a
+ // normal running clip onto a vertical surface. Missing rigs retain the authored fallback.
+function createWallCrawlClip(model:THREE.Object3D):THREE.AnimationClip|null {
+  model.updateMatrixWorld(true);
+  const bones=new Map<string,THREE.Bone>();
+  model.traverse(o=>{if((o as THREE.Bone).isBone)bones.set(o.name.split(':').pop()!.replace(/^mixamorig\d*/i,'').replace(/[^a-z0-9]/gi,'').toLowerCase(),o as THREE.Bone);});
+  const times=[0,.25,.5,.75,1];
+  const tracks:THREE.KeyframeTrack[]=[];
+  const orientation=model.getWorldQuaternion(new THREE.Quaternion());
+  for(const side of ['left','right'] as const){
+    const arm=bones.get(side+'arm'),forearm=bones.get(side+'forearm'),hand=bones.get(side+'hand');
+    const thigh=bones.get(side+'upleg'),shin=bones.get(side+'leg'),foot=bones.get(side+'foot');
+    const sideSign=side==='left'?1:-1;
+    const bind=(bone:THREE.Bone|undefined,child:THREE.Bone|undefined,kind:string)=>{
+      if(!bone||!child||!bone.parent)return;
+      const parentQ=bone.parent.getWorldQuaternion(new THREE.Quaternion());
+      const inv=parentQ.clone().invert();
+      const from=child.getWorldPosition(new THREE.Vector3()).sub(bone.getWorldPosition(new THREE.Vector3())).normalize();
+      if(from.lengthSq()<.01)return;
+      const values:number[]=[];
+      for(const t of times){
+        const wave=Math.sin(t*Math.PI*2+(side==='right'?Math.PI:0));
+        const spread=Math.sign(from.clone().applyQuaternion(orientation.clone().invert()).x)||sideSign;
+        const target=kind==='arm'?new THREE.Vector3(spread*.6,.55+wave*.26,-.65):
+          kind==='forearm'?new THREE.Vector3(spread*.1,.85,-.5-wave*.12):
+          kind==='thigh'?new THREE.Vector3(spread*.38,-.65+wave*.22,-.68):
+          new THREE.Vector3(spread*.05,-.85,.35-wave*.2);
+        target.normalize().applyQuaternion(orientation);
+        const delta=new THREE.Quaternion().setFromUnitVectors(from,target);
+        const q=inv.clone().multiply(delta).multiply(parentQ).multiply(bone.quaternion).normalize();
+        values.push(q.x,q.y,q.z,q.w);
+      }
+      tracks.push(new THREE.QuaternionKeyframeTrack(bone.name+'.quaternion',times,values));
+    };
+    bind(arm,forearm,'arm');bind(forearm,hand,'forearm');
+    bind(thigh,shin,'thigh');bind(shin,foot,'shin');
+  }
+  return tracks.length===8?new THREE.AnimationClip('wallCrawl',1,tracks):null;
+}
+// Two-bone surface contact correction after the crawl mixer. The authored cycle
+// supplies the limb rhythm; world-space stance targets prevent planted limbs
+// from sliding as the physics capsule moves along a facade.
+type CrawlChain={upper:THREE.Bone;lower:THREE.Bone;tip:THREE.Bone;offset:number;clearance:number;anchor:THREE.Vector3|null};
+type CrawlContacts={chains:CrawlChain[];building:string;normal:THREE.Vector3};
+const crawlContacts=new WeakMap<THREE.Object3D,CrawlContacts>();
+function contactRig(model:THREE.Object3D):CrawlContacts{
+  const cached=crawlContacts.get(model);if(cached)return cached;
+  const bones=new Map<string,THREE.Bone>();
+  model.traverse(o=>{if((o as THREE.Bone).isBone)bones.set(o.name.split(':').pop()!.replace(/^mixamorig\d*/i,'').replace(/[^a-z0-9]/gi,'').toLowerCase(),o as THREE.Bone);});
+  const chains:CrawlChain[]=[];
+  for(const side of ['left','right'] as const){
+    for(const [u,l,t,off,clearance] of [['arm','forearm','hand',0,.045],['upleg','leg','foot',.5,.105]] as const){
+      const upper=bones.get(side+u),lower=bones.get(side+l),tip=bones.get(side+t);
+      if(upper&&lower&&tip)chains.push({upper,lower,tip,offset:(off+(side==='right'?.5:0))%1,clearance,anchor:null});
+    }
+  }
+  const state={chains,building:'',normal:new THREE.Vector3()};crawlContacts.set(model,state);return state;
+}
+function turnBoneToward(bone:THREE.Bone,child:THREE.Bone,target:THREE.Vector3){
+  if(!bone.parent)return;
+  const p=bone.getWorldPosition(new THREE.Vector3()),from=child.getWorldPosition(new THREE.Vector3()).sub(p),to=target.clone().sub(p);
+  if(from.lengthSq()<1e-8||to.lengthSq()<1e-8)return;
+  const delta=new THREE.Quaternion().setFromUnitVectors(from.normalize(),to.normalize());
+  const world=bone.getWorldQuaternion(new THREE.Quaternion()),parent=bone.parent.getWorldQuaternion(new THREE.Quaternion());
+  bone.quaternion.copy(parent.invert().multiply(delta).multiply(world)).normalize();
+  bone.updateWorldMatrix(true,true);
+}
+function solveContact(chain:CrawlChain,target:THREE.Vector3,normal:THREE.Vector3){
+  const a=chain.upper.getWorldPosition(new THREE.Vector3()),b=chain.lower.getWorldPosition(new THREE.Vector3()),c=chain.tip.getWorldPosition(new THREE.Vector3());
+  const l1=a.distanceTo(b),l2=b.distanceTo(c),dir=target.clone().sub(a);
+  if(l1<.015||l2<.015||dir.lengthSq()<1e-8)return;
+  const distance=clamp(dir.length(),Math.abs(l1-l2)+.002,(l1+l2)*.985);
+  dir.normalize();
+  // Bend away from the wall using the current joint's bend plane, with an
+  // outward normal fallback when the original chain is straight.
+  const bend=b.clone().sub(a);bend.addScaledVector(dir,-bend.dot(dir));
+  if(bend.lengthSq()<1e-5)bend.copy(normal).addScaledVector(dir,-normal.dot(dir));
+  if(bend.lengthSq()<1e-5)return;
+  bend.normalize();
+  const along=(l1*l1-l2*l2+distance*distance)/(2*distance),height=Math.sqrt(Math.max(0,l1*l1-along*along));
+  const mid=a.clone().addScaledVector(dir,along).addScaledVector(bend,height);
+  const end=a.clone().addScaledVector(dir,distance);
+  turnBoneToward(chain.upper,chain.lower,mid);turnBoneToward(chain.lower,chain.tip,end);
+}
+function applyCrawlContacts(model:THREE.Object3D,player:PlayerState,phase:number){
+  const state=contactRig(model);
+  if(state.chains.length!==4)return;
+  const normal=new THREE.Vector3(player.wall.normal.x,0,player.wall.normal.z).normalize();
+  if(normal.lengthSq()<.5)return;
+  if(state.building!==player.wall.buildingId||state.normal.dot(normal)<.96){state.chains.forEach(c=>c.anchor=null);state.building=player.wall.buildingId;state.normal.copy(normal);}
+  const plane=new THREE.Vector3(player.position.x,player.position.y,player.position.z).addScaledVector(normal,-player.radius);
+  const moving=Math.hypot(player.velocity.x,player.velocity.y,player.velocity.z)>.12;
+  model.updateWorldMatrix(true,true);
+  for(const chain of state.chains){
+    const cycle=((phase+chain.offset)%1+1)%1,planted=!moving||cycle<.62;
+    const tip=chain.tip.getWorldPosition(new THREE.Vector3()),base=chain.upper.getWorldPosition(new THREE.Vector3());
+    const reach=base.distanceTo(chain.lower.getWorldPosition(new THREE.Vector3()))+chain.lower.getWorldPosition(new THREE.Vector3()).distanceTo(tip);
+    const projected=tip.clone().addScaledVector(normal,chain.clearance-tip.clone().sub(plane).dot(normal));
+    if(planted){
+      if(!chain.anchor||chain.anchor.distanceTo(base)>reach*.97)chain.anchor=projected;
+      // Keep the lock on the current facade plane even at slight polygon seams.
+      chain.anchor.addScaledVector(normal,chain.clearance-chain.anchor.clone().sub(plane).dot(normal));
+    }else chain.anchor=null;
+    const target=chain.anchor??projected.addScaledVector(normal,.16*Math.sin(Math.PI*(cycle-.62)/.38));
+    solveContact(chain,target,normal);
+  }
+}
+function resetCrawlContacts(model:THREE.Object3D){const state=crawlContacts.get(model);if(state){state.building='';state.chains.forEach(c=>c.anchor=null);}}
+
 export interface HeroRig {
   root: THREE.Group;
   contactShadow: THREE.Mesh;
@@ -557,7 +667,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     if (suitId === activeSuitId) reportAsset('hero', 'loading', 'Suit: ' + suitId);
     loadSpiderManSuitModel(suitId, castShadows)
       .then((bundle) => {
-        if (disposed || !bundle) return;
+        if (disposed) return;
+        if(!bundle){suitLoading[suitId]=false;if(suitId===activeSuitId)reportAsset('hero','error','Suit model unavailable: '+suitId);return;}
         const mixer = new THREE.AnimationMixer(bundle.model);
         const actions: Record<string, THREE.AnimationAction> = {};
         if (spiderAsset) {
@@ -566,6 +677,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
             if (mapped) actions[clipName] = mixer.clipAction(mapped);
           }
         }
+        const crawl=createWallCrawlClip(bundle.model);
+        if(crawl)actions.wallCrawl=mixer.clipAction(crawl);
         let currentClip = '';
         if (actions.stand) {
           actions.stand.play();
@@ -682,6 +795,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
           }
         }
       }
+      const crawl=createWallCrawlClip(bundle.model);
+      if(crawl)spiderActions.wallCrawl=spiderMixer.clipAction(crawl);
       if (spiderActions.stand) {
         spiderActions.stand.play();
         currentClipKey = 'stand';
@@ -742,20 +857,31 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     if (spiderAsset) spiderAsset.model.visible = false;
   };
 
+  const attackClockOwned=new WeakSet<THREE.AnimationAction>();
+  const oneShots=new Set(['jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick']);
+  const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string,attack:boolean)=>{
+    const fallback:Record<string,string[]>={wallCrawl:['braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],run:['stand']};
+    return [key,...(fallback[key]??[]),...(attack?['punch1']:[]),'stand',...Object.keys(actions)].find(k=>!!actions[k])??'stand';
+  };
+  const startSpiderAction=(action:THREE.AnimationAction,key:string,speed:number)=>{
+    attackClockOwned.delete(action);action.reset();action.setLoop(oneShots.has(key)?THREE.LoopOnce:THREE.LoopRepeat,oneShots.has(key)?1:Infinity);
+    action.clampWhenFinished=oneShots.has(key);action.setEffectiveWeight(1).setEffectiveTimeScale(speed).fadeIn(.12).play();
+  };
   const selectClipForState = (state: AnimationState): { key: string; speed: number } => {
     switch (state) {
       case 'idle':
         return { key: 'stand', speed: 1.0 };
       case 'walk':
-        return { key: 'run', speed: 0.72 };
+        return { key: 'walk', speed: 1.0 };
       case 'run':
         return { key: 'run', speed: 1.15 };
       case 'sprint':
       case 'wall_run_vertical':
       case 'wall_run_left':
       case 'wall_run_right':
-      case 'wall_climb':
         return { key: 'run', speed: 1.48 };
+      case 'wall_climb':
+        return { key: 'wallCrawl', speed: 1.0 };
       case 'jump':
       case 'double_jump':
       case 'flip':
@@ -840,10 +966,11 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   const syncActionClock=(action:THREE.AnimationAction,player:PlayerState,speed:number)=>{
     if(player.attackState.active&&player.hitReactTimer<=0){
       action.enabled=true;
+      attackClockOwned.add(action);
       action.paused=true;
       action.time=attackClipProgress(player.attackState)*action.getClip().duration;
     }else{
-      if(action.paused){action.paused=false;action.time=0;}
+      if(attackClockOwned.has(action)){attackClockOwned.delete(action);action.paused=false;action.time=0;}
       action.setEffectiveTimeScale(speed);
     }
   };
@@ -1351,12 +1478,18 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     const activeSuitRig = getActiveSuitRig();
     if (activeHeroId === 'spiderman' && (activeSuitRig || (spiderMixer && spiderAsset)) && !customModelGroup) {
       const target = selectClipForState(player.animState);
+      if(player.animState==='wall_climb')target.speed=Math.min(1.7,Math.hypot(player.velocity.x,player.velocity.y,player.velocity.z)*.35);
+      const available=activeSuitRig?.actions??spiderActions;
+      const actual=chooseClip(available,target.key,player.attackState.active);
+      if(document.documentElement.dataset.heroAnimation!==actual)document.documentElement.dataset.heroAnimation=actual;
+      const clipNames=Object.keys(available).join(',');
+      if(document.documentElement.dataset.heroAnimationClips!==clipNames)document.documentElement.dataset.heroAnimationClips=clipNames;
       if (activeSuitRig) {
-        const chosenKey = activeSuitRig.actions[target.key] ? target.key : player.attackState.active&&activeSuitRig.actions.punch1?'punch1':'stand';
+        const chosenKey = actual;
         if (chosenKey !== activeSuitRig.currentClip && activeSuitRig.actions[chosenKey]) {
           const prev = activeSuitRig.actions[activeSuitRig.currentClip];
           const next = activeSuitRig.actions[chosenKey];
-          next.reset().setEffectiveTimeScale(target.speed).fadeIn(0.12).play();
+          startSpiderAction(next,chosenKey,target.speed);
           if (prev) prev.fadeOut(0.12);
           activeSuitRig.currentClip = chosenKey;
         } else if (activeSuitRig.actions[chosenKey]) {
@@ -1379,11 +1512,11 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
           }
         }
       } else if (spiderMixer && spiderAsset) {
-        const chosenKey = spiderActions[target.key] ? target.key : player.attackState.active&&spiderActions.punch1?'punch1':'stand';
+        const chosenKey = actual;
         if (chosenKey !== currentClipKey && spiderActions[chosenKey]) {
           const prev = spiderActions[currentClipKey];
           const next = spiderActions[chosenKey];
-          next.reset().setEffectiveTimeScale(target.speed).fadeIn(0.12).play();
+          startSpiderAction(next,chosenKey,target.speed);
           if (prev) prev.fadeOut(0.12);
           currentClipKey = chosenKey;
         } else if (spiderActions[chosenKey]) {
@@ -1415,6 +1548,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         rootRoll = clamp(player.roll, -0.45, 0.45);
       } else if (player.animState === 'dive') {
         rootPitch = 1.05;
+      } else if (player.animState === 'wall_climb') {
+        rootPitch = -0.22;rootRoll=0;
       } else if (player.animState === 'wall_run_vertical') {
         rootPitch = -0.35;
       } else if (player.animState === 'wall_run_left') {
@@ -1423,6 +1558,12 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         rootRoll = -0.45;
       }
       bodyPivot.rotation.set(damp(bodyPivot.rotation.x,rootPitch,16,dt),rootYaw,damp(bodyPivot.rotation.z,rootRoll,16,dt));
+      const model=activeSuitRig?.bundle.model??spiderAsset?.model;
+      const crawlAction=activeSuitRig?activeSuitRig.actions.wallCrawl:spiderActions.wallCrawl;
+      if(model){
+        if(player.wall.active&&player.animState==='wall_climb'&&crawlAction&&player.animTime>.12)applyCrawlContacts(model,player,crawlAction.time/Math.max(.01,crawlAction.getClip().duration));
+        else resetCrawlContacts(model);
+      }
       return;
     }
 
