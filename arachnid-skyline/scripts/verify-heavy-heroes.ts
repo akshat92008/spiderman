@@ -11,7 +11,7 @@ import {HeavyMotionDriver} from '../lib/engine/heavyHeroPlayback';
 const original=THREE.TextureLoader.prototype.load;
 const requested:string[]=[];
 THREE.TextureLoader.prototype.load=function(url,onLoad){
- requested.push(url);const t=new THREE.Texture();t.userData.resolvedURL=this.manager.resolveURL((this.path??'')+url);onLoad?.(t);return t;
+ requested.push(url);const t=new THREE.Texture<HTMLImageElement>();t.userData.resolvedURL=this.manager.resolveURL((this.path??'')+url);onLoad?.(t);return t;
 };
 const file='public/models/hulk/brand-new-day/hulk.fbx';
 const bytes=Uint8Array.from(readFileSync(file));
