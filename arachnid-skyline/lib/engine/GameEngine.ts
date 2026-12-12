@@ -212,6 +212,7 @@ export class GameEngine {
 
   // Loop & timing state
   private disposed = false;
+  private contextLost = false;
   private frameId = 0;
   private lastTimestamp = 0;
   private elapsed = 0;
@@ -844,6 +845,7 @@ export class GameEngine {
   }
 
   private renderScene(): void {
+    if (this.disposed || this.contextLost) return;
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -864,9 +866,15 @@ export class GameEngine {
 
   private onContextLost = (e: Event) => {
     e.preventDefault();
+    this.contextLost = true;
+    this.clearInputs();
+    if (this.screen === 'playing') this.pauseGame();
   };
 
   private onContextRestored = () => {
+    if (this.disposed) return;
+    this.contextLost = false;
+    this.lastTimestamp = performance.now();
     this.handleResize();
   };
 
@@ -878,18 +886,22 @@ export class GameEngine {
     if (document.hidden) {
       this.clearInputs();
     }
+    this.lastTimestamp = performance.now();
   };
 
   private onPointerLockChange = () => {
+    const wasLocked = this.pointerLocked;
     this.pointerLocked = document.pointerLockElement === this.renderer.domElement;
+    if (wasLocked && !this.pointerLocked) this.clearInputs();
     this.emitHud();
   };
 
   private onKeyDown = (e: KeyboardEvent) => {
-    if ((e.target as HTMLElement)?.dataset?.rebind === 'true') return;
+    const target = e.target;
+    if (target instanceof HTMLElement && (target.dataset.rebind === 'true' || target.isContentEditable || target.closest('input,textarea,select,[data-rebind="true"]'))) return;
 
     const code = e.code;
-    if (
+    if (this.screen === 'playing' && (
       code === 'Space' ||
       code === 'Tab' ||
       code === 'ArrowUp' ||
@@ -898,9 +910,11 @@ export class GameEngine {
       code === 'ArrowRight' ||
       code === 'AltLeft' ||
       code === 'AltRight'
-    ) {
+    )) {
       e.preventDefault();
     }
+    // Browser auto-repeat must not toggle menus, restart, or repeat edge actions.
+    if (e.repeat) return;
 
     if (code === 'Escape' || code === 'KeyP' || code === this.bindings.pause) {
       if (this.gadgetWheelOpen) {
@@ -1156,6 +1170,11 @@ export class GameEngine {
 
   private tick = () => {
     if (this.disposed) return;
+    if (this.contextLost || document.hidden) {
+      this.lastTimestamp = performance.now();
+      this.frameId = requestAnimationFrame(this.tick);
+      return;
+    }
 
     const now = performance.now();
     const rawDt = Math.max(0.001, (now - this.lastTimestamp) / 1000);
@@ -1785,7 +1804,10 @@ export class GameEngine {
   }
 
   public dispose(): void {
+    if (this.disposed) return;
     this.disposed = true;
+    this.clearInputs();
+    if (document.pointerLockElement === this.renderer.domElement) document.exitPointerLock?.();
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
     this.unbindEvents();
