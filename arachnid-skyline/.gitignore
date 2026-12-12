@@ -5,3 +5,8 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# User-supplied motion donors are local until redistribution rights are confirmed.
+/public/models/spiderman/user-traversal/*.fbx
+/public/models/spiderman/user-traversal/*.glb
+/public/models/spiderman/user-traversal/*LICENSE.txt
