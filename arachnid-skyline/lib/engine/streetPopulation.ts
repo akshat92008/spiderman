@@ -6,7 +6,7 @@ import {footprintOverlaps} from '../game/buildingFootprints';
 import {streetPoint,type StreetSegment} from '../game/streetSegments';
 import {loadVehicleTemplates,loadNpcTemplates} from './modelLoader';
 import {createStreetObstacleIndex,pedestrianRoute,laneIsClear} from '../game/streetPopulationLayout';
-import {trafficRoute,sampleTrafficRoute,trafficRouteClear,trafficTargetSpeed,extendTrafficRoute,type TrafficRoute} from '../game/trafficRoutes';
+import {trafficRoute,sampleTrafficRoute,trafficRouteClear,trafficTargetSpeed,crossingTrafficSpeed,extendTrafficRoute,type TrafficRoute} from '../game/trafficRoutes';
 import {pedestrianYield,mayRecycleTraffic} from '../game/cityImmersion';
 interface Slot {police:boolean;node:THREE.Group; segment:StreetSegment|null; offset:number; phase:number; mixer?:THREE.AnimationMixer; walk?:THREE.AnimationAction; idle?:THREE.AnimationAction; playing?:THREE.AnimationAction; speed:number; drive?:TrafficRoute; driveDistance?:number; driveSpeed?:number; walkTime?:number; yieldFactor?:number; nextExtension?:number}
 export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQuality:boolean){
@@ -155,7 +155,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       }
       return visible;
     }
-    const positions=cars.filter(s=>s.drive).map(s=>({slot:s,x:s.node.position.x,z:s.node.position.z}));
+    const positions=cars.filter(s=>s.drive).map(s=>({slot:s,x:s.node.position.x,z:s.node.position.z,yaw:s.node.rotation.y,speed:s.driveSpeed??0,priority:s.phase}));
     let vehicles=0;
     for(const slot of cars){
       let route=slot.drive;
@@ -174,7 +174,8 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       if(Math.abs(pos.y-ground)<2.5)blockers.push({x:pos.x,z:pos.z});
       const danger=(city.streetThreats??[]).some(e=>Math.hypot(e.x-here.x,e.z-here.z)<19&&Math.abs(e.y-ground)<4);
       if(danger&&slot.police)policeResponding++;
-      const target=Math.min(danger?(slot.police?0:1.4):cruise,trafficTargetSpeed(here.x,here.z,here.yaw,cruise,blockers),Math.sqrt(Math.max(0,(route.length-distance)*4)));
+      const crossing=crossingTrafficSpeed({...here,speed:slot.driveSpeed??0,priority:slot.phase},cruise,positions.filter(p=>p.slot!==slot));
+      const target=Math.min(crossing,danger?(slot.police?0:1.4):cruise,trafficTargetSpeed(here.x,here.z,here.yaw,cruise,blockers),Math.sqrt(Math.max(0,(route.length-distance)*4)));
       const speed=slot.driveSpeed??0;
       slot.driveSpeed=Math.max(0,speed+Math.max(-dt*5,Math.min(dt*2,target-speed)));
       slot.driveDistance=Math.min(route.length,distance+slot.driveSpeed*dt);

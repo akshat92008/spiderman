@@ -23,7 +23,7 @@ import {surfaceProfile,insideCrossStreet,type SurfaceProfile} from '../game/city
 import {createRiverNormal} from './riverSurface';
 import {indexShoreEdges,type ShoreEdge} from '../game/shorelineLayout';
 
-interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; streets:StreetSegment[]; zipPoints:ZipPoint[]; closeDetail:THREE.Group; farDetail:THREE.Group; profile:SurfaceProfile; shoreline:number; detail:{lamps:number;roofDetails:number;leafClusters:number;streetFurniture:number;signals:number;roofUnits:number;waterTowers:number}; infill:number; facadeParts:number; sidewalkMeters:number; empireFallback?:THREE.Group }
+interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; streets:StreetSegment[]; zipPoints:ZipPoint[]; closeDetail:THREE.Group; farDetail:THREE.Group; profile:SurfaceProfile; shoreline:number; detail:{lamps:number;roofDetails:number;leafClusters:number;streetFurniture:number;signals:number;roofUnits:number;waterTowers:number}; infill:number; facadeParts:number; sidewalkMeters:number; publicSpaceTriangles:number; empireFallback?:THREE.Group }
 interface RegionSpan { file:string; offset:number; length:number }
 const BASE='/manhattan/';
 const ROAD_WIDTHS: Record<string,number> = { primary:14,secondary:11,tertiary:9,residential:7,unclassified:7,service:4,pedestrian:5,footway:2.5,path:2,cycleway:2.5 };
@@ -111,6 +111,10 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const curbMat=new THREE.MeshStandardMaterial({color:0xb7b4a8,roughness:.96,side:THREE.DoubleSide});
   const crossingMat=new THREE.MeshStandardMaterial({color:0xd3d2c7,roughness:.93,side:THREE.DoubleSide});
   const sidewalkMat=floorMat.clone();sidewalkMat.color.setHex(0xe0ddd3);
+  const plazaMat=sidewalkMat.clone();plazaMat.color.setHex(0xb6b4aa);
+  const pierMat=floorMat.clone();pierMat.color.setHex(0xa39a89);
+  const sportsMat=roadMat.clone();sportsMat.color.setHex(0x647a6c);
+  const sandMat=floorMat.clone();sandMat.color.setHex(0xd6bc90);sandMat.normalScale.set(.18,.18);
   const contactMat=new THREE.MeshBasicMaterial({color:0x262b2c,transparent:true,opacity:.38,vertexColors:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1});
   // Vertex alpha is supplied separately; black fades at building edges without hardware shadows.
   contactMat.onBeforeCompile=shader=>{shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float shade; varying float vShade;').replace('#include <begin_vertex>','#include <begin_vertex>\nvShade=shade;');shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vShade;').replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.a*=vShade;');};
@@ -280,7 +284,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));
       if(data.uvs.length)g.setAttribute('uv',new THREE.Float32BufferAttribute(data.uvs,2));
       if(data.colors?.length)g.setAttribute('color',new THREE.Float32BufferAttribute(data.colors,3));
-      if(material===floorMat||material===sidewalkMat||material===roadMat||material===parkMat){
+      if(material===floorMat||material===sidewalkMat||material===roadMat||material===parkMat||material===plazaMat||material===pierMat||material===sportsMat||material===sandMat){
         const colors:number[]=[];
         for(let i=0;i<data.positions.length;i+=3){const x=data.positions[i],z=data.positions[i+2];const f=material===parkMat?.83+.085*Math.sin(x*.075+z*.11)+.065*Math.cos(x*.13-z*.075):.91+.045*Math.sin(x*.17+z*.11)+.035*Math.cos(x*.07-z*.19);colors.push(f,f,f);}
         g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
@@ -348,18 +352,20 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     mesh({positions:sidewalkVerts,uvs:sidewalkUV},sidewalkMat,false);mesh({positions:seamVerts,uvs:[]},seamMat,false);
     if(contactPositions.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(contactPositions,3));g.setAttribute('shade',new THREE.Float32BufferAttribute(contactAlpha,1));const colors=new Float32Array(contactAlpha.length*3).fill(1);g.setAttribute('color',new THREE.BufferAttribute(colors,3));g.computeBoundingSphere();geometry.push(g);const shade=new THREE.Mesh(g,contactMat);shade.name='facade-contact-shadows';group.add(shade);}
     const pathUV:number[]=[];for(let i=0;i<pathVerts.length;i+=3)pathUV.push(pathVerts[i]/2.5,pathVerts[i+2]/2.5);mesh({positions:pathVerts,uvs:pathUV},floorMat,false);mesh({positions:stripeVerts,uvs:[]},stripeMat,false);mesh({positions:curbVerts,uvs:[]},curbMat,false);mesh({positions:crossingVerts,uvs:[]},crossingMat,false);
-    const parks:number[]=[];
+    const parks:number[]=[],plazas:number[]=[],piers:number[]=[],sports:number[]=[],sands:number[]=[];
     for(const [kind,verts] of Object.entries(tile.areas??{})){
-      if(!/park|grass|forest|garden|green|recreation/i.test(kind))continue;
+      const target=/^(park|grass|wood|forest|garden|green|recreation)$/.test(kind)?parks:kind==='plaza'?plazas:kind==='pier'?piers:/^(sports|playground)$/.test(kind)?sports:kind==='sand'?sands:null;
+      if(!target)continue;
       const stride=tile.v>=2?3:2;
-      for(let i=0;i+stride-1<verts.length;i+=stride){const x=ox+verts[i]/10,z=oz+verts[i+1]/10;parks.push(x,ground(x,z)+.035,z);}
+      for(let i=0;i+stride-1<verts.length;i+=stride){const x=ox+verts[i]/10,z=oz+verts[i+1]/10;target.push(x,ground(x,z)+(target===parks?.035:.044),z);}
     }
     let parkArea=0;for(let i=0;i+8<parks.length;i+=9)parkArea+=Math.abs((parks[i+3]-parks[i])*(parks[i+8]-parks[i+2])-(parks[i+6]-parks[i])*(parks[i+5]-parks[i+2]))/2;
     const profile=surfaceProfile(buildings,parkArea/(256*256),waterSamples/Math.max(1,waterSamples+landSamples));
     // Distinct ground palettes using existing vertex colours and material batches.
     const tint=profile==='waterfront'?[.88,.93,.95]:profile==='green'?[.91,.95,.87]:profile==='highrise'?[.98,.98,.99]:[.98,.94,.90];
     for(const child of group.children){if(!(child instanceof THREE.Mesh)||child.material!==floorMat)continue;const colors=child.geometry.getAttribute('color');if(!colors)continue;for(let i=0;i<colors.count;i++)colors.setXYZ(i,colors.getX(i)*tint[0],colors.getY(i)*tint[1],colors.getZ(i)*tint[2]);colors.needsUpdate=true;}
-    if(parks.length%9===0){const uv:number[]=[];for(let i=0;i<parks.length;i+=3)uv.push(parks[i]/2.7,parks[i+2]/2.7);mesh({positions:parks,uvs:uv},parkMat,false);}
+    for(const [positions,material,scale] of [[parks,parkMat,2.7],[plazas,plazaMat,1.6],[piers,pierMat,2.2],[sports,sportsMat,2.8],[sands,sandMat,3]] as const){if(positions.length%9!==0)continue;const uv:number[]=[];for(let i=0;i<positions.length;i+=3)uv.push(positions[i]/scale,positions[i+2]/scale);mesh({positions,uvs:uv},material,false);}
+    const publicSpaceTriangles=(plazas.length+piers.length+sports.length+sands.length)/9;
     const stride=tile.v>=2?3:2,treePoints=tile.trees??[],total=Math.floor(treePoints.length/stride),count=Math.min(total,280);
     const treeDetails:{x:number;y:number;z:number;h:number}[]=[];
     for(let n=0;n<count;n++){
@@ -403,7 +409,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     const closeDetail=new THREE.Group(),farDetail=new THREE.Group();closeDetail.name='near street detail';farDetail.name='distant foliage';farDetail.visible=false;group.add(closeDetail,farDetail);
     const detail=detailKit.attach(group,localStreets,buildings,ground,land,treeDetails,castShadows,closeDetail,farDetail);
     const facadeParts=facadeGeometry.attach(closeDetail,buildings.filter(b=>!isEmpireSourceBuilding(b.id)),localStreets,ground,castShadows);
-    removeDistant(key);root.add(group);residents.set(key,{group,geometry,buildings,streets:localStreets,zipPoints:zipPointsForBuildings(buildings),closeDetail,farDetail,profile,shoreline,detail,infill:infill.length,facadeParts,sidewalkMeters,empireFallback});dirty=true;
+    removeDistant(key);root.add(group);residents.set(key,{group,geometry,buildings,streets:localStreets,zipPoints:zipPointsForBuildings(buildings),closeDetail,farDetail,profile,shoreline,detail,infill:infill.length,facadeParts,sidewalkMeters,publicSpaceTriangles,empireFallback});dirty=true;
   }
   function removeTile(key:string,record:ResidentTile){
     root.remove(record.group);record.group.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();});record.geometry.forEach(g=>g.dispose());residents.delete(key);dirty=true;
@@ -476,7 +482,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       const details=[...residents.values()].map(t=>t.detail);
       const profiles={highrise:0,neighbourhood:0,green:0,waterfront:0};for(const r of residents.values())profiles[r.profile]++;
       document.documentElement.dataset.nycDistrictProfiles=JSON.stringify(profiles);
-      document.documentElement.dataset.nycVisualDetail=JSON.stringify({facades:facades.length,storefronts:architecture.storefronts.length,infill:[...residents.values()].reduce((n,t)=>n+t.infill,0),facadeParts:[...residents.values()].reduce((n,t)=>n+t.facadeParts,0),lamps:details.reduce((n,d)=>n+d.lamps,0),leafClusters:details.reduce((n,d)=>n+d.leafClusters,0),roofDetails:details.reduce((n,d)=>n+d.roofDetails,0),streetFurniture:details.reduce((n,d)=>n+d.streetFurniture,0),signals:details.reduce((n,d)=>n+d.signals,0),roofUnits:details.reduce((n,d)=>n+d.roofUnits,0),waterTowers:details.reduce((n,d)=>n+d.waterTowers,0),sidewalkMeters:Math.round([...residents.values()].reduce((n,r)=>n+r.sidewalkMeters,0)),shorelineMeters:Math.round([...residents.values()].reduce((n,r)=>n+r.shoreline,0))});
+      document.documentElement.dataset.nycVisualDetail=JSON.stringify({facades:facades.length,storefronts:architecture.storefronts.length,infill:[...residents.values()].reduce((n,t)=>n+t.infill,0),facadeParts:[...residents.values()].reduce((n,t)=>n+t.facadeParts,0),lamps:details.reduce((n,d)=>n+d.lamps,0),leafClusters:details.reduce((n,d)=>n+d.leafClusters,0),roofDetails:details.reduce((n,d)=>n+d.roofDetails,0),streetFurniture:details.reduce((n,d)=>n+d.streetFurniture,0),signals:details.reduce((n,d)=>n+d.signals,0),roofUnits:details.reduce((n,d)=>n+d.roofUnits,0),waterTowers:details.reduce((n,d)=>n+d.waterTowers,0),publicSpaceTriangles:[...residents.values()].reduce((n,r)=>n+r.publicSpaceTriangles,0),sidewalkMeters:Math.round([...residents.values()].reduce((n,r)=>n+r.sidewalkMeters,0)),shorelineMeters:Math.round([...residents.values()].reduce((n,r)=>n+r.shoreline,0))});
       dirty=false;document.documentElement.dataset.manhattanResident=String(residents.size);
       document.documentElement.dataset.manhattanBuildings=String(buildings.length);
     }
@@ -488,12 +494,12 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     if(traversalReadyAt(pos))streetPopulation.update(_elapsed,pos,activeStreets);
     if(readyAt(pos))reportAsset('city','ready',(full?'NYC Roam full dataset':'NYC Roam bundled Midtown')+' · polygon buildings and matched collision');
   }
-  function setWeatherMode(mode:WeatherMode){baseMat.color.setHex(mode==='night'?0x233646:mode==='rain'?0x3b4650:0x344d58);baseMat.roughness=mode==='rain'?.66:.48;baseMat.normalScale.setScalar(mode==='rain'?.9:.65);roadMat.roughness=mode==='rain'?.38:.91;floorMat.roughness=mode==='rain'?.62:.94;sidewalkMat.roughness=floorMat.roughness;contactMat.opacity=mode==='night'?.24:.38;roadMat.color.setHex(mode==='rain'?0x737d82:0x91979a);floorMat.color.setHex(mode==='rain'?0xa3a8a5:0xbebdb6);roofMat.roughness=mode==='rain'?.46:.8;architecture.setWeather(mode);detailKit.setWeather(mode==='night');}
+  function setWeatherMode(mode:WeatherMode){baseMat.color.setHex(mode==='night'?0x233646:mode==='rain'?0x3b4650:0x344d58);baseMat.roughness=mode==='rain'?.66:.48;baseMat.normalScale.setScalar(mode==='rain'?.9:.65);roadMat.roughness=mode==='rain'?.38:.91;floorMat.roughness=mode==='rain'?.62:.94;sidewalkMat.roughness=floorMat.roughness;plazaMat.roughness=floorMat.roughness;pierMat.roughness=floorMat.roughness;sportsMat.roughness=roadMat.roughness;contactMat.opacity=mode==='night'?.24:.38;roadMat.color.setHex(mode==='rain'?0x737d82:0x91979a);floorMat.color.setHex(mode==='rain'?0xa3a8a5:0xbebdb6);roofMat.roughness=mode==='rain'?.46:.8;architecture.setWeather(mode);detailKit.setWeather(mode==='night');}
   reportAsset('empire','ready','Original Empire State model retained in original campaign');
   return {root,waterMesh,readyAt,traversalReadyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
     disposed=true;controller.abort();streetPopulation.dispose();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);
     for(const key of distant.keys())removeDistant(key);distantGeometry.dispose();distantMaterial.dispose();
     regions.clear();pending.clear();tileFailures.clear();shoreEdges.clear();trunkGeo.dispose();baseGeo.dispose();architecture.dispose();detailKit.dispose();facadeGeometry.dispose();
-    [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,curbMat,crossingMat,seawallMat,sidewalkMat,seamMat,contactMat].forEach(m=>m.dispose());ownedTextures.forEach(t=>t.dispose());
+    [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,curbMat,crossingMat,seawallMat,sidewalkMat,seamMat,contactMat,plazaMat,pierMat,sportsMat,sandMat].forEach(m=>m.dispose());ownedTextures.forEach(t=>t.dispose());
   }};
 }

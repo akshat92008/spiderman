@@ -84,3 +84,20 @@ export function extendTrafficRoute(route:TrafficRoute,streets:readonly StreetSeg
   for(let i=1;i<points.length;i++)distances.push(distances[i-1]+dist(points[i-1],points[i]));
   return {points,distances,length:distances[distances.length-1],segments:extension.segments,tail:extension.tail};
 }
+
+export type MovingTrafficPoint={x:number;z:number;yaw:number;speed:number;priority:number};
+export function crossingTrafficSpeed(self:MovingTrafficPoint,desired:number,others:readonly MovingTrafficPoint[]){
+  let target=desired;const dx=Math.sin(self.yaw),dz=Math.cos(self.yaw);
+  for(const other of others){
+    const ox=Math.sin(other.yaw),oz=Math.cos(other.yaw),det=dx*oz-dz*ox;if(Math.abs(det)<.55)continue;
+    const rx=other.x-self.x,rz=other.z-self.z;
+    if(Math.hypot(rx,rz)>27)continue;
+    const t=(rx*oz-rz*ox)/det,u=(rx*dz-rz*dx)/det;
+    if(t<1.1||t>14||u<-.8||u>14)continue;
+    const ownETA=t/Math.max(1.5,self.speed,desired*.55),otherETA=Math.max(0,u)/Math.max(1.5,other.speed);
+    if(Math.abs(ownETA-otherETA)>2.0&&u>3.5)continue;
+    // Deterministic right-of-way breaks ties, while already committed vehicles clear the junction.
+    if(u<3.5||otherETA<ownETA-.65||(Math.abs(ownETA-otherETA)<=.65&&other.priority<self.priority))target=Math.min(target,Math.sqrt(Math.max(0,(t-4.2)*2.8)));
+  }
+  return target;
+}

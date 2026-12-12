@@ -88,7 +88,7 @@ export function createArchitecturalMaterials(highQuality=true){
       }
     }
     const maps=[texture(c,true),texture(bump,false),texture(rough,false),texture(em,true)];textures.push(...maps);
-    const m=new THREE.MeshStandardMaterial({map:maps[0],bumpMap:maps[1],bumpScale:isGlass?.025:.18,roughnessMap:maps[2],roughness:1,metalness:isGlass?.34:.03,envMapIntensity:isGlass?.95:.28,vertexColors:true,emissiveMap:maps[3],emissive:0xffddb1,emissiveIntensity:0,side:THREE.DoubleSide});
+    const m=new THREE.MeshStandardMaterial({map:maps[0],bumpMap:maps[1],bumpScale:isGlass?.025:.18,roughnessMap:maps[2],roughness:1,metalness:isGlass?.22:.02,envMapIntensity:isGlass?1.1:.4,vertexColors:true,emissiveMap:maps[3],emissive:0xffddb1,emissiveIntensity:0,side:THREE.DoubleSide});
     materials.push(m);
     if(!isGlass){
       const scanName=p.style==='brick'?(index===4?'brick-red':'brick-brown'):'limestone',img=new Image();

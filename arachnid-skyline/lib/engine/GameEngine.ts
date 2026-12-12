@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {createOutdoorReflections} from './outdoorReflections';
 import type {
   CombatEvent,
   CampaignCheckpoint,
@@ -173,6 +173,7 @@ export class GameEngine {
   private perfFrameTimes:number[]=[];
   private perfSampleId=0;
   private scene: THREE.Scene;
+  private outdoorReflections:ReturnType<typeof createOutdoorReflections>;
   private camera: THREE.PerspectiveCamera;
   private hemiLight: THREE.HemisphereLight;
   private sunLight: THREE.DirectionalLight;
@@ -298,11 +299,8 @@ export class GameEngine {
     this.scene.background = new THREE.Color(0xc9a384);
     this.scene.fog = new THREE.FogExp2(0xcba789, 0.0021);
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const reflectionRoom=new RoomEnvironment();
-    const reflectionTarget=pmrem.fromScene(reflectionRoom,.04);
-    this.scene.environment=reflectionTarget.texture;
-    reflectionRoom.dispose();pmrem.dispose();
+    this.outdoorReflections=createOutdoorReflections(this.renderer);
+    this.scene.environment=this.outdoorReflections.get(this.weatherMode);
 
     this.camera = new THREE.PerspectiveCamera(64, w / h, 0.2, this.highQuality?1150:850);
 
@@ -465,7 +463,8 @@ export class GameEngine {
     this.rimLight.color.setHex(p.rimColor);
     this.rimLight.intensity = p.rimIntensity;
     this.renderer.toneMappingExposure = p.exposure;
-    this.scene.environmentIntensity=mode==='night'?.22:mode==='rain'?.45:.72;
+    this.scene.environment=this.outdoorReflections.get(mode);
+    this.scene.environmentIntensity=mode==='night'?.45:mode==='rain'?.78:1.0;
     skyMat.uniforms.sunStrength.value=mode==='sunset'?1:mode==='rain'?.08:0;
     skyMat.uniforms.cloudCover.value=mode==='rain'?.76:mode==='night'?.24:.36;
     skyMat.uniforms.cloudTint.value.setHex(mode==='rain'?0x647586:mode==='night'?0x142039:0xe9d7c3);
@@ -1958,7 +1957,7 @@ export class GameEngine {
     this.textures.dispose();
     this.skyDome.geometry.dispose();
     (this.skyDome.material as THREE.Material).dispose();
-    this.scene.environment?.dispose();
+    this.outdoorReflections.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);
