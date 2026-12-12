@@ -42,3 +42,23 @@ async function prepare(){
   console.log('[heavy heroes] Verified Brand New Day native FBX + 9 textures');
 }
 await prepare();
+
+// Optional user-provided GLB: the newer armor can be dropped into this exact
+// source path without editing characterRig or replacing the original FBX.
+// No candidate is manufactured from the currently unrigged model.
+async function prepareAnimatedArmor(){
+  const source=path.join(root,'models/characters/hulkbuster-animated/source/Hulkbuster.glb');
+  const target=path.join(app,'public/models/hulkbuster/animated');
+  let bytes;
+  try{bytes=await readFile(source);}catch(e){if(e.code==='ENOENT')return;throw e;}
+  if(bytes.length<20||bytes.subarray(0,4).toString()!=='glTF'||bytes.readUInt32LE(4)!==2||bytes.readUInt32LE(8)!==bytes.length)throw Error('Invalid animated Hulkbuster GLB');
+  const len=bytes.readUInt32LE(12);if(len>32*1024*1024||len+20>bytes.length||bytes.readUInt32LE(16)!==0x4e4f534a)throw Error('Invalid GLB JSON chunk');
+  const doc=JSON.parse(bytes.subarray(20,20+len).toString());
+  if(!(doc.meshes?.length>0)||!(doc.animations?.length>0)||!doc.animations.some(a=>a.channels?.some(c=>c.target?.path==='rotation')))throw Error('Hulkbuster source contains no usable animated geometry');
+  if([...(doc.buffers??[]),...(doc.images??[])].some(x=>x.uri&&!x.uri.startsWith('data:')))throw Error('Animated Hulkbuster must be a self-contained GLB');
+  await mkdir(target,{recursive:true});await writeFile(path.join(target,'hulkbuster.glb.tmp'),bytes);await rename(path.join(target,'hulkbuster.glb.tmp'),path.join(target,'hulkbuster.glb'));
+  await writeFile(path.join(target,'manifest.json.tmp'),JSON.stringify({schema:1,installed:true,sha256:digest(bytes),bytes:bytes.length,clips:doc.animations.map(a=>a.name??'unnamed')},null,2)+'\n');
+  await rename(path.join(target,'manifest.json.tmp'),path.join(target,'manifest.json'));
+  console.log('[heavy heroes] Verified optional animated Hulkbuster GLB');
+}
+await prepareAnimatedArmor();
