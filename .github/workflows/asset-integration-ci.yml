@@ -40,8 +40,11 @@ jobs:
           mkdir -p .next/standalone/.next
           cp -a .next/static .next/standalone/.next/static
           HOSTNAME=127.0.0.1 PORT=3100 node .next/standalone/server.js > /tmp/skyline-server.log 2>&1 &
-          node scripts/capture-city-visuals.mjs
-          node scripts/verify-assets-browser.mjs
+          result=0
+          node scripts/capture-interiors.mjs || result=1
+          node scripts/capture-city-visuals.mjs || result=1
+          node scripts/verify-assets-browser.mjs || result=1
+          exit $result
       - name: Upload actual gameplay screenshot and diagnostics
         if: always()
         uses: actions/upload-artifact@v4
