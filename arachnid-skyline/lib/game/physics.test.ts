@@ -303,3 +303,25 @@ test('junction signals require intersecting streets and stay outside traffic lan
   assert.equal(junctionSignals(roads,()=>false,4).length,0);
   assert.equal(junctionSignals(roads,()=>true,2).length,2);
 });
+
+import {distanceToCityTile,retainedCityTiles,cityDetailVisible} from './cityStreamingBudget';
+test('city tile distance uses real bounds and handles negative coordinates',()=>{
+  assert.equal(distanceToCityTile('-1_0',-10,40),0);
+  assert.equal(distanceToCityTile('0_0',-10,40),10);
+  assert.ok(Math.abs(distanceToCityTile('0_0',-3,-4)-5)<1e-8);
+});
+test('city streaming retention is bounded and always keeps requested tiles',()=>{
+  const wanted=['0_0','1_0'],resident=['0_0','1_0','-1_0','0_1','-2_0','99_99'];
+  const keep=retainedCityTiles(wanted,resident,1,1,2);
+  assert.equal(keep.size,4);
+  assert.ok(wanted.every(k=>keep.has(k)));
+  assert.ok(keep.has('-1_0'));
+  assert.ok(!keep.has('99_99'));
+  assert.deepEqual([...retainedCityTiles(wanted,resident,1,1,0)],wanted);
+});
+test('near city details use hysteresis to avoid flicker on a distance boundary',()=>{
+  assert.equal(cityDetailVisible(240,false,false),false);
+  assert.equal(cityDetailVisible(240,true,false),true);
+  assert.equal(cityDetailVisible(270,true,false),false);
+  assert.equal(cityDetailVisible(300,false,true),true);
+});

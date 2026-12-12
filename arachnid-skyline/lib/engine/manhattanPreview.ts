@@ -4,7 +4,7 @@ import { buildingsForTile, zipPointsForBuildings, indexedTilesAround, MANHATTAN_
 import { edgeNormal } from '../game/buildingFootprints';
 import { createTerrainSampler,createLandSampler,type TerrainGrid,type LandOutline } from '../game/manhattanTerrain';
 import { decodeTileBinary } from '../game/vendor/nycroam/tileBinary';
-import type { BuildingAABB, Vec3, WeatherMode } from '../game/types';
+import type { BuildingAABB, Vec3, WeatherMode, ZipPoint } from '../game/types';
 import type { CitySceneHandle } from './cityBuilder';
 import type { ProceduralTextureSet } from './textures';
 import { reportAsset } from './assetStatus';
@@ -15,8 +15,9 @@ import { createStreetPopulation } from './streetPopulation';
 import { createArchitecturalMaterials,facadeVariant,FACADE_SPANS } from './architecturalMaterials';
 import { createCityDetailKit } from './cityDetailKit';
 import { isStreetFront } from '../game/streetVisualLayout';
+import {distanceToCityTile,retainedCityTiles,cityDetailVisible} from '../game/cityStreamingBudget';
 
-interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; streets:StreetSegment[]; detail:{lamps:number;roofDetails:number;leafClusters:number;streetFurniture:number;signals:number;roofUnits:number}; empireFallback?:THREE.Group }
+interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; streets:StreetSegment[]; zipPoints:ZipPoint[]; closeDetail:THREE.Group; detail:{lamps:number;roofDetails:number;leafClusters:number;streetFurniture:number;signals:number;roofUnits:number}; empireFallback?:THREE.Group }
 interface RegionSpan { file:string; offset:number; length:number }
 const BASE='/manhattan/';
 const ROAD_WIDTHS: Record<string,number> = { primary:14,secondary:11,tertiary:9,residential:7,unclassified:7,service:4,pedestrian:5,footway:2.5,path:2,cycleway:2.5 };
@@ -94,6 +95,8 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const regions=new Map<string,ArrayBuffer>(),pending=new Map<string,Promise<void>>(),failures=new Map<string,number>();
   const controller=new AbortController();
   let disposed=false,ready=false,dirty=false,full=false;
+  const tileFailures=new Map<string,number>();
+  let lastStreamStats=-Infinity,streamBuildMs=0,streamBuildCount=0;
   const streetPopulation=createStreetPopulation(root,city,castShadows);
   let activeStreets:StreetSegment[]=[];
   const landmarks=createLandmarkStream(city,root,castShadows,()=>{dirty=true;});
@@ -243,8 +246,9 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       trunks.instanceMatrix.needsUpdate=true;trunks.computeBoundingSphere();group.add(trunks);
       trunks.receiveShadow=true;
     }
-    const detail=detailKit.attach(group,localStreets,buildings,ground,land,treeDetails,castShadows);
-    root.add(group);residents.set(key,{group,geometry,buildings,streets:localStreets,detail,empireFallback});dirty=true;
+    const closeDetail=new THREE.Group();closeDetail.name='near street detail';group.add(closeDetail);
+    const detail=detailKit.attach(group,localStreets,buildings,ground,land,treeDetails,castShadows,closeDetail);
+    root.add(group);residents.set(key,{group,geometry,buildings,streets:localStreets,zipPoints:zipPointsForBuildings(buildings),closeDetail,detail,empireFallback});dirty=true;
   }
   function removeTile(key:string,record:ResidentTile){
     root.remove(record.group);record.group.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();});record.geometry.forEach(g=>g.dispose());residents.delete(key);dirty=true;
@@ -256,34 +260,48 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   function updateDynamicCity(_dt:number,_elapsed:number,pos?:Vec3){
     if(disposed||!ready||!pos)return;
     landmarks.update(pos.x,pos.z);updateDressing(pos);
-    const wanted=indexedTilesAround(pos.x,pos.z,2,known),keep=new Set(wanted);
+    const wanted=indexedTilesAround(pos.x,pos.z,2,known),keep=retainedCityTiles(wanted,residents.keys(),pos.x,pos.z,castShadows?8:4);
     const neededFiles=new Set(wanted.map(k=>spans.get(k)!.file));
     for(const [key,record] of residents)if(!keep.has(key))removeTile(key,record);
     for(const key of wanted)requestRegion(spans.get(key)!.file);
     let budget=2;
+    const started=performance.now();
     for(const key of wanted){
-      if(!budget)break;
-      if(residents.has(key))continue;
+      if(!budget||(budget<2&&performance.now()-started>4))break;
+      if(residents.has(key)||Date.now()<(tileFailures.get(key)??0))continue;
       const span=spans.get(key)!,bytes=regions.get(span.file);if(!bytes)continue;
+      budget--;
+      const tileStarted=performance.now();
       try{
         if(span.offset+span.length>bytes.byteLength)throw new Error('Invalid tile slice');
         const tile=decodeTileBinary(bytes.slice(span.offset,span.offset+span.length));
         if(key!==`${tile.x}_${tile.z}`)throw new Error('Incorrect tile coordinates');
-        addTile(key,tile);budget--;
-      }catch(e){reportAsset('city','error',String(e));}
+        addTile(key,tile);tileFailures.delete(key);
+      }catch(e){tileFailures.set(key,Date.now()+5000);reportAsset('city','error',String(e));}
+      finally{streamBuildMs+=performance.now()-tileStarted;streamBuildCount++;}
     }
     // Bounded region cache; retain the current neighbourhood, evict older buffers.
     for(const file of regions.keys())if(regions.size>12&&!neededFiles.has(file))regions.delete(file);
+    for(const [key,record] of residents){
+      const distance=distanceToCityTile(key,pos.x,pos.z);
+      record.closeDetail.visible=cityDetailVisible(distance,record.closeDetail.visible,castShadows);
+    }
+    for(const key of tileFailures.keys())if(!keep.has(key))tileFailures.delete(key);
     if(dirty){
       for(const t of residents.values())if(t.empireFallback)t.empireFallback.visible=!landmarks.empireReplaced();
-      const buildings=[...residents.values()].flatMap(t=>t.buildings).concat(landmarks.colliders(pos.x,pos.z));
+      const landmarkBuildings=landmarks.colliders(pos.x,pos.z);
+      const buildings=[...residents.values()].flatMap(t=>t.buildings).concat(landmarkBuildings);
       city.buildings.splice(0,city.buildings.length,...buildings);
-      const zips=zipPointsForBuildings(buildings);city.zipPoints.splice(0,city.zipPoints.length,...zips);
+      const zips=[...residents.values()].flatMap(t=>t.zipPoints).concat(zipPointsForBuildings(landmarkBuildings));city.zipPoints.splice(0,city.zipPoints.length,...zips);
       activeStreets=[...residents.values()].flatMap(t=>t.streets);
       const details=[...residents.values()].map(t=>t.detail);
       document.documentElement.dataset.nycVisualDetail=JSON.stringify({facades:facades.length,storefronts:architecture.storefronts.length,lamps:details.reduce((n,d)=>n+d.lamps,0),leafClusters:details.reduce((n,d)=>n+d.leafClusters,0),roofDetails:details.reduce((n,d)=>n+d.roofDetails,0),streetFurniture:details.reduce((n,d)=>n+d.streetFurniture,0),signals:details.reduce((n,d)=>n+d.signals,0),roofUnits:details.reduce((n,d)=>n+d.roofUnits,0)});
       dirty=false;document.documentElement.dataset.manhattanResident=String(residents.size);
       document.documentElement.dataset.manhattanBuildings=String(buildings.length);
+    }
+    if(_elapsed-lastStreamStats>=1){
+      document.documentElement.dataset.nycStreaming=JSON.stringify({resident:residents.size,required:wanted.length,nearDetail:[...residents.values()].filter(t=>t.closeDetail.visible).length,buildCount:streamBuildCount,buildMs:Number(streamBuildMs.toFixed(2)),regionBuffers:regions.size,pending:pending.size});
+      lastStreamStats=_elapsed;streamBuildMs=0;streamBuildCount=0;
     }
     if(readyAt(pos))streetPopulation.update(_elapsed,pos,activeStreets);
     if(readyAt(pos))reportAsset('city','ready',(full?'NYC Roam full dataset':'NYC Roam bundled Midtown')+' · polygon buildings and matched collision');
@@ -292,7 +310,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   reportAsset('empire','ready','Original Empire State model retained in original campaign');
   return {root,waterMesh,readyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
     disposed=true;controller.abort();streetPopulation.dispose();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);
-    regions.clear();pending.clear();trunkGeo.dispose();baseGeo.dispose();architecture.dispose();detailKit.dispose();
+    regions.clear();pending.clear();tileFailures.clear();trunkGeo.dispose();baseGeo.dispose();architecture.dispose();detailKit.dispose();
     [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,curbMat,crossingMat].forEach(m=>m.dispose());ownedTextures.forEach(t=>t.dispose());
   }};
 }

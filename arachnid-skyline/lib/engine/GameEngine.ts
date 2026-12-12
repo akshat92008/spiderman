@@ -1133,6 +1133,7 @@ export class GameEngine {
     this.perfFrames++;
     if (this.perfSeconds < 2) return;
     const fps = this.perfFrames / this.perfSeconds;
+    document.documentElement.dataset.skylinePerformance=JSON.stringify({fps:Number(fps.toFixed(1)),frameMs:Number((1000/fps).toFixed(2)),renderScale:this.renderScale,drawCalls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries,textures:this.renderer.info.memory.textures});
     this.perfSeconds = 0;
     this.perfFrames = 0;
     let next = this.renderScale;
