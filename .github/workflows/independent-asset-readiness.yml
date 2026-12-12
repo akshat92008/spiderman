@@ -1,0 +1,26 @@
+name: Independent asset readiness audit
+on:
+  push:
+    branches: [qa/asset-animation-audit-dec13]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          sparse-checkout: arachnid-skyline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test arachnid-skyline/scripts/audit-asset-readiness.test.mjs
+      - run: node arachnid-skyline/scripts/audit-asset-readiness.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: asset-readiness
+          path: arachnid-skyline/asset-verification/asset-readiness.json
