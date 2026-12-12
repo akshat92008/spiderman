@@ -2,6 +2,7 @@ import {readFile,writeFile,stat} from 'node:fs/promises';
 import {STORY_COMMS} from '../lib/game/gadgetsAndStory';
 import {CAMPAIGN_OPERATIONS,operationCompletion} from '../lib/game/campaignOperations';
 import {bossPhaseLine,chapterBridgeLine,EPILOGUE_LINES,radioLineDuration} from '../lib/game/storyRadio';
+import {SIDE_STORY_MISSIONS,sideStoryLines} from '../lib/game/sideActivities';
 import {BOSS_INTRO_SPECS} from '../lib/engine/cinematicCutscene';
 import type {CommsMessage,BossKind} from '../lib/game/types';
 const lines=new Map<string,CommsMessage>();
@@ -11,6 +12,7 @@ function add(line:CommsMessage){
  lines.set(line.id,line);
 }
 Object.values(STORY_COMMS).flat().forEach(add);EPILOGUE_LINES.forEach(add);
+for(const a of SIDE_STORY_MISSIONS){sideStoryLines(a,'brief').forEach(add);sideStoryLines(a,'complete').forEach(add);}
 for(const chapter of [1,2,3,4,5,6] as const){
  add(chapterBridgeLine(chapter));
  for(const [i,op] of CAMPAIGN_OPERATIONS[chapter].entries()){

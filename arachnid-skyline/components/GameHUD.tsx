@@ -89,6 +89,10 @@ function CommsPortrait({ portrait }: { portrait: CommsMessage['portrait'] }) {
   if (portrait === 'venom') {
     return <Image src="/images/portraits/venom.jpg" alt="Venom" width={44} height={44} className="w-11 h-11 shrink-0 object-cover border border-purple-400/80" />;
   }
+  if(portrait==='tony'||portrait==='shocker'||portrait==='lizard'){
+    const name={tony:'Tony Stark',shocker:'Shocker',lizard:'The Lizard'}[portrait];
+    return <Image src={'/images/portraits/'+portrait+'.jpg'} alt={name} width={44} height={44} className="w-11 h-11 shrink-0 object-cover border border-sky-500/80"/>;
+  }
   if (portrait === 'captain') {
     return (
       <svg viewBox="0 0 48 48" className="w-11 h-11 shrink-0 bg-[#0c162c] border border-blue-400/70">
@@ -465,13 +469,14 @@ export default function GameHUD({
               {hud.mission.operation.remaining!==undefined&&<div className="mt-1 font-mono text-amber-200">{Math.ceil(hud.mission.operation.remaining)}s · Signal lifetime</div>}
             </div>}
             {hud.sideActivity&&<div data-testid="side-activity" className="mt-3 border-t border-slate-600 pt-2 text-left">
-              <div className="flex justify-between gap-3 text-[10px] uppercase tracking-wider text-sky-300"><span>City activities · {hud.sideActivity.selected}/{hud.sideActivity.total}</span><span>{hud.sideActivity.completed}/{hud.sideActivity.total} mastered</span></div>
-              <div className="text-sm font-bold text-white">{hud.sideActivity.title}</div>
+              <div className="flex justify-between gap-3 text-[10px] uppercase tracking-wider text-sky-300"><span>{hud.sideActivity.story?'Side story':'City activities'} · {hud.sideActivity.selected}/{hud.sideActivity.total}</span><span>{hud.sideActivity.story?hud.sideActivity.story.complete+'/3 complete':hud.sideActivity.completed+'/12 mastered'}</span></div>
+              {hud.sideActivity.story&&<div className="flex items-center gap-2 my-1"><CommsPortrait portrait={hud.sideActivity.story.contact}/><div><div className="text-xs text-sky-300">{hud.sideActivity.story.arc} · Part {hud.sideActivity.story.part}/3</div><div className="text-sm font-bold text-white">{hud.sideActivity.title}</div></div></div>}
+              {!hud.sideActivity.story&&<div className="text-sm font-bold text-white">{hud.sideActivity.title}</div>}
               <div className="text-xs text-slate-200">{hud.sideActivity.objective}</div>
               {hud.sideActivity.stage==='active'&&hud.sideActivity.limit>0&&<div className="mt-1 text-xs font-mono-tabular text-amber-200">{Math.max(0,Math.ceil(hud.sideActivity.limit-hud.sideActivity.elapsed))}s remaining</div>}
               <div className="mt-1 h-1 bg-slate-700"><div className="h-full bg-sky-400" style={{width:`${hud.sideActivity.progress*100}%`}}/></div>
               <div className="mt-1 text-[10px] text-slate-400">{hud.sideActivity.best?'Best '+hud.sideActivity.best.medal.toUpperCase()+' · '+hud.sideActivity.best.bestSeconds.toFixed(1)+'s':''}</div>
-              <div className="mt-2 flex gap-2 pointer-events-auto"><button type="button" data-testid="side-next" onClick={()=>onSideActivity?.('next')} className="border border-slate-600 px-2 py-1 text-[11px] text-white hover:bg-slate-700">Next (])</button><button type="button" data-testid="side-accept" onClick={()=>onSideActivity?.('accept')} className="border border-sky-700 bg-sky-950 px-2 py-1 text-[11px] text-white hover:bg-sky-800">{hud.sideActivity.stage==='travel'||hud.sideActivity.stage==='active'?'Cancel':hud.sideActivity.stage==='completed'||hud.sideActivity.stage==='failed'?'Replay':'Accept'} [K]</button></div>
+              <div className="mt-2 flex gap-2 pointer-events-auto"><button type="button" data-testid="side-next" onClick={()=>onSideActivity?.('next')} className="border border-slate-600 px-2 py-1 text-[11px] text-white hover:bg-slate-700">Next (])</button><button type="button" data-testid="side-accept" disabled={hud.sideActivity.story?.locked} onClick={()=>onSideActivity?.('accept')} className="border border-sky-700 bg-sky-950 px-2 py-1 text-[11px] text-white hover:bg-sky-800">{hud.sideActivity.stage==='travel'||hud.sideActivity.stage==='active'?'Cancel':hud.sideActivity.stage==='completed'||hud.sideActivity.stage==='failed'?'Replay':hud.sideActivity.story?.locked?'Locked':'Accept'} [K]</button></div>
             </div>}
             {hud.activeCrime && !hud.mission.operation &&
               (hud.mission.stage === 'stop_crimes' || hud.mission.stage === 'harbor_siege' || hud.mode==='freeswing') && (
