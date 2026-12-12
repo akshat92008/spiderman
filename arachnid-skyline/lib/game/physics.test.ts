@@ -395,3 +395,17 @@ test('finished traffic is recycled only away from the nearby player',()=>{
   assert.equal(mayRecycleTraffic(.1,.1,10),false);
   assert.equal(mayRecycleTraffic(2,.1,110),false);
 });
+
+import {surfaceProfile,insideCrossStreet} from './citySurfaceLayout';
+test('surface profiles distinguish terrain and building density',()=>{
+  assert.equal(surfaceProfile([],0,.4),'waterfront');
+  assert.equal(surfaceProfile([], .4,0),'green');
+  assert.equal(surfaceProfile(Array.from({length:10},()=>({minY:0,maxY:100})),0,0),'highrise');
+  assert.equal(surfaceProfile([{minY:10,maxY:30}],0,0),'neighbourhood');
+});
+test('road markings avoid crossing roads but not parallel road segments',()=>{
+  const cross:StreetSegment={id:'cross-surface',ax:30,az:-30,bx:30,bz:30,dx:0,dz:1,width:8,length:60};
+  assert.equal(insideCrossStreet(30,2,1,0,[cross]),true);
+  assert.equal(insideCrossStreet(10,2,1,0,[cross]),false);
+  assert.equal(insideCrossStreet(30,2,0,1,[cross]),false);
+});
