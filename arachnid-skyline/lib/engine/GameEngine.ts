@@ -49,7 +49,7 @@ import {
 } from '../game/gadgetsAndStory';
 import { clamp, damp, horizDistVec3, normalizeVec3, subVec3 } from '../game/math';
 import { loadKeyBindings, loadSaveData, saveProgress } from '../game/storage';
-import { createCampaignProgress } from '../game/campaignOperations';
+import { createCampaignProgress,campaignInteriorFor,finish as finishCampaignOperation } from '../game/campaignOperations';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures';
 import { buildCityScene, type CitySceneHandle } from './cityBuilder';
 import { buildManhattanPreviewScene } from './manhattanPreview';
@@ -181,6 +181,7 @@ export class GameEngine {
   private interiorEncounter=false;
   private interiorScan=0;
   private interiorCleared=false;
+  private campaignExterior:{city:CityLayout;scene:CitySceneHandle;world:WorldCombatState;returnAt:Vec3;hero:PlayableHeroId;hp:number}|null=null;
   private outdoorReflections:ReturnType<typeof createOutdoorReflections>;
   private camera: THREE.PerspectiveCamera;
   private hemiLight: THREE.HemisphereLight;
@@ -548,6 +549,7 @@ export class GameEngine {
   }
 
   public setPlayableHero(heroId: PlayableHeroId, announce = true): void {
+    if(this.interior&&heroId!=='spiderman')return;
     if (this.combatWorld.boss.active && this.combatWorld.boss.kind === 'hulk' && heroId !== 'hulkbuster') return;
     if (this.player.activeHero === heroId) return;
     const prevRatio = this.player.maxHp > 0 ? this.player.hp / this.player.maxHp : 1;
@@ -661,6 +663,7 @@ export class GameEngine {
   }
 
   public jumpToChapter(chapterId: StoryChapterId, skipIntro = false,encounter?:'doom'): void {
+    if(this.campaignExterior)this.leaveCampaignInterior(false);
     if(this.interior)return;
     if(this.city.mapKind==='manhattan-preview'&&!this.mapWorldInitialized){this.queuedChapter={id:chapterId,skipIntro};return;}
     if (this.screen !== 'playing' && this.screen !== 'paused') return;
@@ -758,6 +761,7 @@ export class GameEngine {
   }
 
   public startGame(mode: GameMode,resume=false): void {
+    if(this.campaignExterior)this.leaveCampaignInterior(false);
     if(this.interior){mode='freeswing';resume=false;}
     this.resumeCheckpoint=resume&&mode==='campaign'&&this.city.mapKind==='manhattan-preview'?loadSaveData().campaignCheckpoint??null:null;
     this.lastCheckpointKey='';
@@ -842,6 +846,7 @@ export class GameEngine {
   }
 
   public returnToTitle(): void {
+    if(this.campaignExterior)this.leaveCampaignInterior(false);
     this.screen = 'title';
     this.epilogueElapsed=-1;
     this.cinematic.reset();this.audio.stopSpeech();
@@ -1345,6 +1350,40 @@ export class GameEngine {
     }
   };
 
+  private enterCampaignInterior(kind:InteriorKind,site:Vec3):void{
+    const w=this.combatWorld,player=this.player;
+    if(this.campaignExterior||this.interior||w.mode!=='campaign'||!w.campaignProgress||w.campaignProgress.finished)return;
+    // Keep the streamed exterior cached but hidden; no duplicate renderer or map fetch.
+    this.campaignExterior={city:this.city,scene:this.cityScene,world:w,returnAt:{...site},hero:player.activeHero,hp:player.hp};
+    this.cityScene.root.visible=false;
+    this.interior=kind;this.interiorEncounter=true;
+    this.city=createInteriorLayout(kind);this.cityScene=buildInteriorScene(kind,this.highQuality);this.scene.add(this.cityScene.root);
+    this.player=createInitialPlayerState(this.city.spawnPos,this.city.spawnYaw);
+    this.combatWorld=this.createWorld('freeswing');
+    const indoor=this.combatWorld;applyProgressionToWorld(indoor,this.player,{xp:w.xp,skillPoints:w.skillPoints,unlockedSkills:w.unlockedSkills,activeSuit:w.activeSuit});
+    this.player.hp=Math.min(this.player.maxHp,player.hp);this.heroRig.setHero('spiderman');
+    indoor.mission.chapter=w.mission.chapter;indoor.mission.chapterCode=w.mission.chapterCode;indoor.mission.operation={index:w.campaignProgress.index+1,total:4,completed:w.campaignProgress.completed,totalCampaign:24,kind:'recon',progress:0};
+    this.applyWeatherPreset(this.weatherMode,false);this.clearInputs();this.camYaw=0;this.camPitch=.2;this.camPos.set(0,3.4,29);this.camLook.set(0,1.8,20);this.camera.position.copy(this.camPos);this.camera.lookAt(this.camLook);
+    document.documentElement.dataset.campaignInterior=kind;document.documentElement.dataset.interiorObjective='active';this.syncVisuals(0);this.emitHud();
+  }
+  private leaveCampaignInterior(complete:boolean):void{
+    const saved=this.campaignExterior;if(!saved)return;
+    const hp=this.player.hp,inside=this.combatWorld;
+    this.scene.remove(this.cityScene.root);this.cityScene.dispose();
+    this.city=saved.city;this.cityScene=saved.scene;this.cityScene.root.visible=true;this.combatWorld=saved.world;this.campaignExterior=null;this.interior=null;this.interiorEncounter=false;
+    this.player=createInitialPlayerState(saved.returnAt,this.city.spawnYaw);
+    this.player.activeHero=saved.hero;this.heroRig.setHero(saved.hero);this.heroRig.setSuit(saved.world.activeSuit);
+    applyProgressionToWorld(saved.world,this.player,{xp:saved.world.xp,skillPoints:saved.world.skillPoints,unlockedSkills:saved.world.unlockedSkills,activeSuit:saved.world.activeSuit});
+    this.player.hp=Math.min(this.player.maxHp,complete?Math.max(1,hp):saved.hp);
+    if(complete&&saved.world.campaignProgress&&!saved.world.campaignProgress.finished){
+      saved.world.score+=Math.max(0,inside.score);
+      finishCampaignOperation(saved.world,saved.world.campaignProgress,this.player,this._events,grantXp);
+      this.persistCampaignCheckpoint();
+    }
+    this.skyDome.visible=true;this.sunLight.castShadow=this.highQuality;this.applyWeatherPreset(this.weatherMode,false);
+    this.clearInputs();const pos=this.player.position;this.camYaw=this.city.spawnYaw;this.camPitch=.2;this.camPos.set(pos.x,pos.y+3.4,pos.z+8);this.camLook.set(pos.x,pos.y+1.8,pos.z-4);this.camera.position.copy(this.camPos);this.camera.lookAt(this.camLook);
+    document.documentElement.dataset.campaignInterior=complete?'complete':'exterior';this.syncVisuals(0);this.emitHud();
+  }
   private stepPlayingFrame(dt: number): void {
     this._events.length = 0;
     if (this.cityScene.readyAt) {
@@ -1492,13 +1531,15 @@ export class GameEngine {
       }
 
       stepCombatAndAI(this.player, this.combatWorld, input, this.city, simDt, this._events);
+      const progress=this.combatWorld.campaignProgress;
+      if(!this.interior&&this.mode==='campaign'&&this.combatWorld.outcome==='none'&&progress&&!progress.finished&&progress.stage==='active'&&progress.site){const kind=campaignInteriorFor(progress.chapter,progress.index);if(kind){this.enterCampaignInterior(kind,progress.site);return;}}
       if(this.interior&&this.interiorEncounter&&!this.interiorCleared&&this.combatWorld.outcome==='none'){
         const w=this.combatWorld,op=INTERIOR_OBJECTIVES[this.interior],remaining=w.enemies.filter(e=>e.hp>0&&e.aiState!=='ko').length;
         const distance=Math.hypot(this.player.position.x-op.target.x,this.player.position.y-op.target.y,this.player.position.z-op.target.z);
         this.interiorScan=interiorScanProgress(this.interiorScan,simDt,Boolean(input.scanHeld),remaining,distance);
         w.mission.objective=remaining?'Clear the guards · '+remaining+' remaining':distance>3?op.scan+' · reach the marker':op.scan+' · hold X ('+Math.floor(this.interiorScan/2.5*100)+'%)';
-        document.documentElement.dataset.interiorEnemies=String(remaining);document.documentElement.dataset.interiorScan=String(this.interiorScan);
-        if(this.interiorScan>=2.5){this.interiorCleared=true;w.mission.waypoint=null;w.mission.objective='Evidence recovered. Return to Manhattan using the exit link.';w.mission.crimesCleared=1;w.mission.crimesRequired=1;w.banner={title:'INTERIOR OBJECTIVE COMPLETE',subtitle:op.title,accent:'gold',timer:4};this._events.push({type:'crime_clear',position:{...this.player.position},intensity:.7});document.documentElement.dataset.interiorObjective='complete';}
+        document.documentElement.dataset.interiorEnemies=String(remaining);document.documentElement.dataset.interiorScan=String(this.interiorScan);if(w.mission.operation)w.mission.operation.progress=remaining?(3-remaining)/6:.5+.5*this.interiorScan/2.5;
+        if(this.interiorScan>=2.5){this.interiorCleared=true;if(this.campaignExterior){this.leaveCampaignInterior(true);return;}w.mission.waypoint=null;w.mission.objective='Evidence recovered. Return to Manhattan using the exit link.';w.mission.crimesCleared=1;w.mission.crimesRequired=1;w.banner={title:'INTERIOR OBJECTIVE COMPLETE',subtitle:op.title,accent:'gold',timer:4};this._events.push({type:'crime_clear',position:{...this.player.position},intensity:.7});document.documentElement.dataset.interiorObjective='complete';}
       }
       this.persistCampaignCheckpoint();
       if(this.mode==='freeswing'&&this.sideRun){
@@ -2020,6 +2061,7 @@ export class GameEngine {
     this.actorsMgr.dispose();
     this.heroRig.dispose();
     this.cityScene.dispose();
+    this.campaignExterior?.scene.dispose();
     this.textures.dispose();
     this.cityRain.dispose();
     this.skyDome.geometry.dispose();

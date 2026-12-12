@@ -138,7 +138,7 @@ export const operationCompletionLines:Record<StoryChapterId,string[]>={
   ]
 };
 export function operationCompletion(chapter:StoryChapterId,index:number):string{return operationCompletionLines[chapter][index]??completionLines[CAMPAIGN_OPERATIONS[chapter][index].kind];}
-function finish(w:WorldCombatState,p:CampaignProgress,player:PlayerState,events:CombatEvent[],reward:(w:WorldCombatState,xp:number)=>void){
+export function finish(w:WorldCombatState,p:CampaignProgress,player:PlayerState,events:CombatEvent[],reward:(w:WorldCombatState,xp:number)=>void){
  const op=CAMPAIGN_OPERATIONS[p.chapter][p.index],id='operation_'+p.chapter+'_'+p.index;
  w.enemies=w.enemies.filter(e=>e.crimeId!==id);
  reward(w,op.kind==='combat'?240:120);w.score+=op.kind==='combat'?450:200;
@@ -283,4 +283,10 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
   else{p.routeIndex++;p.hold=0;w.banner={title:'EVIDENCE LOGGED',subtitle:'Locate the next trace',accent:'cyan',timer:2};}
  }
  return true;
+}
+
+/** Four existing recon operations receive an interior evidence encounter rather than a duplicate outdoor scan. */
+export function campaignInteriorFor(chapter:StoryChapterId,index:number):import('./interiorLayout').InteriorKind|null{
+ if(index!==0)return null;
+ return chapter===1?'warehouse':chapter===4?'hideout':chapter===5?'sewer':chapter===6?'laboratory':null;
 }
