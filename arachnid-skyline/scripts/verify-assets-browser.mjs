@@ -1,0 +1,35 @@
+import { chromium } from 'playwright';
+import { mkdir, writeFile } from 'node:fs/promises';
+const base = process.env.GAME_URL || 'http://127.0.0.1:3100';
+await mkdir('asset-verification', { recursive: true });
+let online = false;
+for (let i = 0; i < 60; i++) {
+  try { if ((await fetch(base)).ok) { online = true; break; } } catch {}
+  await new Promise(r => setTimeout(r, 1000));
+}
+if (!online) throw new Error('Game server did not start');
+const browser = await chromium.launch({ headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+const diagnostics = [];
+page.on('console', message => {
+  const text = message.text();
+  if (text.includes('[skyline asset]') || message.type() === 'error' || (message.type() === 'warning' && /FBX|GLB|asset|skeleton|Draco/i.test(text))) {
+    diagnostics.push(message.type() + ': ' + text); console.log(diagnostics.at(-1));
+  }
+});
+page.on('pageerror', error => { diagnostics.push('PAGE ERROR: ' + error); console.log(diagnostics.at(-1)); });
+page.on('response', response => { if (response.url().includes('/models/') && response.status() >= 400) { diagnostics.push('ASSET HTTP ' + response.status() + ': ' + response.url()); console.log(diagnostics.at(-1)); } });
+let state;
+try {
+  await page.goto(base + '/?autostart=1&chapter=1&suit=iron_arachnid', { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.waitForSelector('[data-testid="game-canvas"]', { timeout: 90000 });
+  await page.waitForFunction(() => ['city', 'hero', 'gangster', 'empire'].every(k => ['ready','error'].includes(document.documentElement.getAttribute('data-asset-' + k) || '')), { timeout: 180000 }).catch(e => console.log('Asset wait:', String(e)));
+  state = await page.evaluate(() => Object.fromEntries(['city', 'hero', 'gangster', 'empire', 'armed-enemy'].map(k => [k, { status: document.documentElement.getAttribute('data-asset-' + k), detail: document.documentElement.getAttribute('data-asset-' + k + '-detail') }])));
+  await page.screenshot({ path: 'asset-verification/gameplay.png', timeout: 60000 });
+  console.log('ACTUAL ASSET STATUS', JSON.stringify(state));
+  if (state.city.status !== 'ready' || !state.city.detail?.includes('original') || state.hero.status !== 'ready' || !state.hero.detail?.includes('Meshy') || state.gangster.status !== 'ready' || state['armed-enemy'].status !== 'ready') throw new Error('Required original city, Meshy hero or armed enemy failed to mount');
+  if (state.empire.status !== 'ready') throw new Error('Original Empire State Building failed to mount; inspect the LFS retrieval log');
+} finally {
+  await writeFile('asset-verification/diagnostics.json', JSON.stringify({ state, diagnostics }, null, 2));
+  await browser.close();
+}

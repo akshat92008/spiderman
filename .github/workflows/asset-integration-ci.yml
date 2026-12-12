@@ -1,7 +1,7 @@
 name: Asset integration verification
 on:
   push:
-    branches: ['phase/asset-integration-hulk']
+    branches: [main, 'phase/asset-integration-hulk']
   pull_request:
     branches: [main]
 permissions:
@@ -19,3 +19,21 @@ jobs:
       - run: bun x tsc --noEmit
       - run: bun test lib/game/physics.test.ts lib/game/combat.test.ts
       - run: bun run build
+      - name: Install browser verification tools
+        run: |
+          bun add --no-save playwright
+          bun x playwright install --with-deps chromium
+      - name: Verify real models in WebGL
+        run: |
+          cp -a public .next/standalone/public
+          mkdir -p .next/standalone/.next
+          cp -a .next/static .next/standalone/.next/static
+          HOSTNAME=127.0.0.1 PORT=3100 node .next/standalone/server.js > /tmp/skyline-server.log 2>&1 &
+          node scripts/verify-assets-browser.mjs
+      - name: Upload actual gameplay screenshot and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: skyline-asset-verification
+          path: arachnid-skyline/asset-verification/
+          if-no-files-found: ignore

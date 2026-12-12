@@ -482,7 +482,7 @@ export async function loadGangsterTemplate(castShadows: boolean): Promise<EnemyT
     }
   }));
   template.clips = clips;
-  reportAsset('gangster', 'ready', 'Gangster 2255 · ' + Object.keys(clips).length + ' matched rifle animations');
+  reportAsset('gangster', clips.idle && clips.aim ? 'ready' : 'error', 'Gangster 2255 · ' + Object.keys(clips).length + ' matched rifle animations' + (clips.idle && clips.aim ? '' : ' (idle/aim missing)'));
   return template;
 }
 

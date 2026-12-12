@@ -189,6 +189,7 @@ export function createActorsVisualManager(
         entry.rifle = createRifle();
         entry.rifleHands = [right, left];
         entry.modelRoot.add(entry.rifle);
+        if (typeof document !== 'undefined') document.documentElement.setAttribute('data-asset-armed-enemy', 'ready');
       }
     }
     if (tpl.clips && Object.keys(tpl.clips).length) {
