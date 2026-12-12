@@ -38,3 +38,14 @@ export function isBossEncounterLine(line:CommsMessage,kind:BossKind):boolean{
 export function radioLineDuration(text:string,minimum=3.2):number{
  return Math.max(minimum,Math.min(14,text.trim().split(/\s+/).length/2.7+1));
 }
+
+export const EPILOGUE_LINES:CommsMessage[]=[
+ {id:'ending_yuri',speaker:'CAPT. YURI WATANABE',role:'NYPD · EMERGENCY RESPONSE',portrait:'captain',text:'The control network is down. Banner is safe, and the emergency crews have the streets. You did it.',duration:8},
+ {id:'ending_peter',speaker:'SPIDER-MAN',role:'PETER PARKER',portrait:'hero',text:'Manhattan gets to breathe again. Tomorrow, we start rebuilding.',duration:5}
+];
+export const EPILOGUE_DURATION=EPILOGUE_LINES.reduce((n,l)=>n+l.duration,0)+1;
+export function epilogueLineAt(time:number):CommsMessage|null{
+ let t=time;
+ for(const line of EPILOGUE_LINES){if(t<line.duration)return line;t-=line.duration;}
+ return null;
+}

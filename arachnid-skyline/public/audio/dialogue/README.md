@@ -1,2 +1,5 @@
 # Recorded voice assets
 Place licensed, original recorded lines here as MP3, OGG or WAV. Map each exact CommsMessage id to its local path in manifest.json. Recorded lines play automatically; optional local speech remains the fallback. Empty manifest means no recordings have been supplied, not a fully voiced game. Run node scripts/verify-dialogue-assets.mjs; REQUIRE_RECORDED_DIALOGUE=1 makes absence a release failure. Do not link temporary signed generation URLs or impersonate existing actors.
+
+## Recording coverage
+Run `bun scripts/dialogue-catalog.ts --export` from the game directory to create the full script, stable IDs, roles, estimated subtitle durations, intended filenames and missing-character count. Record original voices, not impersonations of licensed actors. Update manifest.json with the actual exported clip paths. `bun scripts/dialogue-catalog.ts --require-all` is the full-coverage release gate; no generated or paid audio is implied by an empty catalog. The optional local speech fallback remains available.

@@ -55,7 +55,7 @@ import { createActorsVisualManager, type ActorsVisualManager } from './enemyRig'
 import { createVfxSystem, type VfxSystem } from './vfx';
 import { ProceduralAudio } from './audio';
 import { chooseMusicCue,combatMusicUntil,stabilizeMusicCue,type MusicCue } from '../game/musicDirector';
-import {appendRadioLine,bossPhaseLine,chapterBridgeLine} from '../game/storyRadio';
+import {appendRadioLine,bossPhaseLine,chapterBridgeLine,EPILOGUE_DURATION,epilogueLineAt} from '../game/storyRadio';
 import {SIDE_ACTIVITIES,startSideActivity,tickSideActivity,recordSideResult,sideWaypoint,sideHud,clearSideEnemies,type SideRun,type SideRecords} from '../game/sideActivities';
 import { BossCinematicDirector } from './cinematicCutscene';
 
@@ -247,6 +247,7 @@ export class GameEngine {
   private musicCueSince=0;
   private radioSeen=new Set<string>();
   private radioChapter:StoryChapterId=1;
+  private epilogueElapsed=-1;
   private sideRun:SideRun|null=null;
   private sideSelected=0;
   private sideRecords:SideRecords={};
@@ -704,7 +705,7 @@ export class GameEngine {
     this.lastCheckpointKey='';
     if(mode==='campaign'&&!resume&&this.city.mapKind==='manhattan-preview')saveProgress({campaignCheckpoint:{chapter:1,index:0}});
     this.mapWorldInitialized=this.city.mapKind!=='manhattan-preview';
-    this.streamHoldFrames=0;this.streamHoldSeconds=0;
+    this.streamHoldFrames=0;this.streamHoldSeconds=0;this.epilogueElapsed=-1;
     this.sideRun=null;this.sideSelected=0;this.sideRecords=loadSaveData().sideRecords??{};
     this.combatMusicHold=0;this.musicCue='none';this.radioSeen.clear();this.radioChapter=1;this.cinematic.reset();this.audio.stopSpeech();
     this.mapRenderedFrames=0;
@@ -969,6 +970,7 @@ export class GameEngine {
     }
 
     if (this.screen === 'playing') {
+      if(this.epilogueElapsed>=0){if(code==='Space'||code==='Enter'){this.finishRun('victory');}return;}
       // Allow instant skipping of PlayStation Boss Entrance Cutscene with Space or Enter!
       if (this.cinematic.isActive() && (code === 'Space' || code === 'Enter')) {
         this.skipCinematicIntro();
@@ -1297,6 +1299,8 @@ export class GameEngine {
       if(this.resumeCheckpoint){const cp=this.resumeCheckpoint;this.resumeCheckpoint=null;this.jumpToChapter(cp.chapter,true,cp.encounter);this.combatWorld.campaignProgress=createCampaignProgress(cp.chapter,cp.index);this.lastCheckpointKey=cp.chapter+':'+cp.index+':'+(cp.encounter??'');return;}
     }
 
+    if(this.combatWorld.outcome==='victory'&&this.mode==='campaign'){this.stepEpilogue(dt);return;}
+
     // --- PLAYSTATION CINEMATIC VILLAIN ENTRANCE CUTSCENE MODE ---
     if (this.cinematic.isActive() && this.combatWorld.boss.active) {
       const bossReady = this.actorsMgr.isBossModelReady(this.combatWorld.boss.kind);
@@ -1441,6 +1445,7 @@ export class GameEngine {
     this.updateGameplayCamera(dt, speedMph);
 
     if (this.combatWorld.outcome !== 'none') {
+      if(this.combatWorld.outcome==='victory'&&this.mode==='campaign'){this.stepEpilogue(dt);return;}
       this.combatWorld.outcomeDelayTimer -= dt;
       if (this.combatWorld.outcomeDelayTimer <= 0) {
         this.finishRun(this.combatWorld.outcome);
@@ -1455,6 +1460,28 @@ export class GameEngine {
     }
   }
 
+  private stepEpilogue(dt:number):void{
+    const p=this.player,w=this.combatWorld;
+    if(this.epilogueElapsed<0){
+      this.epilogueElapsed=0;this.clearInputs();this.gadgetWheelOpen=false;
+      p.velocity={x:0,y:0,z:0};p.swing.active=false;p.webZip.active=false;p.wall.active=false;p.animState='idle';p.attackState.active=false;
+      w.projectiles=[];w.commsQueue=[];w.activeComms=null;w.activeCommsTimer=0;w.cameraTrauma=0;
+      // Persist victory before playing the optional scene, so a reload cannot resurrect the boss.
+      saveProgress({campaignCheckpoint:null,xp:w.xp,skillPoints:w.skillPoints,unlockedSkills:w.unlockedSkills,highestChapter:6,activeSuit:w.activeSuit});
+      this.audio.setWindSpeed(0,false);this.audio.setMusicTrack('sunset');this.musicCue='sunset';
+    }
+    this.epilogueElapsed+=dt;
+    w.activeComms=epilogueLineAt(this.epilogueElapsed);
+    w.mission.title='EPILOGUE · ONE MORE NIGHT';
+    w.mission.objective='The city is safe. Space or Enter to continue.';
+    w.mission.waypoint=null;
+    this.camYaw+=dt*.075;
+    this.vfx.stepParticles(dt);this.syncVisuals(dt);this.updateGameplayCamera(dt,0);
+    this.hudEmitAccum+=dt;
+    if(this.hudEmitAccum>=.1){this.hudEmitAccum=0;this.emitHud();}
+    if(this.epilogueElapsed>=EPILOGUE_DURATION)this.finishRun('victory');
+  }
+
   private persistCampaignCheckpoint():void{
     const w=this.combatWorld,p=w.campaignProgress;
     if(!p||w.mode!=='campaign')return;
@@ -1466,6 +1493,7 @@ export class GameEngine {
   }
 
   private finishRun(outcome: 'victory' | 'defeat'): void {
+    this.epilogueElapsed=-1;
     this.screen = 'gameover';
     this.gadgetWheelOpen = false;
     document.body.dataset.state = 'gameover';

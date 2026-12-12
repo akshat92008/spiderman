@@ -93,7 +93,7 @@ function comms(w:WorldCombatState,p:CampaignProgress,text:string,beat:'brief'|'c
  if(w.commsQueue.length>=8)w.commsQueue.splice(0,w.commsQueue.length-7);
  w.commsQueue.push({id,speaker:'MJ WATSON',role:'FIELD SUPPORT',portrait:'maya',text,duration:radioLineDuration(text)});
 }
-const completionLines:Record<ObjectiveKind,string>={
+export const completionLines:Record<ObjectiveKind,string>={
  recon:'The evidence is logged. I can cross-reference the signal with the transport records.',
  combat:'The area is clear. Their reinforcements are no longer a threat.',
  intercept:'I have the complete signal trace. The next location is coming through.',

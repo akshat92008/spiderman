@@ -257,16 +257,21 @@ export class ProceduralAudio {
       el.onplaying=()=>{if(this.voiceEl===el)this.voicePlaying=true;};
       el.onended=()=>{if(this.voiceEl===el)this.voicePlaying=false;};
       el.onerror=()=>{if(this.voiceEl===el)this.voicePlaying=false;};
-      el.play().catch(()=>{if(this.voiceEl===el){this.voicePlaying=false;this.voiceEl=null;}});
+      el.play().catch(()=>{if(this.voiceEl===el){this.voicePlaying=false;this.voiceEl=null;if(this.speechEnabled)this.speakLocal(message);}});
       return;
     }
+    this.speakLocal(message);
+  }
+  private speakLocal(message:CommsMessage):void{
     if(typeof window==='undefined'||!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return;
     try{
       const line=new SpeechSynthesisUtterance(message.text.replace(/\[[^\]]+\]/g,''));
       line.lang='en-US';line.rate=1.04;line.volume=.65;
       line.pitch=message.portrait==='hulk'||message.portrait==='doom'||message.portrait==='venom'?.76:message.portrait==='maya'||message.portrait==='captain'?1.1:1;
       const voices=window.speechSynthesis.getVoices().filter(v=>v.lang.startsWith('en')&&v.localService);
-      if(voices.length)line.voice=voices[0];
+      const female=message.portrait==='maya'||message.portrait==='captain';
+      const preferred=voices.find(v=>female?/samantha|zira|female|victoria|karen|moira/i.test(v.name):/alex|daniel|fred|male|david|tom/i.test(v.name));
+      if(voices.length)line.voice=preferred??voices[0];
       else return; // Subtitles remain available without a local voice.
       line.onstart=()=>{if(this.utterance===line)this.voicePlaying=true;};
       line.onend=line.onerror=()=>{if(this.utterance===line)this.voicePlaying=false;};

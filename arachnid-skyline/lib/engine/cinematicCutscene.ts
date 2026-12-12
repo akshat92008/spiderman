@@ -13,7 +13,7 @@ interface BossIntroSpec {
   impactProgress: number;
 }
 
-const BOSS_INTRO_SPECS: Record<BossKind, BossIntroSpec> = {
+export const BOSS_INTRO_SPECS: Record<BossKind, BossIntroSpec> = {
   vulture: {
     title: 'VULTURE',
     alias: 'ADRIAN TOOMES',

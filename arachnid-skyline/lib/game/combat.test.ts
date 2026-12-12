@@ -11,7 +11,7 @@ import {bossPattern,bossAttackCrossed,bossRecoveryDamage} from './bossPatterns';
 import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite,chooseEvacuationExit,advanceEscort,SIGNAL_LIMIT,stepCampaignOperations,campaignGroundPoint } from './campaignOperations';
 import { normalizeCampaignCheckpoint } from './storage';
 import {SIDE_ACTIVITIES,startSideActivity,tickSideActivity,sideSafePoint,sideMedal,recordSideResult,normalizeSideRecords,sideDistrict} from './sideActivities';
-import {appendRadioLine,bossPhaseLine,chapterBridgeLine,isBossEncounterLine,radioLineDuration} from './storyRadio';
+import {appendRadioLine,bossPhaseLine,chapterBridgeLine,isBossEncounterLine,radioLineDuration,EPILOGUE_DURATION,epilogueLineAt} from './storyRadio';
 import {chooseMusicCue,musicVolume,combatMusicUntil,moveVolume,stabilizeMusicCue,type MusicContext} from './musicDirector';
 import assert from 'node:assert/strict';
 import { generateCityLayout } from './cityData';
@@ -1006,4 +1006,10 @@ test('polish: mission briefings are queued once and boss dialogue waits until th
  assert.ok(!w.activeComms||!isBossEncounterLine(w.activeComms,'vulture'));
  const brief='operation_2_0_brief';
  assert.equal(w.commsQueue.filter(q=>q.id===brief).length+Number(w.activeComms?.id===brief),1);
+});
+
+test('release: ending dialogue plays in order and leaves a final quiet beat',()=>{
+ assert.equal(epilogueLineAt(0)?.id,'ending_yuri');
+ assert.equal(epilogueLineAt(8)?.id,'ending_peter');
+ assert.equal(epilogueLineAt(EPILOGUE_DURATION-.25),null);
 });
