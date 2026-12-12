@@ -217,6 +217,8 @@ export class GameEngine {
   private lastTimestamp = 0;
   private elapsed = 0;
   private hudEmitAccum = 0;
+  private lastAutosaveChapter = 0;
+  private lastAutosaveStage = '';
 
   // Pre-allocated scratch math objects (zero GC per frame)
   private readonly _wristPos = new THREE.Vector3();
@@ -669,6 +671,7 @@ export class GameEngine {
   public startGame(mode: GameMode): void {
     this.mapWorldInitialized=this.city.mapKind!=='manhattan-preview';
     this.mapRenderedFrames=0;
+    this.lastAutosaveChapter=0;this.lastAutosaveStage='';
     this.queuedChapter=null;
     this.audio.unlock();
     this.mode = mode;
@@ -1354,6 +1357,11 @@ export class GameEngine {
       this.handleAudioEvent(ev);
     }
     this.syncMusicForState();
+    const mission=this.combatWorld.mission;
+    if(this.mode==='campaign'&&(mission.chapter!==this.lastAutosaveChapter||mission.stage!==this.lastAutosaveStage)){
+      this.lastAutosaveChapter=mission.chapter;this.lastAutosaveStage=mission.stage;
+      saveProgress({highestChapter:mission.chapter,highestMissionStage:mission.stage,xp:this.combatWorld.xp,skillPoints:this.combatWorld.skillPoints,unlockedSkills:this.combatWorld.unlockedSkills,activeSuit:this.combatWorld.activeSuit});
+    }
 
     const speedMph =
       Math.hypot(this.player.velocity.x, this.player.velocity.y, this.player.velocity.z) * 2.237;
@@ -1646,12 +1654,12 @@ export class GameEngine {
     this.camPos.x = damp(this.camPos.x, this._desiredCamPos.x, posDamp, dt);
     this.camPos.y = damp(this.camPos.y, this._desiredCamPos.y, posDamp, dt);
     this.camPos.z = damp(this.camPos.z, this._desiredCamPos.z, posDamp, dt);
-    if(ground){
-      this.camPos.y=Math.max(this.camPos.y,ground(this.camPos.x,this.camPos.z)+.85);
+    {
+      if(ground)this.camPos.y=Math.max(this.camPos.y,ground(this.camPos.x,this.camPos.z)+.85);
       const delta={x:this.camPos.x-anchor.x,y:this.camPos.y-anchor.y,z:this.camPos.z-anchor.z};
       const length=Math.hypot(delta.x,delta.y,delta.z);
       if(length>.01){const dir=normalizeVec3(delta),hit=raycastCity(anchor,dir,this.city.buildings,length);
-        if(hit){const d=Math.max(.25,hit.distance-.45);this.camPos.set(anchor.x+dir.x*d,anchor.y+dir.y*d,anchor.z+dir.z*d);this.camPos.y=Math.max(this.camPos.y,ground(this.camPos.x,this.camPos.z)+.85);}
+        if(hit){const d=Math.max(.25,hit.distance-.45);this.camPos.set(anchor.x+dir.x*d,anchor.y+dir.y*d,anchor.z+dir.z*d);if(ground)this.camPos.y=Math.max(this.camPos.y,ground(this.camPos.x,this.camPos.z)+.85);}
       }
     }
 
