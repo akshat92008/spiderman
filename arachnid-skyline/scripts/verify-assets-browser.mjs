@@ -134,6 +134,16 @@ try {
   console.log('PHASE 7 SIDE ACTIVITY ACCEPTED',await page.getByTestId('side-activity').innerText());
   await page.screenshot({path:'asset-verification/side-activity.png',timeout:60000});
   await page.getByTestId('side-accept').click({timeout:60000});
+  const missionSelect=page.getByTestId('side-mission-select');
+  await missionSelect.selectOption('story_stark_2');
+  if(!(await page.getByTestId('side-accept').isDisabled()))throw new Error('Side story prerequisite not enforced');
+  await missionSelect.selectOption('story_stark_1');
+  await page.getByTestId('side-accept').click({timeout:60000});
+  await page.waitForFunction(()=>document.querySelector('[data-testid="story-comms"]')?.textContent?.includes('TONY STARK'),undefined,{timeout:90000});
+  await page.waitForFunction(()=>{const img=document.querySelector('[data-testid="story-comms"] img');return img?.getAttribute('alt')==='Tony Stark'&&img.complete&&img.naturalWidth>0;},undefined,{timeout:60000});
+  await page.screenshot({path:'asset-verification/side-story-stark-dialogue.png',timeout:60000});
+  console.log('SIDE STORY UNLOCK AND PORTRAIT VERIFIED');
+  await page.getByTestId('side-accept').click({timeout:60000});
   const before=JSON.parse(await page.locator('html').getAttribute('data-nyc-position'));
   await page.keyboard.down('KeyW');
   try{await page.waitForFunction(p=>{const q=JSON.parse(document.documentElement.dataset.nycPosition||'null');return q&&Math.hypot(q.x-p.x,q.z-p.z)>1;},before,{timeout:30000});}finally{await page.keyboard.up('KeyW');}

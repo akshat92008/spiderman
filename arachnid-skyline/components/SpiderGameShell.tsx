@@ -211,7 +211,7 @@ export default function SpiderGameShell() {
       {/* Dedicated Isolated WebGL Canvas Mount */}
       <div ref={mountRef} className="fixed inset-0 w-full h-full" />
       <PerformanceCapture/>
-      {introPending&&<StudioIntro onDone={finishStudioIntro}/>}
+      {introPending&&<StudioIntro onComplete={finishStudioIntro}/>}
 
       {(screen === 'playing' || screen === 'title') && visibleAssetIssues.length>0 && (
         <div data-testid="asset-status" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[90] max-w-[90vw] rounded-md border border-slate-500/80 bg-slate-950/95 px-4 py-2 text-xs text-white shadow-xl pointer-events-none">
@@ -274,7 +274,7 @@ export default function SpiderGameShell() {
           buildings={buildings}
           bindings={bindings}
           onPause={handlePause}
-          onSideActivity={(action)=>engineRef.current?.controlSideActivity(action)}
+          onSideActivity={(action,id)=>engineRef.current?.controlSideActivity(action,id)}
           onOpenArmory={handleOpenArmory}
           onOpenWheel={handleOpenWheel}
           onRestart={handleRestart}

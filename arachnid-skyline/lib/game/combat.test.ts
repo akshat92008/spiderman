@@ -10,7 +10,7 @@ import test from 'node:test';
 import {bossPattern,bossAttackCrossed,bossRecoveryDamage} from './bossPatterns';
 import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite,chooseEvacuationExit,advanceEscort,SIGNAL_LIMIT,stepCampaignOperations,campaignGroundPoint,operationCompletion } from './campaignOperations';
 import { normalizeCampaignCheckpoint } from './storage';
-import {SIDE_ACTIVITIES,startSideActivity,tickSideActivity,sideSafePoint,sideMedal,recordSideResult,normalizeSideRecords,sideDistrict} from './sideActivities';
+import {SIDE_ACTIVITIES,startSideActivity,tickSideActivity,sideSafePoint,sideMedal,recordSideResult,normalizeSideRecords,sideDistrict,SIDE_STORY_MISSIONS,ALL_SIDE_ACTIVITIES,sideStoryUnlocked,sideStoryLines,queueSideStory} from './sideActivities';
 import {appendRadioLine,bossPhaseLine,chapterBridgeLine,isBossEncounterLine,radioLineDuration,EPILOGUE_DURATION,epilogueLineAt} from './storyRadio';
 import {chooseMusicCue,musicVolume,combatMusicUntil,moveVolume,stabilizeMusicCue,type MusicContext} from './musicDirector';
 import assert from 'node:assert/strict';
@@ -977,7 +977,7 @@ test('polish: every campaign operation can find reachable ground objectives on b
 });
 test('polish: all replayable challenges place and complete their objectives on bundled Manhattan geometry',()=>{
  const city=bundledOperationCity();
- for(const activity of SIDE_ACTIVITIES){
+ for(const activity of ALL_SIDE_ACTIVITIES){
   const w=createInitialCombatWorld(city,'freeswing'),p=createInitialPlayerState(sideDistrict(city,activity.region),0);
   w.enemies=[];const run=startSideActivity(activity);
   for(let i=0;i<2400&&run.stage!=='completed'&&run.stage!=='failed';i++){
@@ -1050,4 +1050,23 @@ test('campaign defense: dockyard uplink requires the player to secure every sync
  for(let i=0;i<70&&cp.wave===0;i++){w.elapsedSec+=.1;stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput());}
  assert.equal(cp.wave,1);assert.equal(cp.defenseCharge,0);
  assert.equal(cp.index,1);assert.ok(w.enemies.some(e=>e.hp>0&&e.crimeId==='operation_4_1'));
+});
+
+test('side stories: three separate three-part arcs unlock sequentially and persist through normalized saves',()=>{
+ assert.equal(SIDE_STORY_MISSIONS.length,9);assert.equal(ALL_SIDE_ACTIVITIES.length,21);
+ const arcs=new Set(SIDE_STORY_MISSIONS.map(m=>m.story!.arc));assert.equal(arcs.size,3);
+ for(const arc of arcs){
+  const [a,b,c]=SIDE_STORY_MISSIONS.filter(m=>m.story?.arc===arc);
+  assert.equal(sideStoryUnlocked(a,{}),true);assert.equal(sideStoryUnlocked(b,{}),false);assert.equal(sideStoryUnlocked(c,{}),false);
+  const one=recordSideResult({},a,30).records;
+  assert.equal(sideStoryUnlocked(b,normalizeSideRecords(one)),true);assert.equal(sideStoryUnlocked(c,one),false);
+  const two=recordSideResult(one,b,30).records;assert.equal(sideStoryUnlocked(c,normalizeSideRecords(two)),true);
+ }
+ assert.equal(new Set(SIDE_STORY_MISSIONS.flatMap(m=>[...sideStoryLines(m,'brief'),...sideStoryLines(m,'complete')]).map(l=>l.id)).size,36);
+});
+test('side story conversations alternate contact and hero without accumulating obsolete dialogue',()=>{
+ const city=generateCityLayout(),w=createInitialCombatWorld(city,'freeswing'),a=SIDE_STORY_MISSIONS[0];
+ w.commsQueue=[];queueSideStory(w,a,'brief');
+ assert.equal(w.commsQueue[0].portrait,'tony');assert.equal(w.commsQueue[1].portrait,'hero');
+ queueSideStory(w,a,'complete');assert.equal(w.commsQueue.length,2);assert.ok(w.commsQueue[0].id.endsWith('_complete_contact'));
 });

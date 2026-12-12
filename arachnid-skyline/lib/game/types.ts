@@ -39,7 +39,7 @@ export interface CommsMessage {
   id: string;
   speaker: string;
   role: string;
-  portrait: 'hero' | 'hulk' | 'hulkbuster' | 'maya' | 'captain' | 'vulture' | 'rhino' | 'venom' | 'doom';
+  portrait: 'hero' | 'hulk' | 'hulkbuster' | 'maya' | 'captain' | 'vulture' | 'rhino' | 'venom' | 'doom' | 'tony' | 'shocker' | 'lizard';
   text: string;
   duration: number;
 }

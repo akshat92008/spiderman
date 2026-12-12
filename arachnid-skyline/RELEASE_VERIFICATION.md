@@ -28,3 +28,6 @@ Run `bun scripts/dialogue-catalog.ts --export` for the exact recording script, f
 ## Campaign and audio acceptance
 - In Chapter 4 Dockyard Siege and Chapter 6 Latverian Advance, clear each wave, move back to the terminal and remain within 10 m until synchronization finishes. Verify leaving the terminal does not complete the wave or award progression.
 - Pause → Audio: verify master, music, effects, ambience and dialogue each change only their intended channel, with preferences restored after reload. Local device speech is optional and is not recorded voice acting.
+
+## Side-story acceptance
+Free Swing → city mission selector: Ghost in the Circuit, Aftershock and Cold Blood each have three linked missions. Later parts are locked until the preceding part is completed. All nine use the same collision-checked activity machinery as the twelve challenges. Verify briefing, player response, resolution dialogue, portrait display, cancellation, repeat rewards and saved unlocks after reload. Shocker and Lizard are radio antagonists in these arcs, not new playable boss encounters. Yuri and MJ still use illustrated placeholders until matching portrait assets are supplied.
