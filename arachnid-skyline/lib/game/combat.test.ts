@@ -305,7 +305,7 @@ test('Playable Hulk and Hulkbuster combat abilities trigger unique hero events a
   assert.equal(world.suitPowerCharge, 0, 'Unibeam Overdrive should spend 100% power charge');
 });
 
-test('Chapter 6 Final Boss Dr. Doom runs 3 phases with Latverian Arcane Shield and Doombot Legion', () => {
+test('Chapter 6 Hulk unlocks Dr. Doom, who runs 3 phases with Latverian Arcane Shield and Doombot Legion', () => {
   const city = generateCityLayout();
   const world = createInitialCombatWorld(city, 'campaign');
   const player = createInitialPlayerState(city.spawnPos, 0);
@@ -313,7 +313,24 @@ test('Chapter 6 Final Boss Dr. Doom runs 3 phases with Latverian Arcane Shield a
   const events: CombatEvent[] = [];
 
   jumpToStoryChapter(world, player, city, 6);
-  assert.equal(world.boss.active, true, 'Dr. Doom should activate in Chapter 6');
+  assert.equal(world.boss.active, true, 'Hulk opens Chapter 6');
+  assert.equal(world.boss.kind, 'hulk');
+  assert.equal(world.boss.maxPhases, 2);
+  assert.equal(world.boss.armorShield, 0);
+  const gammaPhases = new Set<number>([world.boss.phase]);
+  let gammaGuard = 0;
+  while (String(world.boss.kind) === 'hulk' && gammaGuard++ < 2200) {
+    player.hp = player.maxHp;
+    player.position.x = world.boss.position.x;
+    player.position.z = world.boss.position.z + 2.4;
+    player.position.y = world.boss.position.y;
+    player.attackBufferTimer = 0.14;
+    stepCombatAndAI(player, world, makeInput({ finisherPressed: world.boss.finisherReady }), city, 1 / 30, events);
+    if (String(world.boss.kind) === 'hulk') gammaPhases.add(world.boss.phase);
+  }
+  assert.ok(gammaPhases.has(2), 'Hulk must enter Gamma Fury');
+  assert.equal(world.outcome, 'none', 'Hulk defeat is not the campaign ending');
+  assert.equal(world.boss.active, true, 'Dr. Doom should activate after Hulk');
   assert.equal(world.boss.kind, 'doom');
   assert.equal(world.boss.armorShield, 140, 'Dr. Doom must start with 140 Latverian Arcane Shield');
   assert.equal(world.mission.chapter, 6);
