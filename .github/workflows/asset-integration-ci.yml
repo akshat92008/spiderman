@@ -44,6 +44,17 @@ jobs:
           for n in $(seq 1 60); do curl -fsS http://127.0.0.1:3100/ > /dev/null && exit 0; sleep 1; done
           cat /tmp/skyline-server.log
           exit 1
+      - name: Verify original side boss models
+        if: steps.serve.outcome == 'success'
+        timeout-minutes: 10
+        run: node scripts/verify-side-bosses.mjs
+      - name: Upload side boss evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: side-boss-captures
+          path: arachnid-skyline/asset-verification/side-bosses/
+          if-no-files-found: ignore
       - name: Capture interiors
         if: steps.serve.outcome == 'success'
         timeout-minutes: 12
