@@ -88,7 +88,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         slot.node.visible=Math.hypot(p.x-pos.x,p.z-pos.z)<160;
         if(!slot.node.visible)continue;
         slot.node.position.set(p.x,city.groundHeightAt!(p.x,p.z)+.075,p.z);
-        slot.node.rotation.y=Math.atan2(s.dx,s.dz)+(moving&&wave>1?Math.PI:0);
+        slot.node.rotation.y=Math.atan2(s.dx,s.dz)+(ped?Math.PI:0)+(moving&&wave>1?Math.PI:0);
         if(slot.mixer)slot.mixer.update(dt);
         visible++;
       }
