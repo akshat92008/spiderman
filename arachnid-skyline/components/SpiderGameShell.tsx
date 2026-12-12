@@ -16,7 +16,8 @@ import type {
   SuitId,
   WeatherMode,
 } from '@/lib/game/types';
-import { DEFAULT_KEY_BINDINGS, loadKeyBindings, loadSaveData } from '@/lib/game/storage';
+import { DEFAULT_KEY_BINDINGS } from '@/lib/game/types';
+import { loadKeyBindings, loadSaveData } from '@/lib/game/storage';
 import TitleScreen from './TitleScreen';
 import GameHUD from './GameHUD';
 import GadgetWheel from './GadgetWheel';
