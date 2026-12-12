@@ -11,7 +11,7 @@ import {bossPattern,bossAttackCrossed,bossRecoveryDamage} from './bossPatterns';
 import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite,chooseEvacuationExit,advanceEscort,SIGNAL_LIMIT,stepCampaignOperations,campaignGroundPoint } from './campaignOperations';
 import { normalizeCampaignCheckpoint } from './storage';
 import {SIDE_ACTIVITIES,startSideActivity,tickSideActivity,sideSafePoint,sideMedal,recordSideResult,normalizeSideRecords,sideDistrict} from './sideActivities';
-import {appendRadioLine,bossPhaseLine,chapterBridgeLine} from './storyRadio';
+import {appendRadioLine,bossPhaseLine,chapterBridgeLine,isBossEncounterLine,radioLineDuration} from './storyRadio';
 import {chooseMusicCue,musicVolume,combatMusicUntil,moveVolume,stabilizeMusicCue,type MusicContext} from './musicDirector';
 import assert from 'node:assert/strict';
 import { generateCityLayout } from './cityData';
@@ -988,4 +988,22 @@ test('polish: all replayable challenges place and complete their objectives on b
   }
   assert.equal(run.stage,'completed',activity.id+' blocked at '+run.stage);
  }
+});
+
+test('polish: radio line lengths account for spoken dialogue and encounter messages are identified correctly',()=>{
+ assert.equal(isBossEncounterLine({id:'c2_1',speaker:'VULTURE',role:'',portrait:'vulture',text:'Look up',duration:4},'vulture'),true);
+ assert.equal(isBossEncounterLine({id:'c2_1',speaker:'VULTURE',role:'',portrait:'vulture',text:'Look up',duration:4},'doom'),false);
+ assert.ok(radioLineDuration('The convoy records connect the attack to stolen Oscorp technology. We need the source of the rooftop signal.')>6);
+});
+test('polish: mission briefings are queued once and boss dialogue waits until the encounter',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
+ jumpToStoryChapter(w,p,city,2);w.enemies=[];w.campaignProgress=createCampaignProgress(2);
+ const cp=w.campaignProgress;
+ for(let i=0;i<12;i++)stepCombatAndAI(p,w,makeInput(),city,.1,[]);
+ assert.ok(cp.deferredComms.some(q=>q.id==='c2_1'));
+ assert.ok(!w.commsQueue.some(q=>isBossEncounterLine(q,'vulture')));
+ assert.ok(!w.activeComms||!isBossEncounterLine(w.activeComms,'vulture'));
+ const brief='operation_2_0_brief';
+ assert.equal(w.commsQueue.filter(q=>q.id===brief).length+Number(w.activeComms?.id===brief),1);
 });

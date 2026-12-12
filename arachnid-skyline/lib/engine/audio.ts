@@ -60,6 +60,7 @@ export class ProceduralAudio {
   private cinematicActive=false;
   private speechEnabled=false;
   private speechId='';
+  private voicePlaying=false;
   private voiceManifest:Record<string,string>={};
   private voiceEl:HTMLAudioElement|null=null;
   private voiceManifestReady=false;
@@ -84,7 +85,9 @@ export class ProceduralAudio {
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.muted ? 0 : 0.48;
-      this.masterGain.connect(this.ctx.destination);
+      const limiter=this.ctx.createDynamicsCompressor();
+      limiter.threshold.value=-12;limiter.knee.value=12;limiter.ratio.value=5;limiter.attack.value=.004;limiter.release.value=.18;
+      this.masterGain.connect(limiter);limiter.connect(this.ctx.destination);
 
       // Continuous velocity-modulated skyline wind noise bed
       const bufferSize = this.ctx.sampleRate * 2;
@@ -207,7 +210,7 @@ export class ProceduralAudio {
   public updateMix(dt:number,dialogue:boolean,cinematic:boolean):void{
     this.dialogueActive=dialogue;this.cinematicActive=cinematic;
     if(!this.initialized||this.muted||this.activeTrack==='none')return;
-    const target=musicVolume(this.activeTrack,dialogue,cinematic);
+    const target=musicVolume(this.activeTrack,dialogue||this.voicePlaying,cinematic);
     for(const [key,el] of Object.entries(this.musicElements)){
       if(!el)continue;
       el.volume=moveVolume(el.volume,key===this.activeTrack?target:0,dt);
@@ -240,7 +243,7 @@ export class ProceduralAudio {
   public stopSpeech():void{
     if(this.utterance&&typeof window!=='undefined'&&'speechSynthesis' in window)window.speechSynthesis.cancel();
     if(this.voiceEl){this.voiceEl.pause();this.voiceEl.removeAttribute('src');this.voiceEl.load();this.voiceEl=null;}
-    this.utterance=null;this.speechId='';
+    this.utterance=null;this.speechId='';this.voicePlaying=false;
   }
   public syncDialogue(message:CommsMessage|null):void{
     if(this.muted||this.activeTrack==='none'||!message){this.stopSpeech();return;}
@@ -251,7 +254,10 @@ export class ProceduralAudio {
     this.stopSpeech();this.speechId=message.id;
     if(recording){
       const el=new Audio(recording);this.voiceEl=el;el.volume=.8;
-      el.play().catch(()=>{if(this.voiceEl===el)this.voiceEl=null;});
+      el.onplaying=()=>{if(this.voiceEl===el)this.voicePlaying=true;};
+      el.onended=()=>{if(this.voiceEl===el)this.voicePlaying=false;};
+      el.onerror=()=>{if(this.voiceEl===el)this.voicePlaying=false;};
+      el.play().catch(()=>{if(this.voiceEl===el){this.voicePlaying=false;this.voiceEl=null;}});
       return;
     }
     if(typeof window==='undefined'||!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return;
@@ -262,6 +268,8 @@ export class ProceduralAudio {
       const voices=window.speechSynthesis.getVoices().filter(v=>v.lang.startsWith('en')&&v.localService);
       if(voices.length)line.voice=voices[0];
       else return; // Subtitles remain available without a local voice.
+      line.onstart=()=>{if(this.utterance===line)this.voicePlaying=true;};
+      line.onend=line.onerror=()=>{if(this.utterance===line)this.voicePlaying=false;};
       this.utterance=line;window.speechSynthesis.speak(line);
     }catch{}
   }

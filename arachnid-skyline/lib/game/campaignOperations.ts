@@ -2,6 +2,8 @@ import type {BossState,CombatEvent,EnemyArchetype,EnemyState,InputState,MissionS
 import type {WorldCombatState} from './combat';
 import type {CityLayout} from './cityData';
 import {footprintOverlaps} from './buildingFootprints';
+import {isBossEncounterLine,radioLineDuration} from './storyRadio';
+import type {CommsMessage} from './types';
 
 export type ObjectiveKind='recon'|'combat'|'intercept'|'rescue';
 export interface CampaignObjective {title:string;kind:ObjectiveKind;brief:string;waves?:EnemyArchetype[][]}
@@ -17,10 +19,10 @@ export const CAMPAIGN_OPERATIONS:Record<StoryChapterId,CampaignObjective[]>={
  5:[recon('THE SYMBIOTE TRACE','Investigate the corrupted signal.'),combat('INFESTATION','Defeat the corrupted syndicate squads.',[['acrobat','brute','thug'],['brute','acrobat','enforcer'],['marksman','brute','acrobat']]),rescue('LAST SAFE HAVEN','Reach the remaining survivors.'),recon('EDDIE’S SIGNAL','Confirm Venom’s position before the confrontation.')],
  6:[recon('GAMMA DISTURBANCE','Investigate the energy surge.'),combat('LATVERIAN ADVANCE','Neutralize Doom’s advance guard.',[['enforcer','marksman','thug'],['brute','enforcer','marksman'],['enforcer','acrobat','marksman']]),intercept('VERONICA LINK','Follow the signal to establish the Hulkbuster uplink.'),rescue('THE LAST EVACUATION','Secure the civilian evacuation point before the final battle.')]
 };
-export interface CampaignProgress {chapter:StoryChapterId;index:number;stage:'travel'|'active';site:Vec3|null;wave:number;hold:number;route:Vec3[];routeIndex:number;completed:number;original:Pick<MissionState,'title'|'objective'|'waypoint'>|null;heldBoss:BossState|null;finished:boolean;retryAt:number;attempt:number;siteIds:Vec3[];escort:Vec3|null;exit:Vec3|null;signalTime:number}
+export interface CampaignProgress {chapter:StoryChapterId;index:number;stage:'travel'|'active';site:Vec3|null;wave:number;hold:number;route:Vec3[];routeIndex:number;completed:number;original:Pick<MissionState,'title'|'objective'|'waypoint'>|null;heldBoss:BossState|null;finished:boolean;retryAt:number;attempt:number;siteIds:Vec3[];escort:Vec3|null;exit:Vec3|null;signalTime:number;briefedIndex:number;deferredComms:CommsMessage[]}
 export function createCampaignProgress(chapter:StoryChapterId=1,index=0):CampaignProgress{
  const i=Math.max(0,Math.min(CAMPAIGN_OPERATIONS[chapter].length,Math.floor(index)||0));
- return {chapter,index:i,stage:'travel',site:null,wave:0,hold:0,route:[],routeIndex:0,completed:(chapter-1)*4+i,original:null,heldBoss:null,finished:i>=4,retryAt:0,attempt:0,siteIds:[],escort:null,exit:null,signalTime:0};
+ return {chapter,index:i,stage:'travel',site:null,wave:0,hold:0,route:[],routeIndex:0,completed:(chapter-1)*4+i,original:null,heldBoss:null,finished:i>=4,retryAt:0,attempt:0,siteIds:[],escort:null,exit:null,signalTime:0,briefedIndex:-1,deferredComms:[]};
 }
 const horizontal=(a:Vec3,b:Vec3)=>Math.hypot(a.x-b.x,a.z-b.z);
 export const SIGNAL_LIMIT=45;
@@ -85,9 +87,18 @@ function spawnWave(w:WorldCombatState,city:CityLayout,p:CampaignProgress,types:E
  }));
  return true;
 }
-function comms(w:WorldCombatState,p:CampaignProgress,text:string){
- w.commsQueue.push({id:'operation_'+p.chapter+'_'+p.index+'_'+p.stage,speaker:'MAYA',role:'FIELD SUPPORT',portrait:'maya',text,duration:4.5});
+function comms(w:WorldCombatState,p:CampaignProgress,text:string,beat:'brief'|'complete'|'handoff'|'escort'='brief'){
+ const id='operation_'+p.chapter+'_'+p.index+'_'+beat;
+ if(w.activeComms?.id===id||w.commsQueue.some(q=>q.id===id))return;
+ if(w.commsQueue.length>=8)w.commsQueue.splice(0,w.commsQueue.length-7);
+ w.commsQueue.push({id,speaker:'MJ WATSON',role:'FIELD SUPPORT',portrait:'maya',text,duration:radioLineDuration(text)});
 }
+const completionLines:Record<ObjectiveKind,string>={
+ recon:'The evidence is logged. I can cross-reference the signal with the transport records.',
+ combat:'The area is clear. Their reinforcements are no longer a threat.',
+ intercept:'I have the complete signal trace. The next location is coming through.',
+ rescue:'The witness is safe. Emergency services can take it from here.'
+};
 function finish(w:WorldCombatState,p:CampaignProgress,player:PlayerState,events:CombatEvent[],reward:(w:WorldCombatState,xp:number)=>void){
  const op=CAMPAIGN_OPERATIONS[p.chapter][p.index],id='operation_'+p.chapter+'_'+p.index;
  w.enemies=w.enemies.filter(e=>e.crimeId!==id);
@@ -96,13 +107,14 @@ function finish(w:WorldCombatState,p:CampaignProgress,player:PlayerState,events:
  player.hp=Math.min(player.maxHp,player.hp+12);
  w.banner={title:'OBJECTIVE COMPLETE',subtitle:op.title,accent:'cyan',timer:3};
  events.push({type:'crime_clear',position:{...player.position},intensity:.7});
+ comms(w,p,completionLines[op.kind],'complete');
  if(p.site)p.siteIds.push(p.site);
  p.index++;p.completed++;p.site=null;p.wave=0;p.hold=0;p.route=[];p.routeIndex=0;p.stage='travel';p.retryAt=0;p.attempt=0;p.escort=null;p.exit=null;p.signalTime=0;
  if(p.index>=CAMPAIGN_OPERATIONS[p.chapter].length){
   p.finished=true;
   if(p.original)Object.assign(w.mission,p.original);
   w.mission.operation=undefined;
-  comms(w,p,'Good work. The target is confirmed. Proceed to the main encounter.');
+  comms(w,p,'The target is confirmed. Proceed to the main encounter.','handoff');
  }
 }
 /** Returns true while the extended operation owns the mission waypoint. Native story resumes afterward. */
@@ -117,6 +129,8 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
    if(horizontal(player.position,target)>38||Math.abs(player.position.y-target.y)>12)return true;
    if(p.original)Object.assign(w.mission,p.original);
    w.boss=p.heldBoss;w.boss.active=true;w.boss.action='intro';w.boss.actionTimer=0;p.heldBoss=null;
+   w.activeComms=null;w.activeCommsTimer=0;
+   w.commsQueue=p.deferredComms.filter(q=>q.portrait!==w.boss.kind);p.deferredComms=[];
    events.push({type:'boss_intro',position:{...w.boss.position},intensity:1.5});
   }
   return false;
@@ -124,9 +138,15 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
  if(!p.original){
   p.original={title:w.mission.title,objective:w.mission.objective,waypoint:w.mission.waypoint?{...w.mission.waypoint}:null};
   if(w.boss.active){p.heldBoss=w.boss;w.boss={...w.boss,active:false};for(let i=events.length-1;i>=0;i--)if(events[i].type==='boss_intro')events.splice(i,1);}
-  comms(w,p,CAMPAIGN_OPERATIONS[p.chapter][p.index].brief);
+ }
+ // A chapter can already have queued villain dialogue before its preparation operations begin.
+ const pendingBoss=p.heldBoss?.kind??({2:'vulture',3:'rhino',5:'venom',6:'hulk'} as Partial<Record<StoryChapterId,import('./types').BossKind>>)[p.chapter];
+ if(pendingBoss){
+  if(w.activeComms&&isBossEncounterLine(w.activeComms,pendingBoss)){if(!p.deferredComms.some(q=>q.id===w.activeComms!.id))p.deferredComms.push(w.activeComms);w.activeComms=null;w.activeCommsTimer=0;}
+  w.commsQueue=w.commsQueue.filter(q=>{if(!isBossEncounterLine(q,pendingBoss))return true;if(!p.deferredComms.some(d=>d.id===q.id))p.deferredComms.push(q);return false;});
  }
  const op=CAMPAIGN_OPERATIONS[p.chapter][p.index],center=p.heldBoss?{...p.heldBoss.position}:anchor(city,p.chapter);
+ if(p.briefedIndex!==p.index){p.briefedIndex=p.index;comms(w,p,op.brief);}
  w.mission.title=op.title;
  w.mission.operation={index:p.index+1,total:4,completed:p.completed,totalCampaign:24,kind:op.kind,progress:0};
  if(!p.site){
@@ -153,7 +173,7 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
    p.route=[];let last=site;
    for(let i=0;i<3;i++){const next=chooseCampaignSite(city,last,p.index+i+7+p.attempt,[site,...p.route],35);if(!next){p.route=[];p.site=null;p.retryAt=w.elapsedSec+2;return true;}p.route.push(next);last=next;}
   }
-  p.stage='active';p.retryAt=0;p.signalTime=SIGNAL_LIMIT;comms(w,p,op.brief);
+  p.stage='active';p.retryAt=0;p.signalTime=SIGNAL_LIMIT;
  }
  const id='operation_'+p.chapter+'_'+p.index;
  if(op.kind==='combat'||op.kind==='rescue'){
@@ -183,6 +203,7 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
   return true;
  }
  if(op.kind==='rescue'&&p.escort&&p.exit){
+  if(p.hold===0){p.hold=1;comms(w,p,'The area is clear. Stay beside the witness and walk them to the evacuation marker.','escort');}
   const near=horizontal(player.position,p.escort)<=9&&Math.abs(player.position.y-p.escort.y)<=5;
   p.escort=advanceEscort(city,p.escort,p.exit,player.position,dt);
   const remaining=horizontal(p.escort,p.exit);

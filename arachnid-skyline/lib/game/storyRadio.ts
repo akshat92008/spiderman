@@ -29,3 +29,12 @@ export function appendRadioLine(queue:CommsMessage[],active:CommsMessage|null,li
  if(queue.length>=8)queue.splice(0,queue.length-7);
  queue.push(line);return true;
 }
+
+export function isBossEncounterLine(line:CommsMessage,kind:BossKind):boolean{
+ const ids:Record<BossKind,string[]>={vulture:['c2_1','c2_2'],rhino:['c3_1','c3_2'],venom:['c5_1','c5_2'],hulk:['c6_gamma'],doom:['c6_1','c6_2']};
+ return ids[kind].includes(line.id);
+}
+/** Long lines need enough subtitle and playback time; do not cut off the last sentence. */
+export function radioLineDuration(text:string,minimum=3.2):number{
+ return Math.max(minimum,Math.min(14,text.trim().split(/\s+/).length/2.7+1));
+}

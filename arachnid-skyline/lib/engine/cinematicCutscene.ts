@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { BossKind, BossState, CinematicIntroState, PlayerState, Vec3 } from '../game/types';
+import {radioLineDuration} from '../game/storyRadio';
 
 interface BossIntroSpec {
   title: string;
@@ -104,14 +105,14 @@ export class BossCinematicDirector {
     this.kind = kind;
     this.timer = 0;
     this.waitTimer = 0;
-    this.duration = typeof window!=='undefined'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches?2.8:spec.duration;
+    this.duration = typeof window!=='undefined'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches?Math.max(3,radioLineDuration(spec.quote)):Math.max(spec.duration,radioLineDuration(spec.quote)/.72);
     this.impactFired = false;
     this.anchorPos = { x: boss.position.x, y: groundY, z: boss.position.z };
 
     // Stage villain high in the sky for dramatic drop-in!
     boss.action = 'intro';
     boss.actionTimer = 0;
-    boss.actionDuration = spec.duration;
+    boss.actionDuration = this.duration;
     boss.position.y = groundY+(kind==='rhino'?0:kind==='venom'?0:spec.dropStartHeight);
     if(kind==='rhino')boss.position.z=this.anchorPos.z-14;
     if(kind==='venom')boss.position.z=this.anchorPos.z-5;

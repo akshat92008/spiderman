@@ -1215,7 +1215,7 @@ export class GameEngine {
     const dt = Math.min(rawDt, 0.05);
     this.elapsed += dt;
     const intro=this.cinematic.getHudState();
-    const dialogue=this.screen==='playing'?(intro&&intro.progress>.26&&intro.progress<.82?{id:'intro_'+intro.kind,speaker:intro.title,role:intro.alias,portrait:intro.kind as import('../game/types').CommsMessage['portrait'],text:intro.quote,duration:4.6}:!intro?this.combatWorld.activeComms:null):null;
+    const dialogue=this.screen==='playing'?(intro&&intro.progress>.25&&intro.progress<.97?{id:'intro_'+intro.kind,speaker:intro.title,role:intro.alias,portrait:intro.kind as import('../game/types').CommsMessage['portrait'],text:intro.quote,duration:4.6}:!intro?this.combatWorld.activeComms:null):null;
     this.audio.syncDialogue(dialogue);
     this.audio.updateMix(dt,Boolean(dialogue),this.cinematic.isActive());
 
