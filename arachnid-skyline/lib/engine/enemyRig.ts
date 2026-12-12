@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type {
   BossKind,
   BossState,
@@ -13,6 +14,8 @@ import {
   loadBruteTemplate,
   loadDrDoomModel,
   loadGangsterTemplate,
+  loadNpcTemplates,
+  type NpcTemplateItem,
   loadRhinoModel,
   loadVenomModel,
   loadVultureModel,
@@ -647,6 +650,10 @@ export function createActorsVisualManager(
   const civMat = tm(new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.75 }));
   const civSavedMat = tm(new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.75 }));
   const civGroups: THREE.Group[] = [];
+  let civilianModels: NpcTemplateItem[] = [];
+  loadNpcTemplates(castShadows).then(items => { if (!disposed) civilianModels = items.filter(item => item.kind === 'citizen'); }).catch(() => {});
+  const rescuedMarkerMat = tm(new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.6, side: THREE.DoubleSide }));
+  const hostageMarkerMat = tm(new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
 
   const syncEnemies = (enemies: EnemyState[], elapsed: number) => {
     const aliveIds = new Set<string>();
@@ -750,6 +757,11 @@ export function createActorsVisualManager(
       const head = new THREE.Mesh(headGeo, civMat);
       head.position.y = 1.52;
       g.add(body, head);
+      const marker = new THREE.Mesh(ringGeo, hostageMarkerMat);
+      marker.rotation.x = -Math.PI / 2;
+      marker.position.y = 0.03;
+      marker.scale.setScalar(0.48);
+      g.add(marker);
       root.add(g);
       civGroups.push(g);
     }
@@ -764,7 +776,16 @@ export function createActorsVisualManager(
       const saved = savedFlags[i];
       const bounce = saved ? Math.abs(Math.sin(elapsed * 6 + i)) * 0.22 : 0;
       g.position.set(p.x, p.y + bounce, p.z);
+      if (civilianModels.length && !g.userData.realCivilian) {
+        const model = SkeletonUtils.clone(civilianModels[i % civilianModels.length].group);
+        g.add(model);
+        g.children[0].visible = false;
+        g.children[1].visible = false;
+        g.userData.realCivilian = true;
+      }
       (g.children[0] as THREE.Mesh).material = saved ? civSavedMat : civMat;
+      (g.children[2] as THREE.Mesh).material = saved ? rescuedMarkerMat : hostageMarkerMat;
+      g.visible = !saved;
     }
   };
 

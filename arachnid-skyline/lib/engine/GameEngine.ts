@@ -475,7 +475,7 @@ export class GameEngine {
     const titaniumBonus = hasSkill(this.combatWorld, 'titanium_weave') ? 40 : 0;
     this.player.maxHp = meta.baseMaxHp + titaniumBonus;
     this.player.hp = Math.max(
-      Math.round(this.player.maxHp * 0.35),
+      prevRatio > 0 ? 1 : 0,
       Math.min(this.player.maxHp, Math.round(prevRatio * this.player.maxHp))
     );
 
@@ -582,7 +582,7 @@ export class GameEngine {
     this.heroRig.setSuit(this.combatWorld.activeSuit);
     prepareChapterCheckpoint(this.combatWorld, chapterId);
     this.clearInputs();
-    const dest = jumpToStoryChapter(this.combatWorld, this.player, this.city, chapterId);
+    const dest = jumpToStoryChapter(this.combatWorld, this.player, this.city, chapterId, checkpoint);
     this.camYaw = 0;
     this.camPitch = 0.22;
     this.camPos.set(dest.x, dest.y + 3.6, dest.z + 8.5);
@@ -1464,9 +1464,9 @@ export class GameEngine {
     const civPositions: Vec3[] = [];
     const civSaved: boolean[] = [];
     for (const c of this.combatWorld.crimes) {
-      for (const cp of c.civilianPositions) {
-        civPositions.push(cp);
-        civSaved.push(c.completed);
+      for (let i = 0; i < c.civilianPositions.length; i++) {
+        civPositions.push(c.civilianPositions[i]);
+        civSaved.push(c.completed || Boolean(c.civilianRescued?.[i]));
       }
     }
     this.actorsMgr.syncCivilians(civPositions, civSaved, this.elapsed);
@@ -1600,6 +1600,10 @@ export class GameEngine {
     let minCrimeDist = Infinity;
     for (const c of cw.crimes) {
       if (c.completed) continue;
+      const required = cw.mission.stage === 'stop_crimes' ? 'crime_heist'
+        : cw.mission.stage === 'rooftop_investigation' ? 'crime_rooftop'
+        : cw.mission.stage === 'harbor_siege' ? 'crime_waterfront' : null;
+      if (required && c.id !== required) continue;
       const d = horizDistVec3(p.position, c.location);
       if (d < minCrimeDist) {
         minCrimeDist = d;
@@ -1657,7 +1661,7 @@ export class GameEngine {
       bestScore: Math.max(this.bestScore, cw.score),
       elapsedSec: Math.round(cw.elapsedSec),
       mission: { ...cw.mission },
-      activeCrime: cw.mode === 'campaign' ? nearestCrime : null,
+      activeCrime: nearestCrime,
       boss: cw.boss.active
         ? {
             active: cw.boss.active,

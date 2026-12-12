@@ -878,7 +878,16 @@ export interface NpcTemplateItem {
   group: THREE.Group;
 }
 
-export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplateItem[]> {
+const npcTemplateCache = new Map<boolean, Promise<NpcTemplateItem[]>>();
+export function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplateItem[]> {
+  const cached = npcTemplateCache.get(castShadows);
+  if (cached) return cached;
+  const promise = loadNpcTemplatesInternal(castShadows);
+  npcTemplateCache.set(castShadows, promise);
+  return promise;
+}
+
+async function loadNpcTemplatesInternal(castShadows: boolean): Promise<NpcTemplateItem[]> {
   const specs: { kind: 'police' | 'citizen'; url: string }[] = [
     { kind: 'police', url: '/models/npcs/police_officer.glb' },
     { kind: 'citizen', url: '/models/npcs/citizen_1.glb' },

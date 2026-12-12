@@ -382,5 +382,64 @@ test('restoring Chapter 5 marks previous required crimes complete without awardi
   assert.equal(world.crimes[2].completed, true);
   assert.equal(world.enemies.some(e => e.crimeId === 'crime_heist' || e.crimeId === 'crime_waterfront'), false);
   assert.equal(world.xp, 0);
-  assert.equal(world.mission.civiliansSaved, 5);
+  assert.equal(world.mission.civiliansSaved, 6);
+});
+ 
+
+test('Chapter 2 requires the rooftop relay before Vulture can spawn', () => {
+  const city = generateCityLayout();
+  const world = createInitialCombatWorld(city, 'campaign');
+  const player = createInitialPlayerState(city.spawnPos, 0);
+  const events: CombatEvent[] = [];
+  for (const enemy of world.enemies.filter(e => e.crimeId === 'crime_heist')) { enemy.hp = 0; enemy.aiState = 'ko'; }
+  stepCombatAndAI(player, world, makeInput(), city, 1/60, events);
+  assert.equal(world.mission.chapter, 2);
+  assert.equal(world.mission.stage, 'rooftop_investigation');
+  player.position = { x: (city.parkRect.minX + city.parkRect.maxX)/2, y: 0, z: (city.parkRect.minZ + city.parkRect.maxZ)/2 };
+  stepCombatAndAI(player, world, makeInput(), city, 1/60, events);
+  assert.equal(world.boss.active, false);
+  player.position = { ...city.spawnPos };
+  for (const enemy of world.enemies.filter(e => e.crimeId === 'crime_rooftop')) { enemy.hp = 0; enemy.aiState = 'ko'; }
+  stepCombatAndAI(player, world, makeInput(), city, 1/60, events);
+  assert.equal(world.mission.stage, 'volt_approach');
+});
+
+test('Chapter 4 requires physically rescuing every hostage after the fight', () => {
+  const city = generateCityLayout();
+  const world = createInitialCombatWorld(city, 'campaign');
+  const player = createInitialPlayerState(city.spawnPos, 0);
+  const events: CombatEvent[] = [];
+  jumpToStoryChapter(world, player, city, 4);
+  const crime = world.crimes[2];
+  for (const enemy of world.enemies.filter(e => e.crimeId === crime.id)) { enemy.hp = 0; enemy.aiState = 'ko'; }
+  player.position = { ...city.spawnPos };
+  stepCombatAndAI(player, world, makeInput(), city, 1/60, events);
+  assert.equal(crime.completed, false);
+  assert.equal(crime.civiliansSaved, 0);
+  for (const pos of crime.civilianPositions) {
+    player.position = { ...pos };
+    stepCombatAndAI(player, world, makeInput(), city, 1/60, events);
+  }
+  assert.equal(crime.civiliansSaved, 3);
+  assert.equal(crime.completed, true);
+  assert.equal(world.mission.chapter, 5);
+});
+
+test('free-roam crimes can be completed and respawn only after cooldown and distance', () => {
+  const city = generateCityLayout();
+  const world = createInitialCombatWorld(city, 'freeswing');
+  const player = createInitialPlayerState(city.spawnPos, 0);
+  const events: CombatEvent[] = [];
+  const crime = world.crimes[0];
+  for (const enemy of world.enemies.filter(e => e.crimeId === crime.id)) { enemy.hp = 0; enemy.aiState = 'ko'; }
+  stepCombatAndAI(player, world, makeInput(), city, 1/60, events);
+  assert.equal(crime.completed, true);
+  assert.equal(world.mission.crimesCleared, 1);
+  player.position = { x: -150, y: 0, z: -100 };
+  world.elapsedSec += 51;
+  stepCombatAndAI(player, world, makeInput(), city, 1/60, events);
+  assert.equal(crime.completed, false);
+  assert.equal(world.enemies.filter(e => e.crimeId === crime.id && e.hp > 0).length, 5);
+  assert.equal(world.mission.crimesCleared, 1);
+  assert.equal(world.boss.active, false);
 });

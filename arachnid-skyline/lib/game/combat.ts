@@ -357,7 +357,7 @@ export function createInitialCombatWorld(
   ];
 
   const enemies: EnemyState[] = [];
-  if (mode === 'campaign') {
+  {
     // Crime 1: Armored Convoy Heist (all 5 archetypes represented across crimes!)
     const c1 = crimes[0].location;
     enemies.push(
@@ -406,7 +406,7 @@ export function createInitialCombatWorld(
           chapter: 1,
           chapterCode: 'FREE SWING',
           title: 'MIDTOWN HARBOR PATROL',
-          objective: 'Explore Midtown — RMB Swing · Tab Gadget Wheel · U Suits & Weather',
+          objective: 'Patrol Manhattan — free exploration and repeatable street crimes',
           waypoint: null,
           crimesCleared: 0,
           crimesRequired: 0,
@@ -497,6 +497,7 @@ export function applyProgressionToWorld(
 export function prepareChapterCheckpoint(world: WorldCombatState, chapter: StoryChapterId): void {
   const completedIds = new Set<string>();
   if (chapter >= 2) completedIds.add('crime_heist');
+  if (chapter >= 3) completedIds.add('crime_rooftop');
   if (chapter >= 5) completedIds.add('crime_waterfront');
   world.enemies = world.enemies.filter(e => !completedIds.has(e.crimeId));
   for (const crime of world.crimes) {
@@ -505,6 +506,7 @@ export function prepareChapterCheckpoint(world: WorldCombatState, chapter: Story
     crime.active = false;
     crime.enemiesRemaining = 0;
     crime.civiliansSaved = crime.civiliansTotal;
+    crime.civilianRescued = crime.civilianPositions.map(() => true);
   }
   world.mission.crimesCleared = world.crimes.filter(c => c.completed).length;
   world.mission.civiliansSaved = world.crimes.reduce((n, c) => n + c.civiliansSaved, 0);
@@ -514,7 +516,8 @@ export function jumpToStoryChapter(
   world: WorldCombatState,
   player: PlayerState,
   city: CityLayout,
-  chapterId: StoryChapterId
+  chapterId: StoryChapterId,
+  checkpointStart = false
 ): Vec3 {
   world.outcome = 'none';
   world.boss.active = false;
@@ -538,6 +541,16 @@ export function jumpToStoryChapter(
     world.mission.waypoint = { ...world.crimes[0].location };
     dest = { x: world.crimes[0].location.x, y: 0.4, z: world.crimes[0].location.z + 24 };
     queueStoryComms(world, 'chapter1_start');
+  } else if (chapterId === 2 && checkpointStart) {
+    const relay = world.crimes[1];
+    world.mission.stage = 'rooftop_investigation';
+    world.mission.chapter = 2;
+    world.mission.chapterCode = STORY_CHAPTERS[1].code;
+    world.mission.title = STORY_CHAPTERS[1].title.toUpperCase();
+    world.mission.objective = 'Reach the Midtown helipad, defeat the relay guards, and secure the signal';
+    world.mission.waypoint = { ...relay.location };
+    dest = { ...city.spawnPos };
+    queueStoryComms(world, 'chapter2_relay');
   } else if (chapterId === 2) {
     // Chapter 2: Boss 1 — VULTURE soaring over Midtown Park / Helipad Plaza!
     world.boss = createBossState('vulture', parkCenter);
@@ -721,6 +734,7 @@ export function stepCombatAndAI(
   events: CombatEvent[]
 ): void {
   world.elapsedSec += dt;
+  if (world.outcome !== 'none') return;
   if (world.banner) {
     world.banner.timer -= dt;
     if (world.banner.timer <= 0) world.banner = null;
@@ -2525,11 +2539,29 @@ function stepCrimesAndMission(
   city: CityLayout,
   events: CombatEvent[]
 ): void {
-  if (world.mode === 'freeswing') return;
-
+  const patrol = world.mode === 'freeswing';
   let clearedCount = 0;
   for (let i = 0; i < world.crimes.length; i++) {
     const c = world.crimes[i];
+    // Repeatable open-world activities respawn only off-camera and after a cooldown.
+    if (patrol && c.completed && c.respawnAt !== undefined &&
+        world.elapsedSec >= c.respawnAt && distVec3(player.position, c.location) > 65) {
+      world.enemies = world.enemies.filter(e => e.crimeId !== c.id);
+      const roster: EnemyArchetype[] = c.type === 'rooftop_raid'
+        ? ['marksman', 'acrobat', 'enforcer', 'thug']
+        : c.type === 'waterfront_hostage' ? ['enforcer', 'brute', 'marksman', 'acrobat', 'thug']
+        : ['thug', 'thug', 'marksman', 'acrobat', 'brute'];
+      roster.forEach((archetype, j) => {
+        const angle = j * 2 * Math.PI / roster.length;
+        const p = { x: c.location.x + Math.cos(angle) * 5, y: c.location.y, z: c.location.z + Math.sin(angle) * 5 };
+        world.enemies.push(createEnemy(c.id + '_patrol_' + j, archetype, p, c.id));
+      });
+      c.active = true;
+      c.completed = false;
+      c.civiliansSaved = 0;
+      c.civilianRescued = c.civilianPositions.map(() => false);
+      c.respawnAt = undefined;
+    }
     let alive = 0;
     for (let j = 0; j < world.enemies.length; j++) {
       const e = world.enemies[j];
@@ -2537,11 +2569,41 @@ function stepCrimesAndMission(
     }
     c.enemiesRemaining = alive;
 
-    if (!c.completed && alive === 0) {
+    // Hostages are a separate objective: defeat the gang, then reach each civilian.
+    if (!c.completed && alive === 0 && c.type === 'waterfront_hostage' &&
+        (patrol || world.mission.chapter === 4)) {
+      const flags = c.civilianRescued ??= c.civilianPositions.map(() => false);
+      let nearest: Vec3 | null = null;
+      let nearestDist = Infinity;
+      for (let j = 0; j < flags.length; j++) {
+        if (flags[j]) continue;
+        const distance = distVec3(player.position, c.civilianPositions[j]);
+        if (distance < 4.2) {
+          flags[j] = true;
+          c.civiliansSaved++;
+          world.mission.civiliansSaved++;
+          world.banner = { title: 'CIVILIAN SECURED', subtitle: c.civiliansSaved + ' / ' + c.civiliansTotal + ' rescued', accent: 'cyan', timer: 2.2 };
+        } else if (distance < nearestDist) {
+          nearest = c.civilianPositions[j];
+          nearestDist = distance;
+        }
+      }
+      if (!patrol && world.mission.stage === 'harbor_siege') {
+        world.mission.objective = 'Reach each hostage · ' + c.civiliansSaved + '/' + c.civiliansTotal + ' rescued';
+        world.mission.waypoint = nearest ? { ...nearest } : null;
+      }
+    }
+    const rescueComplete = c.type !== 'waterfront_hostage' || c.civiliansSaved >= c.civiliansTotal;
+    if (!c.completed && alive === 0 && rescueComplete) {
       c.completed = true;
       c.active = false;
+      world.mission.civiliansSaved += c.civiliansTotal - c.civiliansSaved;
       c.civiliansSaved = c.civiliansTotal;
-      world.mission.civiliansSaved += c.civiliansTotal;
+      c.civilianRescued = c.civilianPositions.map(() => true);
+      if (patrol) {
+        c.respawnAt = world.elapsedSec + 50;
+        world.mission.crimesCleared++;
+      }
       world.score += 1000;
       const chapReward = i === 0 ? STORY_CHAPTERS[0].xpReward : i === 1 ? STORY_CHAPTERS[1].xpReward : STORY_CHAPTERS[3].xpReward;
       grantXp(world, chapReward);
@@ -2557,6 +2619,10 @@ function stepCrimesAndMission(
     if (c.completed) clearedCount++;
   }
 
+  if (patrol) {
+    world.mission.objective = 'Patrol Manhattan · Respond to crime markers or explore freely';
+    return;
+  }
   world.mission.crimesCleared = clearedCount;
 
   const parkCenter: Vec3 = {
@@ -2571,19 +2637,25 @@ function stepCrimesAndMission(
   // Ch.1 (Grand Ave Heist) -> Ch.2 (Vulture) -> Ch.3 (Rhino @ Midtown Park) -> Ch.4 (Waterfront Hostages) -> Ch.5 (Venom @ Harbor Plaza)
   if (world.mission.stage === 'stop_crimes') {
     if (world.crimes[0].completed && world.mission.chapter === 1) {
-      world.mission.stage = 'volt_approach';
+      world.mission.stage = 'rooftop_investigation';
       world.mission.chapter = 2;
       world.mission.chapterCode = STORY_CHAPTERS[1].code;
       world.mission.title = STORY_CHAPTERS[1].title.toUpperCase();
-      world.mission.objective = 'Swing west to Midtown Park to intercept Vulture!';
-      world.mission.waypoint = { ...parkCenter };
+      world.mission.objective = 'Investigate the Midtown helipad relay and clear the guards';
+      world.mission.waypoint = { ...world.crimes[1].location };
+      queueStoryComms(world, 'chapter2_relay');
       world.banner = {
         title: 'CHAPTER 02 · SKY PREDATOR',
-        subtitle: 'Vulture sighted over Midtown Park — Swing west!',
+        subtitle: 'Trace the stolen technology to the Midtown rooftop relay!',
         accent: 'cyan',
         timer: 4.5,
       };
     }
+  } else if (world.mission.stage === 'rooftop_investigation' && world.crimes[1].completed) {
+    world.mission.stage = 'volt_approach';
+    world.mission.objective = 'Relay secured. Intercept Vulture at Midtown Park!';
+    world.mission.waypoint = { ...parkCenter };
+    world.banner = { title: 'RELAY SECURED', subtitle: 'Vulture identified. Head to Midtown Park.', accent: 'cyan', timer: 4 };
   } else if (world.mission.stage === 'harbor_siege' && world.crimes[2].completed) {
     world.mission.stage = 'boss_approach';
     world.mission.chapter = 5;

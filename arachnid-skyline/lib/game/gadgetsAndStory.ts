@@ -302,7 +302,7 @@ export const STORY_CHAPTERS: StoryChapterInfo[] = [
     title: 'Sky Predator',
     subtitle: 'Boss Battle: VULTURE (Adrian Toomes)',
     district: 'Midtown Helipad & Skyline',
-    objectiveSummary: 'Take down Adrian Toomes (Vulture) as he swoops across Midtown with his Chitauri wing harness.',
+    objectiveSummary: 'Investigate the hijacked rooftop relay, then take down Adrian Toomes and his Chitauri wing harness.',
     xpReward: 700,
   },
   {
@@ -361,6 +361,12 @@ export const STORY_COMMS: Record<string, CommsMessage[]> = {
       text: 'I’m already swinging north! Good thing I loaded all 6 web-gadgets—hold Tab or press 1–6 to swap mid-flight.',
       duration: 5.0,
     },
+  ],
+  chapter2_relay: [
+    { id: 'relay_1', speaker: 'MJ WATSON', role: 'COMMS · INVESTIGATIVE LINK', portrait: 'maya',
+      text: 'The stolen convoy was broadcasting a signal. It terminates at the Midtown helipad. Clear the relay before the signal disappears.', duration: 6 },
+    { id: 'relay_2', speaker: 'SPIDER-MAN', role: 'PETER PARKER · STARK SUIT', portrait: 'hero',
+      text: 'Someone is coordinating these raids. I’ll get up there and find out who.', duration: 4.5 },
   ],
   chapter2_start: [
     {

@@ -386,6 +386,8 @@ export interface CrimeEvent {
   civiliansTotal: number;
   civiliansSaved: number;
   civilianPositions: Vec3[];
+  civilianRescued?: boolean[];
+  respawnAt?: number;
 }
 
 export type BossKind = 'vulture' | 'rhino' | 'venom' | 'doom';
@@ -449,6 +451,7 @@ export interface CinematicIntroState {
 export type MissionStage =
   | 'swing_patrol'
   | 'stop_crimes'
+  | 'rooftop_investigation'
   | 'volt_approach'
   | 'volt_fight'
   | 'harbor_siege'
