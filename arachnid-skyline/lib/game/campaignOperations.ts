@@ -1,6 +1,6 @@
 import type {BossState,CombatEvent,EnemyArchetype,EnemyState,InputState,MissionState,PlayerState,StoryChapterId,Vec3} from './types';
 import type {WorldCombatState} from './combat';
-import type {CityLayout} from './cityData';
+import {nearbyBuildings,type CityLayout} from './cityData';
 import {footprintOverlaps} from './buildingFootprints';
 import {isBossEncounterLine,radioLineDuration} from './storyRadio';
 import type {CommsMessage} from './types';
@@ -39,7 +39,7 @@ export function campaignGroundPoint(city:CityLayout,x:number,z:number,r=1):Vec3|
  const bounds=city.worldBounds??{minX:-city.worldHalfSize,maxX:city.worldHalfSize,minZ:-city.worldHalfSize,maxZ:city.worldHalfSize};
  if(x<bounds.minX+r||x>bounds.maxX-r||z<bounds.minZ+r||z>bounds.maxZ-r||city.landAt&&!city.landAt(x,z))return null;
  const y=city.groundHeightAt?.(x,z)??0;
- if(!Number.isFinite(y)||city.buildings.some(b=>b.minY<y+2.5&&b.maxY>y+.2&&x+r>b.minX&&x-r<b.maxX&&z+r>b.minZ&&z-r<b.maxZ&&(!b.footprint||footprintOverlaps(x,z,r,b.footprint))))return null;
+ if(!Number.isFinite(y)||nearbyBuildings(city.buildings,x,z,r).some(b=>b.minY<y+2.5&&b.maxY>y+.2&&x+r>b.minX&&x-r<b.maxX&&z+r>b.minZ&&z-r<b.maxZ&&(!b.footprint||footprintOverlaps(x,z,r,b.footprint))))return null;
  return {x,y,z};
 }
 export function chooseCampaignSite(city:CityLayout,center:Vec3,sequence:number,previous:Vec3[],radius=52):Vec3|null{

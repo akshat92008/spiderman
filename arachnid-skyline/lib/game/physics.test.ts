@@ -519,3 +519,21 @@ test('streaming: collision tiles outrank look-ahead, and movement prioritizes fo
  assert.equal(streamingBuildBudget(true,false),1);
  assert.equal(streamingBuildBudget(false,false),2);
 });
+
+import {refreshBuildingIndex,nearbyBuildings} from './cityData';
+import {raycastCity as indexedRaycast,getSupportHeightAt as indexedSupport} from './cityData';
+test('streaming collision index preserves closest hits and rooftop support after rebuild',()=>{
+ const city=generateCityLayout(),list=city.buildings,copy=[...list];
+ refreshBuildingIndex(list);
+ for(const origin of [{x:0,y:30,z:0},{x:80,y:12,z:70},{x:-90,y:70,z:90}]){
+  for(const dir of [{x:1,y:0,z:0},{x:0,y:1,z:0},{x:0,y:0,z:-1},{x:.6,y:0,z:.8}]){
+   assert.deepEqual(indexedRaycast(origin,dir,list,120),indexedRaycast(origin,dir,copy,120));
+  }
+  assert.equal(indexedSupport(origin.x,origin.z,origin.y,1,list),indexedSupport(origin.x,origin.z,origin.y,1,copy));
+ }
+ assert.ok(nearbyBuildings(list,0,0,32).length<list.length);
+ const replacement={...list[0],minX:5000,maxX:5010,minZ:5000,maxZ:5010};
+ list.splice(0,list.length,replacement);refreshBuildingIndex(list);
+ assert.deepEqual(nearbyBuildings(list,5005,5005,1),[replacement]);
+ assert.equal(nearbyBuildings(list,0,0,1).length,0);
+});

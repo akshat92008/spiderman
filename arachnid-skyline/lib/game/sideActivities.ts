@@ -1,4 +1,4 @@
-import type {CityLayout} from './cityData';
+import {nearbyBuildings,type CityLayout} from './cityData';
 import {footprintOverlaps} from './buildingFootprints';
 import type {EnemyArchetype,EnemyState,PlayerState,Vec3} from './types';
 import type {WorldCombatState} from './combat';
@@ -53,7 +53,7 @@ export function sideSafePoint(city:CityLayout,center:Vec3,seed:number,previous:V
   if(x<bounds.minX+2||x>bounds.maxX-2||z<bounds.minZ+2||z>bounds.maxZ-2||city.landAt&&!city.landAt(x,z))continue;
   const y=city.groundHeightAt?.(x,z)??0,p={x,y,z};
   if(!Number.isFinite(y)||previous.some(v=>sideDistance(p,v)<Math.min(radius*.4,14)))continue;
-  if(city.buildings.some(b=>b.minY<y+2.5&&b.maxY>y+.1&&x+1.2>b.minX&&x-1.2<b.maxX&&z+1.2>b.minZ&&z-1.2<b.maxZ&&(!b.footprint||footprintOverlaps(x,z,1.2,b.footprint))))continue;
+  if(nearbyBuildings(city.buildings,x,z,1.2).some(b=>b.minY<y+2.5&&b.maxY>y+.1&&x+1.2>b.minX&&x-1.2<b.maxX&&z+1.2>b.minZ&&z-1.2<b.maxZ&&(!b.footprint||footprintOverlaps(x,z,1.2,b.footprint))))continue;
   return p;
  }return null;
 }

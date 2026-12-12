@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CityLayout } from '../game/cityData';
+import {refreshBuildingIndex,type CityLayout} from '../game/cityData';
 import { buildingsForTile, zipPointsForBuildings, indexedTilesAround, MANHATTAN_TILE_SIZE, type TileIndex, type TileJson } from '../game/manhattanData';
 import { edgeNormal } from '../game/buildingFootprints';
 import { createTerrainSampler,createLandSampler,type TerrainGrid,type LandOutline } from '../game/manhattanTerrain';
@@ -343,7 +343,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       for(const t of residents.values())if(t.empireFallback)t.empireFallback.visible=!landmarks.empireReplaced();
       const landmarkBuildings=landmarks.colliders(pos.x,pos.z);
       const buildings=[...residents.values()].flatMap(t=>t.buildings).concat(landmarkBuildings);
-      city.buildings.splice(0,city.buildings.length,...buildings);
+      city.buildings.splice(0,city.buildings.length,...buildings);refreshBuildingIndex(city.buildings);
       const zips=[...residents.values()].flatMap(t=>t.zipPoints).concat(zipPointsForBuildings(landmarkBuildings));city.zipPoints.splice(0,city.zipPoints.length,...zips);
       activeStreets=[...residents.values()].flatMap(t=>t.streets);
       city.activeStreets=activeStreets;

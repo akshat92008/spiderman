@@ -25,7 +25,7 @@ import {
   vec3,
   yawFromDir,
 } from './math';
-import { CityLayout, getSupportHeightAt, raycastCity, RayHit } from './cityData';
+import { CityLayout, getSupportHeightAt, raycastCity, RayHit, nearbyBuildings } from './cityData';
 import { nearestFootprintEdge, footprintOverlaps } from './buildingFootprints';
 
 export const GRAVITY = -30;
@@ -168,7 +168,7 @@ export function findWebAnchor(
   const elevationAngles = [0.58, 0.78, 0.42, 0.96];
 
   // Broad phase once for the entire fan, not once per individual ray.
-  const nearby = buildings.filter(b=>{
+  const nearby = nearbyBuildings(buildings,origin.x,origin.z,MAX_WEB_ANCHOR_DIST).filter(b=>{
     const dx=Math.max(b.minX-origin.x,0,origin.x-b.maxX);
     const dy=Math.max(b.minY-origin.y,0,origin.y-b.maxY);
     const dz=Math.max(b.minZ-origin.z,0,origin.z-b.maxZ);

@@ -1,6 +1,7 @@
 import { footprintOverlaps, rayFootprint } from './buildingFootprints';
 import type { BuildingAABB, BuildingStyle, Vec3, ZipPoint } from './types';
 import { NYC_REAL_BUILDINGS } from './nycBuildingsData';
+import {createStreetObstacleIndex} from './streetPopulationLayout';
 
 export interface CityLayout {
   mapKind?: 'legacy' | 'manhattan-preview';
@@ -27,6 +28,16 @@ export interface CityLayout {
   };
 }
 
+// Index only explicitly registered streamed collider arrays; ad-hoc arrays retain exact legacy behavior.
+const buildingIndices=new WeakMap<BuildingAABB[],{length:number;query:ReturnType<typeof createStreetObstacleIndex>;order:Map<BuildingAABB,number>}>();
+export function refreshBuildingIndex(buildings:BuildingAABB[]){
+ buildingIndices.set(buildings,{length:buildings.length,query:createStreetObstacleIndex(buildings),order:new Map(buildings.map((b,i)=>[b,i]))});
+}
+export function nearbyBuildings(buildings:BuildingAABB[],x:number,z:number,r:number):BuildingAABB[]{
+ const idx=buildingIndices.get(buildings);
+ if(!idx||idx.length!==buildings.length||!Number.isFinite(r)||r>384||r<0)return buildings;
+ return [...idx.query(x,z,r)].sort((a,b)=>idx.order.get(a)!-idx.order.get(b)!);
+}
 export interface RayHit {
   point: Vec3;
   normal: Vec3;
@@ -242,8 +253,10 @@ export function raycastCity(
 ): RayHit | null {
   let best: RayHit | null = null;
   let bestDist = maxDist;
-  for (let i = 0; i < buildings.length; i++) {
-    const b = buildings[i];
+  const endX=origin.x+dir.x*maxDist,endZ=origin.z+dir.z*maxDist;
+  const candidates=nearbyBuildings(buildings,(origin.x+endX)*.5,(origin.z+endZ)*.5,Math.max(Math.abs(endX-origin.x),Math.abs(endZ-origin.z))*.5+.01);
+  for (let i = 0; i < candidates.length; i++) {
+    const b = candidates[i];
     const broad = rayIntersectAABB(origin, dir, b, bestDist);
     const hit = broad && b.footprint ? rayFootprint(origin,dir,b,bestDist) : broad;
     if (hit && hit.distance < bestDist) {
@@ -265,8 +278,9 @@ export function getSupportHeightAt(
   buildings: BuildingAABB[]
 ): number {
   let supportY = 0;
-  for (let i = 0; i < buildings.length; i++) {
-    const b = buildings[i];
+  const candidates=nearbyBuildings(buildings,x,z,radius);
+  for (let i = 0; i < candidates.length; i++) {
+    const b = candidates[i];
     if (
       x + radius > b.minX &&
       x - radius < b.maxX &&
