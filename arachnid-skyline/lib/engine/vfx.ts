@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { CombatEvent, PlayerState, Projectile, Vec3 } from '../game/types';
 import {combatFxStyle,projectileFx,combatFxBudget} from '../game/combatVfx';
 import {createArtworkVfx} from './artworkVfx';
+import {createCombatDecals} from './combatDecals';
 
 interface ParticleSlot {
   active: boolean;
@@ -31,7 +32,8 @@ export interface VfxSystem {
     player: PlayerState,
     elapsed: number
   ) => void;
-  spawnFromEvent: (ev: CombatEvent) => void;
+  spawnFromEvent: (ev: CombatEvent,ground?:Vec3|null) => void;
+  clearDecals:()=>void;
   stepParticles: (dt: number,cameraRotation?:THREE.Quaternion) => void;
   dispose: () => void;
 }
@@ -45,7 +47,7 @@ export interface VfxSystem {
 export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSystem {
   const budget=combatFxBudget(highQuality,reducedMotion),POOL_SIZE=budget.sparks;
   const root = new THREE.Group();
-  const artwork=createArtworkVfx(highQuality,reducedMotion);root.add(artwork.root);
+  const artwork=createArtworkVfx(highQuality,reducedMotion),decals=createCombatDecals(highQuality,reducedMotion);root.add(artwork.root,decals.root);
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
 
@@ -294,7 +296,8 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
     }
   };
 
-  const spawnFromEvent=(ev:CombatEvent)=>{
+  const spawnFromEvent=(ev:CombatEvent,ground:Vec3|null=null)=>{
+    decals.emit(ev,ground);
     const fx=combatFxStyle(ev);if(!fx)return;
     const authored=artwork.emit(ev);
     const p=ev.position,origin={x:p.x,y:p.y+fx.lift,z:p.z};
@@ -318,7 +321,7 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
   };
 
   const stepParticles = (dt: number,cameraRotation?:THREE.Quaternion) => {
-    artwork.step(dt,cameraRotation);
+    artwork.step(dt,cameraRotation);decals.step(dt);
     if(cameraRotation)_cameraForward.set(0,0,1).applyQuaternion(cameraRotation);
     for(const a of arcs){if(a.life<=0)continue;a.life=Math.max(0,a.life-dt);const t=1-a.life/a.duration;a.mesh.scale.setScalar(a.size*(.65+.5*t));a.mesh.rotation.z=a.yaw-Math.PI/2+t*.5;a.material.opacity=.58*(1-t)**1.6;a.mesh.visible=a.life>0;}
     for(const d of dust){if(d.life<=0)continue;d.life=Math.max(0,d.life-dt);const t=1-d.life/d.duration;d.mesh.position.x+=d.vx*dt;d.mesh.position.z+=d.vz*dt;d.mesh.position.y+=dt*.45;if(cameraRotation)d.mesh.quaternion.copy(cameraRotation);d.mesh.scale.setScalar(d.size*(.35+t*1.45));d.material.opacity=.22*Math.sin(Math.PI*Math.min(1,t));d.mesh.visible=d.life>0;}
@@ -448,10 +451,10 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
     updateWebLines,
     updateProjectiles,
     updateBeaconAndMarkers,
-    spawnFromEvent,
+    spawnFromEvent,clearDecals:decals.clear,
     stepParticles,
     dispose: () => {
-      artwork.dispose();dustTexture.dispose();partInst.dispose();projInst.dispose();trailInst.dispose();
+      decals.dispose();artwork.dispose();dustTexture.dispose();partInst.dispose();projInst.dispose();trailInst.dispose();
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
     },

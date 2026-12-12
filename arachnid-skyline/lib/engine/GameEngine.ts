@@ -697,6 +697,7 @@ export class GameEngine {
   }
 
   private createWorld(mode: GameMode): WorldCombatState {
+    this.vfx.clearDecals();
     const world = createInitialCombatWorld(this.city, mode);
     if(this.city.mapKind==='manhattan-preview'&&mode==='campaign')world.campaignProgress=createCampaignProgress();
     if(this.city.mapKind==='manhattan-preview'&&mode==='freeswing'){
@@ -1447,7 +1448,10 @@ export class GameEngine {
       if(ev.type==='boss_phase'&&this.combatWorld.boss.active){const b=this.combatWorld.boss;appendRadioLine(this.combatWorld.commsQueue,this.combatWorld.activeComms,bossPhaseLine(b.kind,b.phase),this.radioSeen);}
       const bossFx=ev.type.startsWith('boss_')||ev.type.startsWith('doom_');
       const source=ev.source??(bossFx?this.combatWorld.boss.kind:this.player.activeHero);
-      this.vfx.spawnFromEvent({...ev,source,direction:ev.direction??{x:Math.sin(this.player.yaw)*-1,y:0,z:Math.cos(this.player.yaw)*-1}});
+      const groundY=this.city.groundHeightAt?.(ev.position.x,ev.position.z)??0;
+      // Avoid projecting horizontal marks across rooftops or steep terrain.
+      const ground=Math.abs(ev.position.y-groundY)<.75?{x:ev.position.x,y:groundY,z:ev.position.z}:null;
+      this.vfx.spawnFromEvent({...ev,source,direction:ev.direction??{x:Math.sin(this.player.yaw)*-1,y:0,z:Math.cos(this.player.yaw)*-1}},ground);
       this.handleAudioEvent(ev);
     }
     if(this.mode==='campaign'&&this.combatWorld.mission.chapter!==this.radioChapter){
@@ -1587,6 +1591,7 @@ export class GameEngine {
       case 'electric_arc':
         this.audio.playImpact(false);
         break;
+      case 'crate_break':
       case 'boss_claw':
       case 'boss_charge':
       case 'heavy_hit':

@@ -1296,8 +1296,7 @@ function stepPlayerActiveAttack(
       atk.type === 'light_4' ||
       atk.type === 'heavy' ||
       atk.type === 'uppercut' ||
-      atk.type === 'web_strike' ||
-      atk.type === 'finisher';
+      atk.type === 'web_strike';
 
     const counterBonus = player.perfectDodgeTimer > 0 ? 1.55 : 1.0;
     const skillBonus = hasSkill(world, 'impact_mastery') ? 1.25 : 1.0;
@@ -1308,9 +1307,7 @@ function stepPlayerActiveAttack(
         ? 1.35
         : 1.0;
     const baseDmg =
-      atk.type === 'finisher'
-        ? 999
-        : atk.type === 'light_4'
+      atk.type === 'light_4'
         ? 28
         : atk.type === 'uppercut'
         ? 22
