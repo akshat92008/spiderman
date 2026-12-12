@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {refreshBuildingIndex,type CityLayout} from '../game/cityData';
 import { buildingsForTile, zipPointsForBuildings, indexedTilesAround, MANHATTAN_TILE_SIZE, type TileIndex, type TileJson } from '../game/manhattanData';
-import { edgeNormal } from '../game/buildingFootprints';
+import { edgeNormal, footprintOverlaps } from '../game/buildingFootprints';
 import { createTerrainSampler,createLandSampler,type TerrainGrid,type LandOutline } from '../game/manhattanTerrain';
 import { decodeTileBinary } from '../game/vendor/nycroam/tileBinary';
 import type { BuildingAABB, Vec3, WeatherMode, ZipPoint } from '../game/types';
@@ -117,6 +117,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const waterMesh=new THREE.Mesh(baseGeo,baseMat);waterMesh.rotation.x=-Math.PI/2;waterMesh.position.y=-.1;root.add(waterMesh);
   const residents=new Map<string,ResidentTile>(),known=new Set<string>(),spans=new Map<string,RegionSpan>();
  const distant=new Map<string,THREE.InstancedMesh>();
+  const distantEmpty=new Set<string>();
   const distantGeometry=new THREE.BoxGeometry(1,1,1);
   const distantMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.88});
   const distantTransform=new THREE.Object3D(),distantColor=new THREE.Color();
@@ -126,7 +127,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   }
   function addDistant(key:string,tile:TileJson){
     const buildings=buildingsForTile(tile,city.groundHeightAt).filter(b=>b.maxY-b.minY>=9&&b.width>=3&&b.depth>=3);
-    if(!buildings.length)return;
+    if(!buildings.length){distantEmpty.add(key);return;}
     const mesh=new THREE.InstancedMesh(distantGeometry,distantMaterial,buildings.length);
     for(const [i,b] of buildings.entries()){
       distantTransform.position.set(b.x,(b.minY+b.maxY)/2,b.z);
@@ -238,7 +239,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       const span=spans.get((tile.x+dx)+'_'+(tile.z+dz));if(!span)continue;
       const buffer=regions.get(span.file);
       if(!buffer){neighborDataReady=false;continue;}
-      neighbors.push(decodeTileBinary(buffer.slice(span.offset,span.offset+span.length)));
+      try{neighbors.push(decodeTileBinary(buffer.slice(span.offset,span.offset+span.length)));}catch{neighborDataReady=false;}
     }
     const surveyed=buildingsForTile(tile,ground);
     const protectedPoints=[
@@ -323,16 +324,43 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     if(parks.length%9===0){const uv:number[]=[];for(let i=0;i<parks.length;i+=3)uv.push(parks[i]/2.7,parks[i+2]/2.7);mesh({positions:parks,uvs:uv},parkMat,false);}
     const stride=tile.v>=2?3:2,treePoints=tile.trees??[],total=Math.floor(treePoints.length/stride),count=Math.min(total,280);
     const treeDetails:{x:number;y:number;z:number;h:number}[]=[];
-    if(count>0){
-      const trunks=new THREE.InstancedMesh(trunkGeo,trunkMat,count);
-      for(let n=0;n<count;n++){
-        const i=Math.floor(n*total/count)*stride,x=ox+treePoints[i]/10,z=oz+treePoints[i+1]/10,y=ground(x,z);
-        const h=4.5+((n*17+tile.x*3+tile.z*7)%11+11)%11*.25;
-        treeTransform.position.set(x,y+h*.25,z);treeTransform.scale.set(1,h*.5,1);treeTransform.updateMatrix();trunks.setMatrixAt(n,treeTransform.matrix);
-        treeDetails.push({x,y,z,h});
+    for(let n=0;n<count;n++){
+      const i=Math.floor(n*total/count)*stride,x=ox+treePoints[i]/10,z=oz+treePoints[i+1]/10,y=ground(x,z);
+      const h=4.5+((n*17+tile.x*3+tile.z*7)%11+11)%11*.25;
+      treeDetails.push({x,y,z,h});
+    }
+    // Add trees only inside mapped vegetation triangles, with road/building and spacing guards.
+    const generatedLimit=castShadows?32:14;let generated=0;
+    for(const [kind,verts] of Object.entries(tile.areas??{})){
+      if(!/^(park|grass|wood|garden|forest)$/.test(kind))continue;
+      for(let i=0;i+stride*3-1<verts.length&&generated<generatedLimit;i+=stride*3){
+        const a={x:ox+verts[i]/10,z:oz+verts[i+1]/10},b={x:ox+verts[i+stride]/10,z:oz+verts[i+stride+1]/10},c={x:ox+verts[i+stride*2]/10,z:oz+verts[i+stride*2+1]/10};
+        const area=Math.abs((b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x))/2;if(area<45)continue;
+        const samples=area>320?[[.6,.2,.2],[.2,.6,.2],[.2,.2,.6]]:[[1/3,1/3,1/3]];
+        for(const [u,v,w] of samples){
+          if(generated>=generatedLimit)break;
+          const x=a.x*u+b.x*v+c.x*w,z=a.z*u+b.z*v+c.z*w;
+          if(!land(x,z)||treeDetails.some(t=>Math.hypot(t.x-x,t.z-z)<8))continue;
+          if(buildings.some(b=>x+1.8>b.minX&&x-1.8<b.maxX&&z+1.8>b.minZ&&z-1.8<b.maxZ&&(!b.footprint||footprintOverlaps(x,z,1.8,b.footprint))))continue;
+          if((tile.roads??[]).some(r=>{
+            const half=Math.max(.7,Math.min(20,(r.w?r.w/10:(ROAD_WIDTHS[r.c]??3))/2));
+            for(let j=0;j+3<r.p.length;j+=2){
+              const ax=ox+r.p[j]/10,az=oz+r.p[j+1]/10,dx=(r.p[j+2]-r.p[j])/10,dz=(r.p[j+3]-r.p[j+1])/10,l=dx*dx+dz*dz;
+              const t=l?Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/l)):0;
+              if(Math.hypot(x-ax-t*dx,z-az-t*dz)<half+2.2)return true;
+            }return false;
+          }))continue;
+          const h=4.2+((i+tile.x*17+tile.z*7)%11+11)%11*.22;
+          treeDetails.push({x,y:ground(x,z),z,h});generated++;
+        }
       }
-      trunks.instanceMatrix.needsUpdate=true;trunks.computeBoundingSphere();group.add(trunks);
-      trunks.receiveShadow=true;
+    }
+    if(treeDetails.length){
+      const trunks=new THREE.InstancedMesh(trunkGeo,trunkMat,treeDetails.length);
+      for(const [i,{x,y,z,h}] of treeDetails.entries()){
+        treeTransform.position.set(x,y+h*.25,z);treeTransform.scale.set(1,h*.5,1);treeTransform.updateMatrix();trunks.setMatrixAt(i,treeTransform.matrix);
+      }
+      trunks.instanceMatrix.needsUpdate=true;trunks.computeBoundingSphere();group.add(trunks);trunks.receiveShadow=true;
     }
     const closeDetail=new THREE.Group(),farDetail=new THREE.Group();closeDetail.name='near street detail';farDetail.name='distant foliage';farDetail.visible=false;group.add(closeDetail,farDetail);
     const detail=detailKit.attach(group,localStreets,buildings,ground,land,treeDetails,castShadows,closeDetail,farDetail);
@@ -355,6 +383,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     const context=indexedTilesAround(pos.x,pos.z,3,known);
     const contextSet=new Set(context);
     for(const key of distant.keys())if(!contextSet.has(key)||residents.has(key))removeDistant(key);
+    for(const key of distantEmpty)if(!contextSet.has(key))distantEmpty.delete(key);
     const neededFiles=new Set(context.map(k=>spans.get(k)!.file));
     for(const [key,record] of residents)if(!keep.has(key))removeTile(key,record);
     for(const key of wanted)requestRegion(spans.get(key)!.file);
@@ -380,7 +409,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     // until full geometry takes over; never enter the collision or swing-anchor lists.
     let skylineBudget=castShadows?3:1;
     for(const key of context){
-      if(!skylineBudget)break;if(residents.has(key)||distant.has(key)||keep.has(key))continue;
+      if(!skylineBudget)break;if(residents.has(key)||distant.has(key)||distantEmpty.has(key)||keep.has(key))continue;
       const span=spans.get(key)!,bytes=regions.get(span.file);if(!bytes)continue;
       try{
         if(span.offset+span.length>bytes.byteLength)continue;

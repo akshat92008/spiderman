@@ -230,6 +230,7 @@ export class GameEngine {
 
   // Loop & timing state
   private disposed = false;
+  private contextLost = false;
   private frameId = 0;
   private lastTimestamp = 0;
   private elapsed = 0;
@@ -894,7 +895,7 @@ export class GameEngine {
   }
 
   private renderScene(): void {
-    this.renderer.render(this.scene, this.camera);
+    if (!this.contextLost) this.renderer.render(this.scene, this.camera);
   }
 
   private handleResize = () => {
@@ -914,9 +915,14 @@ export class GameEngine {
 
   private onContextLost = (e: Event) => {
     e.preventDefault();
+    this.contextLost = true;
+    this.clearInputs();
+    this.pauseGame();
   };
 
   private onContextRestored = () => {
+    this.contextLost = false;
+    this.lastTimestamp = performance.now();
     this.handleResize();
   };
 
@@ -932,6 +938,7 @@ export class GameEngine {
 
   private onPointerLockChange = () => {
     this.pointerLocked = document.pointerLockElement === this.renderer.domElement;
+    if(!this.pointerLocked)this.clearInputs();
     this.emitHud();
   };
 
@@ -946,7 +953,7 @@ export class GameEngine {
     this.emitHud();
   }
   private onKeyDown = (e: KeyboardEvent) => {
-    if ((e.target as HTMLElement)?.dataset?.rebind === 'true') return;
+    if (this.contextLost || (e.target as HTMLElement)?.closest?.('input,select,textarea,[contenteditable=true],[data-rebind=true]')) return;
 
     const code = e.code;
     // Menu controls retain native keyboard accessibility; Escape still closes the pause menu.
@@ -964,6 +971,7 @@ export class GameEngine {
       e.preventDefault();
     }
 
+    if(e.repeat){if(this.screen==='playing')this.keysDown.add(code);return;}
     if (code === 'Escape' || code === 'KeyP' || code === this.bindings.pause) {
       if (this.gadgetWheelOpen) {
         this.setGadgetWheelOpen(false);
@@ -1227,6 +1235,7 @@ export class GameEngine {
     const now = performance.now();
     const rawDt = Math.max(0.001, (now - this.lastTimestamp) / 1000);
     this.lastTimestamp = now;
+    if(this.contextLost || document.hidden){this.frameId=requestAnimationFrame(this.tick);return;}
     this.adaptResolution(rawDt);
     const dt = Math.min(rawDt, 0.05);
     this.elapsed += dt;
