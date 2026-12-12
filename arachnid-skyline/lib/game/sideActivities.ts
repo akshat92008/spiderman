@@ -23,7 +23,7 @@ export const SIDE_ACTIVITIES:SideActivity[]=[
  item('rescue_park','Park evacuation','rescue',1,1,130,62,95,[['brute','thug','enforcer']]),
  item('rescue_harbor','Harbor extraction','rescue',2,1,145,75,110,[['marksman','enforcer','acrobat']])
 ];
-export interface SideRun {activity:SideActivity;stage:'travel'|'active'|'completed'|'failed';site:Vec3|null;route:Vec3[];index:number;wave:number;elapsed:number;hold:number;retryAt:number;rewarded:boolean;medal:Medal|null;xp:number}
+export interface SideRun {activity:SideActivity;stage:'travel'|'active'|'completed'|'failed';site:Vec3|null;route:Vec3[];index:number;wave:number;elapsed:number;hold:number;retryAt:number;attempt:number;rewarded:boolean;medal:Medal|null;xp:number}
 export interface SideHud {title:string;kind:SideKind;selected:number;total:number;completed:number;stage:SideRun['stage']|'idle';objective:string;elapsed:number;limit:number;progress:number;medal:Medal|null;best:SideRecord|null}
 export function sideMedal(a:SideActivity,seconds:number):Medal{return !a.limit||seconds<=a.gold?'gold':seconds<=a.silver?'silver':'bronze';}
 const rank:Record<Medal,number>={bronze:1,silver:2,gold:3};
@@ -38,7 +38,7 @@ export function recordSideResult(records:SideRecords,a:SideActivity,seconds:numb
  const improved=!previous||rank[medal]>rank[previous.medal];
  return {records:{...records,[a.id]:{runs:(previous?.runs??0)+1,bestSeconds:Math.min(previous?.bestSeconds??Infinity,seconds),medal:!previous||rank[medal]>=rank[previous.medal]?medal:previous.medal}},medal,xp:improved?(!previous?200:100)*rank[medal]:0};
 }
-export function startSideActivity(activity:SideActivity):SideRun{return {activity,stage:'travel',site:null,route:[],index:0,wave:0,elapsed:0,hold:0,retryAt:0,rewarded:false,medal:null,xp:0};}
+export function startSideActivity(activity:SideActivity):SideRun{return {activity,stage:'travel',site:null,route:[],index:0,wave:0,elapsed:0,hold:0,retryAt:0,attempt:0,rewarded:false,medal:null,xp:0};}
 export const sideDistance=(a:Vec3,b:Vec3)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function sideDistrict(city:CityLayout,region:number):Vec3{
  if(region===0)return {...city.crimeLocations.armoredHeist};
@@ -62,7 +62,7 @@ export function clearSideEnemies(w:WorldCombatState,r:SideRun){w.enemies=w.enemi
 type Spawn=(id:string,kind:EnemyArchetype,position:Vec3,crimeId:string)=>EnemyState;
 function spawnWave(w:WorldCombatState,r:SideRun,city:CityLayout,spawn:Spawn):boolean{
  const types=r.activity.waves?.[r.wave]??[],points:Vec3[]=[];
- for(let i=0;i<types.length;i++){const p=sideSafePoint(city,r.site!,i+r.wave*7,points,12)??sideSafePoint(city,r.site!,i+r.wave*7,points,22);if(!p)return false;points.push(p);}
+ for(let i=0;i<types.length;i++){const p=sideSafePoint(city,r.site!,i+r.wave*7+r.attempt,points,12)??sideSafePoint(city,r.site!,i+r.wave*7+r.attempt,points,22);if(!p)return false;points.push(p);}
  clearSideEnemies(w,r);
  w.enemies.push(...types.map((kind,i)=>spawn(encounterId(r)+'_'+r.wave+'_'+i,kind,points[i],encounterId(r))));
  return true;
@@ -81,11 +81,11 @@ export function tickSideActivity(w:WorldCombatState,r:SideRun,player:PlayerState
  const a=r.activity,center=sideDistrict(city,a.region);
  if(r.stage==='travel'){
   if(sideDistance(player.position,center)>90)return;
-  if(!r.site){if(w.elapsedSec<r.retryAt)return;r.retryAt=w.elapsedSec+1;r.site=sideSafePoint(city,center,SIDE_ACTIVITIES.indexOf(a),[],32);if(!r.site)return;}
+  if(!r.site){if(w.elapsedSec<r.retryAt)return;r.retryAt=w.elapsedSec+1;r.site=sideSafePoint(city,center,SIDE_ACTIVITIES.indexOf(a)+r.attempt++,[],32);if(!r.site)return;}
   if(sideDistance(player.position,r.site)>9||Math.abs(player.position.y-r.site.y)>6)return;
   if(a.kind==='collectible'||a.kind==='traversal'){
    const points:Vec3[]=[];let last=r.site;
-   for(let i=0;i<a.points;i++){const p=sideSafePoint(city,last,i+SIDE_ACTIVITIES.indexOf(a)*3,[r.site,...points],a.kind==='traversal'?48:28);if(!p){r.site=null;r.retryAt=w.elapsedSec+2;return;}points.push(p);last=p;}
+   for(let i=0;i<a.points;i++){const p=sideSafePoint(city,last,i+SIDE_ACTIVITIES.indexOf(a)*3+r.attempt,[r.site,...points],a.kind==='traversal'?48:28);if(!p){r.site=null;r.retryAt=w.elapsedSec+2;return;}points.push(p);last=p;}
    r.route=points;
   }else if(!spawnWave(w,r,city,spawn)){r.site=null;r.retryAt=w.elapsedSec+2;return;}
   r.stage='active';r.elapsed=0;return;
@@ -102,7 +102,7 @@ export function tickSideActivity(w:WorldCombatState,r:SideRun,player:PlayerState
  if(w.enemies.some(e=>e.crimeId===encounterId(r)&&e.hp>0&&e.aiState!=='ko'))return;
  if(r.wave+1<(a.waves?.length??0)){
   if(w.elapsedSec<r.retryAt)return;r.retryAt=w.elapsedSec+1;r.wave++;
-  if(!spawnWave(w,r,city,spawn))r.wave--;
+  if(!spawnWave(w,r,city,spawn)){r.wave--;r.attempt++;}
   return;
  }
  if(a.kind==='rescue'){

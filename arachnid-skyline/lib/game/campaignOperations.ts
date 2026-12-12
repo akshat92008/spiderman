@@ -147,7 +147,7 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
   }
   if(op.kind==='combat'||op.kind==='rescue'){
    const types=op.kind==='rescue'?['thug','marksman','acrobat'] as EnemyArchetype[]:op.waves![0];
-   if(!spawnWave(w,city,p,types,spawn)){p.site=null;p.retryAt=w.elapsedSec+2;return true;}
+   if(!spawnWave(w,city,p,types,spawn)){p.site=null;p.escort=null;p.exit=null;p.retryAt=w.elapsedSec+2;return true;}
   }
   if(op.kind==='intercept'){
    p.route=[];let last=site;

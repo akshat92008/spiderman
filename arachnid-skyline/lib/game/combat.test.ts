@@ -8,9 +8,9 @@ import { buildingsForTile, zipPointsForBuildings, tilesAround, MANHATTAN_SPAWN, 
 import { decodeTileBinary } from './vendor/nycroam/tileBinary';
 import test from 'node:test';
 import {bossPattern,bossAttackCrossed,bossRecoveryDamage} from './bossPatterns';
-import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite,chooseEvacuationExit,advanceEscort,SIGNAL_LIMIT } from './campaignOperations';
+import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite,chooseEvacuationExit,advanceEscort,SIGNAL_LIMIT,stepCampaignOperations,campaignGroundPoint } from './campaignOperations';
 import { normalizeCampaignCheckpoint } from './storage';
-import {SIDE_ACTIVITIES,startSideActivity,tickSideActivity,sideSafePoint,sideMedal,recordSideResult,normalizeSideRecords} from './sideActivities';
+import {SIDE_ACTIVITIES,startSideActivity,tickSideActivity,sideSafePoint,sideMedal,recordSideResult,normalizeSideRecords,sideDistrict} from './sideActivities';
 import {appendRadioLine,bossPhaseLine,chapterBridgeLine} from './storyRadio';
 import {chooseMusicCue,musicVolume,combatMusicUntil,moveVolume,stabilizeMusicCue,type MusicContext} from './musicDirector';
 import assert from 'node:assert/strict';
@@ -20,6 +20,7 @@ import {
   applyProgressionToWorld,
   createInitialCombatWorld,
   createEnemy,
+  grantXp,
   jumpToStoryChapter,
   stepCombatAndAI,
   sweptHitTime,
@@ -937,4 +938,54 @@ test('polish: signal expires and requires returning to the relay without skippin
  stepCombatAndAI(p,w,makeInput(),city,.1,[]);assert.equal(cp.stage,'active');assert.equal(cp.route.length,3);
  cp.routeIndex=1;cp.signalTime=.01;stepCombatAndAI(p,w,makeInput(),city,.1,[]);
  assert.equal(cp.stage,'travel');assert.equal(cp.routeIndex,0);assert.equal(cp.index,2);assert.equal(cp.signalTime,SIGNAL_LIMIT);
+});
+
+
+/** Load the bundled real geographic geometry, rather than using an empty artificial map. */
+function bundledOperationCity(){
+ const city=createManhattanPreviewLayout(),dir=new URL('../../public/manhattan/',import.meta.url);
+ city.groundHeightAt=createTerrainSampler(JSON.parse(readFileSync(new URL('terrain.json',dir),'utf8')) as TerrainGrid);
+ city.landAt=createLandSampler(JSON.parse(readFileSync(new URL('outline.json',dir),'utf8')) as LandOutline);
+ const index=JSON.parse(readFileSync(new URL('index.json',dir),'utf8')) as TileIndex;
+ for(const region of Object.values(index.regions)){
+  const bytes=readFileSync(new URL(region.f,dir));
+  for(const [offset,length] of Object.values(region.t)){
+   const tile=decodeTileBinary(Uint8Array.from(bytes.subarray(offset,offset+length)).buffer);
+   city.buildings.push(...buildingsForTile(tile));
+  }
+ }
+ for(const site of [city.spawnPos,city.bossArenaCenter,city.crimeLocations.armoredHeist,city.crimeLocations.waterfrontHostage])site.y=city.groundHeightAt(site.x,site.z);
+ return city;
+}
+test('polish: every campaign operation can find reachable ground objectives on bundled Manhattan geometry',()=>{
+ const city=bundledOperationCity();
+ for(const chapter of [1,2,3,4,5,6] as const){
+  const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
+  jumpToStoryChapter(w,p,city,chapter);w.enemies=[];
+  const cp=w.campaignProgress=createCampaignProgress(chapter);
+  for(let i=0;i<2000&&!cp.finished;i++){
+   const target=cp.stage==='active'?(cp.escort??cp.route[cp.routeIndex]??cp.site):cp.site;
+   p.position={...(target??cp.heldBoss?.position??w.mission.waypoint??p.position)};
+   p.velocity={x:0,y:0,z:0};
+   for(const e of w.enemies){if(e.crimeId.startsWith('operation_')){e.hp=0;e.aiState='ko';}}
+   w.elapsedSec+=.1;
+   stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({scanHeld:true}));
+   if(cp.site)assert.ok(campaignGroundPoint(city,cp.site.x,cp.site.z,1),'Unsafe operation site');
+  }
+  assert.equal(cp.completed,chapter*4,'chapter '+chapter+' stuck at operation '+cp.index);
+ }
+});
+test('polish: all replayable challenges place and complete their objectives on bundled Manhattan geometry',()=>{
+ const city=bundledOperationCity();
+ for(const activity of SIDE_ACTIVITIES){
+  const w=createInitialCombatWorld(city,'freeswing'),p=createInitialPlayerState(sideDistrict(city,activity.region),0);
+  w.enemies=[];const run=startSideActivity(activity);
+  for(let i=0;i<2400&&run.stage!=='completed'&&run.stage!=='failed';i++){
+   p.position={...(run.stage==='active'?run.route[run.index]??run.site:run.site??sideDistrict(city,activity.region))!};
+   for(const e of w.enemies){e.hp=0;e.aiState='ko';}
+   w.elapsedSec+=.1;
+   tickSideActivity(w,run,p,city,.1,createEnemy);
+  }
+  assert.equal(run.stage,'completed',activity.id+' blocked at '+run.stage);
+ }
 });
