@@ -2195,20 +2195,17 @@ function stepProjectiles(
             if (e.webStacks >= 2 || e.archetype !== 'brute') {
               e.aiState = 'webbed';
               e.webbedTimer = 4.5;
+              e.velocity.x=0;e.velocity.z=0;e.aimTarget=null;
               e.hasAttackToken = false;
               e.telegraphProgress = 0;
-              for (const b of city.buildings) {
-                if (
-                  e.position.x >= b.minX - 1.6 &&
-                  e.position.x <= b.maxX + 1.6 &&
-                  e.position.z >= b.minZ - 1.6 &&
-                  e.position.z <= b.maxZ + 1.6
-                ) {
-                  e.walledToBuildingId = b.id;
-                  e.webbedTimer = 8.0;
-                  applyDamageToEnemy(e, e.hp + 10, player, world, true, events);
-                  break;
-                }
+              const direction=normalizeVec3({x:p.velocity.x,y:0,z:p.velocity.z});
+              const pin=Math.hypot(direction.x,direction.z)>.1?raycastCity(chest(e.position),direction,city.buildings,1.8):null;
+              if(pin&&Math.abs(pin.normal.y)<.2){
+                e.walledToBuildingId=pin.building.id;
+                e.webbedTimer=8;e.velocity=vec3();
+                applyDamageToEnemy(e,e.hp+10,player,world,true,events);
+                e.koTimer=8;
+                events.push({type:'web_shot',position:pin.point,direction:pin.normal,intensity:1.15,label:'WALL PIN!'});
               }
             } else {
               e.staggerTimer = 0.55;

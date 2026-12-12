@@ -1130,3 +1130,14 @@ test('level 4: thrown crate strikes only nearest actor, breaks once, and returns
  w.crates[0].respawnTimer=.01;stepCombatAndAI(p,w,makeInput(),city,.05,events);
  assert.deepEqual(w.crates[0].position,home);assert.equal(w.crates[0].active,true);
 });
+
+test('level 4: a web pin requires a real vertical wall behind the struck enemy',()=>{
+ const city=generateCityLayout(),template=city.buildings[0];
+ city.buildings=[{...template,id:'pin-wall',footprint:undefined,minX:-3,maxX:3,minZ:-3.5,maxZ:-2.5,minY:0,maxY:6,x:0,z:-3,width:6,depth:1,height:6}];
+ const w=createInitialCombatWorld(city,'freeswing');w.boss.active=false;w.crates=[];
+ const e=createEnemy('pin','thug',{x:0,y:0,z:-1.3},'test');w.enemies=[e];
+ const p=createInitialPlayerState({x:0,y:0,z:5},0),events:CombatEvent[]=[];
+ w.projectiles=[{id:'pin-web',fromEnemy:false,type:'web',position:{x:0,y:1,z:0},velocity:{x:0,y:0,z:-30},radius:.2,damage:0,life:1}];
+ stepCombatAndAI(p,w,makeInput(),city,.05,events);
+ assert.equal(e.walledToBuildingId,'pin-wall');assert.equal(e.hp,0);assert.ok(e.koTimer>7);
+});

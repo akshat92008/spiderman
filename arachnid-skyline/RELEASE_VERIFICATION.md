@@ -38,3 +38,10 @@ Story caches require holding X to scan. Story rescues require an actual walkable
 
 ## Authored VFX test scene
 Run `bun scripts/verify-vfx-artwork.mjs` after installing Playwright Chromium. It loads the exact production texture atlas and shader in an isolated scene and captures two frames for nine attacks, asserting visible changed pixels and animation. The test does not establish artistic quality or hardware FPS. The full gameplay browser check separately requires the loaded atlas to emit a real boss attack. Original transparent Kenney sprites and license are under `public/vfx/kenney/`; the sequences are assembled from individual supplied sprites, not bespoke artist-rendered frame-by-frame effects.
+
+## Level 4 combat acceptance (candidate)
+- Timing: normal strikes have distinct simulation contact windows, finishers reserve focus and damage exactly once on contact; movement/camera framing is constrained during takedown; reduced-motion removes camera shake.
+- Enemy coordination: role-limited simultaneous attackers, orbiting when a slot is unavailable, lateral repositioning when a ranged attack is occluded, directional shields. This is not full navigation-mesh cover AI.
+- Environment: ground slams and knockback respect building collisions; thrown props use nearest swept impact and respawn at their original anchor; actual vertical wall pins; bounded wall/ground scorch decals and asset-based debris/muzzle feedback.
+- Visuals: shared open web wrap geometry, lower hit-flash brightness, timed sprite artwork for attack effects, short-lived impact marks.
+- Gate: run all regression tests, isolated artwork WebGL and full real-model gameplay WebGL; visually review character animations, finishers, all five fights, combat readability and hardware FPS. Bespoke actor-specific cinematic motion capture and artist-rendered flipbooks are not implied by this implementation. No 100% visual acceptance without a human playthrough.
