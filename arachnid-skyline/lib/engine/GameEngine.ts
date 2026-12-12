@@ -514,6 +514,9 @@ export class GameEngine {
     if (this.combatWorld.boss.active && this.combatWorld.boss.kind === 'hulk' && heroId !== 'hulkbuster') return;
     if (this.player.activeHero === heroId) return;
     const prevRatio = this.player.maxHp > 0 ? this.player.hp / this.player.maxHp : 1;
+    const held=this.combatWorld.crates.find(c=>c.id===this.player.heldCrateId);
+    if(held)held.pulled=false;
+    this.player.heldCrateId=undefined;this.player.heavyPose=undefined;
     this.player.activeHero = heroId;
     this.player.swing.active = false;
     this.player.wall.active = false;
@@ -1679,7 +1682,8 @@ export class GameEngine {
 
     this.actorsMgr.syncEnemies(this.combatWorld.enemies, this.elapsed, dt,this.city.mapKind==='manhattan-preview'?this.player.position:undefined);
     this.actorsMgr.syncBoss(this.combatWorld.boss, this.elapsed, dt);
-    this.actorsMgr.syncCrates(this.combatWorld.crates, this.elapsed);
+    const heldId=this.player.activeHero==='hulk'?this.player.heldCrateId:undefined;
+    this.actorsMgr.syncCrates(this.combatWorld.crates,this.elapsed,heldId?{id:heldId,position:this.heroRig.getWristWorldPosition('right',new THREE.Vector3())}:undefined);
     this.actorsMgr.syncDrones(this.combatWorld.drones, this.elapsed);
 
     const civPositions: Vec3[] = [];
