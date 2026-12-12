@@ -63,7 +63,7 @@ export function createArtworkVfx(high:boolean,reduced:boolean){
    slot.roll=layer.placement==='camera'?(Math.random()-.5)*.6:0;
    const p=ev.position,ground=layer.placement==='ground';
    const groundAttack=ev.type==='boss_slam'||ev.type==='hulk_smash'||ev.type==='hulk_clap'||ev.type==='land_hard'||ev.label==='GROUND SLAM';
-   const lift=ground?.14:groundAttack?.55:ev.type==='boss_beam'||ev.type==='doom_blast'||ev.type==='repulsor_blast'?0:1.05;
+   const lift=ground?.14:groundAttack?.55:ev.type==='boss_beam'||ev.type==='doom_blast'||ev.type==='repulsor_blast'||ev.type==='bullet_muzzle'||ev.type==='crate_break'||ev.type==='projectile_impact'?0:1.05;
    slot.mesh.position.set(p.x,p.y+lift,p.z);
    if(layer.placement==='attack'){
     slot.mesh.rotation.set(-Math.PI*.28,-yaw,Math.PI*.15);

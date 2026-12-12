@@ -428,6 +428,7 @@ export function createInitialCombatWorld(
       cr.position.y=city.groundHeightAt(cr.position.x,cr.position.z)+.7;
     }
   }
+  for(const cr of crates)cr.home={...cr.position};
   const mission: MissionState =
     mode === 'freeswing'
       ? {
@@ -868,7 +869,7 @@ export function stepCombatAndAI(
 
   // --- 2. PLAYER 6-GADGET ARSENAL / WEB PULL / CRATE THROW (Q key) ---
   if (input.webAttackPressed && !(player.attackState.active&&player.attackState.type==='finisher')) {
-    handleWebAttackOrPull(player, world, input, events);
+    handleWebAttackOrPull(player, world, input, city,events);
   }
 
   // --- 3. PLAYER MELEE COMBAT (Left Click — Contextual Light/Heavy/Uppercut/Air/Slam/Web-Strike) ---
@@ -1418,10 +1419,11 @@ function handleWebAttackOrPull(
   player: PlayerState,
   world: WorldCombatState,
   input: InputState,
+  city:CityLayout,
   events: CombatEvent[]
 ): void {
   const fwd = forwardFromYaw(input.cameraYaw);
-  const directTarget = acquireCombatTarget(player, world, input.cameraYaw, 34);
+  const directTarget = acquireCombatTarget(player, world, input.cameraYaw, 34,city);
 
   // --- HULK SIGNATURE SPECIAL [Q]: SONIC THUNDERCLAP ---
   if (player.activeHero === 'hulk') {
@@ -1510,7 +1512,7 @@ function handleWebAttackOrPull(
         const toCrate = normalizeVec3(subVec3(cr.position, player.position));
         const crateAlign = toCrate.x * fwd.x + toCrate.z * fwd.z;
         const minAlign = directEnemyVeryClose && !input.sprintHeld ? 0.92 : 0.6;
-        if (crateAlign > minAlign && directTarget) {
+        if (crateAlign > minAlign && directTarget && unobstructed(chest(player.position),cr.position,city)) {
           player.webFluid = Math.max(0, player.webFluid - 14);
           const tPos =
             directTarget.kind === 'enemy'
@@ -1519,6 +1521,7 @@ function handleWebAttackOrPull(
           const throwDir = normalizeVec3(
             subVec3({ x: tPos.x, y: tPos.y + 1.2, z: tPos.z }, cr.position)
           );
+          cr.home??={...cr.position};
           cr.thrown = true;
           cr.pulled = true;
           cr.velocity = scaleVec3(throwDir, 38);
@@ -2255,6 +2258,7 @@ function stepProjectiles(
 
       if (hit || wall) {
         if (!hit && wall && p.type==='web_bomb') detonateWebBomb(wall.point,player,world,events);
+        else if(!hit&&wall)events.push({type:'projectile_impact',position:wall.point,direction:wall.normal,projectileKind:p.type,source:p.source,surface:'wall',intensity:.5});
         world.projectiles.splice(i, 1);
       }
     } else if (p.fromEnemy) {
@@ -2266,74 +2270,44 @@ function stepProjectiles(
         }
         world.projectiles.splice(i, 1);
       } else if(wall) {
+        events.push({type:'projectile_impact',position:wall.point,direction:wall.normal,projectileKind:p.type,source:p.source,surface:'wall',intensity:.5});
         world.projectiles.splice(i,1);
       }
     }
   }
 }
 
-function stepThrowCrates(
-  player: PlayerState,
-  world: WorldCombatState,
-  city:CityLayout,
-  dt: number,
-  events: CombatEvent[]
-): void {
-  for (let i = 0; i < world.crates.length; i++) {
-    const cr = world.crates[i];
-    if (!cr.active) {
-      cr.respawnTimer -= dt;
-      if (cr.respawnTimer <= 0) {
-        cr.active = true;
-        cr.thrown = false;
-        cr.pulled = false;
-        cr.velocity = vec3();
-      }
-      continue;
-    }
-    if (!cr.thrown) continue;
-
-    cr.velocity.y += GRAVITY * 0.35 * dt;
-    cr.position.x += cr.velocity.x * dt;
-    cr.position.y += cr.velocity.y * dt;
-    cr.position.z += cr.velocity.z * dt;
-
-    const ground=city.groundHeightAt?.(cr.position.x,cr.position.z)??0;
-    let exploded = cr.position.y <= ground+0.4;
-
-    for (const e of world.enemies) {
-      if (e.aiState === 'ko') continue;
-      if (distVec3(cr.position, e.position) < 2.2) {
-        applyDamageToEnemy(e, 60, player, world, true, events);
-        exploded = true;
-      }
-    }
-
-    if (world.boss.active && distVec3(cr.position, world.boss.position) < 2.8) {
-      const hitBoss=world.boss;
-      applyDamageToBoss(hitBoss, 65, player, world, true, events);
-      if(bossVulnerable(hitBoss)&&world.boss===hitBoss){
-      world.boss.action = 'staggered';
-      world.boss.staggerTimer = 3.5;
-      world.boss.telegraphType = 'none';
-      events.push({
-        type: 'boss_stagger',
-        position: { ...world.boss.position },
-        intensity: 1.5,
-        label: 'CRATE IMPACT — STAGGERED!',
-      });
-      }
-      exploded = true;
-    }
-
-    if (exploded) {
-      world.cameraTrauma = Math.min(1, world.cameraTrauma + 0.5);
-      cr.active = false;
-      cr.thrown = false;
-      cr.respawnTimer = 14;
-      cr.position.y = ground+0.7;
-    }
+function stepThrowCrates(player:PlayerState,world:WorldCombatState,city:CityLayout,dt:number,events:CombatEvent[]):void{
+ for(const cr of world.crates){
+  if(!cr.active){
+   cr.respawnTimer-=dt;
+   if(cr.respawnTimer<=0){cr.active=true;cr.thrown=false;cr.pulled=false;cr.velocity=vec3();if(cr.home)cr.position={...cr.home};}
+   continue;
   }
+  if(!cr.thrown)continue;
+  const previous={...cr.position};cr.velocity.y+=GRAVITY*.35*dt;
+  const next=addVec3(previous,scaleVec3(cr.velocity,dt)),delta=subVec3(next,previous),length=lenVec3(delta);
+  const wall=length>.001?raycastCity(previous,scaleVec3(delta,1/length),city.buildings,length):null;
+  let first=wall?wall.distance/length:Infinity,enemy:EnemyState|null=null,boss=false,surface:CombatEvent['surface']=wall?'wall':undefined;
+  const ground=Math.max(city.groundHeightAt?.(next.x,next.z)??0,getSupportHeightAt(next.x,next.z,previous.y,.4,city.buildings))+.4;
+  if(next.y<=ground){const groundTime=previous.y<=ground?0:Math.max(0,Math.min(1,(previous.y-ground)/Math.max(.0001,previous.y-next.y)));if(groundTime<first){first=groundTime;surface='ground';}}
+  for(const e of world.enemies){
+   if(e.hp<=0||e.aiState==='ko')continue;const t=sweptHitTime(previous,next,chest(e.position),e.radius+.65);
+   if(t!==null&&t<first){first=t;enemy=e;boss=false;surface='actor';}
+  }
+  if(bossVulnerable(world.boss)){
+   const t=sweptHitTime(previous,next,chest(world.boss.position,1.5),2.5);
+   if(t!==null&&t<first){first=t;enemy=null;boss=true;surface='actor';}
+  }
+  if(first>1){cr.position=next;continue;}
+  cr.position=addVec3(previous,scaleVec3(delta,first));
+  if(enemy)applyDamageToEnemy(enemy,60,player,world,true,events);
+  else if(boss){const hit=world.boss;applyDamageToBoss(hit,65,player,world,true,events);
+   if(world.boss===hit&&bossVulnerable(hit)){hit.action='staggered';hit.staggerTimer=3.5;hit.telegraphType='none';events.push({type:'boss_stagger',source:hit.kind,position:{...hit.position},intensity:1.5,label:'CRATE IMPACT — STAGGERED!'});}
+  }
+  events.push({type:'crate_break',position:{...cr.position},intensity:1.4,surface,direction:normalizeVec3(cr.velocity)});
+  world.cameraTrauma=Math.min(1,world.cameraTrauma+.35);cr.active=false;cr.thrown=false;cr.respawnTimer=14;cr.velocity=vec3();
+ }
 }
 
 function damagePlayer(
@@ -2486,6 +2460,7 @@ function stepEnemiesAI(
             damage: spec.damage,
             life: 2.0,
           });
+          events.push({type:'bullet_muzzle',position:{x:e.position.x+aimDir.x*.75,y:e.position.y+1.35+aimDir.y*.75,z:e.position.z+aimDir.z*.75},direction:aimDir,intensity:.65});
         } else {
           // Melee / Charge / Dash lunge
           const lungeSpeed = e.archetype === 'brute' ? 16 : e.archetype === 'acrobat' ? 19 : 11;

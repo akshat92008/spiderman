@@ -373,6 +373,7 @@ export interface ThrowCrate {
   thrown: boolean;
   active: boolean;
   respawnTimer: number;
+  home?:Vec3;
 }
 
 export type CrimeType = 'armored_heist' | 'rooftop_raid' | 'waterfront_hostage';
@@ -508,6 +509,9 @@ export interface CombatEvent {
     | 'finisher'
     | 'player_hit'
     | 'enemy_ko'
+    | 'crate_break'
+    | 'bullet_muzzle'
+    | 'projectile_impact'
     | 'crime_clear'
     | 'boss_intro'
     | 'boss_phase'
@@ -530,6 +534,8 @@ export interface CombatEvent {
   source?:BossKind|PlayableHeroId;
   direction?:Vec3;
   radius?:number;
+  surface?:'ground'|'wall'|'actor';
+  projectileKind?:Projectile['type'];
 }
 
 export interface HudSnapshot {

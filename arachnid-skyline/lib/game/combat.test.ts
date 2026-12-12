@@ -1117,3 +1117,16 @@ test('level 4: shield direction, squad role caps and attack contact timings',()=
  assert.ok(attackContactFraction('finisher')>attackContactFraction('light_1'));
  assert.equal(finisherView(0),0);assert.ok(finisherView(.5)>.99);
 });
+
+test('level 4: thrown crate strikes only nearest actor, breaks once, and returns to its original spawn',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const w=createInitialCombatWorld(city,'freeswing');w.boss.active=false;
+ const p=createInitialPlayerState({x:0,y:0,z:20},0);
+ const a=createEnemy('nearest','thug',{x:0,y:0,z:0},'test'),b=createEnemy('farther','thug',{x:0,y:0,z:-3},'test');w.enemies=[a,b];
+ const home={x:0,y:1,z:3};w.crates=[{id:'test-crate',position:{...home},home,velocity:{x:0,y:0,z:-120},active:true,thrown:true,pulled:true,respawnTimer:0}];
+ const events:CombatEvent[]=[];stepCombatAndAI(p,w,makeInput(),city,.05,events);
+ assert.ok(a.hp<a.maxHp);assert.equal(b.hp,b.maxHp);assert.equal(w.crates[0].active,false);
+ assert.equal(events.filter(e=>e.type==='crate_break').length,1);
+ w.crates[0].respawnTimer=.01;stepCombatAndAI(p,w,makeInput(),city,.05,events);
+ assert.deepEqual(w.crates[0].position,home);assert.equal(w.crates[0].active,true);
+});

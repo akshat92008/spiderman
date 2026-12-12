@@ -39,6 +39,9 @@ export function combatFxStyle(ev:CombatEvent):CombatFxStyle|null{
  case 'land_hard':return style(0xd0c7b7,0xe4dbcf,0x9c9182,7,7,.38,1.5,false,3,.1);
  case 'swing_boost':case 'point_launch':return style(0xd8e4e9,0xa4b8c9,0xb0c0c0,10,15,.26,0,true,0,.6);
  case 'player_hit':return style(0xe8bd94,0xa64039,0x9b8279,10,8,.25);
+ case 'bullet_muzzle':return style(0xffdeb1,0xe7b56d,0xb6b3a9,7,12,.14,0,false,0,0);
+ case 'crate_break':return style(0xe1bd8c,0xcfb89b,0x8b7761,18,11,.52,0,false,4,0);
+ case 'projectile_impact':return style(0xe6d4b5,0xece5db,0x988b79,8,9,.22,0,false,0,0);
  case 'enemy_ko':return style(0xd9c9b1,0xd7d5cc,0x8b8379,7,5,.32,0,false,1,.3);
  case 'crime_clear':case 'victory':return null;
  case 'drone_deploy':return style(0xc1d6e0,0xf0c8a1,0x999da0,10,8,.26,0,false,0,.2);

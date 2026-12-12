@@ -12,6 +12,9 @@ const ring=['circle_02','circle_03','circle_05'] as const;
 const trace=['trace_01','trace_03','trace_05','trace_07'] as const;
 export function artworkLayers(ev:CombatEvent):FxLayer[]{
  const radius=Math.max(.6,Math.min(15,ev.radius??4));
+ if(ev.type==='bullet_muzzle')return [layer(flash,.85,.105,.78,'attack',0xffd7a1,{blend:'add'})];
+ if(ev.type==='crate_break')return [layer(['dirt_01','dirt_02','dirt_03'],2.5,.42,.72,'camera',0xc2ad94),layer(smoke,2.4,.65,.34,'camera',0xaaa49a,{grow:1.6})];
+ if(ev.type==='projectile_impact')return [layer(spark,.7,.21,.65,'camera',ev.projectileKind==='bullet'?0xf3d4a7:ev.source==='doom'?0x9bd3a9:0xd9e4e9)];
  const ground=ev.type==='boss_slam'||ev.type==='hulk_smash'||ev.type==='hulk_clap'||ev.label==='GROUND SLAM';
  if(ground){
   const gamma=ev.source==='hulk'||ev.type.startsWith('hulk_'),magicAttack=ev.source==='doom',venom=ev.source==='venom';
