@@ -5,3 +5,11 @@ coverage/
 *.log
 .env*
 !.env.example
+
+/public/models/spiderman/user-traversal/*.fbx
+/public/models/spiderman/user-traversal/*.glb
+/public/models/spiderman/user-traversal/*LICENSE.txt
+/public/models/animation-polish/*.fbx
+/public/models/hulk/brand-new-day/*.fbx
+/public/models/hulk/brand-new-day/*.png
+/public/models/hulkbuster/animated/*.glb
