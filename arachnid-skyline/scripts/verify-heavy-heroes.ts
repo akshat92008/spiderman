@@ -11,7 +11,7 @@ import {HeavyMotionDriver} from '../lib/engine/heavyHeroPlayback';
 const original=THREE.TextureLoader.prototype.load;
 const requested:string[]=[];
 THREE.TextureLoader.prototype.load=function(url,onLoad){
- requested.push(url);const t=new THREE.Texture();t.name=this.manager.resolveURL(url);onLoad?.(t);return t;
+ requested.push(url);const t=new THREE.Texture();t.userData.resolvedURL=this.manager.resolveURL((this.path??'')+url);onLoad?.(t);return t;
 };
 const file='public/models/hulk/brand-new-day/hulk.fbx';
 const bytes=Uint8Array.from(readFileSync(file));
@@ -20,9 +20,9 @@ try{
  const mats=standardizeHeavyMaterials(root,false);
  let meshes=0,skinned=0;const mapped:string[]=[];
  root.traverse(o=>{if((o as THREE.Mesh).isMesh)meshes++;if((o as THREE.SkinnedMesh).isSkinnedMesh)skinned++;});
- for(const m of mats)if(m.map)mapped.push(m.map.name);
+ for(const m of mats)if(m.map)mapped.push(m.map.userData.resolvedURL??m.map.name);
  assert.equal(meshes,5);assert.ok(skinned>0);assert.equal(Object.keys(clips).length,19);
- console.log('HULK MATERIAL DIAGNOSTICS',JSON.stringify({requested,materials:mats.map(m=>({name:m.name,map:m.map?.name,color:m.color.getHexString()})),meshes,skinned}));
+ console.log('HULK MATERIAL DIAGNOSTICS',JSON.stringify({requested,materials:mats.map(m=>({name:m.name,map:m.map?.name,resolved:m.map?.userData.resolvedURL,color:m.color.getHexString()})),meshes,skinned}));
  assert.ok(mapped.some(n=>/hero_hulk01_S09_0[1-4]\.png/i.test(n)),'Original diffuse textures not bound');
  const bundle={mixer:new THREE.AnimationMixer(root),clips},driver=new HeavyMotionDriver();
  const selected:Record<string,string|null>={};
