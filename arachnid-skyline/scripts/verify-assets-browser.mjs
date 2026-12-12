@@ -21,6 +21,10 @@ page.on('pageerror', error => { diagnostics.push('PAGE ERROR: ' + error); consol
 page.on('response', response => { if (response.url().includes('/models/') && response.status() >= 400) { diagnostics.push('ASSET HTTP ' + response.status() + ': ' + response.url()); console.log(diagnostics.at(-1)); } });
 let state;
 let media;
+async function waitForHealthyNYCFrame(){
+  await page.waitForFunction(()=>{const d=document.documentElement.dataset;return Number(d.nycRenderedFrames)>=5&&Number(d.nycCameraClearance)>=.7&&Number(d.nycPlayerClearance)>=-.08&&Number(d.nycPlayerClearance)<500;},{timeout:120000});
+  console.log('NYC CAMERA VERIFIED',await page.evaluate(()=>({cameraClearance:document.documentElement.dataset.nycCameraClearance,playerClearance:document.documentElement.dataset.nycPlayerClearance,frames:document.documentElement.dataset.nycRenderedFrames})));
+}
 try {
   await page.goto(base + '/?autostart=1&chapter=1', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForSelector('[data-testid="game-canvas"]', { timeout: 90000 });
@@ -92,9 +96,16 @@ try {
   if(process.env.REQUIRE_FULL_MANHATTAN==='1'&&coverage!==3237)throw new Error('Full map snapshot unavailable: '+coverage);
   if(await page.locator('html').getAttribute('data-manhattan-terrain')!=='ready')throw new Error('Source DEM not ready');
   console.log('NYC PREVIEW',await page.evaluate(()=>({coverage:document.documentElement.dataset.manhattanCoverage,buildings:document.documentElement.dataset.manhattanBuildings,resident:document.documentElement.dataset.manhattanResident})));
+  await waitForHealthyNYCFrame();
   await page.screenshot({path:'asset-verification/midtown-preview.png',timeout:60000});
+  const before=JSON.parse(await page.locator('html').getAttribute('data-nyc-position'));
+  await page.keyboard.down('KeyW');
+  try{await page.waitForFunction(p=>{const q=JSON.parse(document.documentElement.dataset.nycPosition||'null');return q&&Math.hypot(q.x-p.x,q.z-p.z)>1;},before,{timeout:30000});}finally{await page.keyboard.up('KeyW');}
+  await waitForHealthyNYCFrame();
+  await page.screenshot({path:'asset-verification/nyc-traversal.png',timeout:60000});
   await page.goto(base+'/?map=manhattan&autostart=1&mode=campaign',{waitUntil:'domcontentloaded',timeout:60000});
   await page.waitForFunction(()=>document.documentElement.dataset.manhattanCampaign==='ready',{timeout:150000});
+  await waitForHealthyNYCFrame();
   await page.screenshot({path:'asset-verification/nyc-campaign.png',timeout:60000});
   console.log('NYC CAMPAIGN INITIALIZED');
   await page.waitForFunction(()=>Number(document.documentElement.dataset.nycLandmarks)>=1,{timeout:120000});
@@ -102,6 +113,7 @@ try {
   await page.screenshot({path:'asset-verification/nyc-landmarks.png',timeout:60000});
   await page.goto(base+'/?map=manhattan&autostart=1&mode=freeswing&landmark=empire',{waitUntil:'domcontentloaded',timeout:60000});
   await page.waitForFunction(()=>document.documentElement.dataset.nycEmpire==='ready'&&document.documentElement.dataset.nycWarehouse==='ready',{timeout:180000});
+  await waitForHealthyNYCFrame();
   console.log('NYC ORIGINAL EMPIRE AND WAREHOUSE MOUNTED');
   await page.screenshot({path:'asset-verification/nyc-empire.png',timeout:60000});
 } finally {

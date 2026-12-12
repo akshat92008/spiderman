@@ -177,6 +177,7 @@ export class GameEngine {
   private screen: GameScreenState = 'title';
   private mode: GameMode = 'campaign';
   private mapWorldInitialized=false;
+  private mapRenderedFrames=0;
   private queuedChapter:{id:StoryChapterId;skipIntro:boolean}|null=null;
   private weatherMode: WeatherMode = 'sunset';
   private gadgetWheelOpen = false;
@@ -664,6 +665,7 @@ export class GameEngine {
 
   public startGame(mode: GameMode): void {
     this.mapWorldInitialized=this.city.mapKind!=='manhattan-preview';
+    this.mapRenderedFrames=0;
     this.queuedChapter=null;
     this.audio.unlock();
     this.mode = mode;
@@ -1185,6 +1187,14 @@ export class GameEngine {
     }
 
     this.renderScene();
+    if(this.city.mapKind==='manhattan-preview'&&this.screen==='playing'&&this.mapWorldInitialized&&this.city.groundHeightAt){
+      const p=this.player.position,c=this.camera.position;
+      const ground=this.city.groundHeightAt;
+      document.documentElement.dataset.nycCameraClearance=(c.y-ground(c.x,c.z)).toFixed(3);
+      document.documentElement.dataset.nycPlayerClearance=(p.y-ground(p.x,p.z)).toFixed(3);
+      document.documentElement.dataset.nycRenderedFrames=String(++this.mapRenderedFrames);
+      document.documentElement.dataset.nycPosition=JSON.stringify(p);
+    }
 
     if (this.isSoftwareGl) {
       this.afterDraw(this.tick);
@@ -1198,6 +1208,7 @@ export class GameEngine {
     if (this.cityScene.readyAt) {
       this.cityScene.updateDynamicCity(dt, this.elapsed, this.player.position);
       if (!this.cityScene.readyAt(this.player.position)) {
+        if(!this.mapWorldInitialized&&this.city.groundHeightAt){this.player.position.y=this.city.spawnPos.y;this.player.groundY=this.city.spawnPos.y;}
         this.player.velocity.x = this.player.velocity.y = this.player.velocity.z = 0;
         this.syncVisuals(dt);
         this.updateGameplayCamera(dt, 0);
@@ -1208,6 +1219,9 @@ export class GameEngine {
 
     if(this.city.mapKind==='manhattan-preview'&&!this.mapWorldInitialized){
       this.player.position.y=this.city.spawnPos.y;this.player.groundY=this.city.spawnPos.y;
+      this.player.grounded=true;this.player.velocity.x=this.player.velocity.y=this.player.velocity.z=0;
+      this.updateGameplayCamera(1,0);
+      this.syncVisuals(0);
       const saved=loadSaveData();this.combatWorld=this.createWorld(this.mode);
       applyProgressionToWorld(this.combatWorld,this.player,{xp:saved.xp,skillPoints:saved.skillPoints,unlockedSkills:saved.unlockedSkills,activeSuit:saved.activeSuit});
       this.mapWorldInitialized=true;
@@ -1575,13 +1589,15 @@ export class GameEngine {
     const rayDir = normalizeVec3(rawOffset);
     const rayLen = Math.hypot(rawOffset.x, rawOffset.y, rawOffset.z);
     const wallHit = raycastCity(anchor, rayDir, this.city.buildings, rayLen);
-    const safeDist = wallHit ? Math.max(2.1, wallHit.distance - 0.65) : rayLen;
+    const safeDist = wallHit ? Math.max(this.city.groundHeightAt ? .25 : 2.1, wallHit.distance - 0.65) : rayLen;
 
     this._desiredCamPos.set(
       anchor.x + rayDir.x * safeDist,
       Math.max(0.85, anchor.y + rayDir.y * safeDist),
       anchor.z + rayDir.z * safeDist
     );
+    const ground=this.city.groundHeightAt;
+    if(ground)this._desiredCamPos.y=Math.max(this._desiredCamPos.y,ground(this._desiredCamPos.x,this._desiredCamPos.z)+.85);
 
     this._desiredLook.set(
       anchor.x - sinY * 3.5,
@@ -1599,6 +1615,14 @@ export class GameEngine {
     this.camPos.x = damp(this.camPos.x, this._desiredCamPos.x, posDamp, dt);
     this.camPos.y = damp(this.camPos.y, this._desiredCamPos.y, posDamp, dt);
     this.camPos.z = damp(this.camPos.z, this._desiredCamPos.z, posDamp, dt);
+    if(ground){
+      this.camPos.y=Math.max(this.camPos.y,ground(this.camPos.x,this.camPos.z)+.85);
+      const delta={x:this.camPos.x-anchor.x,y:this.camPos.y-anchor.y,z:this.camPos.z-anchor.z};
+      const length=Math.hypot(delta.x,delta.y,delta.z);
+      if(length>.01){const dir=normalizeVec3(delta),hit=raycastCity(anchor,dir,this.city.buildings,length);
+        if(hit){const d=Math.max(.25,hit.distance-.45);this.camPos.set(anchor.x+dir.x*d,anchor.y+dir.y*d,anchor.z+dir.z*d);this.camPos.y=Math.max(this.camPos.y,ground(this.camPos.x,this.camPos.z)+.85);}
+      }
+    }
 
     this.camLook.x = damp(this.camLook.x, this._desiredLook.x, 16, dt);
     this.camLook.y = damp(this.camLook.y, this._desiredLook.y, 16, dt);

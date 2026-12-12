@@ -7,3 +7,5 @@ Terrain and shoreline are imported byte-for-byte from the pinned upstream datase
 Seven geographically fitted landmark slots reuse the pinned NYC Roam MIT landmark builders (adapted material/canvas helpers), including Chrysler, One Vanderbilt, One Bryant Park, 432 Park, 270 Park and One WTC. Empire State uses the supplied GLB when available, otherwise the upstream crown and source massing. Landmark collision is coarse primitive/source tier collision, not triangle exact.
 
 The supplied waterfront GLB props are also placed in the geographic map. The Masked Brawler is connected through a guarded generic humanoid skeleton transfer (no matching source rig was present), and uses original melee clips; original brute is the fallback on a rig mismatch. Browser mount is checked but visual deformation quality still needs human inspection.
+
+The browser verification now requires rendered-frame camera clearance over the DEM, non-subterranean player position and measurable walking movement before accepting NYC screenshots. This addresses an initial camera-below-terrain screenshot observed in the previous otherwise-passing CI run.
