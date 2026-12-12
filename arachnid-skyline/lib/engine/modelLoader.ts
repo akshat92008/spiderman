@@ -973,14 +973,16 @@ export async function loadWarehouseProp(name: string, height: number): Promise<T
   holder.add(scene);holder.name=name;return holder;
 }
 
-// Supplied same-character Mixamo donor + original Meshy UV/PBR surface.
-export async function loadMeshyEnemyTemplate(kind:'tactical'|'quilted',castShadows:boolean):Promise<EnemyTemplateAsset>{
+// Same-character donors for tactical/quilted. Brawler has no matching rig in the source tree; use a guarded humanoid transfer.
+export async function loadMeshyEnemyTemplate(kind:'tactical'|'quilted'|'brawler',castShadows:boolean):Promise<EnemyTemplateAsset>{
   const base='/models/enemies/'+kind+'/';
-  const [donor,surface]=await Promise.all([loadFbxAsync(base+'rig.fbx'),loadFbxAsync(base+'surface.fbx')]);
+  const donorPath=kind==='brawler'?'/models/enemies/tactical/rig.fbx':base+'rig.fbx';
+  const [donor,surface]=await Promise.all([loadFbxAsync(donorPath),loadFbxAsync(base+'surface.fbx')]);
   if(!meshCount(donor)||!meshCount(surface))throw new Error(kind+' missing donor/surface mesh');
-  const template=normalizeCharacterModel(donor,kind==='tactical'?1.84:1.9,Math.PI);
-  const uvSurface=normalizeCharacterModel(surface,kind==='tactical'?1.84:1.9,Math.PI);
-  const skin=transferTexturedSurface(template,uvSurface);
+  const height=kind==='brawler'?2.38:kind==='tactical'?1.84:1.9;
+  const template=normalizeCharacterModel(donor,height,Math.PI);
+  const uvSurface=normalizeCharacterModel(surface,height,Math.PI);
+  const skin=transferTexturedSurface(template,uvSurface,kind==='brawler'?.30:undefined);
   const [map,normalMap,metalnessMap,roughnessMap]=await Promise.all([
     loadVerifiedTexture(base+'d.png',true),loadVerifiedTexture(base+'n.png',false),
     loadVerifiedTexture(base+'m.png',false),loadVerifiedTexture(base+'r.png',false)
@@ -993,7 +995,8 @@ export async function loadMeshyEnemyTemplate(kind:'tactical'|'quilted',castShado
   template.traverse(o=>{if((o as THREE.Bone).isBone)bones.set(normalize(o.name),o.name);});
   const clips:Record<string,THREE.AnimationClip>={};
   for(const key of ['idle','aim','walk','run','strafe','ko']){
-    const anim=await loadFbxAsync(base+'animations/'+key+'.fbx');
+    const brawlerClips:Record<string,string>={idle:'/models/spiderman/animations/fightIdle.fbx',aim:'/models/spiderman/animations/crossPunch.fbx',walk:'/models/enemies/tactical/animations/walk.fbx',run:'/models/spiderman/animations/run.fbx',strafe:'/models/spiderman/animations/starfeRight.fbx',ko:'/models/enemies/tactical/animations/ko.fbx'};
+    const anim=await loadFbxAsync(kind==='brawler'?brawlerClips[key]:base+'animations/'+key+'.fbx');
     const source=anim.animations[0];if(!source)continue;
     const tracks:THREE.KeyframeTrack[]=[];
     for(const track of source.tracks){

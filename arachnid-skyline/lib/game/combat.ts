@@ -2574,7 +2574,7 @@ function stepCrimesAndMission(
   city: CityLayout,
   events: CombatEvent[]
 ): void {
-  if (world.mode === 'freeswing' && city.mapKind === 'manhattan-preview' && !world.crimes.length) return;
+    if (world.mode === 'freeswing' && city.mapKind === 'manhattan-preview' && !world.crimes.length) return;
   let clearedCount = 0;
   for (let i = 0; i < world.crimes.length; i++) {
     const c = world.crimes[i];

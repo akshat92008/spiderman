@@ -512,3 +512,13 @@ test('NYC campaign uses surveyed sites and DEM-adjusted ground encounters',()=>{
   const dest=jumpToStoryChapter(world,player,city,6);
   assert.equal(dest.y,12.4);assert.equal(world.boss.kind,'hulk');assert.equal(world.boss.position.y,12);
 });
+
+
+test('Geographic patrols reuse surveyed encounter sites and never activate story bosses',()=>{
+  const city=createManhattanPreviewLayout();city.groundHeightAt=()=>12;
+  const world=createInitialCombatWorld(city,'freeswing');
+  const player=createInitialPlayerState(city.spawnPos,0);
+  assert.equal(world.crimes.length,3);assert.equal(world.enemies.length,14);
+  stepCombatAndAI(player,world,makeInput(),city,1/60,[]);
+  assert.equal(world.boss.active,false);assert.ok(world.mission.waypoint);
+});
