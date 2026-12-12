@@ -116,7 +116,7 @@ export function sideHud(selected:number,run:SideRun|null,records:SideRecords,w:W
   else if(run.stage==='active'){
    if(a.kind==='collectible'||a.kind==='traversal'){objective=(a.kind==='collectible'?'Recover cache ':'Pass checkpoint ')+(run.index+1)+'/'+a.points;progress=run.index/a.points;}
    else{const alive=w.enemies.filter(e=>e.crimeId===encounterId(run)&&e.hp>0&&e.aiState!=='ko').length;
-    objective=alive?'Wave '+(run.wave+1)+'/'+a.waves!.length+' · '+alive+' hostiles':'Secure evacuation point · '+Math.round(Math.min(1,run.hold/3)*100)+'%';
+    objective=alive?'Wave '+(run.wave+1)+'/'+a.waves!.length+' · '+alive+' hostiles':a.kind==='rescue'?'Secure evacuation point · '+Math.round(Math.min(1,run.hold/3)*100)+'%':'Preparing reinforcements';
     progress=a.kind==='rescue'?Math.min(1,run.hold/3):run.wave/a.waves!.length;
    }
   }else if(run.stage==='completed'){objective=(run.medal??'gold').toUpperCase()+' · '+(run.xp? '+'+run.xp+' XP':'Personal best challenge')+' · K: replay / J: next';progress=1;}

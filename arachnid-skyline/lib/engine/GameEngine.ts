@@ -905,6 +905,16 @@ export class GameEngine {
     this.emitHud();
   };
 
+  public controlSideActivity(action:'next'|'accept'):void{
+    if(this.screen!=='playing'||this.mode!=='freeswing'||this.cinematic.isActive()||!this.mapWorldInitialized)return;
+    const running=this.sideRun&&(this.sideRun.stage==='active'||this.sideRun.stage==='travel');
+    if(action==='next'){
+      if(running&&this.sideRun)clearSideEnemies(this.combatWorld,this.sideRun);
+      this.sideRun=null;this.sideSelected=(this.sideSelected+1)%SIDE_ACTIVITIES.length;
+    }else if(!running){this.sideRun=startSideActivity(SIDE_ACTIVITIES[this.sideSelected]);}
+    else if(this.sideRun){clearSideEnemies(this.combatWorld,this.sideRun);this.sideRun=null;}
+    this.emitHud();
+  }
   private onKeyDown = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.dataset?.rebind === 'true') return;
 
@@ -965,15 +975,7 @@ export class GameEngine {
         this.callbacks.onOpenArmory?.();
         return;
       }
-      if(this.mode==='freeswing'&&!e.repeat&&(code==='KeyJ'||code==='KeyK')){
-        const running=this.sideRun&&(this.sideRun.stage==='active'||this.sideRun.stage==='travel');
-        if(code==='KeyJ'){
-          if(running&&this.sideRun)clearSideEnemies(this.combatWorld,this.sideRun);
-          this.sideRun=null;this.sideSelected=(this.sideSelected+1)%SIDE_ACTIVITIES.length;
-        }else if(!running){this.sideRun=startSideActivity(SIDE_ACTIVITIES[this.sideSelected]);}
-        else if(this.sideRun){clearSideEnemies(this.combatWorld,this.sideRun);this.sideRun=null;}
-        this.emitHud();return;
-      }
+      if(this.mode==='freeswing'&&!e.repeat&&(code==='KeyJ'||code==='KeyK')){this.controlSideActivity(code==='KeyJ'?'next':'accept');return;}
       if(code==='KeyB'&&!e.repeat){
         const enabled=this.audio.toggleSpokenComms();
         this.combatWorld.banner={title:enabled?'SPOKEN COMMS ENABLED':'SPOKEN COMMS DISABLED',subtitle:'Local device voices · subtitles remain enabled',accent:'cyan',timer:2.5};
@@ -1369,7 +1371,7 @@ export class GameEngine {
 
       stepCombatAndAI(this.player, this.combatWorld, input, this.city, simDt, this._events);
       if(this.mode==='freeswing'&&this.sideRun){
-        const r=this.sideRun;tickSideActivity(this.combatWorld,r,this.player,this.city,simDt,createEnemy);
+        const r=this.sideRun;tickSideActivity(this.combatWorld,r,this.player,this.city,dt,createEnemy);
         if(r.stage==='completed'&&!r.rewarded){
           const reward=recordSideResult(this.sideRecords,r.activity,r.elapsed);this.sideRecords=reward.records;r.medal=reward.medal;r.xp=reward.xp;r.rewarded=true;
           grantXp(this.combatWorld,reward.xp);this.combatWorld.score+=reward.xp*2;

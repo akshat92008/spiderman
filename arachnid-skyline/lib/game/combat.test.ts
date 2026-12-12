@@ -611,3 +611,26 @@ test('phase 7: water and invalid saved records are rejected',()=>{
  assert.equal(sideSafePoint(city,city.spawnPos,1,[],32),null);
  assert.deepEqual(normalizeSideRecords(null),{});
 });
+
+test('phase 7: traversal records cannot be earned without passing checkpoints',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const world=createInitialCombatWorld(city,'freeswing'),p=createInitialPlayerState(city.crimeLocations.armoredHeist,0);
+ const a=SIDE_ACTIVITIES.find(a=>a.id==='race_midtown')!,run=startSideActivity(a);
+ tickSideActivity(world,run,p,city,1/60,createEnemy);assert.ok(run.site);
+ p.position={...run.site};tickSideActivity(world,run,p,city,1/60,createEnemy);
+ assert.equal(run.stage,'active');assert.equal(run.route.length,5);
+ for(const point of run.route){p.position={...point};tickSideActivity(world,run,p,city,1/60,createEnemy);}
+ assert.equal(run.stage,'completed');assert.equal(run.index,5);
+});
+test('phase 7: rescue requires enemies defeated and three seconds in the evacuation zone',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const world=createInitialCombatWorld(city,'freeswing'),p=createInitialPlayerState(city.crimeLocations.armoredHeist,0);
+ const a=SIDE_ACTIVITIES.find(a=>a.id==='rescue_midtown')!,run=startSideActivity(a);
+ tickSideActivity(world,run,p,city,1/60,createEnemy);assert.ok(run.site);
+ p.position={...run.site};tickSideActivity(world,run,p,city,1/60,createEnemy);
+ for(let i=0;i<200;i++)tickSideActivity(world,run,p,city,1/60,createEnemy);
+ assert.equal(run.stage,'active');assert.equal(run.hold,0);
+ for(const e of world.enemies.filter(e=>e.crimeId==='side_'+a.id)){e.hp=0;e.aiState='ko';}
+ for(let i=0;i<200;i++)tickSideActivity(world,run,p,city,1/60,createEnemy);
+ assert.equal(run.stage,'completed');
+});

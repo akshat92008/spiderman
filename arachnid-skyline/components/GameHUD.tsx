@@ -32,6 +32,7 @@ interface GameHUDProps {
   buildings: BuildingAABB[];
   bindings: KeyBindings;
   onPause: () => void;
+  onSideActivity?: (action:'next'|'accept')=>void;
   onOpenArmory: () => void;
   onOpenWheel: () => void;
   onRestart: () => void;
@@ -113,6 +114,7 @@ export default function GameHUD({
   buildings,
   bindings,
   onPause,
+  onSideActivity,
   onOpenArmory,
   onOpenWheel,
   onRestart,
@@ -453,7 +455,8 @@ export default function GameHUD({
               <div className="text-xs text-slate-200">{hud.sideActivity.objective}</div>
               {hud.sideActivity.stage==='active'&&hud.sideActivity.limit>0&&<div className="mt-1 text-xs font-mono-tabular text-amber-200">{Math.max(0,Math.ceil(hud.sideActivity.limit-hud.sideActivity.elapsed))}s remaining</div>}
               <div className="mt-1 h-1 bg-slate-700"><div className="h-full bg-sky-400" style={{width:`${hud.sideActivity.progress*100}%`}}/></div>
-              <div className="mt-1 text-[10px] text-slate-400">J · next / abandon · K · accept / cancel {hud.sideActivity.best?' · Best '+hud.sideActivity.best.medal.toUpperCase():''}</div>
+              <div className="mt-1 text-[10px] text-slate-400">{hud.sideActivity.best?'Best '+hud.sideActivity.best.medal.toUpperCase()+' · '+hud.sideActivity.best.bestSeconds.toFixed(1)+'s':''}</div>
+              <div className="mt-2 flex gap-2 pointer-events-auto"><button type="button" data-testid="side-next" onClick={()=>onSideActivity?.('next')} className="border border-slate-600 px-2 py-1 text-[11px] text-white hover:bg-slate-700">Next [J]</button><button type="button" data-testid="side-accept" onClick={()=>onSideActivity?.('accept')} className="border border-sky-700 bg-sky-950 px-2 py-1 text-[11px] text-white hover:bg-sky-800">{hud.sideActivity.stage==='travel'||hud.sideActivity.stage==='active'?'Cancel':hud.sideActivity.stage==='completed'||hud.sideActivity.stage==='failed'?'Replay':'Accept'} [K]</button></div>
             </div>}
             {hud.activeCrime &&
               (hud.mission.stage === 'stop_crimes' || hud.mission.stage === 'harbor_siege') && (

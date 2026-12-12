@@ -110,11 +110,11 @@ try {
   console.log('NYC STREET POPULATION VERIFIED',await page.evaluate(()=>({vehicles:document.documentElement.dataset.nycVehicles,pedestrians:document.documentElement.dataset.nycPedestrians})));
   await page.screenshot({path:'asset-verification/midtown-preview.png',timeout:60000});
   await page.waitForSelector('[data-testid="side-activity"]',{timeout:60000});
-  await page.keyboard.press('KeyJ');await page.keyboard.press('KeyK');
+  await page.getByTestId('side-next').click({timeout:60000});await page.getByTestId('side-accept').click({timeout:60000});
   await page.waitForFunction(()=>document.querySelector('[data-testid="side-activity"]')?.textContent?.includes('Reach marked district'),undefined,{timeout:60000});
   console.log('PHASE 7 SIDE ACTIVITY ACCEPTED',await page.getByTestId('side-activity').innerText());
   await page.screenshot({path:'asset-verification/side-activity.png',timeout:60000});
-  await page.keyboard.press('KeyK');
+  await page.getByTestId('side-accept').click({timeout:60000});
   const before=JSON.parse(await page.locator('html').getAttribute('data-nyc-position'));
   await page.keyboard.down('KeyW');
   try{await page.waitForFunction(p=>{const q=JSON.parse(document.documentElement.dataset.nycPosition||'null');return q&&Math.hypot(q.x-p.x,q.z-p.z)>1;},before,{timeout:30000});}finally{await page.keyboard.up('KeyW');}
