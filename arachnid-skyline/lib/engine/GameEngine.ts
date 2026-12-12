@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {createOutdoorReflections} from './outdoorReflections';
 import {createCityRain} from './cityRain';
 import {buildInteriorScene} from './interiorScene';
-import {createInteriorLayout,INTERIOR_NAMES,parseInterior,ROOM_CEILING,type InteriorKind} from '../game/interiorLayout';
+import {createInteriorLayout,INTERIOR_NAMES,INTERIOR_OBJECTIVES,interiorScanProgress,parseInterior,ROOM_CEILING,type InteriorKind} from '../game/interiorLayout';
 import type {
   CombatEvent,
   CampaignCheckpoint,
@@ -178,6 +178,9 @@ export class GameEngine {
   private perfSampleId=0;
   private scene: THREE.Scene;
   private interior:InteriorKind|null=null;
+  private interiorEncounter=false;
+  private interiorScan=0;
+  private interiorCleared=false;
   private outdoorReflections:ReturnType<typeof createOutdoorReflections>;
   private camera: THREE.PerspectiveCamera;
   private hemiLight: THREE.HemisphereLight;
@@ -349,6 +352,7 @@ export class GameEngine {
     this.textures = createProceduralTextures(Math.min(4, this.renderer.capabilities.getMaxAnisotropy()));
     const mapParams=new URLSearchParams(window.location.search);
     this.interior=parseInterior(mapParams.get('interior'));
+    this.interiorEncounter=Boolean(this.interior&&mapParams.get('encounter')==='1');
     const manhattan=mapParams.get('map')!=='legacy';
     this.city = this.interior?createInteriorLayout(this.interior):manhattan ? createManhattanPreviewLayout() : generateCityLayout();
     if (manhattan){
@@ -745,7 +749,7 @@ export class GameEngine {
 
   private createWorld(mode: GameMode): WorldCombatState {
     const world = createInitialCombatWorld(this.city, mode);
-    if(this.interior){world.enemies=[];world.crimes=[];world.crates=[];world.mission.title=INTERIOR_NAMES[this.interior].toUpperCase();world.mission.objective='Explore the interior. Return to Manhattan using the exit link.';world.mission.waypoint=null;world.mission.crimesRequired=0;return world;}
+    if(this.interior){world.enemies=[];world.crimes=[];world.crates=[];world.mission.title=INTERIOR_NAMES[this.interior].toUpperCase();world.mission.objective='Explore the interior. Return to Manhattan using the exit link.';world.mission.waypoint=null;world.mission.crimesRequired=0;this.interiorScan=0;this.interiorCleared=false;if(this.interiorEncounter){const op=INTERIOR_OBJECTIVES[this.interior];world.enemies=op.spawns.map((s,i)=>createEnemy('interior_'+i,s.archetype,{x:s.x,y:s.y,z:s.z},'interior_encounter'));world.mission.title=op.title.toUpperCase();world.mission.objective='Clear the guards, then scan the evidence.';world.mission.waypoint={...op.target};}return world;}
     if(this.city.mapKind==='manhattan-preview'&&mode==='campaign')world.campaignProgress=createCampaignProgress();
     if(this.city.mapKind==='manhattan-preview'&&mode==='freeswing'){
       world.mission.title='MANHATTAN · FREE PATROL';
@@ -1488,6 +1492,14 @@ export class GameEngine {
       }
 
       stepCombatAndAI(this.player, this.combatWorld, input, this.city, simDt, this._events);
+      if(this.interior&&this.interiorEncounter&&!this.interiorCleared&&this.combatWorld.outcome==='none'){
+        const w=this.combatWorld,op=INTERIOR_OBJECTIVES[this.interior],remaining=w.enemies.filter(e=>e.hp>0&&e.aiState!=='ko').length;
+        const distance=Math.hypot(this.player.position.x-op.target.x,this.player.position.y-op.target.y,this.player.position.z-op.target.z);
+        this.interiorScan=interiorScanProgress(this.interiorScan,simDt,Boolean(input.scanHeld),remaining,distance);
+        w.mission.objective=remaining?'Clear the guards · '+remaining+' remaining':distance>3?op.scan+' · reach the marker':op.scan+' · hold X ('+Math.floor(this.interiorScan/2.5*100)+'%)';
+        document.documentElement.dataset.interiorEnemies=String(remaining);document.documentElement.dataset.interiorScan=String(this.interiorScan);
+        if(this.interiorScan>=2.5){this.interiorCleared=true;w.mission.waypoint=null;w.mission.objective='Evidence recovered. Return to Manhattan using the exit link.';w.mission.crimesCleared=1;w.mission.crimesRequired=1;w.banner={title:'INTERIOR OBJECTIVE COMPLETE',subtitle:op.title,accent:'gold',timer:4};this._events.push({type:'crime_clear',position:{...this.player.position},intensity:.7});document.documentElement.dataset.interiorObjective='complete';}
+      }
       this.persistCampaignCheckpoint();
       if(this.mode==='freeswing'&&this.sideRun){
         const r=this.sideRun;tickSideActivity(this.combatWorld,r,this.player,this.city,dt,createEnemy);

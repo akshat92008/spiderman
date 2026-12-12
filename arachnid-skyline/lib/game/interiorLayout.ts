@@ -20,3 +20,11 @@ export function createInteriorLayout(kind:InteriorKind):CityLayout{
  refreshBuildingIndex(buildings);
  return {...city,mapKind:'manhattan-preview',buildings,zipPoints:[],activeStreets:[],streetThreats:[],avenueXs:[],streetZs:[],worldHalfSize:36,worldBounds:{minX:-22,maxX:22,minZ:-34,maxZ:34},waterlineZ:50,groundHeightAt:()=>0,landAt:(x,z)=>Math.abs(x)<18&&Math.abs(z)<30,spawnPos:{x:0,y:0,z:23},spawnYaw:0,parkRect:{minX:0,maxX:0,minZ:0,maxZ:0}};
 }
+
+export const INTERIOR_OBJECTIVES:Record<InteriorKind,{title:string;scan:string;target:{x:number;y:number;z:number};spawns:{x:number;y:number;z:number;archetype:import('./types').EnemyArchetype}[]}>={
+ warehouse:{title:'Stolen cargo',scan:'Scan the cargo manifest',target:{x:0,y:0,z:-24},spawns:[{x:-4,y:0,z:1,archetype:'thug'},{x:4,y:0,z:-9,archetype:'marksman'},{x:0,y:0,z:-18,archetype:'enforcer'}]},
+ laboratory:{title:'Contaminated research',scan:'Scan the research terminal',target:{x:0,y:0,z:-16},spawns:[{x:-4,y:0,z:0,archetype:'acrobat'},{x:4,y:0,z:-8,archetype:'thug'},{x:0,y:0,z:-12,archetype:'marksman'}]},
+ sewer:{title:'Underground transmission',scan:'Scan the relay signal',target:{x:0,y:0,z:-25},spawns:[{x:-4,y:0,z:3,archetype:'thug'},{x:4,y:0,z:-8,archetype:'acrobat'},{x:0,y:0,z:-17,archetype:'brute'}]},
+ hideout:{title:'Syndicate intelligence',scan:'Scan the stolen intelligence',target:{x:0,y:0,z:-19},spawns:[{x:-4,y:0,z:2,archetype:'enforcer'},{x:4,y:0,z:-6,archetype:'marksman'},{x:0,y:0,z:-14,archetype:'brute'}]}
+};
+export function interiorScanProgress(current:number,dt:number,held:boolean,remaining:number,distance:number){return remaining>0||!held||distance>3?0:Math.min(2.5,current+Math.max(0,dt));}
