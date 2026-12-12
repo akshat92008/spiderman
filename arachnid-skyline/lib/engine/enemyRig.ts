@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { HeavyMotionDriver } from './heavyHeroPlayback';
-import { villainMotion, resolveHeavyClip } from '../game/heavyHeroMotion';
+import { villainMotion, resolveHeavyClip, isHeavyLoop } from '../game/heavyHeroMotion';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type {
   BossKind,
@@ -392,12 +392,7 @@ export function createActorsVisualManager(
         bossModelSlots[kind] = bundle;
         bundle.model.visible = false;
         bossGroup.add(bundle.model);
-        if (bundle.mixer && bundle.clips.Idle_C) {
-          bundle.mixer.clipAction(bundle.clips.Idle_C).play();
-          bossCurrentClips[kind] = 'Idle_C';
-        } else if (bundle.mixer && bundle.clips.idle) {
-          bundle.mixer.clipAction(bundle.clips.idle).play();
-        }
+        bossDrivers[kind].step(bundle,'idle',0);
       })
       .catch(() => {
         bossLoadingState[kind] = false;
@@ -607,7 +602,7 @@ export function createActorsVisualManager(
         const progress=boss.actionDuration>0?boss.actionTimer/boss.actionDuration:0;
         const motion=villainMotion(boss.kind,boss.action,progress);
         const driver=bossDrivers[boss.kind];
-        driver.step(activeBundle,motion,dt,1,progress);
+        driver.step(activeBundle,motion,dt,1,progress,isHeavyLoop(motion)?undefined:progress);
         document.documentElement.dataset.bossAnimation=driver.currentClip??'none';
         if(boss.kind==='hulk')document.documentElement.dataset.hulkBossAnimation=driver.currentClip??'none';
       }
@@ -802,7 +797,7 @@ export function createActorsVisualManager(
           :e.aiState==='stagger'||e.aiState==='launched'?'hit'
           :e.aiState==='webbed'?'idle'
           :e.aiState==='attack'?(armed?'aim':'melee')
-          :e.aiState==='windup'?(armed?'aim':'idle')
+          :e.aiState==='windup'?(armed?'aim':'melee')
           :armed&&e.aiState==='recover'?'cover'
           :moving>3?'run':moving>.5?(e.aiState==='strafe'?'strafe':'walk'):'idle';
         const fallbacks:Record<string,string[]>={hit:['idle'],melee:['aim'],cover:['aim','idle'],strafe:['walk'],run:['walk'],ko:['idle']};
@@ -810,15 +805,18 @@ export function createActorsVisualManager(
         const clip=key?entry.clips[key]:undefined;
         if(clip&&key){
           const once=key==='ko'||key==='hit'||key==='melee';
-          const restart=once&&(entry.lastAiState!==e.aiState||e.animTime+.03<(entry.lastAnimTime??0));
+          const continuingStrike=key==='melee'&&entry.lastAiState==='windup'&&e.aiState==='attack';
+          const restart=once&&!continuingStrike&&(entry.lastAiState!==e.aiState||e.animTime+.03<(entry.lastAnimTime??0));
           if(entry.currentClip!==key||restart){
             const previous=entry.currentClip&&entry.clips[entry.currentClip];
             if(previous&&entry.currentClip!==key)entry.mixer.clipAction(previous).fadeOut(.13);
             const next=entry.mixer.clipAction(clip).reset().setLoop(once?THREE.LoopOnce:THREE.LoopRepeat,once?1:Infinity);
-            next.clampWhenFinished=once;next.setEffectiveWeight(1).fadeIn(.13).play();entry.currentClip=key;
+            next.clampWhenFinished=once;next.setEffectiveWeight(1);if(entry.currentClip&&entry.currentClip!==key)next.fadeIn(.13);next.play();entry.currentClip=key;
           }
           const action=entry.mixer.clipAction(clip);
-          action.setEffectiveTimeScale(key==='run'?clamp(moving/6,.65,1.6):key==='walk'||key==='strafe'?clamp(moving/2,.5,1.65):1);
+          if(key==='melee'&&(e.aiState==='windup'||e.aiState==='attack')){
+            action.enabled=true;action.paused=true;action.time=clip.duration*(e.aiState==='windup'?.55*clamp(e.telegraphProgress,0,1):.55+.45*clamp(e.stateTimer/.28,0,1));
+          }else action.setEffectiveTimeScale(key==='run'?clamp(moving/6,.65,1.6):key==='walk'||key==='strafe'?clamp(moving/2,.5,1.65):1);
         }
         entry.lastAiState=e.aiState;entry.lastAnimTime=e.animTime;
         entry.mixer.update(dt);
