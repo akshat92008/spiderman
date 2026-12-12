@@ -8,7 +8,7 @@ import {loadVehicleTemplates,loadNpcTemplates} from './modelLoader';
 import {createStreetObstacleIndex,pedestrianRoute,laneIsClear} from '../game/streetPopulationLayout';
 import {trafficRoute,sampleTrafficRoute,trafficRouteClear,trafficTargetSpeed,extendTrafficRoute,type TrafficRoute} from '../game/trafficRoutes';
 import {pedestrianYield,mayRecycleTraffic} from '../game/cityImmersion';
-interface Slot {police:boolean;node:THREE.Group; segment:StreetSegment|null; offset:number; phase:number; mixer?:THREE.AnimationMixer; walk?:THREE.AnimationAction; idle?:THREE.AnimationAction; playing?:THREE.AnimationAction; speed:number; drive?:TrafficRoute; driveDistance?:number; driveSpeed?:number; walkTime?:number; yieldFactor?:number; nextExtension?:number}
+interface Slot {police:boolean;node:THREE.Group; segment:StreetSegment|null; offset:number; phase:number; mixer?:THREE.AnimationMixer; walk?:THREE.AnimationAction; run?:THREE.AnimationAction; idle?:THREE.AnimationAction; playing?:THREE.AnimationAction; speed:number; drive?:TrafficRoute; driveDistance?:number; driveSpeed?:number; walkTime?:number; yieldFactor?:number; nextExtension?:number}
 export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQuality:boolean){
   const group=new THREE.Group();group.name='Supplied geographic street population';root.add(group);
   const cars:Slot[]=[],peds:Slot[]=[];const templates:THREE.Group[]=[];
@@ -33,15 +33,16 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       const source=[...vehicles.templates,...npcs.map(n=>n.group)];
       if(disposed){const tmp=new THREE.Group();source.forEach(g=>tmp.add(g));release(tmp);return;}
       templates.push(...source);
-      const make=(g:THREE.Group,arr:Slot[],count:number,i:number,walkClip?:THREE.AnimationClip,idleClip?:THREE.AnimationClip,police=false)=>{
+      const make=(g:THREE.Group,arr:Slot[],count:number,i:number,walkClip?:THREE.AnimationClip,idleClip?:THREE.AnimationClip,police=false,runClip?:THREE.AnimationClip)=>{
         const node=new THREE.Group(),clone=SkeletonUtils.clone(g);
         node.add(clone);
         const shadow=new THREE.Mesh(shadowGeometry,shadowMaterial);shadow.rotation.x=-Math.PI/2;shadow.position.y=-.025;shadow.scale.set(arr===cars?3.2:1.05,arr===cars?5.6:1.05,1);node.add(shadow);
         node.visible=false;group.add(node);
         const slot:Slot={police,node,segment:null,offset:0,phase:(i+.5)/count,speed:1.05+(i%5)*.11};
-        if(walkClip||idleClip){
+        if(walkClip||idleClip||runClip){
           slot.mixer=new THREE.AnimationMixer(clone);
           if(walkClip)slot.walk=slot.mixer.clipAction(walkClip);
+          if(runClip)slot.run=slot.mixer.clipAction(runClip);
           if(idleClip)slot.idle=slot.mixer.clipAction(idleClip);
         }
         arr.push(slot);
@@ -52,7 +53,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       const walkers=npcs.filter(n=>n.walkClip);
       const population=walkers.length?walkers:npcs;
       if(population.length)for(let i=0,count=highQuality?40:20;i<count;i++){
-        const n=population[i%population.length];make(n.group,peds,count,i,n.walkClip,n.idleClip,n.kind==='police');
+        const n=population[i%population.length];make(n.group,peds,count,i,n.walkClip,n.idleClip,n.kind==='police',n.runClip);
       }
       ready=cars.length+peds.length>0;lastRefresh=-Infinity;
       document.documentElement.dataset.nycStreetAssets=cars.length&&peds.length&&peds.every(s=>s.walk)?'ready':ready?'partial':'error';
@@ -147,8 +148,10 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         const yaw=slot.police&&danger?Math.atan2(danger.x-p.x,danger.z-p.z):Math.atan2(s.dx,s.dz)+((ped?route?.returning:wave>1)?Math.PI:0);
         const turn=Math.atan2(Math.sin(yaw-slot.node.rotation.y),Math.cos(yaw-slot.node.rotation.y));
         slot.node.rotation.y+=Math.max(-dt*9,Math.min(dt*9,turn));
-        const next=route?.moving&&slot.yieldFactor>.12?slot.walk:slot.idle;
+        const fleeingRun=!!danger&&!slot.police&&slot.yieldFactor>1.35;
+        const next=route?.moving&&slot.yieldFactor>.12?(fleeingRun?slot.run??slot.walk:slot.walk)??slot.idle:slot.idle??slot.walk;
         if(slot.walk)slot.walk.timeScale=Math.max(.15,slot.yieldFactor);
+        if(slot.run)slot.run.timeScale=Math.max(.45,Math.min(1.35,slot.speed*slot.yieldFactor/3.2));
         if(next!==slot.playing){slot.playing?.fadeOut(.15);next?.reset().fadeIn(.15).play();slot.playing=next;}
         if(slot.mixer)slot.mixer.update(dt);
         visible++;
