@@ -5,7 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const app=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),root=path.dirname(app);
 const magic='models/animations/pro-magic-pack/',rifle='models/props/pro-rifle-pack-1/';
-const specs={walk:magic+'Standing Walk Forward.fbx',sprint:magic+'Standing Sprint Forward.fbx',run:magic+'Standing Run Forward.fbx',hit:magic+'Standing React Large From Front.fbx',land:magic+'Standing Land To Standing Idle.fbx',jump:magic+'Standing Jump Running.fbx',defeat:magic+'Standing React Death Backward.fbx',cast:magic+'Standing 1H Magic Attack 01.fbx',area:magic+'Standing 2H Magic Area Attack 01.fbx',block:magic+'Standing Block Idle.fbx',cover:rifle+'idle crouching aiming.fbx',coverWalk:rifle+'walk crouching forward.fbx',aim:rifle+'idle aiming.fbx'};
+const specs={melee:'arachnid-skyline/public/models/spiderman/animations/crossPunch.fbx',walk:magic+'Standing Walk Forward.fbx',sprint:magic+'Standing Sprint Forward.fbx',run:magic+'Standing Run Forward.fbx',hit:magic+'Standing React Large From Front.fbx',land:magic+'Standing Land To Standing Idle.fbx',jump:magic+'Standing Jump Running.fbx',defeat:magic+'Standing React Death Backward.fbx',cast:magic+'Standing 1H Magic Attack 01.fbx',area:magic+'Standing 2H Magic Area Attack 01.fbx',block:magic+'Standing Block Idle.fbx',cover:rifle+'idle crouching aiming.fbx',coverWalk:rifle+'walk crouching forward.fbx',aim:rifle+'idle aiming.fbx'};
 const dest=path.join(app,'public/models/animation-polish');await mkdir(dest,{recursive:true});
 const files=[];
 for(const [key,source] of Object.entries(specs)){
