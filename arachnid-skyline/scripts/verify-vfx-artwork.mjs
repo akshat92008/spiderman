@@ -10,6 +10,7 @@ const server=createServer(async(req,res)=>{
  try{
   const path=new URL(req.url,'http://127.0.0.1').pathname;
   if(path==='/'){res.setHeader('Content-Type','text/html');res.end('<html><body style="margin:0;background:#182028;color:#e6edf4;font-family:system-ui"><h2 id="caption" style="margin:16px">Combat artwork QA</h2><script src="/preview.js"></script></body></html>');return;}
+  if(path==='/favicon.ico'){res.writeHead(204);res.end();return;}
   if(path==='/preview.js'){res.setHeader('Content-Type','text/javascript');res.end(await readFile(join(temp,'preview.js')));return;}
   if(/^\/vfx\/kenney\/[a-z_0-9]+\.png$/.test(path)){res.setHeader('Content-Type','image/png');res.end(await readFile('public'+path));return;}
   res.writeHead(404);res.end();
