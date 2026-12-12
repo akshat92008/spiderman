@@ -1,0 +1,202 @@
+[
+  {
+    "asset": "Box_Medium",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Box_Small",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Box_Tall",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Cable_Reel",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Caution_Sign",
+    "meshes": 2,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Crate_Large",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Crate_Long",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Crate_Small",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Double_Locker",
+    "meshes": 3,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Electrical_Cabinet",
+    "meshes": 2,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Fire_Extinguisher",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Floor_Fan",
+    "meshes": 2,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Furniture_Dolly",
+    "meshes": 5,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Gas_Cylinder",
+    "meshes": 2,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Hand_Trolley",
+    "meshes": 3,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Industrial_Trash_Can",
+    "meshes": 2,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Jerry_Can",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Lidded_Transit_Tote",
+    "meshes": 2,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Open_Carton",
+    "meshes": 5,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Packing_Tape_Roll",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Pallet",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Pallet_Jack",
+    "meshes": 6,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Parcel_Scale",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Pipe_Bundle",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Plastic_Barrel",
+    "meshes": 2,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Roller_Conveyor",
+    "meshes": 15,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Sack",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Safety_Barrier",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Safety_Bollard",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Steel_Drum",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Step_Ladder",
+    "meshes": 6,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Storage_Bin",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Storage_Shelf",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Toolbox",
+    "meshes": 2,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Traffic_Cone",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Tripod_Worklight",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Utility_Cart",
+    "meshes": 5,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Wire_Basket",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Wooden_Spool_Table",
+    "meshes": 1,
+    "single_scene_and_exact_contents": true
+  },
+  {
+    "asset": "Workbench_Vise",
+    "meshes": 3,
+    "single_scene_and_exact_contents": true
+  }
+]

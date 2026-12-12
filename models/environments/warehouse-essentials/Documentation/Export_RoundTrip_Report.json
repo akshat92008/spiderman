@@ -1,0 +1,24 @@
+{
+  "GLB": [
+    {
+      "asset": "Open_Carton",
+      "meshes": 5,
+      "hierarchy_and_uvs": true
+    },
+    {
+      "asset": "Toolbox",
+      "meshes": 2,
+      "hierarchy_and_uvs": true
+    },
+    {
+      "asset": "Step_Ladder",
+      "meshes": 6,
+      "hierarchy_and_uvs": true
+    }
+  ],
+  "FBX_hierarchy_and_uv_checks_passed": [
+    "Step_Ladder",
+    "Caution_Sign",
+    "Tripod_Worklight"
+  ]
+}

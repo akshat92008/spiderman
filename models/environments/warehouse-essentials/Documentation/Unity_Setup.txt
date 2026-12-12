@@ -1,0 +1,10 @@
+UNITY SETUP
+1. Import Unity/WarehouseEssentials_Unity.unitypackage into Unity. Verified version: 6000.6.5f1, Built-in Render Pipeline.
+2. Drag an asset from Assets/WarehouseEssentials/Prefabs into your scene for independent moving parts. Do not combine these child meshes if you need articulation.
+3. For scenery, use StaticPrefabs. They include LODGroups and simple box collision. Choose physics layers and add Rigidbody components only when required by your gameplay.
+4. AnimatedSamples contains optional imported Legacy Animation examples; playback is disabled by default. The 17 clips were sampled at multiple times during validation. Use these as reference or build your own Animator/gameplay setup.
+5. Shared Standard materials and textures are supplied. Materials can be exchanged for another coordinated atlas variant. URP/HDRP conversion has not been tested.
+6. Source files and standalone FBX/GLB files remain editable. Blender day/night lighting and warehouse dressing are in the .blend source; the Unity package supplies props and sample motions, not a fully assembled lit warehouse scene.
+
+VALIDATION
+40 current interactive models imported, nonempty render meshes and UV2 checked, simple colliders constructed, plausible metre-scale bounds checked. 40 static LOD prefabs built. 17 clips imported and sampled at 0%,25%,50%,100%, with finite, bounded output. See Unity_Validation_Result.txt and Unity_Import_Report.txt. No runtime benchmark or physics play-mode validation is claimed.

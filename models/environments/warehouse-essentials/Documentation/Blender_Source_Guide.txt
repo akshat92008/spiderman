@@ -1,0 +1,6 @@
+Latest editable file: Source/WarehouseEssentials.blend.
+Scenes: Warehouse_DAY, Warehouse_NIGHT, ASSET_OVERVIEW.
+The visible day/night showcase uses Showcase_Animated_Props hierarchies, with all 40 asset types.
+FINAL_EXPORT_BUILD is the hidden current standalone export catalogue, arranged in a grid for inspection. To view it, disable the warehouse showcase and enable this collection. Collision children remain hidden.
+Older hidden collections GAME_ASSETS, STATIC_OPTIMIZED, STATIC_LOD1 and WAREHOUSE_ESSENTIALS are retained as earlier work; use FINAL_EXPORT_BUILD and the current visible showcase for this release.
+Frame 1 is the rest pose. Illustrative motion spans frames 1-61. Source images are packed.

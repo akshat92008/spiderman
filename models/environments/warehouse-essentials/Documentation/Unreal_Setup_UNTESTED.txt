@@ -1,0 +1,20 @@
+UNREAL IMPORT GUIDE - UNTESTED WORKFLOW
+This pack supplies portable FBX/GLB files, not a native Unreal project. Unreal import and runtime behavior have not been tested.
+
+STATIC PROPS
+Models/Static_FBX_UCX: one render asset per file, named SM_<Asset>_Final, with matching UCX_<RenderMeshName>_<index> convex box proxies. Import through Unreal's static-mesh FBX workflow and inspect collision and material assignment in the Static Mesh Editor. Models/Static_LOD1_FBX provides separate simplified meshes for manual LOD configuration. Confirm units against an approximately 0.8m-wide, 1.8m-high locker.
+
+INTERACTIVE PROPS
+Models/Interactive_FBX and Interactive_GLB preserve component separation and authored transforms. Import methods differ in whether they preserve transforms and pivots. Do not combine parts when independent movement is required.
+For explicit pivot control, Models/Unreal_Parts contains 90 individual-part FBXs. Each is exported at the origin with its own mesh-local hinge/axle coordinates; build a Blueprint from the parts and set their relative transforms using the supplied AssetManifest.json. The JSON records Blender-local coordinates, rotations in radians, and scale. It is a reference, not directly importable Unreal transform data or a Blueprint; convert axes/units according to the import configuration. Parts carry matching UCX proxies. Verify hinge/axle motion in Unreal before use.
+The animation samples are object-transform FBX demonstrations. They are not skeletal Unreal AnimationSequence assets; native Unreal animation integration may require Blueprint component animation or an engine-specific rig workflow.
+
+MATERIALS
+Import the asset's base-color palette named in MaterialMap.json and connect it to Base Color. Import Warehouse_Metallic.png and Warehouse_Roughness.png as linear data, and connect the corresponding channels. Use nearest sampling for palette textures; configure mipmaps to avoid mixing neighboring swatches. Recreate the worklight emission separately if desired. FBX materials may need manual reassignment.
+
+SOURCE SCENES
+Warehouse_DAY and Warehouse_NIGHT in the .blend are Blender presentations. Engine lights, exposure, post-processing and materials need their own setup in Unreal. No verified .uproject, Blueprint, Nanite configuration, baked lighting or runtime benchmark is included.
+
+OFFICIAL REFERENCE
+https://dev.epicgames.com/documentation/en-us/unreal-engine/fbx-static-mesh-pipeline-in-unreal-engine
+The reference explains matching UCX/render names, one collision-bearing mesh per FBX, pivots and FBX format compatibility. Check your own Unreal version's importer; files were exported by Blender 5.2.3.
