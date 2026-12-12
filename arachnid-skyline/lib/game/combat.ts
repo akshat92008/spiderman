@@ -1896,23 +1896,23 @@ function applyDamageToBoss(
     boss.actionTimer = 0;
     boss.telegraphType = 'none';
     boss.finisherReady = false;
-    world.mission.stage = 'victory';
-    world.mission.chapter = 5;
-    world.mission.chapterCode = 'CAMPAIGN COMPLETE';
-    world.mission.title = 'MANHATTAN SAVED';
-    world.mission.objective = 'Venom defeated — Midtown Harbor secured!';
+    boss.active = false;
+    world.mission.stage = 'boss_approach';
+    world.mission.chapter = 6;
+    world.mission.chapterCode = STORY_CHAPTERS[5].code;
+    world.mission.title = STORY_CHAPTERS[5].title.toUpperCase();
+    world.mission.objective = 'Reach Midtown Park to confront Dr. Doom and stop the Latverian siege!';
+    world.mission.waypoint = null;
     world.score += 3500;
     grantXp(world, STORY_CHAPTERS[4].xpReward);
-    world.outcome = 'victory';
-    world.outcomeDelayTimer = 1.1;
+    player.hp = Math.min(player.maxHp, player.hp + 40);
     world.banner = {
-      title: 'VENOM DEFEATED · MANHATTAN SAVED',
-      subtitle: 'The Symbiote invasion is stopped · Campaign Victory!',
+      title: 'VENOM DEFEATED · CHAPTER 06 UNLOCKED',
+      subtitle: 'Dr. Doom has launched his Latverian siege. Head to Midtown Park!',
       accent: 'gold',
       timer: 5.0,
     };
-    queueStoryComms(world, 'victory_epilogue');
-    events.push({ type: 'victory', position: { ...boss.position }, intensity: 2.0 });
+    events.push({ type: 'crime_clear', position: { ...boss.position }, intensity: 2.0 });
     return;
   }
 
@@ -2572,7 +2572,7 @@ function stepCrimesAndMission(
     world.mission.chapter = 5;
     world.mission.chapterCode = STORY_CHAPTERS[4].code;
     world.mission.title = STORY_CHAPTERS[4].title.toUpperCase();
-    world.mission.objective = 'Swing to South-East Harbor Plaza for the final showdown against Venom!';
+    world.mission.objective = 'Swing to South-East Harbor Plaza for the showdown against Venom!';
     world.mission.waypoint = { ...city.bossArenaCenter };
     world.banner = {
       title: 'CHAPTER 05 · SYMBIOTE OVERLORD',
@@ -2607,12 +2607,31 @@ function stepCrimesAndMission(
     events.push({ type: 'boss_intro', position: { ...world.boss.position }, intensity: 1.7 });
   }
 
-  // Activate Chapter 5 Final Boss: VENOM when reaching Harbor Plaza
+  // Only the current chapter may activate its boss. Free exploration cannot skip story objectives.
+  if (!world.boss.active && world.mission.stage === 'boss_approach' && world.mission.chapter === 6) {
+    world.mission.waypoint = { ...parkCenter };
+    if (distToPark < 34) {
+      world.boss = createBossState('doom', parkCenter);
+      world.boss.active = true;
+      world.boss.introPlayed = true;
+      world.boss.phase = 1;
+      world.boss.action = 'intro';
+      world.boss.actionTimer = 0;
+      world.boss.actionDuration = 1.6;
+      world.mission.stage = 'boss_fight';
+      world.mission.title = 'FINAL BOSS: DR. DOOM';
+      world.mission.objective = 'Break Doom’s shield and defeat the Latverian sovereign!';
+      world.mission.waypoint = { ...parkCenter };
+      queueStoryComms(world, 'chapter6_intro');
+      events.push({ type: 'boss_intro', position: { ...world.boss.position }, intensity: 1.8 });
+    }
+  }
+
   if (
     !world.boss.active &&
-    world.mission.stage !== 'victory' &&
-    ((world.mission.stage === 'boss_approach' && distToBossArena < 36) ||
-      (world.mission.stage !== 'volt_fight' && distToBossArena < 22))
+    world.mission.stage === 'boss_approach' &&
+    world.mission.chapter === 5 &&
+    distToBossArena < 36
   ) {
     world.boss = createBossState('venom', city.bossArenaCenter);
     world.boss.active = true;
@@ -2624,7 +2643,7 @@ function stepCrimesAndMission(
     world.mission.stage = 'boss_fight';
     world.mission.chapter = 5;
     world.mission.chapterCode = STORY_CHAPTERS[4].code;
-    world.mission.title = 'FINAL BOSS: VENOM';
+    world.mission.title = 'BOSS: VENOM';
     world.mission.objective = 'Dodge symbiote slams, use Sonic Blasts [5] & Crates [Q], and finish Venom!';
     world.mission.waypoint = { ...world.boss.position };
     world.banner = {

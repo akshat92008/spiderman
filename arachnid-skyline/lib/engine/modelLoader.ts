@@ -780,6 +780,12 @@ export async function loadVehicleTemplates(castShadows: boolean): Promise<Vehicl
     { url: '/models/vehicles/sport_sedan.glb', len: 4.7 },
     { url: '/models/vehicles/muscle_coupe.glb', len: 4.75 },
     { url: '/models/vehicles/luxury_suv.glb', len: 5.05 },
+    { url: '/models/vehicles/boxy-off-roader.glb', len: 4.6 },
+    { url: '/models/vehicles/electric-fastback.glb', len: 4.7 },
+    { url: '/models/vehicles/executive-sedan.glb', len: 4.9 },
+    { url: '/models/vehicles/grand-tourer.glb', len: 4.6 },
+    { url: '/models/vehicles/hot-hatchback.glb', len: 4.1 },
+    { url: '/models/vehicles/luxury-limousine.glb', len: 5.8 },
   ];
 
   for (let i = 0; i < urls.length; i++) {

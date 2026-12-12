@@ -213,7 +213,7 @@ test('Chapter 3 Boss Rhino runs 2 phases and unlocks Chapter 4 on defeat', () =>
   assert.equal(world.mission.chapter, 4, 'Defeating Rhino must advance to Chapter 4');
 });
 
-test('3-phase Venom final boss fight progresses through all phases to victory', () => {
+test('Venom is story-gated, runs three phases and advances to Doom instead of ending the campaign', () => {
   const city = generateCityLayout();
   const world = createInitialCombatWorld(city, 'campaign');
   const player = createInitialPlayerState(
@@ -222,7 +222,12 @@ test('3-phase Venom final boss fight progresses through all phases to victory', 
   );
   const events: CombatEvent[] = [];
 
-  // Entering Harbor Plaza activates Venom Phase 1
+  // Exploring Harbor Plaza early must not bypass earlier campaign chapters.
+  stepCombatAndAI(player, world, makeInput(), city, 1 / 60, events);
+  assert.equal(world.boss.active, false, 'Venom must not spawn before Chapter 5');
+  assert.equal(world.mission.chapter, 1);
+  world.mission.stage = 'boss_approach';
+  world.mission.chapter = 5;
   stepCombatAndAI(player, world, makeInput(), city, 1 / 60, events);
   assert.equal(world.boss.active, true, 'Venom should activate at Harbor Plaza');
   assert.equal(world.boss.kind, 'venom');
@@ -259,7 +264,18 @@ test('3-phase Venom final boss fight progresses through all phases to victory', 
   assert.equal(phasesSeen.has(2), true, 'Venom must transition to Phase 2');
   assert.equal(phasesSeen.has(3), true, 'Venom must transition to Phase 3');
   assert.equal(world.boss.action, 'defeated', 'Venom should be defeatable');
-  assert.equal(world.outcome, 'victory', 'Defeating Venom must trigger victory');
+  assert.equal(world.outcome, 'none', 'Venom is not the final campaign boss');
+  assert.equal(world.mission.chapter, 6);
+  assert.equal(world.mission.stage, 'boss_approach');
+  player.position = {
+    x: (city.parkRect.minX + city.parkRect.maxX) * 0.5,
+    y: 0,
+    z: (city.parkRect.minZ + city.parkRect.maxZ) * 0.5,
+  };
+  stepCombatAndAI(player, world, makeInput(), city, 1 / 60, events);
+  assert.equal(world.boss.kind, 'doom');
+  assert.equal(world.boss.active, true);
+  assert.equal(world.mission.stage, 'boss_fight');
 });
 
 test('Playable Hulk and Hulkbuster combat abilities trigger unique hero events and damage', () => {
