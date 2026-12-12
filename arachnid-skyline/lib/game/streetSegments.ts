@@ -1,14 +1,14 @@
 import type {TileJson} from './manhattanData';
 export interface StreetSegment {id:string;ax:number;az:number;bx:number;bz:number;width:number;length:number;dx:number;dz:number}
 const WIDTH:Record<string,number>={primary:14,secondary:11,tertiary:9,residential:7,unclassified:7};
-export function streetSegments(tile:TileJson):StreetSegment[]{
+export function streetSegments(tile:TileJson,minLength=14):StreetSegment[]{
   const result:StreetSegment[]=[];
   for(const [index,road] of (tile.roads??[]).entries()){
     if(road.b||!WIDTH[road.c])continue;
     const width=Math.max(5,Math.min(30,road.w?road.w/10:WIDTH[road.c]));
     for(let i=0;i+3<road.p.length;i+=2){
       const ax=tile.x*256+road.p[i]/10,az=tile.z*256+road.p[i+1]/10,bx=tile.x*256+road.p[i+2]/10,bz=tile.z*256+road.p[i+3]/10;
-      const length=Math.hypot(bx-ax,bz-az);if(length<14||!Number.isFinite(length))continue;
+      const length=Math.hypot(bx-ax,bz-az);if(length<minLength||!Number.isFinite(length))continue;
       const dx=(bx-ax)/length,dz=(bz-az)/length;
       const count=Math.ceil(length/80);
       for(let n=0;n<count;n++){
