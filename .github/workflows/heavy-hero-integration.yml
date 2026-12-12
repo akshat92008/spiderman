@@ -18,6 +18,8 @@ jobs:
           sparse-checkout: |
             arachnid-skyline
             models/characters/hulk-brand-new-day
+            models/animations/pro-magic-pack
+            models/props/pro-rifle-pack-1
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -25,11 +27,18 @@ jobs:
       - run: node scripts/prepare-heavy-heroes.mjs
         env:
           REQUIRE_HEAVY_HEROES: '1'
+      - run: node scripts/prepare-animation-polish.mjs
+        env:
+          REQUIRE_ANIMATION_POLISH: '1'
       - run: npx --yes tsx scripts/verify-heavy-heroes.ts
-      - run: npx --yes tsx --test lib/engine/heavyHeroPlayback.test.ts lib/game/*.test.ts
+      - run: npx --yes tsx scripts/verify-animation-polish.ts
+      - run: npx --yes tsx --test lib/engine/heavyHeroPlayback.test.ts lib/engine/uploadedTraversal.test.ts lib/game/*.test.ts
       - run: npx tsc --noEmit
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: heavy-hero-source-manifest
-          path: arachnid-skyline/public/models/hulk/brand-new-day/manifest.json
+          path: |
+            arachnid-skyline/public/models/hulk/brand-new-day/manifest.json
+            arachnid-skyline/public/models/animation-polish/manifest.json
+            arachnid-skyline/asset-verification/animation-polish.json
