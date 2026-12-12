@@ -32,3 +32,29 @@ Output: `arachnid-skyline/asset-verification/asset-readiness.json`. The dedicate
 2. Use the existing pro-magic and rifle source packs only after per-clip skeleton and motion inspection; avoid bulk importing the entire library into startup.
 3. Add the six remaining source car models through the traffic owner's loader, with LOD and frame-time checks.
 4. Compare PR #18 traversal/stability behavior to Phase 8 before selectively porting any missing regression fixes. Avoid whole-file replacement.
+
+## Enhanced QA results (baseline main, Dec 13)
+[Run 49012497648](https://github.com/akshat92008/spiderman/actions/runs/49012497648): 8/8 tests, 216 runtime assets, 88 model files, 134 literal paths, zero detected errors, four warnings.
+- 90 skeleton comparisons: 85 pass core bone-name checks, five need mapping review. This does not verify bind-pose axes, weights, or pose accuracy.
+- 84 standalone textures total approximately 777 MiB when decoded as mipmapped RGBA8 simultaneously. This is a theoretical file-set estimate, not measured resident VRAM.
+- Warnings: 2940×1912 AI Studio screenshot, sewer GLB >25 MiB, Hulkbuster FBX >25 MiB, generated Empire State GLB absent before hydration.
+- Updated auditor also supports JPEG/WebP dimensions; copy all audit-asset*.mjs scripts together.
+
+## Integration overlap — immutable snapshot
+Phase 8: 77e6b1f81359efd15b605adf36e5c63fd940a6ea (28 commits ahead of main).
+Visual overhaul: 0d45a3e890b1a0bacd5831d9586712ffa3a4bfe6 (7 ahead).
+Stability: a016af72b7cb3f6f8b0006b2bd2ab36ad19abf13 (27 ahead).
+All three were compared against main 9fc858b7d672fa56062a7cb075973c753724fa22.
+17 paths have distinct changes on multiple branches, including six with different content on all three:
+- GameEngine.ts
+- characterRig.ts
+- cityDetailKit.ts
+- manhattanPreview.ts
+- modelLoader.ts
+- streetPopulation.ts
+
+Phase 8 and visual overhaul also share divergent changes to TitleScreen, SpiderGameShell and architecturalMaterials. Phase 8 and stability share audio, cityData, combat, physics, physics tests and storage. Visual overhaul and stability both changed streetGraph and its tests. These are path-level divergences, not confirmed git merge conflicts.
+
+Recommended handoff: treat Phase 8 as a candidate, not an approved final release; review visual/stability changes by function and retain each verified feature selectively. Do not replace entire files, force-push, or merge independently developed branches automatically. Run the candidate browser harness and regression tests after reconciliation.
+
+The independent workflow now also checks each pinned candidate in a separate local CI checkout and publishes its own report. No candidate branch is modified. Candidate reports are static asset diagnostics, not runtime playtests.
