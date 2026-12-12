@@ -1,6 +1,7 @@
 import { DEFAULT_KEY_BINDINGS, type KeyBindings, type SaveData,type CampaignCheckpoint } from './types';
 
 import {normalizeSideRecords} from './sideActivities';
+import {CAMPAIGN_OPERATIONS} from './campaignOperations';
 
 const KEYS_STORAGE = 'arachnid_skyline_keybindings_v1';
 const SAVE_STORAGE = 'arachnid_skyline_save_v1';
@@ -37,8 +38,11 @@ export function resetKeyBindings(): KeyBindings {
 export function normalizeCampaignCheckpoint(value:unknown):CampaignCheckpoint|null{
  if(!value||typeof value!=='object')return null;
  const v=value as Partial<CampaignCheckpoint>;
- if(!Number.isInteger(v.chapter)||!Number.isInteger(v.index)||v.chapter!<1||v.chapter!>6||v.index!<0||v.index!>4)return null;
- return {chapter:v.chapter!,index:v.index!,...(v.chapter===6&&v.index===4&&v.encounter==='doom'?{encounter:'doom' as const}:{})};
+ if(!Number.isInteger(v.chapter)||!Number.isInteger(v.index)||v.chapter!<1||v.chapter!>6||v.index!<0||v.index!>CAMPAIGN_OPERATIONS[v.chapter!].length)return null;
+ // Legacy Doom checkpoints already cleared Hulk; migrate old terminal index without replaying him.
+ const end=CAMPAIGN_OPERATIONS[v.chapter!].length;
+ if(v.chapter===6&&v.encounter==='doom'&&(v.index===4||v.index===end))return {chapter:6,index:end,encounter:'doom'};
+ return {chapter:v.chapter!,index:v.index!};
 }
 
 const validStages:SaveData['highestMissionStage'][]=['swing_patrol','stop_crimes','volt_approach','volt_fight','harbor_siege','boss_approach','boss_fight','victory'];

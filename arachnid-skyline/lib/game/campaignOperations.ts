@@ -19,10 +19,18 @@ export const CAMPAIGN_OPERATIONS:Record<StoryChapterId,CampaignObjective[]>={
  5:[recon('THE SYMBIOTE TRACE','Compare two corrupted transmissions to trace the source of the symbiote outbreak.',2),combat('INFESTATION','The infected squads are spreading through the area. Contain them before they reach civilians.',[['acrobat','brute','thug'],['brute','acrobat','enforcer'],['marksman','brute','acrobat']]),rescue('LAST SAFE HAVEN','One survivor is stranded near the corrupted zone. Bring them to safety.'),recon('EDDIE’S SIGNAL','Compare the symbiote residue and the final transmission to locate Eddie.',2)],
  6:[recon('GAMMA DISTURBANCE','Scan two gamma-control signatures to find the source of Banner’s distress.',2),combat('LATVERIAN ADVANCE','Doom’s advance guard is protecting the control network. Break through their defenses.',[['enforcer','marksman','thug'],['brute','enforcer','marksman'],['enforcer','acrobat','marksman']],6),intercept('VERONICA LINK','Establish the Veronica uplink by linking three relays before the gamma signal overwhelms them.'),rescue('THE LAST EVACUATION','The gamma surge is growing. Get the last stranded civilian clear of the battle zone.')]
 };
+// Append new operations to preserve every existing operation ID and save index.
+CAMPAIGN_OPERATIONS[1].push(combat('CUT THE SUPPLY LINE','The driver identified a second cache of stolen equipment. Shut down the syndicate supply point and secure its inventory.',[['marksman','thug','enforcer'],['acrobat','thug','brute']],4));
+CAMPAIGN_OPERATIONS[2].push(intercept('EMERGENCY AIRSPACE','The flight controller has activated an emergency broadcast. Trace its escape route before Toomes reaches the airspace.'));
+CAMPAIGN_OPERATIONS[3].push(combat('ARMOR LOCKDOWN','Rhino’s handlers are trying to restore his armor link. Clear the escort and disable their control terminal.',[['enforcer','marksman','thug'],['brute','acrobat','marksman']],5));
+CAMPAIGN_OPERATIONS[4].push(rescue('THE MISSING TECHNICIAN','The false manifest lists a technician who witnessed the biological transfer. Clear the guards and escort the technician to safety.'));
+CAMPAIGN_OPERATIONS[5].push(combat('QUARANTINE BREACH','The corrupted broadcast has drawn infected enforcers toward an evacuation station. Defend the uplink and clear the attackers.',[['acrobat','thug','brute'],['enforcer','acrobat','brute']],5));
+CAMPAIGN_OPERATIONS[6].push(recon('BREAK THE GAMMA CHAIN','Find three gamma control repeaters and scan their signatures so Stark can isolate Doom’s control channel.',3));
+export const TOTAL_CAMPAIGN_OPERATIONS=Object.values(CAMPAIGN_OPERATIONS).reduce((sum,ops)=>sum+ops.length,0);
 export interface CampaignProgress {chapter:StoryChapterId;index:number;stage:'travel'|'active';site:Vec3|null;wave:number;hold:number;route:Vec3[];routeIndex:number;completed:number;original:Pick<MissionState,'title'|'objective'|'waypoint'>|null;heldBoss:BossState|null;finished:boolean;retryAt:number;attempt:number;siteIds:Vec3[];escort:Vec3|null;exit:Vec3|null;signalTime:number;briefedIndex:number;deferredComms:CommsMessage[];defenseCharge:number;defenseAnnounced:boolean}
 export function createCampaignProgress(chapter:StoryChapterId=1,index=0):CampaignProgress{
  const i=Math.max(0,Math.min(CAMPAIGN_OPERATIONS[chapter].length,Math.floor(index)||0));
- return {chapter,index:i,stage:'travel',site:null,wave:0,hold:0,route:[],routeIndex:0,completed:(chapter-1)*4+i,original:null,heldBoss:null,finished:i>=4,retryAt:0,attempt:0,siteIds:[],escort:null,exit:null,signalTime:0,briefedIndex:-1,deferredComms:[],defenseCharge:0,defenseAnnounced:false};
+ return {chapter,index:i,stage:'travel',site:null,wave:0,hold:0,route:[],routeIndex:0,completed:Object.values(CAMPAIGN_OPERATIONS).slice(0,chapter-1).reduce((sum,ops)=>sum+ops.length,0)+i,original:null,heldBoss:null,finished:i>=CAMPAIGN_OPERATIONS[chapter].length,retryAt:0,attempt:0,siteIds:[],escort:null,exit:null,signalTime:0,briefedIndex:-1,deferredComms:[],defenseCharge:0,defenseAnnounced:false};
 }
 const horizontal=(a:Vec3,b:Vec3)=>Math.hypot(a.x-b.x,a.z-b.z);
 export const SIGNAL_LIMIT=45;
@@ -88,7 +96,8 @@ function spawnWave(w:WorldCombatState,city:CityLayout,p:CampaignProgress,types:E
  return true;
 }
 function comms(w:WorldCombatState,p:CampaignProgress,text:string,beat:'brief'|'complete'|'handoff'|'escort'='brief'){
- const id='operation_'+p.chapter+'_'+p.index+'_'+beat;
+ // Preserve the recorded handoff ID across campaign expansions.
+ const id='operation_'+p.chapter+'_'+(beat==='handoff'?4:p.index)+'_'+beat;
  if(w.activeComms?.id===id||w.commsQueue.some(q=>q.id===id))return;
  if(w.commsQueue.length>=8)w.commsQueue.splice(0,w.commsQueue.length-7);
  w.commsQueue.push({id,speaker:'MJ WATSON',role:'FIELD SUPPORT',portrait:'maya',text,duration:radioLineDuration(text)});
@@ -137,6 +146,12 @@ export const operationCompletionLines:Record<StoryChapterId,string[]>={
     "Emergency crews have the last civilian. The battle zone is clear. Bring Banner home."
   ]
 };
+operationCompletionLines[1].push("The inventory identifies the wing harness components. The syndicate cannot resupply its lookout crews.");
+operationCompletionLines[2].push("The escape broadcast is mapped. Toomes has nowhere left to hide.");
+operationCompletionLines[3].push("The armor support network is offline. Rhino must fight without reinforcements.");
+operationCompletionLines[4].push("The technician is safe. Their testimony confirms the biological cargo was diverted deliberately.");
+operationCompletionLines[5].push("The evacuation station is secure. Eddie’s signal is isolated from civilian communications.");
+operationCompletionLines[6].push("Stark has isolated the gamma control channel. Veronica can engage Banner without risking the evacuation network.");
 export function operationCompletion(chapter:StoryChapterId,index:number):string{return operationCompletionLines[chapter][index]??completionLines[CAMPAIGN_OPERATIONS[chapter][index].kind];}
 function finish(w:WorldCombatState,p:CampaignProgress,player:PlayerState,events:CombatEvent[],reward:(w:WorldCombatState,xp:number)=>void){
  const op=CAMPAIGN_OPERATIONS[p.chapter][p.index],id='operation_'+p.chapter+'_'+p.index;
@@ -187,12 +202,12 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
  const op=CAMPAIGN_OPERATIONS[p.chapter][p.index],center=p.heldBoss?{...p.heldBoss.position}:anchor(city,p.chapter);
  if(p.briefedIndex!==p.index){p.briefedIndex=p.index;comms(w,p,op.brief);}
  w.mission.title=op.title;
- w.mission.operation={index:p.index+1,total:4,completed:p.completed,totalCampaign:24,kind:op.kind,progress:0};
+ w.mission.operation={index:p.index+1,total:CAMPAIGN_OPERATIONS[p.chapter].length,completed:p.completed,totalCampaign:TOTAL_CAMPAIGN_OPERATIONS,kind:op.kind,progress:0};
  if(!p.site){
   w.mission.waypoint={...center,y:city.groundHeightAt?.(center.x,center.z)??center.y};w.mission.objective='Reach the operation district · '+op.brief;
   if(horizontal(player.position,center)>90||w.elapsedSec<p.retryAt)return true;
   p.retryAt=w.elapsedSec+1;
-  p.site=chooseCampaignSite(city,center,p.chapter*4+p.index+p.attempt++,p.siteIds);
+  p.site=chooseCampaignSite(city,center,p.chapter*5+p.index+p.attempt++,p.siteIds);
   if(!p.site){w.mission.objective='Move toward an open street to establish a safe operation point.';return true;}
  }
  const site=p.site;

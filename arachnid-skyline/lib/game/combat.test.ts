@@ -543,10 +543,11 @@ test('Street population uses actual tile road coordinates, excludes bridges and 
 });
 
 
-test('phase 5: 24 authored objectives across six chapters with four gameplay types',()=>{
+test('phase 5: 30 authored objectives across six chapters with four gameplay types',()=>{
   const all=Object.values(CAMPAIGN_OPERATIONS).flat();
-  assert.equal(all.length,24);
-  assert.equal(new Set(all.map(o=>o.title)).size,24);
+  assert.equal(all.length,30);
+  assert.equal(new Set(all.map(o=>o.title)).size,30);
+  assert.ok(Object.values(CAMPAIGN_OPERATIONS).every(ops=>ops.length===5));
   assert.equal(new Set(all.map(o=>o.kind)).size,4);
   assert.ok(all.filter(o=>o.kind==='combat').every(o=>o.waves!.length>=2));
 });
@@ -576,11 +577,11 @@ test('phase 5: operation points reject water and invalid placement',()=>{
 
 test('phase 5: checkpoint validation protects old and malformed saves',()=>{
  assert.equal(normalizeCampaignCheckpoint({chapter:7,index:0}),null);
- assert.equal(normalizeCampaignCheckpoint({chapter:3,index:5}),null);
+ assert.equal(normalizeCampaignCheckpoint({chapter:3,index:6}),null);
  assert.equal(normalizeCampaignCheckpoint({chapter:1,index:1.2}),null);
  assert.deepEqual(normalizeCampaignCheckpoint({chapter:4,index:2}),{chapter:4,index:2});
- assert.equal(createCampaignProgress(4,2).completed,14);
- assert.equal(createCampaignProgress(6,4).finished,true);
+ assert.equal(createCampaignProgress(4,2).completed,17);
+ assert.equal(createCampaignProgress(6,5).finished,true);
 });
 
 test('phase 5: wave objectives cannot complete until every reinforcement wave is defeated',()=>{
@@ -605,14 +606,14 @@ test('phase 5: wave objectives cannot complete until every reinforcement wave is
 test('phase 5: an active boss is held during preparatory operations and cannot start from a distant district',()=>{
  const city=generateCityLayout();city.buildings=[];
  const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
- jumpToStoryChapter(w,p,city,6);w.enemies=[];w.campaignProgress=createCampaignProgress(6,3);
+ jumpToStoryChapter(w,p,city,6);w.enemies=[];w.campaignProgress=createCampaignProgress(6,4);
  const boss=w.boss;
  stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
  const cp=w.campaignProgress;assert.equal(w.boss.active,false);assert.equal(cp.heldBoss,boss);
  assert.ok(cp.site);p.position={...cp.site};
  stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
  for(const e of w.enemies){e.hp=0;e.aiState='ko';}
- for(let i=0;i<900&&!cp.finished;i++){if(cp.escort)p.position={...cp.escort};stepCombatAndAI(p,w,makeInput(),city,1/60,[]);}
+ for(let i=0;i<900&&!cp.finished;i++){p.position={...(cp.route[cp.routeIndex]??cp.site??p.position)};p.velocity={x:0,y:0,z:0};stepCombatAndAI(p,w,makeInput({scanHeld:true}),city,1/60,[]);}
  assert.equal(cp.finished,true);
  p.position={x:boss.position.x+100,y:boss.position.y,z:boss.position.z};
  stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
@@ -829,9 +830,9 @@ test('phase 6: story radio cues are unique and bounded',()=>{
  assert.equal(line.portrait,'hulkbuster');
 });
 
-test('phase 7: twelve authored side activities across four gameplay categories',()=>{
- assert.equal(SIDE_ACTIVITIES.length,12);
- assert.equal(new Set(SIDE_ACTIVITIES.map(a=>a.id)).size,12);
+test('phase 7: twenty authored side activities across four gameplay categories',()=>{
+ assert.equal(SIDE_ACTIVITIES.length,20);
+ assert.equal(new Set(SIDE_ACTIVITIES.map(a=>a.id)).size,20);
  assert.equal(new Set(SIDE_ACTIVITIES.map(a=>a.kind)).size,4);
 });
 test('phase 7: reward improvement only and persistence validation',()=>{
@@ -894,16 +895,16 @@ test('phase 7: rescue requires enemies defeated and three seconds in the evacuat
 
 test('release: Doom checkpoint resumes the final encounter without replaying Hulk',()=>{
  const city=generateCityLayout(),w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
- assert.deepEqual(normalizeCampaignCheckpoint({chapter:6,index:4,encounter:'doom'}),{chapter:6,index:4,encounter:'doom'});
+ assert.deepEqual(normalizeCampaignCheckpoint({chapter:6,index:4,encounter:'doom'}),{chapter:6,index:5,encounter:'doom'});
  assert.deepEqual(normalizeCampaignCheckpoint({chapter:5,index:4,encounter:'doom'}),{chapter:5,index:4});
  jumpToStoryChapter(w,p,city,6,'doom');
  assert.equal(w.boss.kind,'doom');assert.equal(w.boss.active,true);
  assert.equal(w.mission.chapter,6);assert.equal(w.mission.stage,'boss_fight');
- w.campaignProgress=createCampaignProgress(6,4);stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
+ w.campaignProgress=createCampaignProgress(6,5);stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
  assert.equal(w.boss.kind,'doom');assert.equal(w.campaignProgress.finished,true);
 });
 
-test('release: all 24 campaign operations can complete in a controlled progression simulation',()=>{
+test('release: all 30 campaign operations can complete in a controlled progression simulation',()=>{
  const city=generateCityLayout();city.buildings=[];
  for(const chapter of [1,2,3,4,5,6] as const){
   const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
@@ -915,7 +916,7 @@ test('release: all 24 campaign operations can complete in a controlled progressi
    for(const enemy of w.enemies){if(enemy.crimeId.startsWith('operation_')){enemy.hp=0;enemy.aiState='ko';}}
    stepCombatAndAI(p,w,makeInput({scanHeld:true}),city,.1,[]);
   }
-  assert.equal(progress.completed,chapter*4,'chapter '+chapter+' operation count');
+  assert.equal(progress.completed,chapter*5,'chapter '+chapter+' operation count');
   assert.equal(progress.finished,true,'chapter '+chapter+' completion');
  }
 });
@@ -972,7 +973,7 @@ test('polish: every campaign operation can find reachable ground objectives on b
    stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({scanHeld:true}));
    if(cp.site)assert.ok(campaignGroundPoint(city,cp.site.x,cp.site.z,1),'Unsafe operation site');
   }
-  assert.equal(cp.completed,chapter*4,'chapter '+chapter+' stuck at operation '+cp.index);
+  assert.equal(cp.completed,chapter*5,'chapter '+chapter+' stuck at operation '+cp.index);
  }
 });
 test('polish: all replayable challenges place and complete their objectives on bundled Manhattan geometry',()=>{
@@ -1014,9 +1015,9 @@ test('release: ending dialogue plays in order and leaves a final quiet beat',()=
  assert.equal(epilogueLineAt(EPILOGUE_DURATION-.25),null);
 });
 
-test('campaign polish: authored completion dialogue is distinct for all 24 operations',()=>{
+test('campaign polish: authored completion dialogue is distinct for all 30 operations',()=>{
  const lines=([1,2,3,4,5,6] as const).flatMap(chapter=>CAMPAIGN_OPERATIONS[chapter].map((_,i)=>operationCompletion(chapter,i)));
- assert.equal(new Set(lines).size,24);
+ assert.equal(new Set(lines).size,30);
 });
 test('campaign polish: multi-site investigation requires scanning both separated evidence points',()=>{
  const city=generateCityLayout();city.buildings=[];

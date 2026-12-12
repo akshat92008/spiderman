@@ -21,7 +21,15 @@ export const SIDE_ACTIVITIES:SideActivity[]=[
  item('arena_harbor','Dockyard endurance','combat',2,1,210,95,145,[['thug','marksman','thug'],['enforcer','acrobat','brute'],['marksman','brute','enforcer']]),
  item('rescue_midtown','Emergency response','rescue',0,1,120,55,85,[['thug','marksman','acrobat']]),
  item('rescue_park','Park evacuation','rescue',1,1,130,62,95,[['brute','thug','enforcer']]),
- item('rescue_harbor','Harbor extraction','rescue',2,1,145,75,110,[['marksman','enforcer','acrobat']])
+ item('rescue_harbor','Harbor extraction','rescue',2,1,145,75,110,[['marksman','enforcer','acrobat']]),
+ item('race_courier','Midtown courier circuit','traversal',0,8,160,70,112),
+ item('race_waterfront','Waterfront relay sprint','traversal',2,8,180,80,125),
+ item('cache_evacuation','Evacuation supply search','collectible',1,6,0,0,0),
+ item('cache_smuggling','Smuggler evidence trail','collectible',2,7,0,0,0),
+ item('arena_marksmen','Crossfire gauntlet','combat',0,1,175,70,120,[['marksman','marksman','thug'],['marksman','acrobat','enforcer'],['marksman','brute','thug']]),
+ item('arena_heavy','Gamma containment drill','combat',1,1,220,100,155,[['brute','enforcer','thug'],['brute','acrobat','enforcer'],['brute','brute','marksman']]),
+ item('rescue_blackout','Blackout response','rescue',0,1,155,70,110,[['thug','enforcer','marksman'],['acrobat','marksman','thug']]),
+ item('rescue_quarantine','Quarantine extraction','rescue',2,1,170,80,120,[['brute','acrobat','thug'],['enforcer','marksman','acrobat']])
 ];
 export interface SideRun {activity:SideActivity;stage:'travel'|'active'|'completed'|'failed';site:Vec3|null;route:Vec3[];index:number;wave:number;elapsed:number;hold:number;retryAt:number;attempt:number;rewarded:boolean;medal:Medal|null;xp:number}
 export interface SideHud {title:string;kind:SideKind;selected:number;total:number;completed:number;stage:SideRun['stage']|'idle';objective:string;elapsed:number;limit:number;progress:number;medal:Medal|null;best:SideRecord|null}
