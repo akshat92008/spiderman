@@ -35,6 +35,8 @@ import {
   yawFromDir,
 } from './math';
 import { CityLayout, getSupportHeightAt } from './cityData';
+import {footprintOverlaps} from './buildingFootprints';
+import {streetPoint} from './streetSegments';
 import { GRAVITY } from './physics';
 import {
   createInitialGadgetSlots,
@@ -2334,6 +2336,16 @@ function damagePlayer(
 /**
  * 5 genuinely distinct enemy AI movement & attack policies + shared attack token pool (max 3 simultaneous).
  */
+function actorClear(city:CityLayout,p:Vec3,r:number,h:number):boolean{
+  if(city.landAt&&!city.landAt(p.x,p.z)&&p.y<(city.groundHeightAt?.(p.x,p.z)??0)+2)return false;
+  return !city.buildings.some(b=>p.y+h>b.minY+.05&&p.y<b.maxY-.1&&p.x+r>b.minX&&p.x-r<b.maxX&&p.z+r>b.minZ&&p.z-r<b.maxZ&&(!b.footprint||footprintOverlaps(p.x,p.z,r,b.footprint)));
+}
+function moveEnemy(city:CityLayout,e:EnemyState,dx:number,dz:number){
+  const p=e.position;
+  if(actorClear(city,{x:p.x+dx,y:p.y,z:p.z+dz},e.radius,e.height)){p.x+=dx;p.z+=dz;return;}
+  if(actorClear(city,{x:p.x+dx,y:p.y,z:p.z},e.radius,e.height))p.x+=dx;
+  if(actorClear(city,{x:p.x,y:p.y,z:p.z+dz},e.radius,e.height))p.z+=dz;
+}
 function stepEnemiesAI(
   player: PlayerState,
   world: WorldCombatState,
@@ -2361,7 +2373,11 @@ function stepEnemiesAI(
     }
 
     // Gravity & support height for enemies (works on both streets and rooftops!)
-    if(city.mapKind==='manhattan-preview'&&Math.hypot(e.position.x-player.position.x,e.position.z-player.position.z)>120)continue;
+    if(city.mapKind==='manhattan-preview'&&Math.hypot(e.position.x-player.position.x,e.position.z-player.position.z)>120){
+      if(e.hasAttackToken){e.hasAttackToken=false;activeTokens--;}
+      if(e.aiState==='windup'||e.aiState==='attack'){e.aiState='patrol';e.telegraphProgress=0;}
+      continue;
+    }
     const supportY = Math.max(city.groundHeightAt?.(e.position.x,e.position.z)??0,getSupportHeightAt(e.position.x, e.position.z, e.position.y, e.radius, city.buildings));
     if(e.position.y<supportY&&e.velocity.y<=0){e.position.y=supportY;e.velocity.y=0;}
     if (e.position.y > supportY + 0.05 || e.velocity.y > 0) {
@@ -2554,8 +2570,7 @@ function stepEnemiesAI(
       }
     }
 
-    e.position.x += moveVec.x * dt;
-    e.position.z += moveVec.z * dt;
+    moveEnemy(city,e,moveVec.x*dt,moveVec.z*dt);
 
     // Request an attack token before entering windup telegraph
     if (wantsAttack && e.attackCooldown <= 0 && activeTokens < MAX_TOKENS) {
@@ -2569,6 +2584,29 @@ function stepEnemiesAI(
   }
 }
 
+// Only use loaded street geometry for new free-patrol sites; the story stays authored.
+function varyStreetPatrol(next:WorldCombatState,city:CityLayout,player:PlayerState,cycle:number){
+  if(!city.activeStreets?.length||!city.groundHeightAt)return;
+  const ground=city.groundHeightAt,chosen:Vec3[]=[];
+  const candidates=city.activeStreets.filter(s=>s.length>=30&&s.width>=7).map(s=>({s,center:streetPoint(s,.5,0)})).filter(({center})=>{const d=horizDistVec3(player.position,{...center,y:0});return d>65&&d<230;}).sort((a,b)=>a.s.id.localeCompare(b.s.id));
+  if(!candidates.length)return;
+  for(const index of [0,2]){
+    const crime=next.crimes[index],actors=next.enemies.filter(e=>e.crimeId===crime.id);
+    for(let k=0;k<candidates.length;k++){
+      const {s,center}=candidates[(k+cycle*13+index*7)%candidates.length];
+      const location={...center,y:ground(center.x,center.z)};
+      if(chosen.some(p=>horizDistVec3(p,location)<80))continue;
+      const at=(along:number,offset:number)=>{const p=streetPoint(s,.5+along/s.length,offset);return {...p,y:ground(p.x,p.z)};};
+      const hostile=actors.map((_,i)=>at((i-2)*3,(i%2===0?1:-1)*Math.min(1.5,s.width*.2)));
+      const civilians=crime.civilianPositions.map((_,i)=>at((i-1)*2.5,s.width/2+1.1));
+      if(!hostile.every((p,i)=>actorClear(city,p,actors[i].radius,actors[i].height))||!civilians.every(p=>actorClear(city,p,.4,1.8)))continue;
+      crime.location=location;crime.civilianPositions=civilians;
+      crime.title=index===0?'STREET ROBBERY IN PROGRESS':'STREET HOSTAGE ALERT';
+      crime.subtitle='Police dispatch · active neighborhood encounter';
+      actors.forEach((e,i)=>{e.position=hostile[i];});chosen.push(location);break;
+    }
+  }
+}
 function stepCrimesAndMission(
   player: PlayerState,
   world: WorldCombatState,
@@ -2615,6 +2653,7 @@ function stepCrimesAndMission(
     )) {
       const next = createInitialCombatWorld(city, 'freeswing');
       world.patrolCycle += 1;
+      varyStreetPatrol(next,city,player,world.patrolCycle);
       const variants: EnemyArchetype[] = ['thug', 'marksman', 'acrobat', 'brute', 'enforcer'];
       world.crimes = next.crimes;
       world.enemies = next.enemies.map((e, i) => createEnemy(
@@ -2624,6 +2663,7 @@ function stepCrimesAndMission(
         e.crimeId
       ));
       world.projectiles = [];
+      world.drones = [];
       clearedCount = 0;
       world.banner = { title: 'NEW PATROL ALERTS', subtitle: 'New enemy formations reported across the city.', accent: 'cyan', timer: 4 };
     }
