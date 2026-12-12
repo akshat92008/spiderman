@@ -438,7 +438,11 @@ export function createActorsVisualManager(
   bossTelegraphRing.rotation.x = -Math.PI / 2;
   bossTelegraphRing.position.y = 0.25;
   bossTelegraphRing.visible = false;
-  bossGroup.add(bossTelegraphRing);
+  root.add(bossTelegraphRing);
+  const bossWarningLane=new THREE.Mesh(tg(new THREE.PlaneGeometry(1,1)),tm(new THREE.MeshBasicMaterial({color:0xf6b65a,side:THREE.DoubleSide,transparent:true,opacity:.25,depthWrite:false})));
+  bossWarningLane.rotation.x=-Math.PI/2;bossWarningLane.visible=false;root.add(bossWarningLane);
+  const bossWarningEdge=new THREE.Mesh(tg(new THREE.RingGeometry(.97,1,48)),tm(new THREE.MeshBasicMaterial({color:0xffb86c,transparent:true,opacity:.58,side:THREE.DoubleSide,depthWrite:false})));
+  bossWarningEdge.rotation.x=-Math.PI/2;bossWarningEdge.visible=false;root.add(bossWarningEdge);
 
   const bossWebMesh = new THREE.Mesh(tg(new THREE.SphereGeometry(1.35, 12, 10)), webMat);
   bossWebMesh.position.y = 1.55;
@@ -566,6 +570,7 @@ export function createActorsVisualManager(
   const syncBoss = (boss: BossState, elapsed: number, dt = 0.016) => {
     if (!boss.active) {
       bossGroup.visible = false;
+      bossTelegraphRing.visible=false;bossWarningLane.visible=false;bossWarningEdge.visible=false;
       return;
     }
 
@@ -593,8 +598,8 @@ export function createActorsVisualManager(
         if (boss.kind === 'venom' || boss.kind === 'hulk') {
           const desired = boss.kind === 'hulk'
             ? boss.action === 'stalk' || boss.action === 'overdrive_charge' ? 'Run_Fwd_C'
-              : boss.action === 'leap_slam' ? (boss.position.y > 0.2 ? 'Jump_Falling_C' : '101291_Jump_Attack_Land')
-              : boss.action === 'claw_combo' ? 'Smashing' : 'Idle_C'
+              : boss.action === 'leap_slam' ? (boss.actionTimer/boss.actionDuration<.72 ? 'Jump_Falling_C' : '101291_Jump_Attack_Land')
+              : boss.action === 'claw_combo' || boss.action==='hover_barrage' ? 'Smashing' : 'Idle_C'
             : selectVenomClip(boss.action);
           const clipName = activeBundle.clips[desired] ? desired : 'Idle_C';
           if (clipName !== (bossCurrentClips[boss.kind] ?? '') && activeBundle.clips[clipName]) {
@@ -628,11 +633,11 @@ export function createActorsVisualManager(
           boss.kind === 'vulture' ? Math.sin(elapsed * 3.5) * 0.12 : 0;
       }
 
-      const flash = boss.hitFlashTimer > 0 ? 0.95 : 0;
+      const flash = boss.hitFlashTimer > 0 ? 0.45 : 0;
       for (const m of activeBundle.materials) {
         if (flash > 0) {
           m.emissive.setRGB(flash, flash * 0.45, flash * 0.45);
-          m.emissiveIntensity = 1.2;
+          m.emissiveIntensity = 0.5;
         } else if (boss.kind === 'rhino') {
           m.emissive.setHex(0xf97316);
           m.emissiveIntensity = 0.5;
@@ -654,16 +659,26 @@ export function createActorsVisualManager(
         ? 0x10b981
         : 0xa855f7
     );
-    if (boss.telegraphType !== 'none' && boss.telegraphProgress > 0.02) {
-      bossTelegraphRing.visible = true;
-      const rad = boss.telegraphRadius * (0.4 + boss.telegraphProgress * 0.6);
-      bossTelegraphRing.scale.setScalar(rad);
-      bossTelegraphRing.position.y = Math.max(0.25 - boss.position.y - hoverY, -boss.position.y - hoverY + 0.25);
-    } else {
-      bossTelegraphRing.visible = false;
+    const warning=boss.telegraphType!=='none'&&boss.telegraphProgress>0.02;
+    const line=warning&&(boss.telegraphType==='charge'||boss.telegraphType==='beam');
+    bossWarningLane.visible=line;bossTelegraphRing.visible=warning&&!line;bossWarningEdge.visible=warning&&!line;
+    const floor=(boss.telegraphGroundY??boss.position.y)+.10;
+    if(line){
+      const length=boss.telegraphType==='charge'?boss.actionDuration*.46*(boss.action==='volt_blink'?33:29):24;
+      bossWarningLane.position.set(boss.position.x-Math.sin(boss.yaw)*length/2,floor,boss.position.z-Math.cos(boss.yaw)*length/2);
+      bossWarningLane.rotation.set(-Math.PI/2,0,boss.yaw);
+      bossWarningLane.scale.set(boss.telegraphRadius*1.4,length,1);
+      const mat=bossWarningLane.material as THREE.MeshBasicMaterial;mat.opacity=.13+boss.telegraphProgress*.20;mat.color.copy(ringMat.color);
+    }else if(warning){
+      const target=boss.action==='leap_slam'?boss.targetPos:boss.position;
+      bossWarningEdge.position.set(target.x,floor,target.z);bossWarningEdge.scale.setScalar(boss.telegraphRadius);
+      (bossWarningEdge.material as THREE.MeshBasicMaterial).color.copy(ringMat.color);
+      bossTelegraphRing.position.copy(bossWarningEdge.position);
+      bossTelegraphRing.scale.setScalar(boss.telegraphRadius*(.35+.65*boss.telegraphProgress));
+      ringMat.opacity=.35+boss.telegraphProgress*.35;
     }
 
-    bossWebMesh.visible = boss.webbedAmount > 20 || boss.action === 'staggered';
+    bossWebMesh.visible = boss.webbedAmount > 20;
     if (bossWebMesh.visible) {
       const s = 0.58 + (boss.webbedAmount / 100) * 0.65;
       bossWebMesh.scale.setScalar(boss.action === 'staggered' ? 1.18 : s);
@@ -681,7 +696,7 @@ export function createActorsVisualManager(
       const pulse = 0.72 + Math.abs(Math.sin(elapsed * 6.5)) * 0.55;
       symbioteSpikesGroup.scale.set(1.0 + pulse * 0.2, pulse, 1.0 + pulse * 0.2);
       symbioteSpikesGroup.rotation.y = elapsed * 0.85;
-      symbioteSpikesGroup.position.y = -boss.position.y;
+      symbioteSpikesGroup.position.y = (boss.telegraphGroundY??boss.position.y)-boss.position.y;
     }
 
     vultureJetsGroup.visible = boss.kind === 'vulture' && boss.action !== 'defeated';

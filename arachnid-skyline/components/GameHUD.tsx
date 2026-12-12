@@ -424,6 +424,15 @@ export default function GameHUD({
                 </div>
               </div>
             )}
+            {hud.boss.attackLabel&&(
+              <div className="mt-2" data-testid="boss-attack-readout">
+                <div className="flex items-center justify-between text-[11px] font-bold tracking-wide">
+                  <span className={hud.boss.staggered?'text-emerald-300':'text-amber-200'}>{hud.boss.attackLabel}</span>
+                  {hud.boss.staggered&&<span className="text-emerald-200">{(hud.boss.recoverySeconds??0).toFixed(1)}s</span>}
+                </div>
+                {!!hud.boss.telegraphProgress&&<div className="mt-1 h-1 bg-slate-700 overflow-hidden"><div className="h-full bg-amber-400" style={{width:`${Math.min(1,hud.boss.telegraphProgress)*100}%`}}/></div>}
+              </div>
+            )}
             <div className="flex items-center justify-between mt-1 text-[11px] text-slate-300">
               <span>Stagger Gauge: {hud.boss.webbedPercent}%</span>
               <span>
@@ -433,7 +442,7 @@ export default function GameHUD({
                   ? 'Break Armor with Crates [Q] & Electric Webs [4]'
                   : hud.boss.kind === 'doom'
                   ? 'Switch Heroes [H] · Unibeam & Thunderclap Shatter Shield'
-                  : hud.boss.kind === 'hulk' ? 'Evade gamma slams · counter during recovery' : 'Sonic Blasts [5] & Suit Power [V] Break Symbiote'}
+                  : hud.boss.kind === 'hulk' ? 'Hulkbuster: rise above slams · Q repulsors · punish recovery' : 'Sonic Blasts [5] & Suit Power [V] Break Symbiote'}
               </span>
             </div>
           </div>

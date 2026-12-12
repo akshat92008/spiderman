@@ -436,6 +436,15 @@ export interface BossState {
   finisherReady: boolean;
   attackCooldown: number;
   animTime: number;
+  arenaCenter?: Vec3;
+  attackIndex?: number;
+  attackOrigin?: Vec3;
+  attackLabel?: string;
+  attackDamage?: number;
+  attackRecovery?: number;
+  attackHits?: number;
+  telegraphGroundY?: number;
+  recoveryExposed?: boolean;
 }
 
 export interface CinematicIntroState {
@@ -565,6 +574,9 @@ export interface HudSnapshot {
     staggered: boolean;
     finisherReady: boolean;
     webbedPercent: number;
+    attackLabel?: string;
+    telegraphProgress?: number;
+    recoverySeconds?: number;
   } | null;
   cinematicIntro: CinematicIntroState | null;
   banner: {

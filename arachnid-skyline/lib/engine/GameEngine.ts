@@ -1808,6 +1808,9 @@ export class GameEngine {
             staggered: cw.boss.action === 'staggered',
             finisherReady: cw.boss.finisherReady,
             webbedPercent: Math.round(cw.boss.webbedAmount),
+            attackLabel: cw.boss.action==='staggered'?'COUNTER WINDOW':cw.boss.action==='phase_transition'?'PHASE SHIFT':cw.boss.attackLabel,
+            telegraphProgress:cw.boss.telegraphType==='none'?0:cw.boss.telegraphProgress,
+            recoverySeconds:cw.boss.action==='staggered'?Math.max(0,cw.boss.staggerTimer):0,
           }
         : null,
       cinematicIntro: this.cinematic.getHudState(),

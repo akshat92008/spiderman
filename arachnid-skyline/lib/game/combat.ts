@@ -140,6 +140,7 @@ export function createBossState(kind: BossKind, arenaCenter: Vec3): BossState {
   if (kind === 'vulture') {
     return {
       active: false,
+      arenaCenter:{...arenaCenter},
       kind: 'vulture',
       introPlayed: false,
       name: 'VULTURE',
@@ -171,6 +172,7 @@ export function createBossState(kind: BossKind, arenaCenter: Vec3): BossState {
   if (kind === 'rhino') {
     return {
       active: false,
+      arenaCenter:{...arenaCenter},
       kind: 'rhino',
       introPlayed: false,
       name: 'RHINO',
@@ -207,6 +209,7 @@ export function createBossState(kind: BossKind, arenaCenter: Vec3): BossState {
   if (kind === 'doom') {
     return {
       active: false,
+      arenaCenter:{...arenaCenter},
       kind: 'doom',
       introPlayed: false,
       name: 'DR. DOOM',
@@ -237,6 +240,7 @@ export function createBossState(kind: BossKind, arenaCenter: Vec3): BossState {
   }
   return {
     active: false,
+    arenaCenter:{...arenaCenter},
     kind: 'venom',
     introPlayed: false,
     name: 'VENOM',
@@ -841,7 +845,7 @@ export function stepCombatAndAI(
   if (input.finisherPressed && !player.attackState.active) {
     const target = acquireCombatTarget(player, world, input.cameraYaw, 14, city);
     if (target) {
-      if (target.kind === 'boss' && (target.boss.finisherReady || player.focus >= 60)) {
+      if (target.kind === 'boss' && bossVulnerable(target.boss) && (target.boss.finisherReady || player.focus >= 60)) {
         triggerFinisherOnBoss(player, target.boss, world, events);
       } else if (target.kind === 'enemy' && player.focus >= 50) {
         triggerFinisherOnEnemy(player, target.enemy, world, events);
@@ -922,7 +926,7 @@ function triggerActiveSuitPower(
         applyDamageToEnemy(e, 68, player, world, true, events);
       }
     }
-    if (world.boss.active && distVec3(player.position, world.boss.position) < 20) {
+    if (bossVulnerable(world.boss) && distVec3(player.position, world.boss.position) < 20) {
       world.boss.action = 'staggered';
       world.boss.staggerTimer = 3.6;
       applyDamageToBoss(world.boss, 95, player, world, true, events);
@@ -987,7 +991,7 @@ function triggerActiveSuitPower(
         applyDamageToEnemy(e, 26, player, world, true, events);
       }
     }
-    if (world.boss.active && distVec3(player.position, world.boss.position) < 18) {
+    if (bossVulnerable(world.boss) && distVec3(player.position, world.boss.position) < 18) {
       world.boss.webbedAmount = 100;
       world.boss.action = 'staggered';
       world.boss.staggerTimer = 3.8;
@@ -1414,7 +1418,7 @@ function handleWebAttackOrPull(
     if (world.boss.active && distVec3(player.position, world.boss.position) < 18) {
       applyDamageToBoss(world.boss, 58, player, world, true, events);
       world.boss.webbedAmount = clamp(world.boss.webbedAmount + 38, 0, 100);
-      if (world.boss.webbedAmount >= 100 && world.boss.action !== 'staggered') {
+      if (world.boss.webbedAmount >= 100 && bossVulnerable(world.boss) && world.boss.action !== 'staggered') {
         world.boss.webbedAmount = 0;
         world.boss.action = 'staggered';
         world.boss.staggerTimer = 3.8;
@@ -1685,7 +1689,8 @@ function triggerFinisherOnBoss(
     targetId: 'boss',
   };
 
-  const dmg = boss.finisherReady ? boss.hp + 100 : 120;
+  const finalTakedown=boss.finisherReady;
+  const dmg = finalTakedown ? boss.hp + 100 : 120;
   applyDamageToBoss(boss, dmg, player, world, true, events);
   world.hitstopTimer = 0.09;
   world.cameraTrauma = Math.min(1, world.cameraTrauma + 0.85);
@@ -1693,7 +1698,7 @@ function triggerFinisherOnBoss(
     type: 'finisher',
     position: { ...boss.position },
     intensity: 2.0,
-    label: boss.finisherReady ? 'FINAL TAKEDOWN!' : 'EXO-BREAKER FINISHER!',
+    label: finalTakedown ? 'FINAL TAKEDOWN!' : 'EXO-BREAKER FINISHER!',
   });
 }
 
@@ -1739,6 +1744,8 @@ function applyDamageToEnemy(
   }
 }
 
+function bossVulnerable(b:BossState):boolean{return b.active&&b.hp>0&&b.action!=='intro'&&b.action!=='phase_transition'&&b.action!=='defeated';}
+
 function applyDamageToBoss(
   boss: BossState,
   damage: number,
@@ -1747,10 +1754,10 @@ function applyDamageToBoss(
   heavy: boolean,
   events: CombatEvent[]
 ): void {
-  if (boss.action === 'defeated') return;
+  if (!bossVulnerable(boss)) return;
   // PlayStation Spider-Man Armor / Symbiote Shield mechanic!
   // Heavy hits, gadgets, crates, and suit powers shatter shields rapidly; staggered bosses take 1.45x damage.
-  let mult = boss.action === 'staggered' ? 1.45 : 1.0;
+  let mult = bossRecoveryDamage(boss.kind,boss.action==='staggered',heavy);
   if (boss.armorShield > 0 && boss.action !== 'staggered') {
     const shieldDmg = Math.round(damage * (heavy ? 1.6 : 0.9));
     boss.armorShield = Math.max(0, boss.armorShield - shieldDmg);
@@ -1952,13 +1959,13 @@ function applyDamageToBoss(
           createEnemy(
             `doombot_${Date.now()}_a`,
             'enforcer',
-            { x: boss.position.x - 8, y: 0, z: boss.position.z + 5 },
+            { x: boss.position.x - 8, y: boss.position.y, z: boss.position.z + 5 },
             'doom_legion'
           ),
           createEnemy(
             `doombot_${Date.now()}_b`,
             'enforcer',
-            { x: boss.position.x + 8, y: 0, z: boss.position.z + 5 },
+            { x: boss.position.x + 8, y: boss.position.y, z: boss.position.z + 5 },
             'doom_legion'
           )
         );
@@ -2040,13 +2047,13 @@ function applyDamageToBoss(
         createEnemy(
           `venom_minion_${Date.now()}_a`,
           'acrobat',
-          { x: boss.position.x - 8, y: 0, z: boss.position.z + 5 },
+          { x: boss.position.x - 8, y: boss.position.y, z: boss.position.z + 5 },
           'venom_swarm'
         ),
         createEnemy(
           `venom_minion_${Date.now()}_b`,
           'brute',
-          { x: boss.position.x + 8, y: 0, z: boss.position.z + 5 },
+          { x: boss.position.x + 8, y: boss.position.y, z: boss.position.z + 5 },
           'venom_swarm'
         )
       );
@@ -2105,7 +2112,7 @@ function detonateWebBomb(
   if (world.boss.active && distVec3(origin, world.boss.position) < 10.5) {
     world.boss.webbedAmount = clamp(world.boss.webbedAmount + 48, 0, 100);
     applyDamageToBoss(world.boss, 24, player, world, false, events);
-    if (world.boss.webbedAmount >= 100 && world.boss.action !== 'staggered') {
+    if (world.boss.webbedAmount >= 100 && bossVulnerable(world.boss) && world.boss.action !== 'staggered') {
       world.boss.webbedAmount = 0;
       world.boss.action = 'staggered';
       world.boss.staggerTimer = 3.8;
@@ -2250,7 +2257,7 @@ function stepProjectiles(
             if (p.type !== 'drone_bolt') {
               world.boss.webbedAmount = clamp(world.boss.webbedAmount + arcBoost, 0, 100);
               world.boss.hitFlashTimer = 0.07;
-              if (world.boss.webbedAmount >= 100 && world.boss.action !== 'staggered') {
+              if (world.boss.webbedAmount >= 100 && bossVulnerable(world.boss) && world.boss.action !== 'staggered') {
                 world.boss.webbedAmount = 0;
                 world.boss.action = 'staggered';
                 world.boss.staggerTimer = 3.8;
@@ -2324,7 +2331,9 @@ function stepThrowCrates(
     }
 
     if (world.boss.active && distVec3(cr.position, world.boss.position) < 2.8) {
-      applyDamageToBoss(world.boss, 65, player, world, true, events);
+      const hitBoss=world.boss;
+      applyDamageToBoss(hitBoss, 65, player, world, true, events);
+      if(bossVulnerable(hitBoss)&&world.boss===hitBoss){
       world.boss.action = 'staggered';
       world.boss.staggerTimer = 3.5;
       world.boss.telegraphType = 'none';
@@ -2334,6 +2343,7 @@ function stepThrowCrates(
         intensity: 1.5,
         label: 'CRATE IMPACT — STAGGERED!',
       });
+      }
       exploded = true;
     }
 
@@ -2848,368 +2858,147 @@ function stepCrimesAndMission(
  * - VOLT STRIKER (Chapter 3, 2 Phases): High-speed kinetic blink dashes + Arc Lightning Storm rings
  * - IRON MANTIS (Chapter 5, 3 Phases): Leap Shockwave Slam + Exo-Claw Combo + Sweeping Plasma Beam + Crimson Overdrive Charge
  */
-function stepBossAI(
-  player: PlayerState,
-  world: WorldCombatState,
-  _city: CityLayout,
-  dt: number,
-  events: CombatEvent[]
-): void {
-  const b = world.boss;
-  const baseY=_city.groundHeightAt?.(b.position.x,b.position.z)??0;
-  const playerGround=_city.groundHeightAt?.(player.position.x,player.position.z)??0;
-  b.animTime += dt;
-  if (b.hitFlashTimer > 0) b.hitFlashTimer = Math.max(0, b.hitFlashTimer - dt);
-  if (b.attackCooldown > 0) b.attackCooldown = Math.max(0, b.attackCooldown - dt);
-
-  const toPlayer = subVec3(player.position, b.position);
-  const hDist = horizDistVec3(player.position, b.position);
-  const dir = normalizeVec3({ x: toPlayer.x, y: 0, z: toPlayer.z });
-
-  if (b.action === 'intro' || b.action === 'phase_transition') {
-    b.actionTimer += dt;
-    b.yaw = yawFromDir(dir.x, dir.z);
-    b.telegraphProgress = clamp(b.actionTimer / b.actionDuration, 0, 1);
-    if (b.actionTimer >= b.actionDuration) {
-      if (b.action === 'phase_transition' && hDist < b.telegraphRadius && player.invulnTimer <= 0) {
-        damagePlayer(player, 14, world, events);
-      }
-      b.action = 'stalk';
-      b.telegraphType = 'none';
-      b.telegraphProgress = 0;
-      b.attackCooldown = 0.8;
-    }
-    return;
-  }
-
-  if (b.action === 'staggered') {
-    b.staggerTimer -= dt;
-    b.position.y = damp(b.position.y, baseY, 8, dt);
-    if (b.staggerTimer <= 0) {
-      b.action = 'stalk';
-      b.attackCooldown = 0.7;
-    }
-    return;
-  }
-
-  if (b.action === 'leap_slam') {
-    b.actionTimer += dt;
-    const t = clamp(b.actionTimer / b.actionDuration, 0, 1);
-    b.telegraphProgress = t;
-    // Parabolic leap into player's telegraphed zone
-    if (t < 0.78) {
-      const lt = t / 0.78;
-      b.position.x = damp(b.position.x, b.targetPos.x, 4.2, dt);
-      b.position.z = damp(b.position.z, b.targetPos.z, 4.2, dt);
-      b.position.y = (_city.groundHeightAt?.(b.position.x,b.position.z)??0)+Math.sin(lt * Math.PI) * 14;
-      b.yaw = yawFromDir(dir.x, dir.z);
-    } else if (b.position.y > baseY+0.05) {
-      b.position.y = baseY;
-      world.cameraTrauma = Math.min(1, world.cameraTrauma + 0.75);
-      events.push({ type: b.kind === 'hulk' ? 'hulk_smash' : 'boss_slam', position: { ...b.position }, intensity: 1.7 });
-      if (horizDistVec3(player.position, b.position) < b.telegraphRadius && player.position.y < playerGround+3.2) {
-        damagePlayer(player, 20, world, events);
-      }
-    }
-    if (t >= 1) {
-      b.position.y = baseY;
-      b.action = 'stalk';
-      b.telegraphType = 'none';
-      b.attackCooldown = b.phase === 3 ? 0.9 : 1.45;
-    }
-    return;
-  }
-
-  if (b.action === 'claw_combo') {
-    b.actionTimer += dt;
-    const t = clamp(b.actionTimer / b.actionDuration, 0, 1);
-    b.telegraphProgress = t < 0.45 ? t / 0.45 : 0;
-    b.yaw = yawFromDir(dir.x, dir.z);
-    if (t >= 0.45 && t < 0.75) {
-      b.position.x += dir.x * 16 * dt;
-      b.position.z += dir.z * 16 * dt;
-      if (hDist < 4.0 && Math.abs(toPlayer.y) < 3.0) {
-        damagePlayer(player, 15, world, events);
-      }
-    }
-    if (t >= 1) {
-      b.action = 'stalk';
-      b.telegraphType = 'none';
-      b.attackCooldown = b.phase === 3 ? 0.8 : 1.25;
-    }
-    return;
-  }
-
-  if (b.action === 'plasma_sweep') {
-    b.actionTimer += dt;
-    const t = clamp(b.actionTimer / b.actionDuration, 0, 1);
-    b.telegraphProgress = t < 0.4 ? t / 0.4 : 1;
-    b.position.y = damp(b.position.y, baseY+4.5, 5, dt);
-    if (t < 0.4) {
-      b.yaw = yawFromDir(dir.x, dir.z);
-    } else if (t < 0.85) {
-      // Sweep plasma bolts rapidly
-      if (Math.floor(b.actionTimer * 10) !== Math.floor((b.actionTimer - dt) * 10)) {
-        const boltDir = normalizeVec3(
-          subVec3(
-            { x: player.position.x, y: player.position.y + 1.0, z: player.position.z },
-            { x: b.position.x, y: b.position.y + 2.2, z: b.position.z }
-          )
-        );
-        world.projectiles.push({
-          id: `boss_plasma_${Date.now()}_${Math.random()}`,
-          fromEnemy: true,
-          type: 'plasma',
-          position: { x: b.position.x, y: b.position.y + 2.2, z: b.position.z },
-          velocity: scaleVec3(boltDir, 32),
-          radius: 0.65,
-          damage: 14,
-          life: 2.2,
-        });
-        events.push({
-          type: b.kind === 'doom' ? 'doom_blast' : 'boss_beam',
-          position: { ...b.position },
-          intensity: 1.1,
-        });
-      }
-    }
-    if (t >= 1) {
-      b.action = 'stalk';
-      b.telegraphType = 'none';
-      b.attackCooldown = 1.3;
-    }
-    return;
-  }
-
-  if (b.action === 'overdrive_charge') {
-    b.actionTimer += dt;
-    const t = clamp(b.actionTimer / b.actionDuration, 0, 1);
-    b.position.y = damp(b.position.y, baseY, 10, dt);
-    if (t < 0.38) {
-      b.telegraphProgress = t / 0.38;
-      b.yaw = yawFromDir(dir.x, dir.z);
-      b.targetPos = { ...player.position };
-    } else if (t < 0.85) {
-      b.telegraphProgress = 0;
-      const chargeDir = forwardFromYaw(b.yaw);
-      b.position.x += chargeDir.x * 29 * dt;
-      b.position.z += chargeDir.z * 29 * dt;
-      if (hDist < 3.6 && player.position.y < playerGround+3.0) {
-        damagePlayer(player, 22, world, events);
-      }
-    }
-    if (t >= 1) {
-      // Brief overheat vulnerability after overdrive charge!
-      b.action = 'staggered';
-      b.staggerTimer = 2.0;
-      b.telegraphType = 'none';
-    }
-    return;
-  }
-
-  if (b.action === 'volt_blink') {
-    b.actionTimer += dt;
-    const t = clamp(b.actionTimer / b.actionDuration, 0, 1);
-    if (t < 0.35) {
-      b.telegraphProgress = t / 0.35;
-      b.yaw = yawFromDir(dir.x, dir.z);
-    } else if (t < 0.78) {
-      b.telegraphProgress = 0;
-      const chargeDir = forwardFromYaw(b.yaw);
-      b.position.x += chargeDir.x * 34 * dt;
-      b.position.z += chargeDir.z * 34 * dt;
-      if (hDist < 3.4 && player.position.y < playerGround+3.0) {
-        damagePlayer(player, 16, world, events);
-      }
-    }
-    if (t >= 1) {
-      b.action = 'stalk';
-      b.telegraphType = 'none';
-      b.attackCooldown = b.phase === 2 ? 0.85 : 1.2;
-      events.push({ type: 'electric_arc', position: { ...b.position }, intensity: 1.1 });
-    }
-    return;
-  }
-
-  if (b.action === 'volt_storm') {
-    b.actionTimer += dt;
-    const t = clamp(b.actionTimer / b.actionDuration, 0, 1);
-    b.telegraphProgress = t < 0.48 ? t / 0.48 : 0;
-    b.position.y = damp(b.position.y, baseY+2.5, 6, dt);
-    if (t >= 0.48 && t < 0.85) {
-      if (Math.floor(b.actionTimer * 8) !== Math.floor((b.actionTimer - dt) * 8)) {
-        const boltDir = normalizeVec3(
-          subVec3(
-            { x: player.position.x, y: player.position.y + 1.0, z: player.position.z },
-            { x: b.position.x, y: b.position.y + 1.8, z: b.position.z }
-          )
-        );
-        world.projectiles.push({
-          id: `volt_${Date.now()}_${Math.random()}`,
-          fromEnemy: true,
-          type: 'volt_bolt',
-          position: { x: b.position.x, y: b.position.y + 1.8, z: b.position.z },
-          velocity: scaleVec3(boltDir, 36),
-          radius: 0.55,
-          damage: 12,
-          life: 1.8,
-        });
-        events.push({ type: 'electric_arc', position: { ...b.position }, intensity: 0.9 });
-      }
-    }
-    if (t >= 1) {
-      b.position.y = baseY;
-      b.action = 'staggered';
-      b.staggerTimer = 1.6;
-      b.telegraphType = 'none';
-    }
-    return;
-  }
-
-  // Default: stalk player & choose next distinct phase attack
-  if (b.kind === 'vulture') {
-    // Authentic PS4 Vulture aerial flight: orbits overhead at 5.2–7.8m before swooping down!
-    const targetAirY = 5.2 + Math.sin(b.animTime * 2.4) * 1.4;
-    b.position.y = damp(b.position.y, baseY+targetAirY, 4.5, dt);
-    b.yaw = yawFromDir(dir.x, dir.z);
-    const orbitX = -dir.z * 8.5;
-    const orbitZ = dir.x * 8.5;
-    const pull = hDist > 16 ? 10 : hDist < 7 ? -6 : 0;
-    b.position.x += (orbitX + dir.x * pull) * dt;
-    b.position.z += (orbitZ + dir.z * pull) * dt;
-  } else if (b.kind === 'doom') {
-    // Victor Von Doom floats majestically above the plaza with glowing emerald arcane rings!
-    const targetHoverY = 2.4 + Math.sin(b.animTime * 2.2) * 0.45;
-    b.position.y = damp(b.position.y, baseY+targetHoverY, 4.5, dt);
-    b.yaw = yawFromDir(dir.x, dir.z);
-    if (hDist > 7.5) {
-      const moveSpeed = b.phase === 3 ? 10.2 : 8.2;
-      b.position.x += dir.x * moveSpeed * dt;
-      b.position.z += dir.z * moveSpeed * dt;
-    } else if (hDist < 4.8) {
-      // Glide smoothly around the hero
-      b.position.x += -dir.z * 5.2 * dt;
-      b.position.z += dir.x * 5.2 * dt;
-    }
-  } else {
-    b.position.y = damp(b.position.y, baseY, 6, dt);
-    b.yaw = yawFromDir(dir.x, dir.z);
-    if (hDist > 5.5) {
-      const moveSpeed =
-        b.kind === 'rhino' ? 9.8 : b.phase === 3 ? 11.4 : 8.8;
-      b.position.x += dir.x * moveSpeed * dt;
-      b.position.z += dir.z * moveSpeed * dt;
-    }
-  }
-
-  if (b.attackCooldown <= 0) {
-    const roll = Math.random();
-    if (b.kind === 'vulture') {
-      if (b.phase >= 2 && roll < 0.45) {
-        b.action = 'volt_storm'; // Vulture aerial feather/energy barrage
-        b.actionTimer = 0;
-        b.actionDuration = 1.9;
-        b.telegraphType = 'ring';
-        b.telegraphRadius = 9.0;
-      } else if (roll < 0.72) {
-        b.action = 'volt_blink'; // High-speed swoop dash
-        b.actionTimer = 0;
-        b.actionDuration = 1.25;
-        b.telegraphType = 'charge';
-        b.telegraphRadius = 4.2;
-      } else {
-        b.action = 'leap_slam'; // Dive-bomb slam
-        b.actionTimer = 0;
-        b.actionDuration = 1.3;
-        b.targetPos = { ...player.position };
-        b.telegraphType = 'ring';
-        b.telegraphRadius = 6.8;
-      }
-    } else if (b.kind === 'hulk') {
-      b.actionTimer = 0;
-      if (hDist > 7 || roll < (b.phase === 2 ? 0.65 : 0.4)) {
-        b.action = 'leap_slam';
-        b.actionDuration = b.phase === 2 ? 1.2 : 1.55;
-        b.targetPos = { ...player.position };
-        b.telegraphType = 'ring';
-        b.telegraphRadius = b.phase === 2 ? 10 : 8;
-      } else {
-        b.action = 'claw_combo';
-        b.actionDuration = 1.2;
-        b.telegraphType = 'ring';
-        b.telegraphRadius = 4.4;
-      }
-    } else if (b.kind === 'rhino') {
-      if (roll < 0.52) {
-        b.action = 'overdrive_charge'; // Unstoppable Rhino Bull Charge!
-        b.actionTimer = 0;
-        b.actionDuration = 1.65;
-        b.telegraphType = 'charge';
-        b.telegraphRadius = 4.5;
-      } else if (roll < 0.82) {
-        b.action = 'leap_slam'; // Seismic Rhino Stomp!
-        b.actionTimer = 0;
-        b.actionDuration = 1.45;
-        b.targetPos = { ...player.position };
-        b.telegraphType = 'ring';
-        b.telegraphRadius = 8.2;
-      } else {
-        b.action = 'claw_combo';
-        b.actionTimer = 0;
-        b.actionDuration = 1.2;
-        b.telegraphType = 'ring';
-        b.telegraphRadius = 4.4;
-      }
-    } else if (b.kind === 'doom') {
-      if (roll < 0.48) {
-        b.action = 'plasma_sweep'; // Emerald Latverian Arcane Bolt Barrage!
-        b.actionTimer = 0;
-        b.actionDuration = 2.0;
-        b.telegraphType = 'beam';
-        b.telegraphRadius = 4.6;
-      } else if (roll < 0.76) {
-        b.action = 'volt_blink'; // Mystic Teleport Blink Strike!
-        b.actionTimer = 0;
-        b.actionDuration = 1.25;
-        b.telegraphType = 'charge';
-        b.telegraphRadius = 4.5;
-        events.push({ type: 'doom_shield', position: { ...b.position }, intensity: 1.2 });
-      } else {
-        b.action = 'leap_slam'; // Arcane Meteor Slam!
-        b.actionTimer = 0;
-        b.actionDuration = 1.45;
-        b.targetPos = { ...player.position };
-        b.telegraphType = 'ring';
-        b.telegraphRadius = 8.4;
-      }
-    } else if (b.phase === 3 && roll < 0.36) {
-      b.action = 'overdrive_charge'; // Venom Symbiote Lunge!
-      b.actionTimer = 0;
-      b.actionDuration = 1.65;
-      b.telegraphType = 'charge';
-      b.telegraphRadius = 4.2;
-    } else if (b.phase >= 2 && (hDist > 12 || roll < 0.38)) {
-      b.action = 'plasma_sweep'; // Symbiote Tendril Barrage!
-      b.actionTimer = 0;
-      b.actionDuration = 2.1;
-      b.telegraphType = 'beam';
-      b.telegraphRadius = 4.2;
-    } else if (hDist > 8.5 || roll < 0.5) {
-      b.action = 'leap_slam'; // Venom Symbiote Smash!
-      b.actionTimer = 0;
-      b.actionDuration = 1.55;
-      b.targetPos = { ...player.position };
-      b.telegraphType = 'ring';
-      b.telegraphRadius = 7.8;
-    } else {
-      b.action = 'claw_combo'; // Venom Savage Claws!
-      b.actionTimer = 0;
-      b.actionDuration = 1.15;
-      b.telegraphType = 'ring';
-      b.telegraphRadius = 4.4;
-    }
-  }
+function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt:number,events:CombatEvent[]):void{
+ const b=world.boss;
+ const ground=(x:number,z:number)=>city.groundHeightAt?.(x,z)??0;
+ const baseY=ground(b.position.x,b.position.z);
+ const arena=b.arenaCenter??(b.arenaCenter={...b.position,y:baseY});
+ const hDist=horizDistVec3(player.position,b.position);
+ const toPlayer=subVec3(player.position,b.position),dir=normalizeVec3({x:toPlayer.x,y:0,z:toPlayer.z});
+ const hit=(amount:number)=>damagePlayer(player,amount,world,events);
+ const safeTarget=(p:Vec3)=>{
+   const dx=p.x-arena.x,dz=p.z-arena.z,d=Math.hypot(dx,dz),f=d>33?33/d:1;
+   const x=arena.x+dx*f,z=arena.z+dz*f;
+   // Landing warnings and impacts must refer to a traversable ground point.
+   for(let i=0;i<=12;i++){
+     const u=1-i/12,tx=b.position.x+(x-b.position.x)*u,tz=b.position.z+(z-b.position.z)*u,y=ground(tx,tz);
+     if(city.landAt&&!city.landAt(tx,tz))continue;
+     if(city.buildings.some(w=>tx+1.5>w.minX&&tx-1.5<w.maxX&&tz+1.5>w.minZ&&tz-1.5<w.maxZ&&w.minY<y+2&&w.maxY>y+.2))continue;
+     return {x:tx,y,z:tz};
+   }
+   return {...b.position,y:ground(b.position.x,b.position.z)};
+ };
+ const move=(x:number,z:number):boolean=>{
+   const delta={x:x-b.position.x,y:0,z:z-b.position.z},length=lenVec3(delta);
+   if(length<.0001)return true;
+   const wall=raycastCity({x:b.position.x,y:b.position.y+1.4,z:b.position.z},scaleVec3(delta,1/length),city.buildings,length+1.0);
+   if(wall||city.landAt&&!city.landAt(x,z)||horizDistVec3({x,y:0,z},arena)>40)return false;
+   b.position.x=x;b.position.z=z;return true;
+ };
+ const clearTelegraph=()=>{b.telegraphType='none';b.telegraphProgress=0;};
+ const recover=(exposed=false,seconds=b.attackRecovery??1.3)=>{
+   clearTelegraph();b.recoveryExposed=exposed;b.attackLabel=exposed?'COUNTER NOW':'RECOVERING';
+   if(exposed){b.action='staggered';b.staggerTimer=seconds;events.push({type:'boss_stagger',position:{...b.position},intensity:.85,label:'COUNTER WINDOW'});}
+   else {b.action='stalk';b.attackCooldown=seconds;}
+ };
+ b.animTime+=dt;b.hitFlashTimer=Math.max(0,b.hitFlashTimer-dt);b.attackCooldown=Math.max(0,b.attackCooldown-dt);
+ b.telegraphGroundY=baseY;
+ if(b.action==='intro'||b.action==='phase_transition'){
+   b.actionTimer+=dt;b.telegraphProgress=clamp(b.actionTimer/b.actionDuration,0,1);
+   b.yaw=yawFromDir(dir.x,dir.z);
+   if(b.actionTimer>=b.actionDuration){
+     if(b.action==='phase_transition'&&hDist<b.telegraphRadius&&player.position.y-ground(player.position.x,player.position.z)<2.8)hit(14);
+     recover(false,.9);b.attackIndex=0;
+   }return;
+ }
+ if(b.action==='staggered'){
+   b.staggerTimer-=dt;b.position.y=damp(b.position.y,baseY,8,dt);clearTelegraph();
+   if(b.staggerTimer<=0)recover(false,.8);
+   return;
+ }
+ const before=b.actionTimer/Math.max(.001,b.actionDuration);
+ const damage=b.attackDamage??20;
+ const impact=(pos:Vec3,radius:number,amount:number,altitude=2.8)=>{
+   events.push({type:b.kind==='hulk'?'hulk_smash':'boss_slam',position:{...pos},intensity:1.5,label:b.attackLabel});
+   world.cameraTrauma=Math.min(1,world.cameraTrauma+.55);
+   if(horizDistVec3(player.position,pos)<radius&&player.position.y-ground(player.position.x,player.position.z)<altitude)hit(amount);
+ };
+ if(b.action==='leap_slam'){
+   b.actionTimer+=dt;const t=clamp(b.actionTimer/b.actionDuration,0,1);
+   b.telegraphProgress=t<.72?t/.72:0;
+   b.telegraphGroundY=ground(b.targetPos.x,b.targetPos.z);
+   if(t<.3){b.position.y=damp(b.position.y,baseY,10,dt);}
+   else if(t<.72){
+     const origin=b.attackOrigin??b.position,u=clamp((t-.3)/.42,0,1);
+     const x=origin.x+(b.targetPos.x-origin.x)*u,z=origin.z+(b.targetPos.z-origin.z)*u;
+     b.position.y=ground(x,z)+Math.sin(u*Math.PI)*(b.kind==='rhino'?4:12);
+     move(x,z);
+   }else if(bossAttackCrossed(before,t,.72)){
+     move(b.targetPos.x,b.targetPos.z);b.position.y=ground(b.position.x,b.position.z);
+     impact(b.position,b.telegraphRadius,damage);
+   }
+   if(t>=1)recover(true);return;
+ }
+ if(b.action==='hover_barrage'){
+   b.actionTimer+=dt;const t=clamp(b.actionTimer/b.actionDuration,0,1);
+   b.telegraphProgress=t<.62?t/.62:0;
+   if(bossAttackCrossed(before,t,.62))impact({...b.position,y:baseY},b.telegraphRadius,damage, b.kind==='hulk'?4:3);
+   if(t>=1)recover(true);return;
+ }
+ if(b.action==='claw_combo'){
+   b.actionTimer+=dt;const t=clamp(b.actionTimer/b.actionDuration,0,1);
+   b.telegraphProgress=t<.43?t/.43:0;
+   if(t<.28)b.yaw=yawFromDir(dir.x,dir.z);
+   if(t>=.43&&t<.77){
+     const f=forwardFromYaw(b.yaw);move(b.position.x+f.x*10*dt,b.position.z+f.z*10*dt);
+     const to=normalizeVec3(subVec3(player.position,b.position));
+     const inArc=dotVec3Compat(f,to)>.05||hDist<1.8;
+     const mask=b.attackHits??0;
+     if((mask&1)===0&&horizDistVec3(player.position,b.position)<b.telegraphRadius&&Math.abs(toPlayer.y)<3.5&&inArc){b.attackHits=mask|1;hit(damage);}
+   }
+   if(t>=1)recover(b.kind==='hulk');return;
+ }
+ if(b.action==='overdrive_charge'||b.action==='volt_blink'){
+   b.actionTimer+=dt;const t=clamp(b.actionTimer/b.actionDuration,0,1);
+   if(t<.38){b.telegraphProgress=t/.38;b.yaw=yawFromDir(dir.x,dir.z);b.targetPos=safeTarget(player.position);}
+   else if(t<.84){
+     if(b.kind==='vulture')b.position.y=damp(b.position.y,baseY+.6,18,dt);
+     b.telegraphProgress=0;const f=forwardFromYaw(b.yaw),speed=b.action==='volt_blink'?33:b.kind==='hulk'?26:29;
+     if(!move(b.position.x+f.x*speed*dt,b.position.z+f.z*speed*dt)){
+       if(b.kind==='rhino')b.armorShield=Math.max(0,b.armorShield-55);
+       events.push({type:'boss_slam',position:{...b.position},intensity:1.5,label:'COLLISION — COUNTER!'});recover(true,2.8);return;
+     }
+     if(!(b.attackHits??0)&&horizDistVec3(player.position,b.position)<b.telegraphRadius&&Math.abs(player.position.y-b.position.y)<3.3){b.attackHits=1;hit(damage);}
+   }
+   if(t>=1)recover(b.action==='overdrive_charge'||b.kind==='vulture');return;
+ }
+ if(b.action==='plasma_sweep'||b.action==='volt_storm'){
+   b.actionTimer+=dt;const t=clamp(b.actionTimer/b.actionDuration,0,1);
+   b.telegraphProgress=t<.38?t/.38:0;
+   if(t<.28){b.yaw=yawFromDir(dir.x,dir.z);b.targetPos={...player.position};}
+   b.position.y=damp(b.position.y,baseY+(b.kind==='vulture'?5:2.5),5,dt);
+   const shots=b.phase>=3?5:4;
+   for(let i=0;i<shots;i++){
+     const at=.42+i*.36/Math.max(1,shots-1);
+     if(!bossAttackCrossed(before,t,at))continue;
+     const origin={...b.position,y:b.position.y+1.8};
+     const aim=normalizeVec3(subVec3({...b.targetPos,y:b.targetPos.y+1},origin));
+     const spread=(i-(shots-1)/2)*.15,cs=Math.cos(spread),sn=Math.sin(spread);
+     const v={x:aim.x*cs-aim.z*sn,y:aim.y,z:aim.x*sn+aim.z*cs};
+     world.projectiles.push({id:'boss_'+b.kind+'_'+(b.attackIndex??0)+'_'+i,fromEnemy:true,type:b.action==='volt_storm'?'volt_bolt':'plasma',position:origin,velocity:scaleVec3(v,32),radius:.6,damage,life:2});
+     events.push({type:b.kind==='doom'?'doom_blast':b.action==='volt_storm'?'electric_arc':'boss_beam',position:{...b.position},intensity:.85});
+   }
+   if(t>=1)recover(true);return;
+ }
+ // Keep the encounter in its authored arena and give the player recovery windows.
+ b.yaw=yawFromDir(dir.x,dir.z);
+ const fly=b.kind==='vulture'?5.2+Math.sin(b.animTime*2.4):b.kind==='doom'?2.4:0;
+ b.position.y=damp(b.position.y,baseY+fly,6,dt);
+ if(horizDistVec3(player.position,arena)>43){
+   const home=normalizeVec3(subVec3(arena,b.position));move(b.position.x+home.x*8*dt,b.position.z+home.z*8*dt);return;
+ }
+ const orbit=b.kind==='vulture'?6:b.kind==='doom'?3:0;
+ const pull=hDist>(orbit?12:5.5)?8:hDist<5&&orbit?-3:0;
+ move(b.position.x+(dir.x*pull-dir.z*orbit)*dt,b.position.z+(dir.z*pull+dir.x*orbit)*dt);
+ if(b.attackCooldown>0)return;
+ const index=b.attackIndex??0,pattern=bossPattern(b.kind,b.phase,index);
+ b.attackIndex=index+1;b.action=pattern.action;b.actionTimer=0;b.actionDuration=pattern.duration;
+ b.telegraphType=pattern.telegraph;b.telegraphProgress=.03;b.telegraphRadius=pattern.radius;
+ if(pattern.action==='leap_slam')b.telegraphGroundY=ground(player.position.x,player.position.z);
+ b.targetPos=pattern.action==='leap_slam'?safeTarget(player.position):{...player.position};
+ b.attackOrigin={...b.position};b.attackLabel=pattern.label;b.attackDamage=pattern.damage;b.attackRecovery=pattern.recovery;b.attackHits=0;b.recoveryExposed=false;
 }
+function dotVec3Compat(a:Vec3,b:Vec3){return a.x*b.x+a.y*b.y+a.z*b.z;}
 
 function updateSpiderSense(player: PlayerState, world: WorldCombatState): void {
   let active = false;
