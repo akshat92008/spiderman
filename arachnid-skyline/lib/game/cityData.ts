@@ -1,6 +1,7 @@
 import { footprintOverlaps, rayFootprint } from './buildingFootprints';
 import type { BuildingAABB, BuildingStyle, Vec3, ZipPoint } from './types';
 import { NYC_REAL_BUILDINGS } from './nycBuildingsData';
+import type {StreetSegment} from './streetSegments';
 
 export interface CityLayout {
   mapKind?: 'legacy' | 'manhattan-preview';
@@ -15,6 +16,7 @@ export interface CityLayout {
   worldBounds?: { minX:number; maxX:number; minZ:number; maxZ:number };
   groundHeightAt?: (x:number,z:number)=>number;
   landAt?: (x:number,z:number)=>boolean;
+  activeStreets?:StreetSegment[];
   spawnPos: Vec3;
   spawnYaw: number;
   bossArenaCenter: Vec3;
