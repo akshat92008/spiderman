@@ -232,7 +232,9 @@ export class GameEngine {
     this.container = container;
     this.callbacks = callbacks;
     this.isSoftwareGl = detectSoftwareWebGL();
-    this.highQuality = !this.isSoftwareGl && new URLSearchParams(window.location.search).get('quality') === 'high';
+    const quality = new URLSearchParams(window.location.search).get('quality');
+    const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
+    this.highQuality = !this.isSoftwareGl && (quality === 'high' || (quality !== 'low' && !coarsePointer));
     this.bindings = loadKeyBindings();
     const initialSave = loadSaveData();
     this.bestScore = initialSave.bestScore;
@@ -1188,7 +1190,8 @@ export class GameEngine {
       this.vfx.stepParticles(dt);
     }
 
-    this.renderScene();
+    // The title is a static image; avoid submitting hidden WebGL frames behind it.
+    if (this.screen !== 'title') this.renderScene();
     if(this.city.mapKind==='manhattan-preview'&&this.screen==='playing'&&this.mapWorldInitialized&&this.city.groundHeightAt){
       const p=this.player.position,c=this.camera.position;
       const ground=this.city.groundHeightAt;

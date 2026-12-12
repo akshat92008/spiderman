@@ -23,7 +23,8 @@ export function createArchitecturalMaterials(){
   const textures:THREE.Texture[]=[],materials:THREE.MeshStandardMaterial[]=[];
   const make=(index:number,shop=false)=>{
     const p=palettes[index],rand=rng(4439+index*313+(shop?111:0));
-    const size=512,{c,ctx}=canvas(size,size),{c:bump,ctx:b}=canvas(size,size),{c:rough,ctx:r}=canvas(size,size),{c:em,ctx:e}=canvas(size,size);
+    const size=512,resolution=1024,{c,ctx}=canvas(resolution,resolution),{c:bump,ctx:b}=canvas(resolution,resolution),{c:rough,ctx:r}=canvas(resolution,resolution),{c:em,ctx:e}=canvas(size,size);
+    for(const context of [ctx,b,r])context.scale(2,2);
     const isGlass=p.style==='glass'&&!shop;
     ctx.fillStyle=rgb(p.wall);ctx.fillRect(0,0,size,size);
     b.fillStyle='#999';b.fillRect(0,0,size,size);r.fillStyle=isGlass?'#8c8c8c':'#d5d5d5';r.fillRect(0,0,size,size);
@@ -45,10 +46,16 @@ export function createArchitecturalMaterials(){
       b.fillStyle='#666';b.fillRect(wx-2,wy-2,ww+4,wh+4);
       const g=ctx.createLinearGradient(wx,wy,wx+ww,wy+wh);const d=(rand()-.5)*38;
       g.addColorStop(0,rgb(p.glass,d+35));g.addColorStop(.55,rgb(p.glass,d));g.addColorStop(1,rgb(p.glass,d-24));
-      ctx.fillStyle=g;ctx.fillRect(wx,wy,ww,wh);r.fillStyle='#666';r.fillRect(wx,wy,ww,wh);b.fillStyle='#777';b.fillRect(wx,wy,ww,wh);
+      ctx.fillStyle=g;ctx.fillRect(wx,wy,ww,wh);
+      // Subtle sky reflection and differentiated lower glass, without emissive daytime windows.
+      const reflection=ctx.createLinearGradient(wx,wy,wx+ww,wy+wh);
+      reflection.addColorStop(0,'rgba(200,220,231,.22)');reflection.addColorStop(.38,'rgba(165,192,207,.05)');reflection.addColorStop(.4,'rgba(24,36,48,.12)');reflection.addColorStop(1,'rgba(15,26,35,.22)');
+      ctx.fillStyle=reflection;ctx.fillRect(wx,wy,ww,wh);
+      r.fillStyle=isGlass?'#484848':'#666';r.fillRect(wx,wy,ww,wh);b.fillStyle='#777';b.fillRect(wx,wy,ww,wh);
       if(rand()<.23){ctx.fillStyle='rgba(170,167,149,.3)';ctx.fillRect(wx+2,wy+2,ww-4,wh*.58);}
       ctx.fillStyle=rgb(p.frame,-29);ctx.fillRect(wx+ww/2-1,wy,2,wh);ctx.fillRect(wx,wy+wh*.63,ww,1.5);
       ctx.fillStyle=rgb(p.frame,12);ctx.fillRect(wx-3,wy+wh,ww+6,shop?5:3);
+      if(!isGlass&&!shop){ctx.fillStyle=rgb(p.wall,-24);ctx.fillRect(wx-4,wy+wh+3,ww+8,2);ctx.fillStyle=rgb(p.wall,15);ctx.fillRect(wx-3,wy-4,ww+6,1.5);}
       b.fillStyle='#b9b9b9';b.fillRect(wx-3,wy+wh,ww+6,3);
       if(rand()<.18){e.fillStyle=shop?'#ae8d66':'#78624a';e.fillRect(wx+2,wy+2,ww-4,wh-4);}
       if(!isGlass&&!shop){ctx.fillStyle=rgb(p.wall,-18);ctx.fillRect(x,y+ch-3,cw,2);}
@@ -59,7 +66,7 @@ export function createArchitecturalMaterials(){
       }
     }
     const maps=[texture(c,true),texture(bump,false),texture(rough,false),texture(em,true)];textures.push(...maps);
-    const m=new THREE.MeshStandardMaterial({map:maps[0],bumpMap:maps[1],bumpScale:isGlass?.055:.12,roughnessMap:maps[2],roughness:1,metalness:isGlass?.34:.03,envMapIntensity:isGlass?.65:.28,emissiveMap:maps[3],emissive:0xffddb1,emissiveIntensity:0,side:THREE.DoubleSide});
+    const m=new THREE.MeshStandardMaterial({map:maps[0],bumpMap:maps[1],bumpScale:isGlass?.035:.10,roughnessMap:maps[2],roughness:1,metalness:isGlass?.34:.03,envMapIntensity:isGlass?.95:.28,emissiveMap:maps[3],emissive:0xffddb1,emissiveIntensity:0,side:THREE.DoubleSide});
     materials.push(m);return m;
   };
   const facades=palettes.map((_,i)=>make(i));

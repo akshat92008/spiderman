@@ -798,6 +798,14 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     }
   };
 
+  const oneShotClips = new Set(['jumpUp','jumpDown','swingStart','swingEnd','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick']);
+  const transitionSpiderAction = (next: THREE.AnimationAction, prev: THREE.AnimationAction | undefined, key: string, speed: number) => {
+    const once = oneShotClips.has(key);
+    next.reset().setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
+    next.clampWhenFinished = once;
+    next.setEffectiveTimeScale(speed).setEffectiveWeight(1).fadeIn(.12).play();
+    prev?.fadeOut(.12);
+  };
   const selectHulkClip = (state: AnimationState): { key: string; speed: number } => {
     switch (state) {
       case 'walk':
@@ -1341,8 +1349,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         if (chosenKey !== activeSuitRig.currentClip && activeSuitRig.actions[chosenKey]) {
           const prev = activeSuitRig.actions[activeSuitRig.currentClip];
           const next = activeSuitRig.actions[chosenKey];
-          next.reset().setEffectiveTimeScale(target.speed).fadeIn(0.12).play();
-          if (prev) prev.fadeOut(0.12);
+          transitionSpiderAction(next, prev, chosenKey, target.speed);
           activeSuitRig.currentClip = chosenKey;
         } else if (activeSuitRig.actions[chosenKey]) {
           activeSuitRig.actions[chosenKey].setEffectiveTimeScale(target.speed);
@@ -1367,8 +1374,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         if (chosenKey !== currentClipKey && spiderActions[chosenKey]) {
           const prev = spiderActions[currentClipKey];
           const next = spiderActions[chosenKey];
-          next.reset().setEffectiveTimeScale(target.speed).fadeIn(0.12).play();
-          if (prev) prev.fadeOut(0.12);
+          transitionSpiderAction(next, prev, chosenKey, target.speed);
           currentClipKey = chosenKey;
         } else if (spiderActions[chosenKey]) {
           spiderActions[chosenKey].setEffectiveTimeScale(target.speed);
@@ -1398,7 +1404,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         rootRoll = clamp(player.roll, -0.45, 0.45);
       } else if (player.animState === 'dive') {
         rootPitch = 1.05;
-      } else if (player.animState === 'wall_run_vertical') {
+      } else if (player.animState === 'wall_run_vertical' || player.animState === 'wall_climb') {
         rootPitch = -0.35;
       } else if (player.animState === 'wall_run_left') {
         rootRoll = 0.45;
