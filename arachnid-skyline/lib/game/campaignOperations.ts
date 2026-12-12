@@ -6,23 +6,23 @@ import {isBossEncounterLine,radioLineDuration} from './storyRadio';
 import type {CommsMessage} from './types';
 
 export type ObjectiveKind='recon'|'combat'|'intercept'|'rescue';
-export interface CampaignObjective {title:string;kind:ObjectiveKind;brief:string;waves?:EnemyArchetype[][];scans?:number}
+export interface CampaignObjective {title:string;kind:ObjectiveKind;brief:string;waves?:EnemyArchetype[][];scans?:number;defenseSeconds?:number}
 const recon=(title:string,brief:string,scans=1):CampaignObjective=>({title,brief,kind:'recon',scans});
-const combat=(title:string,brief:string,waves:EnemyArchetype[][]):CampaignObjective=>({title,brief,kind:'combat',waves});
+const combat=(title:string,brief:string,waves:EnemyArchetype[][],defenseSeconds?:number):CampaignObjective=>({title,brief,kind:'combat',waves,defenseSeconds});
 const intercept=(title:string,brief:string):CampaignObjective=>({title,brief,kind:'intercept'});
 const rescue=(title:string,brief:string):CampaignObjective=>({title,brief,kind:'rescue'});
 export const CAMPAIGN_OPERATIONS:Record<StoryChapterId,CampaignObjective[]>={
  1:[recon('A CITY ON EDGE','The convoy was a decoy. Scan the syndicate transmitter before they erase the evidence.'),combat('THE LOOKOUTS','The transmitter belongs to a lookout crew. Clear their position before they warn their supplier.',[['thug','thug','marksman'],['acrobat','enforcer','thug']]),intercept('FOLLOW THE SIGNAL','The lookout radio is still transmitting. Follow its relays before the signal goes dark.'),rescue('WITNESS PROTECTION','A transport driver saw the supplier. Get the witness out before the syndicate returns.')],
  2:[recon('WINGS IN THE DARK','Compare two traces of stolen flight technology to identify the wing-rig supplier.',2),combat('GROUND CONTROL','The flight-rig batteries are being guarded. Stop the crew from moving them.',[['marksman','acrobat','thug'],['enforcer','marksman','acrobat']]),intercept('SKYLINE RELAY','The wing-rig is communicating with a moving relay. Follow it across Midtown.'),recon('TOOMES REVEALED','Cross-check the flight controller and its broadcast to confirm Toomes’ location.',2)],
  3:[recon('THE ARMORED THREAT','Examine two impact sites along the transport route to identify Rhino’s armor.',2),combat('BREAK THE CONVOY','The syndicate is preparing another armored shipment. Break through its escort squads.',[['brute','thug','marksman'],['brute','enforcer','acrobat']]),rescue('CLEAR THE STREETS','Rhino’s rampage has cut off the evacuation route. Escort the stranded civilian out.'),intercept('RHINO ON THE MOVE','Follow the armor telemetry to intercept Rhino before he reaches another crowded street.')],
- 4:[recon('HARBOR INTELLIGENCE','Scan the waterfront cargo records and find the hostage holding area.'),combat('THE DOCKYARD SIEGE','The guards have sealed off the waterfront. Clear their defenses to reach the workers.',[['marksman','enforcer','thug'],['brute','marksman','acrobat'],['enforcer','thug','thug']]),rescue('EVACUATION CORRIDOR','A worker escaped the holding area. Escort them to the emergency rendezvous.'),intercept('THE BLACK SHIPMENT','The cargo was moved under a false manifest. Follow its tracking signal to the next transfer.')],
+ 4:[recon('HARBOR INTELLIGENCE','Scan the waterfront cargo records and find the hostage holding area.'),combat('THE DOCKYARD SIEGE','The guards have sealed off the waterfront. Clear their defenses to reach the workers.',[['marksman','enforcer','thug'],['brute','marksman','acrobat'],['enforcer','thug','thug']],6),rescue('EVACUATION CORRIDOR','A worker escaped the holding area. Escort them to the emergency rendezvous.'),intercept('THE BLACK SHIPMENT','The cargo was moved under a false manifest. Follow its tracking signal to the next transfer.')],
  5:[recon('THE SYMBIOTE TRACE','Compare two corrupted transmissions to trace the source of the symbiote outbreak.',2),combat('INFESTATION','The infected squads are spreading through the area. Contain them before they reach civilians.',[['acrobat','brute','thug'],['brute','acrobat','enforcer'],['marksman','brute','acrobat']]),rescue('LAST SAFE HAVEN','One survivor is stranded near the corrupted zone. Bring them to safety.'),recon('EDDIE’S SIGNAL','Compare the symbiote residue and the final transmission to locate Eddie.',2)],
- 6:[recon('GAMMA DISTURBANCE','Scan two gamma-control signatures to find the source of Banner’s distress.',2),combat('LATVERIAN ADVANCE','Doom’s advance guard is protecting the control network. Break through their defenses.',[['enforcer','marksman','thug'],['brute','enforcer','marksman'],['enforcer','acrobat','marksman']]),intercept('VERONICA LINK','Establish the Veronica uplink by linking three relays before the gamma signal overwhelms them.'),rescue('THE LAST EVACUATION','The gamma surge is growing. Get the last stranded civilian clear of the battle zone.')]
+ 6:[recon('GAMMA DISTURBANCE','Scan two gamma-control signatures to find the source of Banner’s distress.',2),combat('LATVERIAN ADVANCE','Doom’s advance guard is protecting the control network. Break through their defenses.',[['enforcer','marksman','thug'],['brute','enforcer','marksman'],['enforcer','acrobat','marksman']],6),intercept('VERONICA LINK','Establish the Veronica uplink by linking three relays before the gamma signal overwhelms them.'),rescue('THE LAST EVACUATION','The gamma surge is growing. Get the last stranded civilian clear of the battle zone.')]
 };
-export interface CampaignProgress {chapter:StoryChapterId;index:number;stage:'travel'|'active';site:Vec3|null;wave:number;hold:number;route:Vec3[];routeIndex:number;completed:number;original:Pick<MissionState,'title'|'objective'|'waypoint'>|null;heldBoss:BossState|null;finished:boolean;retryAt:number;attempt:number;siteIds:Vec3[];escort:Vec3|null;exit:Vec3|null;signalTime:number;briefedIndex:number;deferredComms:CommsMessage[]}
+export interface CampaignProgress {chapter:StoryChapterId;index:number;stage:'travel'|'active';site:Vec3|null;wave:number;hold:number;route:Vec3[];routeIndex:number;completed:number;original:Pick<MissionState,'title'|'objective'|'waypoint'>|null;heldBoss:BossState|null;finished:boolean;retryAt:number;attempt:number;siteIds:Vec3[];escort:Vec3|null;exit:Vec3|null;signalTime:number;briefedIndex:number;deferredComms:CommsMessage[];defenseCharge:number;defenseAnnounced:boolean}
 export function createCampaignProgress(chapter:StoryChapterId=1,index=0):CampaignProgress{
  const i=Math.max(0,Math.min(CAMPAIGN_OPERATIONS[chapter].length,Math.floor(index)||0));
- return {chapter,index:i,stage:'travel',site:null,wave:0,hold:0,route:[],routeIndex:0,completed:(chapter-1)*4+i,original:null,heldBoss:null,finished:i>=4,retryAt:0,attempt:0,siteIds:[],escort:null,exit:null,signalTime:0,briefedIndex:-1,deferredComms:[]};
+ return {chapter,index:i,stage:'travel',site:null,wave:0,hold:0,route:[],routeIndex:0,completed:(chapter-1)*4+i,original:null,heldBoss:null,finished:i>=4,retryAt:0,attempt:0,siteIds:[],escort:null,exit:null,signalTime:0,briefedIndex:-1,deferredComms:[],defenseCharge:0,defenseAnnounced:false};
 }
 const horizontal=(a:Vec3,b:Vec3)=>Math.hypot(a.x-b.x,a.z-b.z);
 export const SIGNAL_LIMIT=45;
@@ -148,7 +148,7 @@ function finish(w:WorldCombatState,p:CampaignProgress,player:PlayerState,events:
  events.push({type:'crime_clear',position:{...player.position},intensity:.7});
  comms(w,p,operationCompletion(p.chapter,p.index),'complete');
  if(p.site)p.siteIds.push(p.site);
- p.index++;p.completed++;p.site=null;p.wave=0;p.hold=0;p.route=[];p.routeIndex=0;p.stage='travel';p.retryAt=0;p.attempt=0;p.escort=null;p.exit=null;p.signalTime=0;
+ p.index++;p.completed++;p.site=null;p.wave=0;p.hold=0;p.route=[];p.routeIndex=0;p.stage='travel';p.retryAt=0;p.attempt=0;p.escort=null;p.exit=null;p.signalTime=0;p.defenseCharge=0;p.defenseAnnounced=false;
  if(p.index>=CAMPAIGN_OPERATIONS[p.chapter].length){
   p.finished=true;
   if(p.original)Object.assign(w.mission,p.original);
@@ -227,14 +227,24 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
   if(living.length){
    const nearest=living.reduce((a,b)=>horizontal(a.position,player.position)<=horizontal(b.position,player.position)?a:b);
    w.mission.waypoint={...nearest.position};w.mission.objective=(op.kind==='rescue'?'Eliminate threats to the witness':'Wave '+(p.wave+1)+'/'+op.waves!.length)+' · '+living.length+' hostiles';
-   w.mission.operation.progress=op.kind==='combat'?(p.wave+(1-living.length/op.waves![p.wave].length))/op.waves!.length:Math.max(0,(1-living.length/3)*.5);
+   w.mission.operation.progress=op.kind==='combat'?(p.wave+(1-living.length/op.waves![p.wave].length)*(op.defenseSeconds?.65:1))/op.waves!.length:Math.max(0,(1-living.length/3)*.5);
+   if(op.defenseSeconds)w.mission.operation.detail='Clear attackers before the uplink can synchronize.';
    return true;
+  }
+  if(op.kind==='combat'&&op.defenseSeconds){
+   const nearby=horizontal(player.position,site)<10&&Math.abs(player.position.y-site.y)<5;
+   if(!p.defenseAnnounced){p.defenseAnnounced=true;w.banner={title:'UPLINK EXPOSED',subtitle:'Hold position to synchronize the terminal',accent:'cyan',timer:2.5};}
+   p.defenseCharge=nearby?Math.min(op.defenseSeconds,p.defenseCharge+dt):Math.max(0,p.defenseCharge-dt*.35);
+   w.mission.waypoint=site;w.mission.objective=nearby?'Synchronizing uplink · '+Math.round(p.defenseCharge/op.defenseSeconds*100)+'%':'Return to the uplink';
+   w.mission.operation.detail='Stay within 10 m of the terminal between waves.';
+   w.mission.operation.progress=(p.wave+.65+.35*p.defenseCharge/op.defenseSeconds)/op.waves!.length;
+   if(p.defenseCharge<op.defenseSeconds)return true;
   }
   if(op.kind==='combat'&&p.wave+1<op.waves!.length){
    if(w.elapsedSec<p.retryAt)return true;
    p.wave++;
    if(!spawnWave(w,city,p,op.waves![p.wave],spawn)){p.wave--;p.attempt++;p.retryAt=w.elapsedSec+1;return true;}
-   p.retryAt=0;
+   p.retryAt=0;p.defenseCharge=0;p.defenseAnnounced=false;
    w.banner={title:'REINFORCEMENTS',subtitle:op.title,accent:'crimson',timer:2};return true;
   }
   if(op.kind==='combat'){finish(w,p,player,events,reward);return true;}
