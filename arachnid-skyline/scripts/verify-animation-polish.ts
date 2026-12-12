@@ -46,14 +46,18 @@ try{
    for(const motion of s.motions){
     const clip=donors.get(motion)?.(target,id==='doom');
     if(!clip){rejected.push(motion);continue;}
+    const bindings=clip.tracks.map(t=>THREE.PropertyBinding.findNode(target,t.name.slice(0,-'.quaternion'.length)));
+    if(bindings.some(b=>!b)){rejected.push(motion);continue;}
+    const before=bindings.map(b=>(b as THREE.Object3D).quaternion.clone());
     const mixer=new THREE.AnimationMixer(target);mixer.clipAction(clip).play();mixer.update(clip.duration*.4);target.updateMatrixWorld(true);
+    const moving=bindings.some((b,i)=>before[i].angleTo((b as THREE.Object3D).quaternion)>.001);
     let finite=true;target.traverse(o=>{if(!o.matrixWorld.elements.every(Number.isFinite))finite=false;});
-    mixer.stopAllAction();if(finite)accepted.push(motion);else rejected.push(motion);
+    mixer.stopAllAction();if(finite&&moving)accepted.push(motion);else rejected.push(motion);
    }
    results.push({id,bones:bones.length,accepted,rejected,coreNames:bones.slice(0,45)});
   }catch(e){results.push({id,error:String(e)});}
  }
- const report={donorsParsed:donors.size,errors,results,notes:'Finite skeleton matrices and name compatibility only; GLB targets reconstructed from raw joint nodes, not browser rendering. Rejections must keep safe fallbacks.'};
+ const report={donorsParsed:donors.size,errors,results,notes:'Resolved track bindings, nonzero pose changes and finite skeleton matrices only; GLB targets reconstructed from raw joint nodes, not browser rendering. Rejections must keep safe fallbacks.'};
  mkdirSync('asset-verification',{recursive:true});writeFileSync('asset-verification/animation-polish.json',JSON.stringify(report,null,2));
  console.log('ANIMATION POLISH REPORT',JSON.stringify(report));
  if(!donors.size||!results.some(r=>r.accepted?.length))process.exitCode=1;
