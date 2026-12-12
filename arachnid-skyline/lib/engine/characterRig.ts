@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { HeavyMotionDriver } from './heavyHeroPlayback';
+import { heavyHeroMotion } from '../game/heavyHeroMotion';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { AnimationState, PlayableHeroId, PlayerState, SuitId } from '../game/types';
 import type { ProceduralTextureSet } from './textures';
@@ -179,7 +181,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   // Playable Hulk (Marvel Rivals 3D animated GLB) & Hulkbuster Mark 44 (real PBR FBX + jet thrusters)
   let hulkAsset: BossModelBundle | null = null;
   let hulkLoading = false;
-  let hulkCurrentClip = '';
+  const hulkDriver = new HeavyMotionDriver();
+  const busterDriver = new HeavyMotionDriver();
   let hulkbusterAsset: BossModelBundle | null = null;
   let hulkbusterLoading = false;
 
@@ -719,10 +722,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
           if (disposed) return;
           hulkAsset = bundle;
           bodyPivot.add(bundle.model);
-          if (bundle.mixer && bundle.clips.Idle_C) {
-            bundle.mixer.clipAction(bundle.clips.Idle_C).play();
-            hulkCurrentClip = 'Idle_C';
-          }
+          hulkDriver.step(bundle,'idle',0);
           syncActiveHeroVisibility();
         })
         .catch(() => {
@@ -735,6 +735,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
           if (disposed) return;
           hulkbusterAsset = bundle;
           bodyPivot.add(bundle.model);
+          busterDriver.step(bundle,'idle',0);
           syncActiveHeroVisibility();
           document.documentElement.dataset.assetHulkbuster='ready';
           document.documentElement.dataset.assetHulkbusterMeshes=String(meshCount(bundle.model));
@@ -1374,23 +1375,9 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         hulkAuraMesh.rotation.y = elapsed * 2.2;
         hulkAuraMat.opacity = 0.24 + Math.sin(elapsed * 9) * 0.12;
       }
-      if (hulkAsset.mixer) {
-        const hTarget = selectHulkClip(player.animState);
-        const clipKey = hulkAsset.clips[hTarget.key] ? hTarget.key : 'Idle_C';
-        if (clipKey !== hulkCurrentClip && hulkAsset.clips[clipKey]) {
-          const prev = hulkAsset.clips[hulkCurrentClip]
-            ? hulkAsset.mixer.clipAction(hulkAsset.clips[hulkCurrentClip])
-            : null;
-          const next = hulkAsset.mixer.clipAction(hulkAsset.clips[clipKey]);
-          next.reset().setEffectiveTimeScale(hTarget.speed).fadeIn(0.14).play();
-          if (prev) prev.fadeOut(0.14);
-          hulkCurrentClip = clipKey;
-        } else if (hulkAsset.clips[clipKey]) {
-          hulkAsset.mixer.clipAction(hulkAsset.clips[clipKey]).setEffectiveTimeScale(hTarget.speed);
-        }
-        if(hulkAsset.clips[clipKey])syncActionClock(hulkAsset.mixer.clipAction(hulkAsset.clips[clipKey]),player,hTarget.speed);
-        hulkAsset.mixer.update(dt);
-      }
+      const heavyMotion=heavyHeroMotion(player.animState,false,!player.grounded,Math.hypot(player.velocity.x,player.velocity.z));
+      hulkDriver.step(hulkAsset,heavyMotion,dt,1,player.animTime,player.attackState.active&&player.hitReactTimer<=0?attackClipProgress(player.attackState):undefined);
+      document.documentElement.dataset.hulkAnimation=hulkDriver.currentClip??'none';
       for (const m of hulkAsset.materials) {
         if (player.hitFlashTimer > 0) {
           m.emissive.setRGB(0.85, 0.25, 0.25);
@@ -1417,6 +1404,9 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       hulkAuraMesh.visible = false;
       const horizSpeed = Math.hypot(player.velocity.x, player.velocity.z);
       const flying = Boolean(player.isFlying) || !player.grounded;
+      const nativeMotion=heavyHeroMotion(player.animState,true,flying,horizSpeed);
+      const nativePlaying=busterDriver.step(hulkbusterAsset,nativeMotion,dt,1,player.animTime,player.attackState.active&&player.hitReactTimer<=0?attackClipProgress(player.attackState):undefined);
+      document.documentElement.dataset.hulkbusterAnimation=busterDriver.currentClip??'procedural';
       const thrustScale = flying ? 0.9 + Math.sin(elapsed * 32) * 0.25 + horizSpeed * 0.025 : 0.12;
       leftBootJet.visible = flying || suitPowerActive;
       rightBootJet.visible = flying || suitPowerActive;
@@ -1444,8 +1434,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
 
       // Expressive flight pitch, banking, heavy mechanical walk bob & hydraulic punch twist!
       const isMelee = player.animState.startsWith('melee_') || player.animState === 'heavy_attack' || player.animState === 'uppercut';
-      const walkBob = player.grounded && horizSpeed > 1.2 ? Math.abs(Math.sin(elapsed * 8.5)) * 0.14 : 0;
-      const hoverBob = flying ? Math.sin(elapsed * 4.5) * 0.12 : 0;
+      const walkBob = !nativePlaying && player.grounded && horizSpeed > 1.2 ? Math.abs(Math.sin(elapsed * 8.5)) * 0.14 : 0;
+      const hoverBob = !nativePlaying && flying ? Math.sin(elapsed * 4.5) * 0.12 : 0;
       hulkbusterAsset.model.position.y = walkBob + hoverBob;
 
       const targetPitch = flying
@@ -1454,7 +1444,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         ? 0.24
         : 0;
       const targetYaw = isMelee
-        ? Math.sin(elapsed * 24) * 0.45
+        ? nativePlaying ? 0 : Math.sin(elapsed * 24) * 0.45
         : player.grounded && horizSpeed > 1.2
         ? Math.sin(elapsed * 8.5) * 0.08
         : 0;
@@ -1652,6 +1642,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       mats.forEach((m) => m.dispose());
       spiderAsset?.materials.forEach((m) => m.dispose());
       spiderAsset?.diffuseMap.dispose();
+      if(hulkAsset)hulkDriver.reset(hulkAsset);
+      if(hulkbusterAsset)busterDriver.reset(hulkbusterAsset);
       hulkAsset?.materials.forEach((m) => m.dispose());
       hulkbusterAsset?.materials.forEach((m) => m.dispose());
     },
