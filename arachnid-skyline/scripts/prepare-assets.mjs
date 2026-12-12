@@ -51,4 +51,5 @@ console.log('[asset] Verified modular sewer GLB:',sewerMeta.meshes,'meshes /',se
 // Hydrate the pinned source snapshot; the checked-in Midtown subset remains a fallback.
 await import('./prepare-heavy-heroes.mjs');
 await import('./prepare-animation-polish.mjs');
+await import('./prepare-hulk-motion-donor.mjs');
 await import('./prepare-manhattan.mjs');
