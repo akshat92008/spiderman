@@ -8,7 +8,7 @@ for(let n=0;n<60;n++){try{if((await fetch(base)).ok){online=true;break;}}catch{}
 if(!online)throw Error('City capture: game server did not start');
 const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
 const page=await browser.newPage({viewport:{width:1600,height:900},deviceScaleFactor:1});
-const samples=[],errors=[];
+const samples=[],errors=[],failures=[];
 page.on('pageerror',err=>errors.push(String(err)));
 page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text());});
 async function capture(name,weather,landmark='',roof=false){
@@ -21,12 +21,12 @@ async function capture(name,weather,landmark='',roof=false){
   // Capture actual WebGL frames, never concept art or menu artwork.
   await page.screenshot({path:dir+'/'+name+'.png',timeout:60000});
   samples.push({name,weather,diagnostics:await page.evaluate(()=>({...document.documentElement.dataset}))});
-  await writeFile(dir+'/capture-report.json',JSON.stringify({renderer:'headless Chromium SwiftShader',samples,errors},null,2));
+  await writeFile(dir+'/capture-report.json',JSON.stringify({renderer:'headless Chromium SwiftShader',samples,errors,failures},null,2));
 }
 let failed=false;
 try{
   for(const [name,weather,landmark,roof] of [['01-sunset-street','sunset',''],['02-night-street','night',''],['03-rain-street','rain',''],['04-empire-district','sunset','empire'],['05-midtown-rooftop','sunset','',true]]){
-    try{await capture(name,weather,landmark,roof);}catch(err){failed=true;errors.push(name+': '+String(err));await page.screenshot({path:dir+'/'+name+'-failure.png',timeout:30000}).catch(()=>{});}
+    try{await capture(name,weather,landmark,roof);}catch(err){failed=true;errors.push(name+': '+String(err));failures.push({name,weather,diagnostics:await page.evaluate(()=>({...document.documentElement.dataset})).catch(()=>({}))});await page.screenshot({path:dir+'/'+name+'-failure.png',timeout:30000}).catch(()=>{});}
   }
-}finally{await writeFile(dir+'/capture-report.json',JSON.stringify({renderer:'headless Chromium SwiftShader',samples,errors},null,2));await browser.close();}
+}finally{await writeFile(dir+'/capture-report.json',JSON.stringify({renderer:'headless Chromium SwiftShader',samples,errors,failures},null,2));await browser.close();}
 if(failed)throw Error('One or more city captures failed; inspect capture-report.json');

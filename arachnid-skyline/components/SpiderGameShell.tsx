@@ -76,7 +76,7 @@ export default function SpiderGameShell() {
   useEffect(() => {
     if (introPending || !mountRef.current) return;
     const engine = new GameEngine(mountRef.current, {
-      onHudUpdate: (snap) => callbacksRef.current.onHudUpdate(snap),
+      onHudUpdate: (snap) => {callbacksRef.current.onHudUpdate(snap);const current=engineRef.current?.getCityLayout().buildings;if(current)setBuildings(previous=>previous===current?previous:current);},
       onScreenChange: (next, sum) => callbacksRef.current.onScreenChange(next, sum),
       onOpenArmory: () => callbacksRef.current.onOpenArmory(),
     });
@@ -90,7 +90,7 @@ export default function SpiderGameShell() {
     setInteriorMode(['warehouse','laboratory','sewer','hideout'].includes(params.get('interior')||''));
     if (params.get('autostart') === '1') {
       const modeParam = params.get('mode') === 'freeswing' ? 'freeswing' : 'campaign';
-      engine.startGame(modeParam);
+      engine.startGame(modeParam,modeParam==='campaign'&&params.get('resume')==='1');
       const weatherParam = params.get('weather');
       if (weatherParam === 'sunset' || weatherParam === 'night' || weatherParam === 'rain') {
         engine.setWeatherMode(weatherParam);

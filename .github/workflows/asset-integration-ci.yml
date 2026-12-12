@@ -29,6 +29,11 @@ jobs:
           mkdir -p asset-verification
           cp dialogue-recording-catalog.json asset-verification/
           cp public/models/city/detail/manifest.json asset-verification/city-detail-assets.json
+      - name: Upload external asset acquisition report
+        uses: actions/upload-artifact@v4
+        with:
+          name: city-source-manifest
+          path: arachnid-skyline/asset-verification/city-detail-assets.json
       - name: Install browser verification tools
         run: |
           bun add --no-save playwright

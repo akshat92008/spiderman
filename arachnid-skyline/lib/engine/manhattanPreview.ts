@@ -93,6 +93,7 @@ function appendFootprint(b:BuildingAABB,walls:MeshData,roofs:MeshData,shop?:Mesh
 export function buildManhattanPreviewScene(city: CityLayout,textures: ProceduralTextureSet,castShadows:boolean): CitySceneHandle {
   const root=new THREE.Group();root.name='NYC Roam geographic traversal preview';
   const detailedLibrary=createDetailedBuildingLibrary(castShadows);
+  document.documentElement.dataset.nycDetailedBuildings='0';
   const trunkGeo=new THREE.CylinderGeometry(.10,.19,1,8);
   const trunkMat=new THREE.MeshStandardMaterial({color:0x685541,roughness:.95});
   const treeTransform=new THREE.Object3D();
@@ -437,7 +438,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       trunks.instanceMatrix.needsUpdate=true;trunks.computeBoundingSphere();group.add(trunks);trunks.receiveShadow=true;
     }
     const closeDetail=new THREE.Group(),farDetail=new THREE.Group();closeDetail.name='near street detail';farDetail.name='distant foliage';farDetail.visible=false;group.add(closeDetail,farDetail);
-    const detail=detailKit.attach(group,localStreets,buildings,ground,land,treeDetails,castShadows,closeDetail,farDetail);
+    const detail=detailKit.attach(group,localStreets,buildings.filter(b=>!chosen.has(b.id)),ground,land,treeDetails,castShadows,closeDetail,farDetail);
     const facadeParts=facadeGeometry.attach(closeDetail,buildings.filter(b=>!isEmpireSourceBuilding(b.id)&&!chosen.has(b.id)),localStreets,ground,castShadows);
     removeDistant(key);root.add(group);residents.set(key,{group,geometry,buildings,streets:localStreets,zipPoints:zipPointsForBuildings(buildings),closeDetail,farDetail,profile,shoreline,detail,infill:infill.length,facadeParts,sidewalkMeters,crosswalkBars,publicSpaceTriangles,empireFallback});dirty=true;
   }

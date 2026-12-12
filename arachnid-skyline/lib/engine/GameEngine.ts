@@ -133,13 +133,13 @@ const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
     horizonColor: 0x26395e,
     sunDir: [-0.4, 0.65, -0.35],
     hemiSky: 0x4c79c9,
-    hemiGround: 0x161b29,
-    hemiIntensity: 0.32,
+    hemiGround: 0x414b61,
+    hemiIntensity: 0.70,
     sunColor: 0x99b7df,
-    sunIntensity: 0.28,
-    rimColor: 0x7286a1,
-    rimIntensity: 0.10,
-    exposure: 0.91,
+    sunIntensity: 0.42,
+    rimColor: 0x8ba9ca,
+    rimIntensity: 0.24,
+    exposure: 1.13,
     bloomStrength: 0.55,
   },
   rain: {
@@ -1312,7 +1312,7 @@ export class GameEngine {
     this.audio.syncDialogue(dialogue);
     this.audio.updateMix(dt,Boolean(dialogue),this.cinematic.isActive());
 
-    this.updateWeatherBlend(dt);
+    this.updateWeatherBlend(Math.min(rawDt,1));
     // Dramatic Storm Rain occasional distant lightning flash
     if (!this.interior&&!this.weatherStart&&this.weatherMode === 'rain') {
       this.nextLightningTimer -= dt;
@@ -1349,6 +1349,7 @@ export class GameEngine {
       document.documentElement.dataset.nycHero=this.player.activeHero;
       document.documentElement.dataset.nycBoss=this.combatWorld.boss.active?this.combatWorld.boss.kind:'none';
       document.documentElement.dataset.nycChapter=String(this.combatWorld.mission.chapter);
+      document.documentElement.dataset.nycMissionWaypoint=JSON.stringify(this.combatWorld.mission.waypoint);
       document.documentElement.dataset.nycPatrolAlerts=String(this.combatWorld.streetPatrol?this.combatWorld.crimes.filter(c=>!c.completed).length:0);
       document.documentElement.dataset.nycBossModel=this.combatWorld.boss.active&&this.actorsMgr.isBossModelReady(this.combatWorld.boss.kind)?'ready':'waiting';
     }
@@ -1365,6 +1366,7 @@ export class GameEngine {
     if(this.campaignExterior||this.interior||w.mode!=='campaign'||!w.campaignProgress||w.campaignProgress.finished)return;
     // Keep the streamed exterior cached but hidden; no duplicate renderer or map fetch.
     this.campaignExterior={city:this.city,scene:this.cityScene,world:w,returnAt:{...site},hero:player.activeHero,hp:player.hp};
+    this.persistCampaignCheckpoint();
     this.cityScene.root.visible=false;
     this.interior=kind;this.interiorEncounter=true;
     this.city=createInteriorLayout(kind);this.cityScene=buildInteriorScene(kind,this.highQuality);this.scene.add(this.cityScene.root);
