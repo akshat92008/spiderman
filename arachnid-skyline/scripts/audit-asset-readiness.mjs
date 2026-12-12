@@ -2,6 +2,9 @@
 import {readdir,readFile,open,stat,writeFile,mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {createReadStream} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {inflateSync} from 'node:zlib';
 import {imageDimensions,makeQualityReport} from './audit-asset-quality.mjs';
 const app=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),root=path.dirname(app);
 const rel=p=>path.relative(root,p).split(path.sep).join('/');
@@ -46,6 +49,21 @@ async function gltfDoc(file,bytes){
 }
 // FBX node records use absolute end offsets. Inspect named animation stacks and
 // bones without inflating compressed geometry or key arrays.
+export function triangulatedPolygonIndices(values){
+  let vertices=0,triangles=0;
+  for(const index of values){vertices++;if(index<0){triangles+=Math.max(0,vertices-2);vertices=0;}}
+  if(vertices)throw Error('Unterminated FBX polygon');return triangles;
+}
+function polygonArray(b,p,end){
+  if(p+13>end||b[p]!==105)return null;
+  const count=b.readUInt32LE(p+1),encoding=b.readUInt32LE(p+5),length=b.readUInt32LE(p+9);
+  if(count>16000000||p+13+length>end||encoding>1)return null;
+  const bytes=encoding?inflateSync(b.subarray(p+13,p+13+length),{maxOutputLength:count*4}):b.subarray(p+13,p+13+length);
+  if(bytes.length!==count*4)throw Error('Invalid FBX polygon index array length');
+  let vertices=0,triangles=0;for(let i=0;i<count;i++){vertices++;if(bytes.readInt32LE(i*4)<0){triangles+=Math.max(0,vertices-2);vertices=0;}}
+  if(vertices)throw Error('Unterminated FBX polygon');return triangles;
+}
+async function hashFile(file){const h=createHash('sha256');for await(const chunk of createReadStream(file))h.update(chunk);return h.digest('hex');}
 export function summarizeFbx(b){
   if(b.subarray(0,20).toString('ascii')!=='Kaydara FBX Binary  '){
     const s=b.toString('utf8');if(!/FBXHeaderExtension|;\s*FBX/i.test(s.slice(0,8192)))throw Error('Unrecognized FBX signature');
@@ -53,7 +71,7 @@ export function summarizeFbx(b){
   }
   if(b.length<27)throw Error('Truncated FBX header');
   const version=b.readUInt32LE(23),wide=version>=7500,h=wide?25:13,num=i=>wide?Number(b.readBigUInt64LE(i)):b.readUInt32LE(i);
-  const clips=[],bones=[];let meshCount=0,nodes=0;
+  const clips=[],bones=[];let meshCount=0,nodes=0,triangles=0,polygonArrays=0,skippedArrays=0;
   function props(p,end,count){
     const v=[];for(let i=0;i<Math.min(count,4)&&p<end;i++){
       const t=String.fromCharCode(b[p++]);let n;
@@ -75,10 +93,11 @@ export function summarizeFbx(b){
         if(name==='Model'&&v[2]==='LimbNode')bones.push(v[1]??'unnamed');
         if(name==='Geometry'&&v[2]==='Mesh')meshCount++;
       }
+      if(name==='PolygonVertexIndex'){const n=polygonArray(b,start,child);if(n===null)skippedArrays++;else{triangles+=n;polygonArrays++;}}
       if(child+h<=end)scan(child,end,depth+1);p=end;
     }
   }
-  scan(27,b.length,0);return {format:'binary',version,clips,bones,meshCount};
+  scan(27,b.length,0);return {format:'binary',version,clips,bones,meshCount,triangles:polygonArrays&&!skippedArrays?triangles:null,polygonArrays,skippedArrays};
 }
 export function extractReferences(s){return [...new Set([...s.matchAll(/['"](\/(?:models|audio|images|textures|video)\/[^'"\r\n]+?\.(?:fbx|glb|gltf|bin|png|jpe?g|webp|ogg|mp3|wav|mp4))['"]/gi)].map(m=>m[1]))];}
 async function audit(){
@@ -90,6 +109,7 @@ async function audit(){
     const {size}=await stat(f),prefix=await head(f),pointer=lfsPointer(prefix),file=rel(f),ext=path.extname(f).toLowerCase();
     const row={file,scope,ext,bytes:pointer?.bytes??size,pointer:!!pointer};assets.push(row);
     if(pointer){row.sha256=pointer.sha256;if(scope==='runtime')issue(warnings,file,'LFS_POINTER','Payload not hydrated');continue;}
+    row.sha256=await hashFile(f);
     if(ext==='.gltf'||ext==='.glb')try{
       const doc=await gltfDoc(f,size);Object.assign(row,summarizeGltf(doc));
       if(row.badJoints||row.clips.some(c=>c.badChannels))issue(errors,file,'GLTF_BINDINGS','Invalid joint or animation channel index');
@@ -117,7 +137,9 @@ async function audit(){
   }
   const quality=makeQualityReport(assets);
   const report={schema:2,quality,notes:['Static metadata only; not proof of mounted models or correct deformation.','Literal references omit dynamic paths.','Hydrate LFS before evaluating binary integrity.'],counts:{runtime:runtime.length,source:source.length,models:assets.filter(a=>/\.(glb|gltf|fbx)$/i.test(a.file)).length,refs:refs.size,errors:errors.length,warnings:warnings.length,lfsPointers:assets.filter(a=>a.pointer).length},assets,references:[...refs].map(([uri,files])=>({uri,files})),errors,warnings};
-  const dest=path.join(app,'asset-verification','asset-readiness.json');await mkdir(path.dirname(dest),{recursive:true});await writeFile(dest,JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report.counts,null,2));console.log('QUALITY SUMMARY',JSON.stringify({pairs:quality.skeletonPairs.length,compatibleByName:quality.skeletonPairs.filter(p=>p.assessment.startsWith('names compatible')).length,requiresMapping:quality.skeletonPairs.filter(p=>p.assessment==='requires mapping').length,textures:quality.textureBudget.count,estimatedTextureMiB:Math.round(quality.textureBudget.totalEstimatedBytes/1048576)}));for(const e of errors.slice(0,35))console.error(e.code,e.file,e.detail);for(const w of warnings.slice(0,35))console.warn(w.code,w.file,w.detail);console.log('Report: '+rel(dest));
+  const dest=path.join(app,'asset-verification','asset-readiness.json');await mkdir(path.dirname(dest),{recursive:true});await writeFile(dest,JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report.counts,null,2));console.log('QUALITY SUMMARY',JSON.stringify({pairs:quality.skeletonPairs.length,compatibleByName:quality.skeletonPairs.filter(p=>p.assessment.startsWith('names compatible')).length,requiresMapping:quality.skeletonPairs.filter(p=>p.assessment==='requires mapping').length,textures:quality.textureBudget.count,estimatedTextureMiB:Math.round(quality.textureBudget.totalEstimatedBytes/1048576)}));for(const e of errors.slice(0,35))console.error(e.code,e.file,e.detail);for(const w of warnings.slice(0,35))console.warn(w.code,w.file,w.detail);for(const pair of quality.skeletonPairs.filter(p=>p.assessment==='requires mapping'))console.log('SKELETON REVIEW',JSON.stringify(pair));
+  console.log('ASSET BUDGET',JSON.stringify(quality.assetBudget));
+  console.log('Report: '+rel(dest));
   if(process.argv.includes('--strict')&&errors.length)process.exitCode=1;
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))await audit();
