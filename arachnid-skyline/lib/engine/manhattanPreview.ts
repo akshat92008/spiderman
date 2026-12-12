@@ -62,7 +62,7 @@ function appendFootprint(b:BuildingAABB,walls:MeshData,roofs:MeshData,shop?:Mesh
     let [a,c,d]=face.map(i=>vertices[i]);
     if(cross(a,c,d)>0)[c,d]=[d,c]; // X/Z clockwise faces point up in Three.js.
     triangle(roofs,[a.x,b.maxY,a.y],[c.x,b.maxY,c.y],[d.x,b.maxY,d.y],
-      [a.x/12,a.y/12],[c.x/12,c.y/12],[d.x/12,d.y/12]);
+      [a.x/3,a.y/3],[c.x/3,c.y/3],[d.x/3,d.y/3]);
   }
 }
 export function buildManhattanPreviewScene(city: CityLayout,textures: ProceduralTextureSet,castShadows:boolean): CitySceneHandle {
@@ -72,14 +72,21 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const treeTransform=new THREE.Object3D();
   // Geographic geometry has meter-based UVs, not the legacy grid's normalized UVs.
   const ownedTextures:THREE.Texture[]=[];
-  const normalized=(source:THREE.Texture)=>{const t=source.clone();t.repeat.set(1,1);t.needsUpdate=true;ownedTextures.push(t);return t;};
   const streetTextureLoader=new THREE.TextureLoader();
-  const surface=(name:string,color:boolean)=>{const t=streetTextureLoader.load('/textures/nyc/'+name+'.jpg');t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=4;ownedTextures.push(t);return t;};
-  const floorMat=new THREE.MeshStandardMaterial({color:0xd4d3ce,map:surface('sidewalk_d',true),roughness:.94});
-  const roadMat=new THREE.MeshStandardMaterial({color:0x91979a,map:surface('asphalt_d',true),normalMap:surface('asphalt_n',false),normalScale:new THREE.Vector2(.55,.55),roughness:.91,side:THREE.DoubleSide});
+  let scansLoaded=0;
+  const surface=(name:string,color:boolean)=>{
+    const t=streetTextureLoader.load('/textures/nyc-scans/'+name+'.png',()=>{document.documentElement.dataset.nycGroundScans=String(++scansLoaded);},undefined,error=>console.warn('NYC scan load failed',name,error));
+    t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=4;ownedTextures.push(t);return t;
+  };
+  function scanMaterial(base:string,color:number,roughness:number,normalStrength:number){
+    const orm=surface(base+'-orm',false);
+    return new THREE.MeshStandardMaterial({color,map:surface(base+'-color',true),normalMap:surface(base+'-normal',false),normalScale:new THREE.Vector2(normalStrength,normalStrength),roughnessMap:orm,aoMap:orm,aoMapIntensity:.55,roughness,metalness:0,side:THREE.DoubleSide});
+  }
+  const floorMat=scanMaterial('concrete-aged',0xd7d5cb,1,.45);
+  const roadMat=scanMaterial('asphalt-worn',0xd0d0d0,1,.65);
   const stripeMat=new THREE.MeshStandardMaterial({color:0xd3c9a5,roughness:.9,side:THREE.DoubleSide});
   const parkMat=new THREE.MeshStandardMaterial({color:0x566b3f,roughness:1,side:THREE.DoubleSide});
-  const roofMat=new THREE.MeshStandardMaterial({color:0x7b807e,map:normalized(textures.rooftopSurface),roughness:.8,side:THREE.DoubleSide});
+  const roofMat=scanMaterial('roof-gravel',0xb8b9b1,1,.55);
   const architecture=createArchitecturalMaterials();
   const facades=architecture.facades;
   const detailKit=createCityDetailKit();
@@ -287,7 +294,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     if(readyAt(pos))streetPopulation.update(_elapsed,pos,activeStreets);
     if(readyAt(pos))reportAsset('city','ready',(full?'NYC Roam full dataset':'NYC Roam bundled Midtown')+' · polygon buildings and matched collision');
   }
-  function setWeatherMode(mode:WeatherMode){roadMat.roughness=mode==='rain'?.32:.91;floorMat.roughness=mode==='rain'?.62:.94;architecture.setWeather(mode);detailKit.setWeather(mode==='night');}
+  function setWeatherMode(mode:WeatherMode){roadMat.roughness=mode==='rain'?.42:1;floorMat.roughness=mode==='rain'?.65:1;architecture.setWeather(mode);detailKit.setWeather(mode==='night');}
   reportAsset('empire','ready','Original Empire State model retained in original campaign');
   return {root,waterMesh,readyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
     disposed=true;controller.abort();streetPopulation.dispose();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);

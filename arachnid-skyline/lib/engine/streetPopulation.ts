@@ -9,6 +9,9 @@ interface Slot {node:THREE.Group; segment:StreetSegment|null; offset:number; pha
 export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQuality:boolean){
   const group=new THREE.Group();group.name='Supplied geographic street population';root.add(group);
   const cars:Slot[]=[],peds:Slot[]=[];const templates:THREE.Group[]=[];
+  const shadowCanvas=document.createElement('canvas');shadowCanvas.width=64;shadowCanvas.height=64;
+  const ctx=shadowCanvas.getContext('2d')!;const gradient=ctx.createRadialGradient(32,32,4,32,32,31);gradient.addColorStop(0,'rgba(10,15,18,.43)');gradient.addColorStop(.6,'rgba(10,15,18,.23)');gradient.addColorStop(1,'rgba(10,15,18,0)');ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
+  const shadowTex=new THREE.CanvasTexture(shadowCanvas),shadowMat=new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),shadowGeo=new THREE.PlaneGeometry(1,1);
   let disposed=false,started=false,lastRefresh=-Infinity,ready=false;
   function release(g:THREE.Object3D){
     const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>(),ts=new Set<THREE.Texture>(),sk=new Set<THREE.Skeleton>();
@@ -22,7 +25,8 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       if(disposed){const tmp=new THREE.Group();source.forEach(g=>tmp.add(g));release(tmp);return;}
       templates.push(...source);
       const make=(g:THREE.Group,arr:Slot[],count:number,i:number)=>{
-        const node=new THREE.Group();node.add(SkeletonUtils.clone(g));node.visible=false;group.add(node);arr.push({node,segment:null,offset:0,phase:(i+.5)/count});
+        const node=new THREE.Group();node.add(SkeletonUtils.clone(g));
+        const shade=new THREE.Mesh(shadowGeo,shadowMat);shade.rotation.x=-Math.PI/2;shade.position.y=-.025;shade.scale.set(arr===cars?3.1:1.05,arr===cars?5.7:1.05,1);node.add(shade);node.visible=false;group.add(node);arr.push({node,segment:null,offset:0,phase:(i+.5)/count});
       };
       if(vehicles.templates.length)for(let i=0,count=highQuality?12:8;i<count;i++){
         const tpl=(i%4===0?vehicles.taxiTemplate:i%7===0?vehicles.policeTemplate:null)??vehicles.templates[i%vehicles.templates.length];make(tpl,cars,count,i);
@@ -82,5 +86,5 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
     }
     document.documentElement.dataset.nycVehicles=String(place(cars,false));
     document.documentElement.dataset.nycPedestrians=String(place(peds,true));
-  },dispose(){disposed=true;templates.forEach(t=>group.add(t));release(group);root.remove(group);}};
+  },dispose(){disposed=true;templates.forEach(t=>group.add(t));release(group);shadowGeo.dispose();shadowMat.dispose();shadowTex.dispose();root.remove(group);}};
 }

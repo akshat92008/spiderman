@@ -367,6 +367,7 @@ export class GameEngine {
         midColor: { value: new THREE.Color(0x6e9bc5) },
         horizonColor: { value: new THREE.Color(0xe6b486) },
         sunDir: { value: new THREE.Vector3(0.55, 0.42, 0.35).normalize() },
+        cloudAmount:{value:.32},sunStrength:{value:1.0},
       },
       vertexShader: `
         varying vec3 vWorldPos;
@@ -381,15 +382,23 @@ export class GameEngine {
         uniform vec3 midColor;
         uniform vec3 horizonColor;
         uniform vec3 sunDir;
+        uniform float cloudAmount;
+        uniform float sunStrength;
         varying vec3 vWorldPos;
+        float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
+        float noise2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash2(i),hash2(i+vec2(1.0,0.0)),f.x),mix(hash2(i+vec2(0.0,1.0)),hash2(i+vec2(1.0)),f.x),f.y);}
         void main() {
           vec3 dir = normalize(vWorldPos);
           float h = clamp(dir.y, 0.0, 1.0);
           vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.32, h));
           col = mix(col, topColor, smoothstep(0.28, 0.85, h));
+          vec2 cp=dir.xz/max(.13,dir.y+.18)*2.4;
+          float cloud=noise2(cp)*.57+noise2(cp*2.17)*.28+noise2(cp*4.42)*.15;
+          float mask=smoothstep(.47,.72,cloud)*smoothstep(.025,.24,h)*cloudAmount;
+          col=mix(col,mix(horizonColor,vec3(.74,.78,.80),.55),mask);
           float sunDot = max(dot(dir, sunDir), 0.0);
-          col += vec3(1.0, 0.86, 0.69) * pow(sunDot, 120.0) * 0.48;
-          col += vec3(1.0, 0.82, 0.64) * pow(sunDot, 12.0) * 0.08;
+          col += vec3(1.0, 0.86, 0.69) * pow(sunDot, 120.0) * 0.48 * sunStrength;
+          col += vec3(1.0, 0.82, 0.64) * pow(sunDot, 12.0) * 0.08 * sunStrength;
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -410,6 +419,8 @@ export class GameEngine {
     skyMat.uniforms.midColor.value.setHex(p.midColor);
     skyMat.uniforms.horizonColor.value.setHex(p.horizonColor);
     skyMat.uniforms.sunDir.value.set(p.sunDir[0], p.sunDir[1], p.sunDir[2]).normalize();
+    skyMat.uniforms.cloudAmount.value=mode==='rain'?.62:mode==='night'?.10:.32;
+    skyMat.uniforms.sunStrength.value=mode==='sunset'?1:mode==='rain'?.10:0;
 
     this.hemiLight.color.setHex(p.hemiSky);
     this.hemiLight.groundColor.setHex(p.hemiGround);

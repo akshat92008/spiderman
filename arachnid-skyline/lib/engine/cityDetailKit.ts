@@ -4,7 +4,7 @@ import type { StreetSegment } from '../game/streetSegments';
 import {footprintOverlaps,footprintContains} from '../game/buildingFootprints';
 type Transform={x:number;y:number;z:number;sx:number;sy:number;sz:number;yaw?:number;color?:number};
 export function createCityDetailKit(){
-  const box=new THREE.BoxGeometry(1,1,1),pole=new THREE.CylinderGeometry(.065,.11,1,8),canopy=new THREE.IcosahedronGeometry(1,2),vent=new THREE.BoxGeometry(1,1,1);
+  const box=new THREE.BoxGeometry(1,1,1),pole=new THREE.CylinderGeometry(.065,.11,1,8),canopy=new THREE.IcosahedronGeometry(1,1),vent=new THREE.BoxGeometry(1,1,1);
   const metal=new THREE.MeshStandardMaterial({color:0x444a48,roughness:.75,metalness:.45});
   const warmMetal=new THREE.MeshStandardMaterial({color:0x8b8f86,roughness:.8,metalness:.25});
   const concrete=new THREE.MeshStandardMaterial({color:0xa6a299,roughness:1});
@@ -49,7 +49,7 @@ export function createCityDetailKit(){
       vents.push({x:b.x,y:b.maxY+.19,z:b.z,sx:1.65,sy:.38,sz:1.2});
     }
     for(const [i,t] of trees.entries()){
-      const {x,y,z,h}=t;const count=high?7:4;
+      const {x,y,z,h}=t;const count=high?7:5;
       for(let k=0;k<count;k++){
         const a=(k*2.399963+i*.72),r=h*(k===0?0:.22);
         const c=[0x557344,0x607d48,0x405f3d,0x75874e][(i+k)%4];
