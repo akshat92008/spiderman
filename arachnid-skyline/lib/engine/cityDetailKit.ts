@@ -26,6 +26,7 @@ export function createCityDetailKit(){
   function attach(parent:THREE.Group,streets:StreetSegment[],buildings:BuildingAABB[],ground:(x:number,z:number)=>number,land:(x:number,z:number)=>boolean,trees:{x:number;y:number;z:number;h:number}[],high:boolean){
     const posts:Transform[]=[],arms:Transform[]=[],heads:Transform[]=[],bases:Transform[]=[],vents:Transform[]=[],foliage:Transform[]=[],shade:Transform[]=[],cornices:Transform[]=[],hvac:Transform[]=[],streetFurniture:Transform[]=[];
     const occupied=new Set<string>();
+    const planters:Transform[]=[],benches:Transform[]=[],benchLegs:Transform[]=[];
     const clear=(x:number,z:number)=>land(x,z)&&!buildings.some(b=>x+.6>b.minX&&x-.6<b.maxX&&z+.6>b.minZ&&z-.6<b.maxZ&&b.minY<ground(x,z)+4&&(!b.footprint||footprintOverlaps(x,z,.6,b.footprint)));
     for(const s of streets){
       if(posts.length>42)break;
@@ -43,6 +44,18 @@ export function createCityDetailKit(){
         if(high&&posts.length%4===0){
           const fx=x+s.dx*1.8,fz=z+s.dz*1.8;
           if(clear(fx,fz))streetFurniture.push({x:fx,y:ground(fx,fz)+.45,z:fz,sx:.48,sy:.9,sz:.48,yaw});
+          // Pocket greenery and benches are kept behind the sidewalk, never in the road.
+          const px=x-s.dz*1.6,pz=z+s.dx*1.6;
+          if(clear(px,pz)&&clear(px+s.dx*.8,pz+s.dz*.8)&&clear(px-s.dx*.8,pz-s.dz*.8)){
+            const gy=ground(px,pz);
+            if(posts.length%8===0){
+              benches.push({x:px,y:gy+.48,z:pz,sx:1.55,sy:.12,sz:.46,yaw:-yaw});
+              for(const d of [-.54,.54])benchLegs.push({x:px+s.dx*d,y:gy+.24,z:pz+s.dz*d,sx:.12,sy:.48,sz:.38,yaw:-yaw});
+            }else{
+              planters.push({x:px,y:gy+.29,z:pz,sx:1.05,sy:.58,sz:1.05});
+              foliage.push({x:px,y:gy+.78,z:pz,sx:.65,sy:.55,sz:.65,color:0x557344});
+            }
+          }
         }
       }
     }
@@ -74,7 +87,7 @@ export function createCityDetailKit(){
       }
       shade.push({x,y:y+.045,z,sx:h*.4,sy:h*.4,sz:1});
     }
-    instances(parent,pole,metal,posts);instances(parent,box,warmMetal,arms);instances(parent,box,lamp,heads);instances(parent,box,concrete,bases);instances(parent,vent,roof,vents);instances(parent,box,roof,hvac);instances(parent,box,concrete,cornices);instances(parent,box,metal,streetFurniture);instances(parent,canopy,leaf,foliage);instances(parent,circle,shadow,shade,true);
+    instances(parent,pole,metal,posts);instances(parent,box,warmMetal,arms);instances(parent,box,lamp,heads);instances(parent,box,concrete,bases);instances(parent,vent,roof,vents);instances(parent,box,roof,hvac);instances(parent,box,concrete,cornices);instances(parent,box,metal,streetFurniture);instances(parent,box,concrete,planters);instances(parent,box,warmMetal,benches);instances(parent,box,metal,benchLegs);instances(parent,canopy,leaf,foliage);instances(parent,circle,shadow,shade,true);
     return {lamps:posts.length,roofDetails:vents.length+hvac.length+cornices.length,leafClusters:foliage.length};
   }
   return {attach,setWeather(night:boolean){lamp.emissiveIntensity=night?.65:0;},dispose(){[box,pole,canopy,vent,circle].forEach(g=>g.dispose());[metal,warmMetal,concrete,leaf,lamp,roof,shadow].forEach(m=>m.dispose());}};
