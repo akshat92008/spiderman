@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
   const page = await browser.newPage({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 });
   const errors = [];
   page.on('pageerror', error => errors.push(String(error)));
+  page.on('console', message => { if (message.text().includes('Manhattan AABB mismatch')) console.log(message.text()); });
   page.on('response', response => {
     if (response.url().startsWith('http://127.0.0.1:3000/') && /\/(models|audio|textures|images)\//.test(response.url()) && response.status() >= 400) errors.push(response.status() + ' ' + response.url());
   });
@@ -19,6 +20,7 @@ const assert = require('node:assert/strict');
     await page.goto('http://127.0.0.1:3000/', { waitUntil: 'domcontentloaded' });
     await canvas.waitFor({ timeout: 120000 });
     await attr('data-city', 'manhattan');
+    await attr('data-skyline', 'provided-fbx');
     await page.waitForFunction(() => {
       const d = document.querySelector('[data-testid="game-canvas"]')?.dataset;
       return d?.heroModel && Number(d.vehicles) > 0 && Number(d.pedestrians) > 0;

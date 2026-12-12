@@ -18,10 +18,8 @@ function createSafeLoadingManager(): THREE.LoadingManager {
     if (url.startsWith('blob:') || url.startsWith('data:')) {
       return url;
     }
-    if (/\.(png|jpe?g|tga|bmp|tif|tiff|psd|dds)(\?.*)?$/i.test(url)) {
-      return TRANSPARENT_PIXEL;
-    }
-    return url;
+    // This manager is FBX-only. Texture references can be extensionless (e.g. `source`).
+    return /\.fbx(?:\?.*)?$/i.test(url) ? url : TRANSPARENT_PIXEL;
   });
   return manager;
 }
@@ -576,6 +574,7 @@ export async function loadRealNycCity(castShadows: boolean): Promise<RealNycCity
       Math.abs(actual.min.y - minY), Math.abs(actual.max.y - maxY),
       Math.abs(actual.min.z - minZ), Math.abs(actual.max.z - maxZ)
     ) <= 3) collisionMatches++;
+    else console.warn('Manhattan AABB mismatch', id, [minX,maxX,minY,maxY,minZ,maxZ], actual.min.toArray(), actual.max.toArray());
   }
   if (collisionMatches !== NYC_REAL_BUILDINGS.length) {
     console.warn('Manhattan collision alignment:', collisionMatches, '/', NYC_REAL_BUILDINGS.length);
