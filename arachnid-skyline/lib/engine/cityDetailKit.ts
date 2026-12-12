@@ -9,6 +9,7 @@ export function createCityDetailKit(){
   const {geometry:canopy,material:leaf,texture:canopyTexture}=createUrbanCanopy();
   const box=new THREE.BoxGeometry(1,1,1),pole=new THREE.CylinderGeometry(.065,.11,1,8),vent=new THREE.BoxGeometry(1,1,1);
   const branchGeo=new THREE.CylinderGeometry(.035,.08,1,5);
+  const tankGeo=new THREE.CylinderGeometry(1,1,1,12),tankCap=new THREE.ConeGeometry(1,1,12);
   const metal=new THREE.MeshStandardMaterial({color:0x444a48,roughness:.75,metalness:.45});
   const warmMetal=new THREE.MeshStandardMaterial({color:0x8b8f86,roughness:.8,metalness:.25});
   const concrete=new THREE.MeshStandardMaterial({color:0xa6a299,roughness:1});
@@ -18,6 +19,7 @@ export function createCityDetailKit(){
   const signalHousing=new THREE.MeshStandardMaterial({color:0x403e32,roughness:.83});
   const signalLens=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.48});
   const wood=new THREE.MeshStandardMaterial({color:0x795b40,roughness:.91});
+  const tankWood=new THREE.MeshStandardMaterial({color:0x756453,roughness:.94});
   const shadow=new THREE.MeshBasicMaterial({color:0x252725,transparent:true,opacity:.14,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
   const circle=new THREE.CircleGeometry(1,18);
   const dummy=new THREE.Object3D();
@@ -32,7 +34,7 @@ export function createCityDetailKit(){
   }
   function attach(parent:THREE.Group,streets:StreetSegment[],buildings:BuildingAABB[],ground:(x:number,z:number)=>number,land:(x:number,z:number)=>boolean,trees:{x:number;y:number;z:number;h:number}[],high:boolean,closeDetail:THREE.Group=parent){
     const posts:Transform[]=[],arms:Transform[]=[],heads:Transform[]=[],bases:Transform[]=[],vents:Transform[]=[],foliage:Transform[]=[],shade:Transform[]=[],branches:Transform[]=[];
-    const seats:Transform[]=[],frames:Transform[]=[],bins:Transform[]=[],signalPosts:Transform[]=[],signalBoxes:Transform[]=[],signalLenses:Transform[]=[],roofUnits:Transform[]=[];
+    const seats:Transform[]=[],frames:Transform[]=[],bins:Transform[]=[],signalPosts:Transform[]=[],signalBoxes:Transform[]=[],signalLenses:Transform[]=[],roofUnits:Transform[]=[],tanks:Transform[]=[],caps:Transform[]=[],supports:Transform[]=[];
     const occupied=new Set<string>();
     const clear=(x:number,z:number,r=.6)=>{
       if(!land(x,z))return false;
@@ -91,6 +93,15 @@ export function createCityDetailKit(){
       if(b.width<9||b.depth<9||b.maxY-b.minY<10||!b.footprint||!footprintContains(b.x,b.z,b.footprint))continue;
       if(![[1,1],[-1,-1],[1,-1],[-1,1]].every(([dx,dz])=>footprintContains(b.x+dx,b.z+dz,b.footprint!)))continue;
       vents.push({x:b.x,y:b.maxY+.19,z:b.z,sx:1.65,sy:.38,sz:1.2});
+      // Traditional rooftop tanks on a subset of broad masonry buildings.
+      if(b.style!=='glass_tower'&&b.width>=14&&b.depth>=14&&b.maxY-b.minY>22&&tanks.length<(high?14:8)&&b.id.split('').reduce((n,c)=>n+c.charCodeAt(0),0)%5===0){
+        const x=b.x-3,z=b.z-2,y=b.maxY;
+        if([[1,1],[-1,-1],[1,-1],[-1,1]].every(([dx,dz])=>footprintContains(x+dx*1.65,z+dz*1.65,b.footprint!))){
+          tanks.push({x,y:y+2.3,z,sx:1.4,sy:2.1,sz:1.4});
+          caps.push({x,y:y+3.55,z,sx:1.48,sy:.48,sz:1.48});
+          for(const dx of [-.8,.8])for(const dz of [-.8,.8])supports.push({x:x+dx,y:y+.65,z:z+dz,sx:.14,sy:1.3,sz:.14});
+        }
+      }
       if(b.width>=18&&b.depth>=18&&roofUnits.length<(high?40:20)){
         const x=b.x+3,z=b.z+2;
         if([[1,1],[-1,-1],[1,-1],[-1,1]].every(([dx,dz])=>footprintContains(x+dx*1.6,z+dz*1.2,b.footprint!))){
@@ -110,8 +121,8 @@ export function createCityDetailKit(){
       }
       shade.push({x,y:y+.045,z,sx:h*.4,sy:h*.4,sz:1});
     }
-    instances(parent,pole,metal,posts);instances(parent,box,warmMetal,arms);instances(parent,box,lamp,heads);instances(parent,box,concrete,bases);instances(closeDetail,box,wood,seats);instances(closeDetail,box,metal,frames);instances(closeDetail,box,warmMetal,bins);instances(parent,pole,metal,signalPosts);instances(parent,box,signalHousing,signalBoxes);instances(parent,box,signalLens,signalLenses);instances(closeDetail,vent,roof,vents);instances(closeDetail,box,warmMetal,roofUnits);instances(parent,canopy,leaf,foliage);instances(closeDetail,branchGeo,bark,branches);instances(closeDetail,circle,shadow,shade,true);
-    return {lamps:posts.length,roofDetails:vents.length,leafClusters:foliage.length,streetFurniture:furniture.length,signals:signals.length,roofUnits:Math.floor(roofUnits.length/3)};
+    instances(parent,pole,metal,posts);instances(parent,box,warmMetal,arms);instances(parent,box,lamp,heads);instances(parent,box,concrete,bases);instances(closeDetail,box,wood,seats);instances(closeDetail,box,metal,frames);instances(closeDetail,box,warmMetal,bins);instances(parent,pole,metal,signalPosts);instances(parent,box,signalHousing,signalBoxes);instances(parent,box,signalLens,signalLenses);instances(closeDetail,vent,roof,vents);instances(closeDetail,box,warmMetal,roofUnits);instances(parent,tankGeo,tankWood,tanks);instances(parent,tankCap,roof,caps);instances(closeDetail,box,metal,supports);instances(parent,canopy,leaf,foliage);instances(closeDetail,branchGeo,bark,branches);instances(closeDetail,circle,shadow,shade,true);
+    return {lamps:posts.length,roofDetails:vents.length,leafClusters:foliage.length,streetFurniture:furniture.length,signals:signals.length,roofUnits:Math.floor(roofUnits.length/3),waterTowers:tanks.length};
   }
-  return {attach,setWeather(night:boolean){lamp.emissiveIntensity=night?.65:0;},dispose(){[box,pole,canopy,vent,circle,branchGeo].forEach(g=>g.dispose());[metal,warmMetal,concrete,leaf,bark,lamp,roof,wood,signalHousing,signalLens,shadow].forEach(m=>m.dispose());canopyTexture.dispose();}};
+  return {attach,setWeather(night:boolean){lamp.emissiveIntensity=night?.65:0;},dispose(){[box,pole,canopy,vent,circle,branchGeo,tankGeo,tankCap].forEach(g=>g.dispose());[metal,warmMetal,concrete,leaf,bark,lamp,roof,wood,signalHousing,signalLens,shadow,tankWood].forEach(m=>m.dispose());canopyTexture.dispose();}};
 }

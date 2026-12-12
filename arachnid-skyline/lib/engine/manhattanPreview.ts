@@ -19,8 +19,9 @@ import { isStreetFront } from '../game/streetVisualLayout';
 import {distanceToCityTile,retainedCityTiles,cityDetailVisible} from '../game/cityStreamingBudget';
 import {surfaceProfile,insideCrossStreet,type SurfaceProfile} from '../game/citySurfaceLayout';
 import {createRiverNormal} from './riverSurface';
+import {indexShoreEdges,type ShoreEdge} from '../game/shorelineLayout';
 
-interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; streets:StreetSegment[]; zipPoints:ZipPoint[]; closeDetail:THREE.Group; profile:SurfaceProfile; detail:{lamps:number;roofDetails:number;leafClusters:number;streetFurniture:number;signals:number;roofUnits:number}; empireFallback?:THREE.Group }
+interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; streets:StreetSegment[]; zipPoints:ZipPoint[]; closeDetail:THREE.Group; profile:SurfaceProfile; shoreline:number; detail:{lamps:number;roofDetails:number;leafClusters:number;streetFurniture:number;signals:number;roofUnits:number;waterTowers:number}; empireFallback?:THREE.Group }
 interface RegionSpan { file:string; offset:number; length:number }
 const BASE='/manhattan/';
 const ROAD_WIDTHS: Record<string,number> = { primary:14,secondary:11,tertiary:9,residential:7,unclassified:7,service:4,pedestrian:5,footway:2.5,path:2,cycleway:2.5 };
@@ -90,6 +91,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const architecture=createArchitecturalMaterials();
   const facades=architecture.facades;
   const detailKit=createCityDetailKit();
+  const seawallMat=new THREE.MeshStandardMaterial({color:0x999991,map:surface('sidewalk_d',true),roughness:.95,side:THREE.DoubleSide});
   const curbMat=new THREE.MeshStandardMaterial({color:0xb7b4a8,roughness:.96,side:THREE.DoubleSide});
   const crossingMat=new THREE.MeshStandardMaterial({color:0xd3d2c7,roughness:.93,side:THREE.DoubleSide});
 
@@ -105,6 +107,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   let lastStreamStats=-Infinity,streamBuildMs=0,streamBuildCount=0;
   const streetPopulation=createStreetPopulation(root,city,castShadows);
   let activeStreets:StreetSegment[]=[];
+  let shoreEdges=new Map<string,ShoreEdge[]>();
   const landmarks=createLandmarkStream(city,root,castShadows,()=>{dirty=true;});
   const dressing=new THREE.Group();dressing.name='Supplied waterfront environment props';root.add(dressing);
   let dressingStarted=false;
@@ -130,6 +133,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     if(disposed)return;
     city.groundHeightAt=createTerrainSampler(dem as TerrainGrid);
     city.landAt=createLandSampler(outline as LandOutline);
+    shoreEdges=indexShoreEdges(outline as LandOutline);
     await landmarks.initialize();
     const ground=city.groundHeightAt;
     for(const point of [city.spawnPos,city.bossArenaCenter,city.harborPlaza.center,city.crimeLocations.armoredHeist,city.crimeLocations.waterfrontHostage])point.y=ground(point.x,point.z);
@@ -209,6 +213,17 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       const m=new THREE.Mesh(g,material);m.castShadow=shadow;m.receiveShadow=true;parent.add(m);
     }
     mesh({positions:groundVerts,uvs:groundUV},floorMat,false);
+    const coast:MeshData={positions:[],uvs:[]};
+    let shoreline=0;
+    for(const edge of shoreEdges.get(key)??[]){
+      const {ax,az,bx,bz}=edge,ay=ground(ax,az),by=ground(bx,bz),length=Math.hypot(bx-ax,bz-az);
+      // Only exposed banks receive an edge skirt; avoid drawing artificial walls in low water.
+      if(Math.max(ay,by)<.25)continue;
+      const a=[ax,-.2,az],b=[bx,-.2,bz],c=[bx,Math.max(0,by),bz],e=[ax,Math.max(0,ay),az];
+      triangle(coast,a,b,c,[0,0],[length/3,0],[length/3,by/3]);
+      triangle(coast,a,c,e,[0,0],[length/3,by/3],[0,ay/3]);shoreline+=length;
+    }
+    mesh(coast,seawallMat,false);
     walls.forEach((w,i)=>mesh(w,facades[i],castShadows));shops.forEach((s,i)=>mesh(s,architecture.storefronts[i],castShadows));mesh(roofs,roofMat,castShadows);
     mesh(empireWalls,facades[2],castShadows,empireFallback);mesh(empireRoofs,roofMat,castShadows,empireFallback);group.add(empireFallback);
     const roadVerts:number[]=[],stripeVerts:number[]=[],curbVerts:number[]=[],crossingVerts:number[]=[],pathVerts:number[]=[];
@@ -266,7 +281,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     }
     const closeDetail=new THREE.Group();closeDetail.name='near street detail';group.add(closeDetail);
     const detail=detailKit.attach(group,localStreets,buildings,ground,land,treeDetails,castShadows,closeDetail);
-    root.add(group);residents.set(key,{group,geometry,buildings,streets:localStreets,zipPoints:zipPointsForBuildings(buildings),closeDetail,profile,detail,empireFallback});dirty=true;
+    root.add(group);residents.set(key,{group,geometry,buildings,streets:localStreets,zipPoints:zipPointsForBuildings(buildings),closeDetail,profile,shoreline,detail,empireFallback});dirty=true;
   }
   function removeTile(key:string,record:ResidentTile){
     root.remove(record.group);record.group.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();});record.geometry.forEach(g=>g.dispose());residents.delete(key);dirty=true;
@@ -316,7 +331,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       const details=[...residents.values()].map(t=>t.detail);
       const profiles={highrise:0,neighbourhood:0,green:0,waterfront:0};for(const r of residents.values())profiles[r.profile]++;
       document.documentElement.dataset.nycDistrictProfiles=JSON.stringify(profiles);
-      document.documentElement.dataset.nycVisualDetail=JSON.stringify({facades:facades.length,storefronts:architecture.storefronts.length,lamps:details.reduce((n,d)=>n+d.lamps,0),leafClusters:details.reduce((n,d)=>n+d.leafClusters,0),roofDetails:details.reduce((n,d)=>n+d.roofDetails,0),streetFurniture:details.reduce((n,d)=>n+d.streetFurniture,0),signals:details.reduce((n,d)=>n+d.signals,0),roofUnits:details.reduce((n,d)=>n+d.roofUnits,0)});
+      document.documentElement.dataset.nycVisualDetail=JSON.stringify({facades:facades.length,storefronts:architecture.storefronts.length,lamps:details.reduce((n,d)=>n+d.lamps,0),leafClusters:details.reduce((n,d)=>n+d.leafClusters,0),roofDetails:details.reduce((n,d)=>n+d.roofDetails,0),streetFurniture:details.reduce((n,d)=>n+d.streetFurniture,0),signals:details.reduce((n,d)=>n+d.signals,0),roofUnits:details.reduce((n,d)=>n+d.roofUnits,0),waterTowers:details.reduce((n,d)=>n+d.waterTowers,0),shorelineMeters:Math.round([...residents.values()].reduce((n,r)=>n+r.shoreline,0))});
       dirty=false;document.documentElement.dataset.manhattanResident=String(residents.size);
       document.documentElement.dataset.manhattanBuildings=String(buildings.length);
     }
@@ -331,7 +346,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   reportAsset('empire','ready','Original Empire State model retained in original campaign');
   return {root,waterMesh,readyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
     disposed=true;controller.abort();streetPopulation.dispose();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);
-    regions.clear();pending.clear();tileFailures.clear();trunkGeo.dispose();baseGeo.dispose();architecture.dispose();detailKit.dispose();
-    [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,curbMat,crossingMat].forEach(m=>m.dispose());ownedTextures.forEach(t=>t.dispose());
+    regions.clear();pending.clear();tileFailures.clear();shoreEdges.clear();trunkGeo.dispose();baseGeo.dispose();architecture.dispose();detailKit.dispose();
+    [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,curbMat,crossingMat,seawallMat].forEach(m=>m.dispose());ownedTextures.forEach(t=>t.dispose());
   }};
 }

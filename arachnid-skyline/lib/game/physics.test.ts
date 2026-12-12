@@ -409,3 +409,13 @@ test('road markings avoid crossing roads but not parallel road segments',()=>{
   assert.equal(insideCrossStreet(10,2,1,0,[cross]),false);
   assert.equal(insideCrossStreet(30,2,0,1,[cross]),false);
 });
+
+import {indexShoreEdges} from './shorelineLayout';
+test('shoreline edges split cleanly at tile boundaries and preserve total length',()=>{
+  const indexed=indexShoreEdges({v:1,rings:[[250,10,270,10,270,30,250,30]]});
+  assert.ok(indexed.has('0_0')&&indexed.has('1_0'));
+  const all=[...indexed.values()].flat();
+  assert.ok(all.every(e=>Math.hypot(e.bx-e.ax,e.bz-e.az)<=8.001));
+  const total=all.reduce((n,e)=>n+Math.hypot(e.bx-e.ax,e.bz-e.az),0);
+  assert.ok(Math.abs(total-80)<.001);
+});
