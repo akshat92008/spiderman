@@ -20,6 +20,7 @@ import {
   loadDrDoomModel,
   loadGangsterTemplate,
   loadMeshyEnemyTemplate,
+  loadSideBossModel,
   loadHulkHeroModel,
   loadRhinoModel,
   loadVenomModel,
@@ -395,13 +396,12 @@ export function createActorsVisualManager(
     }
     return {model,mixer:null,clips:{},materials:[body,dark,trim]};
   };
+  const sideBossAssetReady=new Set<BossKind>();
   const ensureBossModelLoaded = (kind: BossKind) => {
-    if((kind==='shocker'||kind==='lizard')&&!bossModelSlots[kind]){
-      const bundle=makeSideBossPrototype(kind);bossModelSlots[kind]=bundle;bossGroup.add(bundle.model);bundle.model.visible=false;return;
-    }
     if (bossModelSlots[kind] || bossLoadingState[kind]) return;
     bossLoadingState[kind] = true;
     const loaderPromise =
+      kind==='shocker'||kind==='lizard'?loadSideBossModel(kind,castShadows):
       kind === 'vulture'
         ? loadVultureModel(castShadows)
         : kind === 'rhino'
@@ -416,17 +416,22 @@ export function createActorsVisualManager(
       .then((bundle) => {
         if (disposed) return;
         bossModelSlots[kind] = bundle;
+        if(kind==='shocker'||kind==='lizard'){sideBossAssetReady.add(kind);document.documentElement.dataset[kind+'Asset']='supplied-model';document.documentElement.dataset[kind+'Clips']=String(Object.keys(bundle.clips).length);}
         bundle.model.visible = false;
         bossGroup.add(bundle.model);
         if (bundle.mixer && bundle.clips.Idle_C) {
           bundle.mixer.clipAction(bundle.clips.Idle_C).play();
           bossCurrentClips[kind] = 'Idle_C';
         } else if (bundle.mixer && bundle.clips.idle) {
-          bundle.mixer.clipAction(bundle.clips.idle).play();
+          bundle.mixer.clipAction(bundle.clips.idle).play();bossCurrentClips[kind]='idle';
         }
       })
-      .catch(() => {
-        bossLoadingState[kind] = false;
+      .catch(error => {
+        if(disposed)return;
+        if(kind==='shocker'||kind==='lizard'){
+          console.error('Supplied side boss asset failed',kind,error);document.documentElement.dataset[kind+'Asset']='fallback-error';
+          const bundle=makeSideBossPrototype(kind);bossModelSlots[kind]=bundle;bossGroup.add(bundle.model);bundle.model.visible=false;
+        }else bossLoadingState[kind] = false;
       });
   };
 
@@ -630,7 +635,17 @@ export function createActorsVisualManager(
     // Drive Venom's skeletal animations (and any clips on Vulture/Rhino)
     if (activeBundle) {
       if (activeBundle.mixer) {
-        if (boss.kind === 'venom' || boss.kind === 'hulk') {
+        if(boss.kind==='shocker'||boss.kind==='lizard'){
+          const clips=activeBundle.clips;
+          const desired=boss.action==='stalk'||boss.action==='overdrive_charge'||boss.action==='volt_blink'?'run':
+            boss.action==='leap_slam'?'leap':boss.action==='claw_combo'?'claw':boss.action==='volt_storm'?'volley':
+            boss.action==='hover_barrage'?'burst':boss.action==='staggered'?'hit':boss.action==='defeated'?'ko':'idle';
+          const clipName=clips[desired]?desired:clips.aim&&['volley','burst','claw'].includes(desired)?'aim':clips.idle?'idle':Object.keys(clips)[0];
+          if(clipName&&clipName!==bossCurrentClips[boss.kind]){
+            const old=clips[bossCurrentClips[boss.kind]??''];if(old)activeBundle.mixer.clipAction(old).fadeOut(.15);
+            const next=activeBundle.mixer.clipAction(clips[clipName]);next.reset().fadeIn(.15).play();bossCurrentClips[boss.kind]=clipName;
+          }
+        }else if (boss.kind === 'venom' || boss.kind === 'hulk') {
           const desired = boss.kind === 'hulk'
             ? boss.action === 'stalk' || boss.action === 'overdrive_charge' ? 'Run_Fwd_C'
               : boss.action === 'leap_slam' ? (boss.actionTimer/boss.actionDuration<.72 ? 'Jump_Falling_C' : '101291_Jump_Attack_Land')
@@ -1041,7 +1056,7 @@ export function createActorsVisualManager(
     root,
     syncEnemies,
     syncBoss,
-    isBossModelReady: (kind: BossKind) => kind!=='shocker'&&kind!=='lizard'&&Boolean(bossModelSlots[kind]),
+    isBossModelReady: (kind: BossKind) => kind==='shocker'||kind==='lizard'?sideBossAssetReady.has(kind):Boolean(bossModelSlots[kind]),
     syncCrates,
     syncCivilians,
     syncDrones,

@@ -1395,7 +1395,7 @@ export class GameEngine {
 
     // --- PLAYSTATION CINEMATIC VILLAIN ENTRANCE CUTSCENE MODE ---
     if (this.cinematic.isActive() && this.combatWorld.boss.active) {
-      const bossReady = this.combatWorld.boss.kind==='shocker'||this.combatWorld.boss.kind==='lizard'||this.actorsMgr.isBossModelReady(this.combatWorld.boss.kind);
+      const bossReady = this.actorsMgr.isBossModelReady(this.combatWorld.boss.kind);
       const cut = this.cinematic.update(dt, this.combatWorld.boss, this.player, bossReady);
       this.cityScene.updateDynamicCity(dt * 0.5, this.elapsed, this.combatWorld.boss.position);
       if (cut.impactJustTriggered) {
