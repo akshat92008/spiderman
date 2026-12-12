@@ -406,6 +406,7 @@ export class GameEngine {
           vec4 wp = modelMatrix * vec4(position, 1.0);
           vWorldPos = position;
           gl_Position = projectionMatrix * viewMatrix * wp;
+          gl_Position.z = gl_Position.w * 0.99999;
         }
       `,
       fragmentShader: `
