@@ -435,6 +435,8 @@ export function resolveCityCollisions(
     const hardThreshold = player.activeHero === 'hulk' ? -13.5 : -18;
     if (wasAirborne && prevVy < hardThreshold) {
       landedHard = true;
+      player.animState = 'land_hard';
+      player.animTime = 0;
       player.squashScale = { x: 1.24, y: 0.74, z: 1.24 };
     } else if (wasAirborne) {
       player.squashScale = { x: 1.14, y: 0.86, z: 1.14 };
@@ -795,7 +797,15 @@ export function stepPlayerPhysics(
       player.velocity.y = 4.5;
       player.doubleJumpAvailable = true;
     }
-    resolveCityCollisions(player, city);
+    const zipCollision = resolveCityCollisions(player, city);
+    if (zipCollision.hitWall && t < 0.98) {
+      // Do not re-interpolate through the wall on the next frame.
+      player.webZip.active = false;
+      player.webZip.isPointLaunchReady = false;
+      player.webZip.pointLaunchWindow = 0;
+      player.velocity = { x: 0, y: 0, z: 0 };
+      if (zipCollision.hitBuilding?.isClimbable) enterWallRun(player, zipCollision.hitBuilding, zipCollision.wallNormal, desiredDir, events);
+    }
     updateAnimationState(player, input, dt);
     return;
   }
@@ -999,7 +1009,7 @@ export function stepPlayerPhysics(
 
       const col = resolveCityCollisions(player, city);
       // Smooth transition from swinging directly into wall running when brushing a skyscraper!
-      if (col.hitWall && col.hitBuilding && input.sprintHeld && player.position.y > 2.5) {
+      if (col.hitWall && col.hitBuilding?.isClimbable && input.sprintHeld && player.position.y > player.groundY + 2.5) {
         player.swing.active = false;
         enterWallRun(player, col.hitBuilding, col.wallNormal, desiredDir, events);
       }
@@ -1082,11 +1092,13 @@ export function stepPlayerPhysics(
           player.roll = damp(player.roll, sign * 0.48, 10, dt);
         } else {
           // Vertical wall sprint / climb!
-          const speed = input.sprintHeld ? WALL_RUN_SPEED : 9.5;
+          const speed = input.sprintHeld ? WALL_RUN_SPEED : 3.6;
           player.wall.mode = input.sprintHeld ? 'vertical' : 'climb';
-          player.velocity.x = wallTangent.x * sideDot * 7;
-          player.velocity.z = wallTangent.z * sideDot * 7;
-          player.velocity.y = input.moveZ >= 0 ? speed : -8.5;
+          // Climb relative to the facade: W/S vertical, A/D lateral without forced ascent.
+          const lateral = clamp(input.moveX, -1, 1) * (input.sprintHeld ? 7 : 3.0);
+          player.velocity.x = wallTangent.x * lateral;
+          player.velocity.z = wallTangent.z * lateral;
+          player.velocity.y = clamp(input.moveZ, -1, 1) * speed;
           player.yaw = yawFromDir(-wallAdj.normal.x, -wallAdj.normal.z);
           player.roll = damp(player.roll, 0, 10, dt);
         }
@@ -1274,9 +1286,9 @@ export function stepPlayerPhysics(
   if (
     player.activeHero === 'spiderman' &&
     col.hitWall &&
-    col.hitBuilding &&
+    col.hitBuilding?.isClimbable &&
     player.wall.wallJumpCooldown <= 0 &&
-    (input.sprintHeld || (!player.grounded && moveInputMag > 0.2))
+    (input.sprintHeld || moveInputMag > 0.2)
   ) {
     const pushingIntoWall = dotVec3(desiredDir, scaleVec3(col.wallNormal, -1)) > 0.25;
     if (pushingIntoWall || (!player.grounded && input.sprintHeld)) {
@@ -1302,7 +1314,9 @@ function enterWallRun(
   player.wall.normal = { ...normal };
   player.wall.buildingId = building.id;
   player.wall.stamina = 100;
+  player.yaw = yawFromDir(-normal.x, -normal.z);
   player.grounded = false;
+  player.coyoteTimer = 0;
   player.diving = false;
   player.doubleJumpAvailable = true;
 
@@ -1398,6 +1412,8 @@ function updateAnimationState(player: PlayerState, input: InputState, _dt: numbe
     } else {
       next = 'fall';
     }
+  } else if (player.animState === 'land_hard' && player.animTime < 0.28 && !input.jumpPressed && !input.sprintHeld) {
+    next = 'land_hard';
   } else if (player.sliding) {
     next = 'slide';
   } else {
@@ -1425,7 +1441,7 @@ export function getTraversalLabel(player: PlayerState): string {
   if (player.webZip.isPointLaunchReady) return 'POINT LAUNCH READY';
   if (player.swing.active) return 'WEB SWINGING';
   if (player.diving) return 'AERIAL DIVE';
-  if (player.wall.active) return 'WALL RUNNING';
+  if (player.wall.active) return player.wall.mode === 'climb' ? 'WALL CRAWLING' : 'WALL RUNNING';
   if (player.trickTimer > 0) return 'AIR TRICK';
   if (player.dodging) return player.perfectDodgeTimer > 0 ? 'PERFECT DODGE' : 'DODGE';
   if (player.sliding) return 'SLIDE';
