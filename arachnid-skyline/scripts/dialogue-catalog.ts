@@ -1,6 +1,6 @@
 import {readFile,writeFile,stat} from 'node:fs/promises';
 import {STORY_COMMS} from '../lib/game/gadgetsAndStory';
-import {CAMPAIGN_OPERATIONS,completionLines} from '../lib/game/campaignOperations';
+import {CAMPAIGN_OPERATIONS,operationCompletion} from '../lib/game/campaignOperations';
 import {bossPhaseLine,chapterBridgeLine,EPILOGUE_LINES,radioLineDuration} from '../lib/game/storyRadio';
 import {BOSS_INTRO_SPECS} from '../lib/engine/cinematicCutscene';
 import type {CommsMessage,BossKind} from '../lib/game/types';
@@ -15,7 +15,7 @@ for(const chapter of [1,2,3,4,5,6] as const){
  add(chapterBridgeLine(chapter));
  for(const [i,op] of CAMPAIGN_OPERATIONS[chapter].entries()){
   const make=(suffix:string,text:string)=>add({id:'operation_'+chapter+'_'+i+'_'+suffix,speaker:'MJ WATSON',role:'FIELD SUPPORT',portrait:'maya',text,duration:radioLineDuration(text)});
-  make('brief',op.brief);make('complete',completionLines[op.kind]);
+  make('brief',op.brief);make('complete',operationCompletion(chapter,i));
   if(op.kind==='rescue')make('escort','The area is clear. Stay beside the witness and walk them to the evacuation marker.');
  }
  add({id:'operation_'+chapter+'_4_handoff',speaker:'MJ WATSON',role:'FIELD SUPPORT',portrait:'maya',text:'The target is confirmed. Proceed to the main encounter.',duration:5});

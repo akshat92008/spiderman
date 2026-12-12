@@ -6,18 +6,18 @@ import {isBossEncounterLine,radioLineDuration} from './storyRadio';
 import type {CommsMessage} from './types';
 
 export type ObjectiveKind='recon'|'combat'|'intercept'|'rescue';
-export interface CampaignObjective {title:string;kind:ObjectiveKind;brief:string;waves?:EnemyArchetype[][]}
-const recon=(title:string,brief:string):CampaignObjective=>({title,brief,kind:'recon'});
+export interface CampaignObjective {title:string;kind:ObjectiveKind;brief:string;waves?:EnemyArchetype[][];scans?:number}
+const recon=(title:string,brief:string,scans=1):CampaignObjective=>({title,brief,kind:'recon',scans});
 const combat=(title:string,brief:string,waves:EnemyArchetype[][]):CampaignObjective=>({title,brief,kind:'combat',waves});
 const intercept=(title:string,brief:string):CampaignObjective=>({title,brief,kind:'intercept'});
 const rescue=(title:string,brief:string):CampaignObjective=>({title,brief,kind:'rescue'});
 export const CAMPAIGN_OPERATIONS:Record<StoryChapterId,CampaignObjective[]>={
- 1:[recon('A CITY ON EDGE','Scan the first syndicate radio signal.'),combat('THE LOOKOUTS','Clear the lookout crew and their reinforcements.',[['thug','thug','marksman'],['acrobat','enforcer','thug']]),intercept('FOLLOW THE SIGNAL','Follow the intercepted radio trail through three checkpoints.'),rescue('WITNESS PROTECTION','Protect and reach the stranded witness.')],
- 2:[recon('WINGS IN THE DARK','Trace the stolen flight technology.'),combat('GROUND CONTROL','Neutralize the wing-rig supply team.',[['marksman','acrobat','thug'],['enforcer','marksman','acrobat']]),intercept('SKYLINE RELAY','Track the relay signal across Midtown.'),recon('TOOMES REVEALED','Confirm the final transmission before the aerial showdown.')],
- 3:[recon('THE ARMORED THREAT','Inspect the syndicate transport route.'),combat('BREAK THE CONVOY','Stop the armored escort squads.',[['brute','thug','marksman'],['brute','enforcer','acrobat']]),rescue('CLEAR THE STREETS','Protect the evacuation point.'),intercept('RHINO ON THE MOVE','Trace the armored target to his last known location.')],
- 4:[recon('HARBOR INTELLIGENCE','Locate the hostage operation.'),combat('THE DOCKYARD SIEGE','Clear the waterfront guards and reinforcements.',[['marksman','enforcer','thug'],['brute','marksman','acrobat'],['enforcer','thug','thug']]),rescue('EVACUATION CORRIDOR','Secure the evacuation point for the hostages.'),intercept('THE BLACK SHIPMENT','Trace the stolen symbiote cargo route.')],
- 5:[recon('THE SYMBIOTE TRACE','Investigate the corrupted signal.'),combat('INFESTATION','Defeat the corrupted syndicate squads.',[['acrobat','brute','thug'],['brute','acrobat','enforcer'],['marksman','brute','acrobat']]),rescue('LAST SAFE HAVEN','Reach the remaining survivors.'),recon('EDDIE’S SIGNAL','Confirm Venom’s position before the confrontation.')],
- 6:[recon('GAMMA DISTURBANCE','Investigate the energy surge.'),combat('LATVERIAN ADVANCE','Neutralize Doom’s advance guard.',[['enforcer','marksman','thug'],['brute','enforcer','marksman'],['enforcer','acrobat','marksman']]),intercept('VERONICA LINK','Follow the signal to establish the Hulkbuster uplink.'),rescue('THE LAST EVACUATION','Secure the civilian evacuation point before the final battle.')]
+ 1:[recon('A CITY ON EDGE','The convoy was a decoy. Scan the syndicate transmitter before they erase the evidence.'),combat('THE LOOKOUTS','The transmitter belongs to a lookout crew. Clear their position before they warn their supplier.',[['thug','thug','marksman'],['acrobat','enforcer','thug']]),intercept('FOLLOW THE SIGNAL','The lookout radio is still transmitting. Follow its relays before the signal goes dark.'),rescue('WITNESS PROTECTION','A transport driver saw the supplier. Get the witness out before the syndicate returns.')],
+ 2:[recon('WINGS IN THE DARK','Compare two traces of stolen flight technology to identify the wing-rig supplier.',2),combat('GROUND CONTROL','The flight-rig batteries are being guarded. Stop the crew from moving them.',[['marksman','acrobat','thug'],['enforcer','marksman','acrobat']]),intercept('SKYLINE RELAY','The wing-rig is communicating with a moving relay. Follow it across Midtown.'),recon('TOOMES REVEALED','Cross-check the flight controller and its broadcast to confirm Toomes’ location.',2)],
+ 3:[recon('THE ARMORED THREAT','Examine two impact sites along the transport route to identify Rhino’s armor.',2),combat('BREAK THE CONVOY','The syndicate is preparing another armored shipment. Break through its escort squads.',[['brute','thug','marksman'],['brute','enforcer','acrobat']]),rescue('CLEAR THE STREETS','Rhino’s rampage has cut off the evacuation route. Escort the stranded civilian out.'),intercept('RHINO ON THE MOVE','Follow the armor telemetry to intercept Rhino before he reaches another crowded street.')],
+ 4:[recon('HARBOR INTELLIGENCE','Scan the waterfront cargo records and find the hostage holding area.'),combat('THE DOCKYARD SIEGE','The guards have sealed off the waterfront. Clear their defenses to reach the workers.',[['marksman','enforcer','thug'],['brute','marksman','acrobat'],['enforcer','thug','thug']]),rescue('EVACUATION CORRIDOR','A worker escaped the holding area. Escort them to the emergency rendezvous.'),intercept('THE BLACK SHIPMENT','The cargo was moved under a false manifest. Follow its tracking signal to the next transfer.')],
+ 5:[recon('THE SYMBIOTE TRACE','Compare two corrupted transmissions to trace the source of the symbiote outbreak.',2),combat('INFESTATION','The infected squads are spreading through the area. Contain them before they reach civilians.',[['acrobat','brute','thug'],['brute','acrobat','enforcer'],['marksman','brute','acrobat']]),rescue('LAST SAFE HAVEN','One survivor is stranded near the corrupted zone. Bring them to safety.'),recon('EDDIE’S SIGNAL','Compare the symbiote residue and the final transmission to locate Eddie.',2)],
+ 6:[recon('GAMMA DISTURBANCE','Scan two gamma-control signatures to find the source of Banner’s distress.',2),combat('LATVERIAN ADVANCE','Doom’s advance guard is protecting the control network. Break through their defenses.',[['enforcer','marksman','thug'],['brute','enforcer','marksman'],['enforcer','acrobat','marksman']]),intercept('VERONICA LINK','Establish the Veronica uplink by linking three relays before the gamma signal overwhelms them.'),rescue('THE LAST EVACUATION','The gamma surge is growing. Get the last stranded civilian clear of the battle zone.')]
 };
 export interface CampaignProgress {chapter:StoryChapterId;index:number;stage:'travel'|'active';site:Vec3|null;wave:number;hold:number;route:Vec3[];routeIndex:number;completed:number;original:Pick<MissionState,'title'|'objective'|'waypoint'>|null;heldBoss:BossState|null;finished:boolean;retryAt:number;attempt:number;siteIds:Vec3[];escort:Vec3|null;exit:Vec3|null;signalTime:number;briefedIndex:number;deferredComms:CommsMessage[]}
 export function createCampaignProgress(chapter:StoryChapterId=1,index=0):CampaignProgress{
@@ -99,6 +99,45 @@ export const completionLines:Record<ObjectiveKind,string>={
  intercept:'I have the complete signal trace. The next location is coming through.',
  rescue:'The witness is safe. Emergency services can take it from here.'
 };
+export const operationCompletionLines:Record<StoryChapterId,string[]>={
+  "1": [
+    "The transmitter carries an Oscorp transport code. The lookout crew has the next piece.",
+    "Their radio is still live. I have a relay frequency, but it is moving.",
+    "The last relay points to a transport driver. Find them before the crew does.",
+    "The driver's statement names a stolen flight rig. We can trace its parts."
+  ],
+  "2": [
+    "Both signals use the same stolen turbine controller. Its supply crew is close.",
+    "The batteries are secure. The controller is sending a location update.",
+    "The relay narrows the broadcast to Midtown. One final comparison will identify the pilot.",
+    "The controller belongs to Toomes. He is approaching the encounter zone."
+  ],
+  "3": [
+    "Those impacts came from powered armor, not a conventional vehicle. The convoy is our lead.",
+    "The shipment is stopped. Rhino's route intersects a civilian evacuation corridor.",
+    "The civilian is clear. I have a fresh reading from the armor transmitter.",
+    "The telemetry is locked. Rhino is headed straight for the park."
+  ],
+  "4": [
+    "The manifest matches the missing transport. The workers are being held near the waterfront.",
+    "Their defenses are down. One of the workers is trying to reach emergency services.",
+    "The worker is safe. Their statement identifies a container that never appeared on the manifest.",
+    "The tracking trail points to an experimental biological shipment. Something is wrong."
+  ],
+  "5": [
+    "The transmissions share a biological interference pattern. The outbreak is connected to the cargo.",
+    "The infected squads are contained. There is still a distress call nearby.",
+    "The survivor is safe. They heard Eddie's voice on the corrupted broadcast.",
+    "The residue and transmission match. Eddie is close, and the symbiote knows we are coming."
+  ],
+  "6": [
+    "Both readings point to artificial gamma control. Someone is directing Banner's rampage.",
+    "Doom's guard is down. Stark can establish a connection to Veronica.",
+    "The uplink is stable. Hulkbuster is ready, but the civilians need to clear the area.",
+    "Emergency crews have the last civilian. The battle zone is clear. Bring Banner home."
+  ]
+};
+export function operationCompletion(chapter:StoryChapterId,index:number):string{return operationCompletionLines[chapter][index]??completionLines[CAMPAIGN_OPERATIONS[chapter][index].kind];}
 function finish(w:WorldCombatState,p:CampaignProgress,player:PlayerState,events:CombatEvent[],reward:(w:WorldCombatState,xp:number)=>void){
  const op=CAMPAIGN_OPERATIONS[p.chapter][p.index],id='operation_'+p.chapter+'_'+p.index;
  w.enemies=w.enemies.filter(e=>e.crimeId!==id);
@@ -107,7 +146,7 @@ function finish(w:WorldCombatState,p:CampaignProgress,player:PlayerState,events:
  player.hp=Math.min(player.maxHp,player.hp+12);
  w.banner={title:'OBJECTIVE COMPLETE',subtitle:op.title,accent:'cyan',timer:3};
  events.push({type:'crime_clear',position:{...player.position},intensity:.7});
- comms(w,p,completionLines[op.kind],'complete');
+ comms(w,p,operationCompletion(p.chapter,p.index),'complete');
  if(p.site)p.siteIds.push(p.site);
  p.index++;p.completed++;p.site=null;p.wave=0;p.hold=0;p.route=[];p.routeIndex=0;p.stage='travel';p.retryAt=0;p.attempt=0;p.escort=null;p.exit=null;p.signalTime=0;
  if(p.index>=CAMPAIGN_OPERATIONS[p.chapter].length){
@@ -169,6 +208,13 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
    const types=op.kind==='rescue'?['thug','marksman','acrobat'] as EnemyArchetype[]:op.waves![0];
    if(!spawnWave(w,city,p,types,spawn)){p.site=null;p.escort=null;p.exit=null;p.retryAt=w.elapsedSec+2;return true;}
   }
+  if(op.kind==='recon'&&(op.scans??1)>1){
+   p.route=[site];
+   for(let i=1;i<op.scans!;i++){
+    const point=chooseCampaignSite(city,p.route.at(-1)!,p.chapter*11+p.index+i+p.attempt,p.route,24);
+    if(!point){p.route=[];p.site=null;p.retryAt=w.elapsedSec+2;return true;}p.route.push(point);
+   }
+  }
   if(op.kind==='intercept'){
    p.route=[];let last=site;
    for(let i=0;i<3;i++){const next=chooseCampaignSite(city,last,p.index+i+7+p.attempt,[site,...p.route],35);if(!next){p.route=[];p.site=null;p.retryAt=w.elapsedSec+2;return true;}p.route.push(next);last=next;}
@@ -214,13 +260,17 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
   if(remaining<.6&&near)finish(w,p,player,events,reward);
   return true;
  }
- w.mission.waypoint=site;
- const close=horizontal(player.position,site)<8&&Math.abs(player.position.y-site.y)<5;
+ const scanSite=p.route[p.routeIndex]??site,scanCount=op.scans??1;
+ w.mission.waypoint=scanSite;
+ const close=horizontal(player.position,scanSite)<8&&Math.abs(player.position.y-scanSite.y)<5;
  const scanning=close&&Boolean(input?.scanHeld)&&Math.hypot(player.velocity.x,player.velocity.z)<4;
  p.hold=scanning?Math.min(SCAN_SECONDS,p.hold+dt):Math.max(0,p.hold-dt*.6);
  w.mission.objective=(close?'Hold X / controller Select to scan':'Approach the evidence')+' · '+Math.round(p.hold/SCAN_SECONDS*100)+'%';
- w.mission.operation.detail='Remain near the evidence and hold scan.';
- w.mission.operation.progress=p.hold/SCAN_SECONDS;
- if(p.hold>=SCAN_SECONDS)finish(w,p,player,events,reward);
+ w.mission.operation.detail=(scanCount>1?'Evidence '+(p.routeIndex+1)+'/'+scanCount+' · ':'')+'Remain near the evidence and hold scan.';
+ w.mission.operation.progress=(p.routeIndex+p.hold/SCAN_SECONDS)/scanCount;
+ if(p.hold>=SCAN_SECONDS){
+  if(p.routeIndex+1>=scanCount)finish(w,p,player,events,reward);
+  else{p.routeIndex++;p.hold=0;w.banner={title:'EVIDENCE LOGGED',subtitle:'Locate the next trace',accent:'cyan',timer:2};}
+ }
  return true;
 }

@@ -552,6 +552,7 @@ export class GameEngine {
   }
 
   private syncMusicForState():void{
+    if(this.epilogueElapsed>=0&&this.screen==='playing'){this.audio.setMusicTrack('sunset');document.documentElement.dataset.musicCue='sunset';return;}
     const w=this.combatWorld,p=this.player;
     const threat=w.enemies.some(e=>e.hp>0&&e.aiState!=='ko'&&Math.abs(e.position.y-p.position.y)<9&&horizDistVec3(e.position,p.position)<22&&e.aiState!=='patrol');
     this.combatMusicHold=combatMusicUntil(w.elapsedSec,this.combatMusicHold,threat);
@@ -787,6 +788,7 @@ export class GameEngine {
 
   public returnToTitle(): void {
     this.screen = 'title';
+    this.epilogueElapsed=-1;
     this.cinematic.reset();this.audio.stopSpeech();
     this.gadgetWheelOpen = false;
     document.body.dataset.state = 'title';

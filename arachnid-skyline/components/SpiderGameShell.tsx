@@ -309,7 +309,7 @@ export default function SpiderGameShell() {
 
       {/* Victory / Game Over Modal */}
       {screen === 'gameover' && summary && (
-        <EndModal summary={summary} onPlayAgain={handleRestart} onTitle={handleTitle} />
+        <EndModal summary={summary} onPlayAgain={handleRestart} onTitle={handleTitle} onPatrol={()=>handleStart('freeswing')} />
       )}
     </main>
   );

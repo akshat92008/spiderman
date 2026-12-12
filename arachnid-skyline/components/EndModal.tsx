@@ -8,9 +8,10 @@ interface EndModalProps {
   summary: RunSummary;
   onPlayAgain: () => void;
   onTitle: () => void;
+  onPatrol: () => void;
 }
 
-export default function EndModal({ summary, onPlayAgain, onTitle }: EndModalProps) {
+export default function EndModal({ summary, onPlayAgain, onTitle,onPatrol }: EndModalProps) {
   const isVictory = summary.outcome === 'victory';
   const mins = Math.floor(summary.clearTimeSec / 60);
   const secs = String(summary.clearTimeSec % 60).padStart(2, '0');
@@ -83,6 +84,7 @@ export default function EndModal({ summary, onPlayAgain, onTitle }: EndModalProp
           </div>
 
           <div className="flex flex-col gap-2.5">
+            {isVictory&&<button type="button" data-testid="post-campaign-patrol" onClick={onPatrol} className="flex items-center justify-between px-6 py-3 bg-sky-800 hover:bg-sky-700 text-white font-display text-lg font-bold uppercase"><span>Continue patrolling</span><Play className="w-5 h-5"/></button>}
             <button
               type="button"
               data-start="true"

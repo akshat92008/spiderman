@@ -8,7 +8,7 @@ import { buildingsForTile, zipPointsForBuildings, tilesAround, MANHATTAN_SPAWN, 
 import { decodeTileBinary } from './vendor/nycroam/tileBinary';
 import test from 'node:test';
 import {bossPattern,bossAttackCrossed,bossRecoveryDamage} from './bossPatterns';
-import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite,chooseEvacuationExit,advanceEscort,SIGNAL_LIMIT,stepCampaignOperations,campaignGroundPoint } from './campaignOperations';
+import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite,chooseEvacuationExit,advanceEscort,SIGNAL_LIMIT,stepCampaignOperations,campaignGroundPoint,operationCompletion } from './campaignOperations';
 import { normalizeCampaignCheckpoint } from './storage';
 import {SIDE_ACTIVITIES,startSideActivity,tickSideActivity,sideSafePoint,sideMedal,recordSideResult,normalizeSideRecords,sideDistrict} from './sideActivities';
 import {appendRadioLine,bossPhaseLine,chapterBridgeLine,isBossEncounterLine,radioLineDuration,EPILOGUE_DURATION,epilogueLineAt} from './storyRadio';
@@ -1012,4 +1012,24 @@ test('release: ending dialogue plays in order and leaves a final quiet beat',()=
  assert.equal(epilogueLineAt(0)?.id,'ending_yuri');
  assert.equal(epilogueLineAt(8)?.id,'ending_peter');
  assert.equal(epilogueLineAt(EPILOGUE_DURATION-.25),null);
+});
+
+test('campaign polish: authored completion dialogue is distinct for all 24 operations',()=>{
+ const lines=([1,2,3,4,5,6] as const).flatMap(chapter=>CAMPAIGN_OPERATIONS[chapter].map((_,i)=>operationCompletion(chapter,i)));
+ assert.equal(new Set(lines).size,24);
+});
+test('campaign polish: multi-site investigation requires scanning both separated evidence points',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
+ jumpToStoryChapter(w,p,city,2);w.enemies=[];w.campaignProgress=createCampaignProgress(2);
+ const cp=w.campaignProgress;
+ for(let i=0;i<120&&!cp.site;i++){p.position={...(cp.heldBoss?.position??w.mission.waypoint??p.position)};w.elapsedSec+=.1;stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput());}
+ assert.ok(cp.site);p.position={...cp.site};p.velocity={x:0,y:0,z:0};
+ for(let i=0;i<40;i++)stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({scanHeld:true}));
+ assert.equal(cp.index,0);assert.equal(cp.routeIndex,1);assert.equal(cp.route.length,2);
+ for(let i=0;i<40;i++)stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({scanHeld:true}));
+ assert.equal(cp.index,0);
+ p.position={...cp.route[1]};
+ for(let i=0;i<40;i++)stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({scanHeld:true}));
+ assert.equal(cp.index,1);
 });
