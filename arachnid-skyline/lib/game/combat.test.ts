@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { buildingsForTile, zipPointsForBuildings, tilesAround, MANHATTAN_SPAWN, createManhattanPreviewLayout, type TileIndex } from './manhattanData';
+import { decodeTileBinary } from './vendor/nycroam/tileBinary';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateCityLayout } from './cityData';
@@ -414,4 +417,35 @@ test('Chapter redeploy resets completed encounters without losing XP', () => {
   assert.ok(world.enemies[0].hp > 0);
   assert.equal(world.voltDefeated, false);
   assert.equal(world.xp, 1234);
+});
+
+
+test('Imported Midtown region binaries contain all 64 indexed tiles and valid colliders', () => {
+  const dir=new URL('../../public/manhattan/',import.meta.url);
+  const index=JSON.parse(readFileSync(new URL('index.json',dir),'utf8')) as TileIndex;
+  assert.equal(index.tileSize,256);
+  assert.equal(index.tiles.length,64);
+  const seen=new Set<string>();
+  let buildings=0,roads=0,anchors=0;
+  for(const region of Object.values(index.regions)){
+    const buffer=readFileSync(new URL(region.f,dir));
+    for(const [key,[offset,length]] of Object.entries(region.t)){
+      assert.ok(offset>=0&&offset+length<=buffer.length);
+      const tile=decodeTileBinary(Uint8Array.from(buffer.subarray(offset,offset+length)).buffer);
+      assert.equal(key,`${tile.x}_${tile.z}`);
+      assert.ok(!seen.has(key));seen.add(key);
+      const colliders=buildingsForTile(tile);
+      buildings+=colliders.length;roads+=tile.roads?.length??0;
+      const zips=zipPointsForBuildings(colliders);anchors+=zips.length;
+      for(const b of colliders){
+        assert.ok(b.maxY>b.minY&&b.maxX>b.minX&&b.maxZ>b.minZ);
+        if(b.minY<2)assert.ok(!(MANHATTAN_SPAWN.x>b.minX-1&&MANHATTAN_SPAWN.x<b.maxX+1&&MANHATTAN_SPAWN.z>b.minZ-1&&MANHATTAN_SPAWN.z<b.maxZ+1),'Midtown spawn must not intersect a building');
+      }
+      for(const p of zips)assert.ok(Number.isFinite(p.position.y));
+    }
+  }
+  assert.equal(seen.size,64);assert.ok(buildings>1000);assert.ok(roads>500);assert.ok(anchors>1000);
+  assert.equal(tilesAround(0,0,2).length,25);
+  assert.equal(tilesAround(-1020,-1020,2).length,9);
+  assert.equal(createManhattanPreviewLayout().buildings.length,0);
 });

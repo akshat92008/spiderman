@@ -41,6 +41,7 @@ export default function SpiderGameShell() {
   const [screen, setScreen] = useState<GameScreenState>('title');
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [buildings, setBuildings] = useState<BuildingAABB[]>([]);
+  const [manhattanPreview, setManhattanPreview] = useState(false);
   const [bindings, setBindings] = useState<KeyBindings>(DEFAULT_KEY_BINDINGS);
   const [bestScore, setBestScore] = useState<number>(0);
   const [summary, setSummary] = useState<RunSummary | null>(null);
@@ -77,6 +78,7 @@ export default function SpiderGameShell() {
 
     // Support ?autostart=1 and optional ?weather=night|rain & ?chapter=3|5 for instant launches
     const params = new URLSearchParams(window.location.search);
+    setManhattanPreview(params.get('map') === 'manhattan');
     if (params.get('autostart') === '1') {
       const modeParam = params.get('mode') === 'freeswing' ? 'freeswing' : 'campaign';
       engine.startGame(modeParam);
@@ -205,6 +207,12 @@ export default function SpiderGameShell() {
           <div className="font-bold tracking-wider text-amber-300">3D ASSET STREAMING</div>
           {Object.entries(assetStatus).filter(([, a]) => a.state !== 'ready').map(([key, a]) => <div key={key} className={a.state === 'error' ? 'text-red-300' : 'text-slate-300'}>{key}: {a.state} — {a.detail}</div>)}
           {Object.values(assetStatus).some(a => a.state === 'error') && <div className="text-slate-400">A supplied asset failed to load. Reload to retry; errors are not hidden.</div>}
+        </div>
+      )}
+
+      {manhattanPreview && (
+        <div className="fixed bottom-2 left-2 z-[100] bg-slate-950/90 text-white text-[11px] px-2 py-1 rounded">
+          Midtown traversal preview · <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · <a className="underline" href="https://github.com/alexandriax/nycroam" target="_blank" rel="noreferrer">NYC Roam</a> · <a className="underline" href="/">Original campaign</a>
         </div>
       )}
 

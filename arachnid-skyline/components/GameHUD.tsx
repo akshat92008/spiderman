@@ -77,44 +77,16 @@ function CommsPortrait({ portrait }: { portrait: CommsMessage['portrait'] }) {
     );
   }
   if (portrait === 'doom') {
-    return (
-      <svg viewBox="0 0 48 48" className="w-11 h-11 shrink-0 bg-[#041d15] border border-emerald-400/90">
-        <polygon points="24,4 40,16 36,42 12,42 8,16" fill="#065f46" />
-        <polygon points="24,9 34,18 32,37 16,37 14,18" fill="#94a3b8" />
-        <rect x="17" y="21" width="5" height="3" fill="#10b981" />
-        <rect x="26" y="21" width="5" height="3" fill="#10b981" />
-        <rect x="19" y="30" width="10" height="3" fill="#1e293b" />
-      </svg>
-    );
+    return <Image src="/images/portraits/doom.jpg" alt="Doctor Doom" width={44} height={44} className="w-11 h-11 shrink-0 object-cover border border-emerald-400/80" />;
   }
   if (portrait === 'vulture') {
-    return (
-      <svg viewBox="0 0 48 48" className="w-11 h-11 shrink-0 bg-[#071a12] border border-emerald-400/80">
-        <polygon points="24,6 39,18 33,40 15,40 9,18" fill="#14532d" />
-        <polygon points="14,20 22,24 16,27" fill="#4ade80" />
-        <polygon points="34,20 26,24 32,27" fill="#4ade80" />
-        <path d="M10 34 L24 28 L38 34" stroke="#94a3b8" strokeWidth="2.5" fill="none" />
-      </svg>
-    );
+    return <Image src="/images/portraits/vulture.jpg" alt="Vulture" width={44} height={44} className="w-11 h-11 shrink-0 object-cover border border-emerald-400/80" />;
   }
   if (portrait === 'rhino') {
-    return (
-      <svg viewBox="0 0 48 48" className="w-11 h-11 shrink-0 bg-[#1a140a] border border-amber-400/80">
-        <polygon points="24,5 38,17 36,40 12,40 10,17" fill="#475569" />
-        <polygon points="24,6 28,22 20,22" fill="#e2e8f0" />
-        <rect x="15" y="24" width="18" height="4" fill="#f59e0b" />
-      </svg>
-    );
+    return <Image src="/images/portraits/rhino.jpg" alt="Rhino" width={44} height={44} className="w-11 h-11 shrink-0 object-cover border border-amber-400/80" />;
   }
   if (portrait === 'venom') {
-    return (
-      <svg viewBox="0 0 48 48" className="w-11 h-11 shrink-0 bg-[#0d0814] border border-purple-500/80">
-        <circle cx="24" cy="24" r="17" fill="#0f172a" />
-        <path d="M11 16 Q19 20 21 26 Q13 26 11 16 Z" fill="#f8fafc" />
-        <path d="M37 16 Q29 20 27 26 Q35 26 37 16 Z" fill="#f8fafc" />
-        <path d="M14 32 L18 36 L21 32 L24 37 L27 32 L30 36 L34 32" stroke="#f8fafc" strokeWidth="2" fill="none" />
-      </svg>
-    );
+    return <Image src="/images/portraits/venom.jpg" alt="Venom" width={44} height={44} className="w-11 h-11 shrink-0 object-cover border border-purple-400/80" />;
   }
   if (portrait === 'captain') {
     return (
