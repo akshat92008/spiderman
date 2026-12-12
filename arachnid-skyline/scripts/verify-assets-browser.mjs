@@ -45,9 +45,9 @@ try {
         results.push({ path, ok: true, duration: decoded.duration, channels: decoded.numberOfChannels });
       } catch (error) { results.push({ path, ok: false, error: String(error) }); }
     }
-    for (const suit of ['advanced_suit', 'iron_spider', 'symbiote_suit']) {
+    for (const suit of ['advanced_suit', 'iron_spider', 'symbiote_suit', 'hulkbuster']) {
       for (const channel of ['d', 'n', 'm', 'r']) {
-        const path = '/models/suits/' + suit + '_' + channel + '_original.png';
+        const path = suit === 'hulkbuster' ? '/models/hulkbuster/' + channel + '_original.png' : '/models/suits/' + suit + '_' + channel + '_original.png';
         try {
           const response = await fetch(path);
           if (!response.ok) throw new Error('HTTP ' + response.status);

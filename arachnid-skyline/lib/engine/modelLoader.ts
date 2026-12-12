@@ -533,10 +533,13 @@ export async function loadHulkHeroModel(castShadows: boolean): Promise<BossModel
  */
 export async function loadHulkbusterHeroModel(castShadows: boolean): Promise<BossModelBundle> {
   const fbx = await loadFbxAsync('/models/hulkbuster/hulkbuster.fbx');
-  const mapD = loadTex('/models/hulkbuster/d.jpg', true);
-  const mapN = loadTex('/models/hulkbuster/n.jpg', false);
-  const mapR = loadTex('/models/hulkbuster/r.jpg', false);
-  const mapM = loadTex('/models/hulkbuster/m.jpg', false);
+  if (!meshCount(fbx)) throw new Error('Hulkbuster FBX has no renderable mesh');
+  const [mapD, mapN, mapR, mapM] = await Promise.all([
+    loadVerifiedTexture('/models/hulkbuster/d_original.png', true),
+    loadVerifiedTexture('/models/hulkbuster/n_original.png', false),
+    loadVerifiedTexture('/models/hulkbuster/r_original.png', false),
+    loadVerifiedTexture('/models/hulkbuster/m_original.png', false),
+  ]);
 
   const materials: THREE.MeshStandardMaterial[] = [];
   fbx.traverse((obj) => {
