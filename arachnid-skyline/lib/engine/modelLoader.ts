@@ -214,6 +214,7 @@ export async function loadSpiderManAssets(
   // Stream remaining 16 FBX traversal & Mixamo martial-arts fighting/kicking clips in the background!
   const animFiles: [string, string][] = [
     ['run', '/models/spiderman/animations/run.fbx'],
+    ['walk', '/models/npcs/animations/walk.fbx'],
     ['jumpUp', '/models/spiderman/jumpUp.fbx'],
     ['jumpDown', '/models/spiderman/animations/jumpDown.fbx'],
     ['swingStart', '/models/spiderman/animations/swingStart.fbx'],
@@ -236,7 +237,9 @@ export async function loadSpiderManAssets(
       try {
         const animObj = await loadFbxAsync(url);
         if (animObj.animations && animObj.animations.length > 0) {
-          const cleaned = stripRootHorizontalMotion(animObj.animations[0]);
+          const source=stripRootHorizontalMotion(animObj.animations[0]);
+          const cleaned=name==='walk'?retargetClipToRig(source,model):source;
+          if(!cleaned)continue;
           clips[name] = cleaned;
           onClipLoaded?.(name, cleaned);
         }
@@ -937,14 +940,15 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
     { kind: 'citizen', url: '/models/npcs/fire-captain.glb' },
   ];
   const out: NpcTemplateItem[] = [];
-  let fallbackWalk:Promise<THREE.AnimationClip|undefined>|undefined;
-  const sharedWalk=()=>fallbackWalk??(fallbackWalk=loadFbxAsync('/models/gangster/animations/walk-forward.fbx').then(f=>{const clip=f.animations[0];f.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});return clip;}).catch(()=>undefined));
+  const sharedClips=new Map<string,Promise<THREE.AnimationClip|undefined>>();
+  const shared=(name:string)=>{let job=sharedClips.get(name);if(!job){job=loadFbxAsync('/models/npcs/animations/'+name+'.fbx').then(f=>{const clip=f.animations[0];f.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});return clip;}).catch(()=>undefined);sharedClips.set(name,job);}return job;};
   for (const s of specs) {
     try {
       const { scene, animations } = await loadGltfAsync(s.url);
       let walk=animations.find(c=>/walk/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name)&&c.duration>0);
-      if(!walk){const shared=await sharedWalk();if(shared)walk=retargetClipToRig(shared,scene)??undefined;}
-      const idle=animations.find(c=>/idle|stand/i.test(c.name)&&c.duration>0);
+      if(!walk){const clip=await shared('walk');if(clip)walk=retargetClipToRig(clip,scene)??undefined;}
+      let idle=animations.find(c=>/idle|stand/i.test(c.name)&&c.duration>0);
+      if(!idle){const clip=await shared('idle');if(clip)idle=retargetClipToRig(clip,scene)??undefined;}
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
           obj.castShadow = castShadows;

@@ -30,8 +30,9 @@ async function waitForHealthyNYCFrame(){
 try {
   await page.goto(base+'/',{waitUntil:'domcontentloaded',timeout:60000});
   await page.getByTestId('studio-intro').waitFor({state:'visible',timeout:30000});
+  await page.locator('[data-testid=studio-intro] video').evaluate(v=>v.pause());
   await page.screenshot({path:'asset-verification/studio-intro.png',timeout:60000});
-  await page.getByTestId('skip-studio').click();
+  if(await page.getByTestId('skip-studio').isVisible())await page.getByTestId('skip-studio').click();
   await page.locator('[data-start=true]').waitFor({state:'visible',timeout:60000});
   if(await page.locator('video').count())throw Error('Unexpected video in static main menu');
   await page.screenshot({path:'asset-verification/static-main-menu.png',timeout:60000});
@@ -111,13 +112,17 @@ try {
   await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycStreetAssets==='ready'&&Number(d.nycVehicles)>0&&Number(d.nycPedestrians)>0;}, undefined, {timeout:120000});
   await page.waitForFunction(()=>{const raw=document.documentElement.dataset.nycVisualDetail;if(!raw)return false;const v=JSON.parse(raw);return v.facades===6&&v.storefronts===2&&v.lamps>0&&v.leafClusters>0&&v.roofDetails>0;}, undefined, {timeout:90000});
   console.log('NYC ARCHITECTURAL DETAIL VERIFIED',await page.locator('html').getAttribute('data-nyc-visual-detail'));
-  console.log('NYC STREET POPULATION VERIFIED',await page.evaluate(()=>({vehicles:document.documentElement.dataset.nycVehicles,pedestrians:document.documentElement.dataset.nycPedestrians})));
+  await page.waitForFunction(()=>Number(document.documentElement.dataset.nycWalkingPedestrians)>0,undefined,{timeout:90000});
+  console.log('NYC STREET POPULATION VERIFIED',await page.evaluate(()=>({vehicles:document.documentElement.dataset.nycVehicles,pedestrians:document.documentElement.dataset.nycPedestrians,walking:document.documentElement.dataset.nycWalkingPedestrians,animatedTemplates:document.documentElement.dataset.nycAnimatedNpcTemplates})));
   await page.screenshot({path:'asset-verification/midtown-preview.png',timeout:60000});
   const before=JSON.parse(await page.locator('html').getAttribute('data-nyc-position'));
   await page.keyboard.down('KeyW');
   try{await page.waitForFunction(p=>{const q=JSON.parse(document.documentElement.dataset.nycPosition||'null');return q&&Math.hypot(q.x-p.x,q.z-p.z)>1;},before,{timeout:30000});}finally{await page.keyboard.up('KeyW');}
   await waitForHealthyNYCFrame();
   await page.screenshot({path:'asset-verification/nyc-traversal.png',timeout:60000});
+  await page.waitForFunction(()=>{const clips=(document.documentElement.dataset.heroAnimationClips||'').split(',');return clips.includes('jumpUp')&&clips.includes('jumpDown')&&clips.includes('hanging');},undefined,{timeout:120000});
+  await page.keyboard.press('Space');
+  await page.screenshot({path:'asset-verification/nyc-jump.png',timeout:60000});
   cityEvidence.traversal=await page.evaluate(()=>({position:JSON.parse(document.documentElement.dataset.nycPosition||'null'),streaming:JSON.parse(document.documentElement.dataset.nycStreaming||'null'),performance:JSON.parse(document.documentElement.dataset.skylinePerformance||'null')}));
   console.log('NYC RENDER METRICS',await page.evaluate(()=>({firstInteractiveMs:document.documentElement.dataset.nycFirstInteractiveMs,firstPlayableMs:document.documentElement.dataset.nycFirstPlayableMs,streaming:document.documentElement.dataset.nycStreaming,performance:document.documentElement.dataset.skylinePerformance,detail:document.documentElement.dataset.nycVisualDetail,traffic:document.documentElement.dataset.nycConnectedTraffic,walkers:document.documentElement.dataset.nycWalkingPedestrians})));
   for(const weather of ['night','rain']){

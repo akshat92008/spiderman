@@ -137,7 +137,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         const turn=Math.atan2(Math.sin(yaw-slot.node.rotation.y),Math.cos(yaw-slot.node.rotation.y));
         slot.node.rotation.y+=Math.max(-dt*9,Math.min(dt*9,turn));
         const next=route?.moving&&slot.yieldFactor>.12?slot.walk:slot.idle;
-        if(slot.walk)slot.walk.timeScale=Math.max(.15,slot.yieldFactor);
+        if(slot.walk)slot.walk.timeScale=Math.max(.15,slot.yieldFactor*slot.speed/1.25);
         if(next!==slot.playing){slot.playing?.fadeOut(.15);next?.reset().fadeIn(.15).play();slot.playing=next;}
         if(slot.mixer)slot.mixer.update(dt);
         visible++;

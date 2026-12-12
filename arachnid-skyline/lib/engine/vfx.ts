@@ -230,7 +230,7 @@ export function createVfxSystem(): VfxSystem {
     switch (ev.type) {
       case 'swing_attach':
       case 'web_shot':
-        emitBurst(pos, 6, 6, 0xe2e8f0, 0.35, 0.75);
+        emitBurst(pos, 3, 3, 0xe2e8f0, 0.12, 0.12);
         break;
       case 'swing_boost':
       case 'point_launch':
@@ -302,8 +302,12 @@ export function createVfxSystem(): VfxSystem {
       case 'land_hard':
         emitBurst({ x: pos.x, y: pos.y + 0.2, z: pos.z }, 12, 8, 0xcbd5e1, 0.4, 1.0);
         break;
+      case 'jump':
+      case 'wall_run_start':
+        // These movement events do not create floating white particles.
+        break;
       default:
-        emitBurst(pos, 5, 5, 0xe2e8f0, 0.3, 0.7);
+        break;
     }
   };
 
