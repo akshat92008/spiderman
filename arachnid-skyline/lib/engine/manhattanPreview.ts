@@ -8,8 +8,9 @@ import type { BuildingAABB, Vec3, WeatherMode } from '../game/types';
 import type { CitySceneHandle } from './cityBuilder';
 import type { ProceduralTextureSet } from './textures';
 import { reportAsset } from './assetStatus';
+import { createLandmarkStream,isEmpireSourceBuilding } from './manhattanLandmarks';
 
-interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[] }
+interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; empireFallback?:THREE.Group }
 interface RegionSpan { file:string; offset:number; length:number }
 const BASE='/manhattan/';
 const ROAD_WIDTHS: Record<string,number> = { primary:14,secondary:11,tertiary:9,residential:7,unclassified:7,service:4,pedestrian:5,footway:2.5,path:2,cycleway:2.5 };
@@ -77,11 +78,13 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const regions=new Map<string,ArrayBuffer>(),pending=new Map<string,Promise<void>>(),failures=new Map<string,number>();
   const controller=new AbortController();
   let disposed=false,ready=false,dirty=false,full=false;
+  const landmarks=createLandmarkStream(city,root,castShadows,()=>{dirty=true;});
   async function fetchIndex(){
     const [dem,outline]=await Promise.all(['terrain.json','outline.json'].map(async f=>{const r=await fetch(BASE+f,{signal:controller.signal});if(!r.ok)throw Error(f+' HTTP '+r.status);return r.json();}));
     if(disposed)return;
     city.groundHeightAt=createTerrainSampler(dem as TerrainGrid);
     city.landAt=createLandSampler(outline as LandOutline);
+    await landmarks.initialize();
     const ground=city.groundHeightAt;
     for(const point of [city.spawnPos,city.bossArenaCenter,city.harborPlaza.center,city.crimeLocations.armoredHeist,city.crimeLocations.waterfrontHostage])point.y=ground(point.x,point.z);
     document.documentElement.dataset.manhattanTerrain='ready';
@@ -142,16 +145,19 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     const buildings=buildingsForTile(tile);
     const walls:MeshData[]=facades.map(()=>({positions:[],uvs:[]}));
     const roofs:MeshData={positions:[],uvs:[]};
-    for(const b of buildings)appendFootprint(b,walls[b.style==='glass_tower'?0:b.style==='art_deco'?1:2],roofs);
-    function mesh(data:MeshData,material:THREE.Material,shadow:boolean){
+    const empireFallback=new THREE.Group();
+    const empireWalls:MeshData={positions:[],uvs:[]},empireRoofs:MeshData={positions:[],uvs:[]};
+    for(const b of buildings){if(isEmpireSourceBuilding(b.id))appendFootprint(b,empireWalls,empireRoofs);else appendFootprint(b,walls[b.style==='glass_tower'?0:b.style==='art_deco'?1:2],roofs);}
+    function mesh(data:MeshData,material:THREE.Material,shadow:boolean,parent:THREE.Group=group){
       if(!data.positions.length)return;
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));
       if(data.uvs.length)g.setAttribute('uv',new THREE.Float32BufferAttribute(data.uvs,2));
       g.computeVertexNormals();g.computeBoundingSphere();geometry.push(g);
-      const m=new THREE.Mesh(g,material);m.castShadow=shadow;m.receiveShadow=true;group.add(m);
+      const m=new THREE.Mesh(g,material);m.castShadow=shadow;m.receiveShadow=true;parent.add(m);
     }
     mesh({positions:groundVerts,uvs:groundUV},floorMat,false);
     walls.forEach((w,i)=>mesh(w,facades[i],castShadows));mesh(roofs,roofMat,castShadows);
+    mesh(empireWalls,facades[1],castShadows,empireFallback);mesh(empireRoofs,roofMat,castShadows,empireFallback);group.add(empireFallback);
     const roadVerts:number[]=[],stripeVerts:number[]=[];
     for(const road of tile.roads??[]){
       if(road.b)continue;
@@ -191,7 +197,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       trunks.instanceMatrix.needsUpdate=true;crowns.instanceMatrix.needsUpdate=true;trunks.computeBoundingSphere();crowns.computeBoundingSphere();group.add(trunks,crowns);
       trunks.receiveShadow=true;crowns.receiveShadow=true;
     }
-    root.add(group);residents.set(key,{group,geometry,buildings});dirty=true;
+    root.add(group);residents.set(key,{group,geometry,buildings,empireFallback});dirty=true;
   }
   function removeTile(key:string,record:ResidentTile){
     root.remove(record.group);record.group.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();});record.geometry.forEach(g=>g.dispose());residents.delete(key);dirty=true;
@@ -202,6 +208,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   }
   function updateDynamicCity(_dt:number,_elapsed:number,pos?:Vec3){
     if(disposed||!ready||!pos)return;
+    landmarks.update(pos.x,pos.z);
     const wanted=indexedTilesAround(pos.x,pos.z,2,known),keep=new Set(wanted);
     const neededFiles=new Set(wanted.map(k=>spans.get(k)!.file));
     for(const [key,record] of residents)if(!keep.has(key))removeTile(key,record);
@@ -221,7 +228,8 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     // Bounded region cache; retain the current neighbourhood, evict older buffers.
     for(const file of regions.keys())if(regions.size>12&&!neededFiles.has(file))regions.delete(file);
     if(dirty){
-      const buildings=[...residents.values()].flatMap(t=>t.buildings);
+      for(const t of residents.values())if(t.empireFallback)t.empireFallback.visible=!landmarks.empireReplaced();
+      const buildings=[...residents.values()].flatMap(t=>t.buildings).concat(landmarks.colliders(pos.x,pos.z));
       city.buildings.splice(0,city.buildings.length,...buildings);
       const zips=zipPointsForBuildings(buildings);city.zipPoints.splice(0,city.zipPoints.length,...zips);
       dirty=false;document.documentElement.dataset.manhattanResident=String(residents.size);
@@ -232,7 +240,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   function setWeatherMode(mode:WeatherMode){roadMat.roughness=mode==='rain'?.55:.93;floorMat.roughness=mode==='rain'?.65:.9;}
   reportAsset('empire','ready','Original Empire State model retained in original campaign');
   return {root,waterMesh,readyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
-    disposed=true;controller.abort();for(const [k,r] of residents)removeTile(k,r);
+    disposed=true;controller.abort();landmarks.dispose();for(const [k,r] of residents)removeTile(k,r);
     regions.clear();pending.clear();trunkGeo.dispose();canopyGeo.dispose();baseGeo.dispose();
     [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,canopyMat,...facades].forEach(m=>m.dispose());
   }};

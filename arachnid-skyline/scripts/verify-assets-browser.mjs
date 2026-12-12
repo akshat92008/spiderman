@@ -96,6 +96,9 @@ try {
   await page.waitForFunction(()=>document.documentElement.dataset.manhattanCampaign==='ready',{timeout:150000});
   await page.screenshot({path:'asset-verification/nyc-campaign.png',timeout:60000});
   console.log('NYC CAMPAIGN INITIALIZED');
+  await page.waitForFunction(()=>Number(document.documentElement.dataset.nycLandmarks)>=1,{timeout:120000});
+  console.log('NYC LANDMARKS',await page.locator('html').getAttribute('data-nyc-landmarks'));
+  await page.screenshot({path:'asset-verification/nyc-landmarks.png',timeout:60000});
 } finally {
   await writeFile('asset-verification/diagnostics.json', JSON.stringify({ state, media, diagnostics }, null, 2));
   await browser.close();
