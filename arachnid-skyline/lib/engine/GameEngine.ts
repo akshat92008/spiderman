@@ -656,14 +656,8 @@ export class GameEngine {
 
   private createWorld(mode: GameMode): WorldCombatState {
     const world = createInitialCombatWorld(this.city, mode);
-    if (this.city.mapKind === 'manhattan-preview' && mode==='freeswing') {
-      world.enemies = [];
-      world.crimes = [];
-      world.crates = [];
-      world.mission.title = 'MANHATTAN · TRAVERSAL PREVIEW';
-      world.mission.objective = 'Explore real NYC street geometry. Campaign missions remain on the original map.';
-      world.mission.waypoint = null;
-      world.mission.crimesRequired = 0;
+    if(this.city.mapKind==='manhattan-preview'&&mode==='freeswing'){
+      world.mission.title='MANHATTAN · FREE PATROL';
     }
     return world;
   }

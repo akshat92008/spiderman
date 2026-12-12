@@ -8,7 +8,7 @@ import type { BuildingAABB, Vec3, WeatherMode } from '../game/types';
 import type { CitySceneHandle } from './cityBuilder';
 import type { ProceduralTextureSet } from './textures';
 import { reportAsset } from './assetStatus';
-import { createLandmarkStream,isEmpireSourceBuilding } from './manhattanLandmarks';
+import { createLandmarkStream,isEmpireSourceBuilding } from './geographicLandmarks';
 import { loadWarehouseProp } from './modelLoader';
 
 interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; empireFallback?:THREE.Group }

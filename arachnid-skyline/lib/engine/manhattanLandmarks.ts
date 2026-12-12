@@ -1,133 +1,383 @@
 import * as THREE from 'three';
-import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type {BuildingAABB} from '../game/types';
-import type {CityLayout} from '../game/cityData';
-import type {LandmarkCtx} from '../game/vendor/nycroam/landmarks/kit';
-import {loadEmpireStateModel} from './modelLoader';
+import type { CityLayout } from '../game/cityData';
+import type { WeatherMode } from '../game/types';
 
-type Fit={cx:number;cz:number;rot:number;w:number;d:number;roofH:number;keptH:number;topW:number;topD:number};
-type SetName='midtown-south'|'midtown-east'|'fidi';
-const SOURCES:Record<string,SetName>={'empire-state':'midtown-south','one-bryant':'midtown-south','chrysler':'midtown-east','one-vanderbilt':'midtown-east','432-park':'midtown-east','chase-hq':'midtown-east','one-wtc':'fidi'};
-const ESB_SOURCE_IDS=new Set([17,18,19,20,21,22,23,24,74].map(i=>'osm_-1_4_'+i));
-export function isEmpireSourceBuilding(id:string){return ESB_SOURCE_IDS.has(id);}
-async function loadSet(name:SetName){
-  if(name==='midtown-south')return (await import('../game/vendor/nycroam/landmarks/sets/midtown-south')).builders;
-  if(name==='midtown-east')return (await import('../game/vendor/nycroam/landmarks/sets/midtown-east')).builders;
-  return (await import('../game/vendor/nycroam/landmarks/sets/fidi')).builders;
+export interface ManhattanLandmarksHandle {
+  update: (dt: number, elapsed: number) => void;
+  setWeatherMode: (mode: WeatherMode) => void;
+  dispose: () => void;
 }
-function collider(id:string,r:number[],minY:number,maxY:number):BuildingAABB{
-  const xs=r.filter((_,i)=>i%2===0),zs=r.filter((_,i)=>i%2===1);
-  const minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs);
-  return {id,footprint:[r],minX,maxX,minZ,maxZ,minY,maxY,x:(minX+maxX)/2,z:(minZ+maxZ)/2,width:maxX-minX,depth:maxZ-minZ,height:maxY,style:'spire_landmark',colorIndex:0,hasSpire:false,hasHelipad:false,hasWaterTower:false,isClimbable:true,isSwingable:true};
-}
-function rotateRing(r:number[],f:Fit){
-  const c=Math.cos(f.rot),s=Math.sin(f.rot),out:number[]=[];
-  for(let i=0;i<r.length;i+=2)out.push(f.cx+r[i]*c+r[i+1]*s,f.cz-r[i]*s+r[i+1]*c);
-  return out;
-}
-function hull(points:number[][]):number[]{
-  const a=points.sort((p,q)=>p[0]-q[0]||p[1]-q[1]),lower:number[][]=[],upper:number[][]=[];
-  const cross=(p:number[],q:number[],r:number[])=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
-  for(const p of a){while(lower.length>=2&&cross(lower[lower.length-2],lower[lower.length-1],p)<=0)lower.pop();lower.push(p);}
-  for(let i=a.length-1;i>=0;i--){const p=a[i];while(upper.length>=2&&cross(upper[upper.length-2],upper[upper.length-1],p)<=0)upper.pop();upper.push(p);}
-  return lower.slice(0,-1).concat(upper.slice(0,-1)).flat();
-}
-// Authored landmark solid primitives are converted before material batching.
-function primitiveColliders(raw:THREE.Group,f:Fit,gy:number,id:string){
-  raw.updateMatrixWorld(true);
-  const candidates:{ring:number[];lo:number;hi:number;area:number}[]=[];
-  raw.traverse(o=>{
-    if(!(o instanceof THREE.Mesh)||o.userData.noCollision||o.userData.passable)return;
-    const box=new THREE.Box3().setFromObject(o),s=box.getSize(new THREE.Vector3());
-    if(s.y<2||Math.min(s.x,s.z)<.5||!Number.isFinite(s.y))return;
-    let ring=[box.min.x,box.min.z,box.max.x,box.min.z,box.max.x,box.max.z,box.min.x,box.max.z];
-    // Horizontal extruded shapes preserve their outline instead of sealing corner streets.
-    if(o.geometry instanceof THREE.ExtrudeGeometry){
-      const params=o.geometry.parameters,shapes=Array.isArray(params.shapes)?params.shapes:[params.shapes];
-      const pts=shapes.flatMap(shape=>shape.getPoints(8).map(p=>{const v=new THREE.Vector3(p.x,p.y,0).applyMatrix4(o.matrixWorld);return [v.x,v.z];}));
-      const h=hull(pts);if(h.length>=6&&h.length<=48)ring=h;
-    }
-    candidates.push({ring,lo:box.min.y<2?0:box.min.y,hi:box.max.y,area:s.x*s.z});
-  });
-  return candidates.sort((a,b)=>b.area-a.area).slice(0,48).map((b,i)=>collider('lm_'+id+'_'+i,rotateRing(b.ring,f),gy+b.lo,gy+b.hi));
-}
-function mergeLandmark(raw:THREE.Group,castShadows:boolean){
-  raw.updateMatrixWorld(true);
-  const groups=new Map<string,{material:THREE.Material;geometries:THREE.BufferGeometry[]}>();
-  const original=new Set<THREE.BufferGeometry>();
-  raw.traverse(o=>{
-    if(!(o instanceof THREE.Mesh))return;
-    original.add(o.geometry);
-    if(Array.isArray(o.material))return;
-    const g=o.geometry.clone();g.applyMatrix4(o.matrixWorld);
-    const geo=g.index?g.toNonIndexed():g;if(geo!==g)g.dispose();
-    const key=o.material.uuid+':'+Object.keys(geo.attributes).sort().join(',');
-    let item=groups.get(key);if(!item){item={material:o.material,geometries:[]};groups.set(key,item);}
-    item.geometries.push(geo);
-  });
-  const group=new THREE.Group();
-  for(const {material,geometries} of groups.values()){
-    const combined=mergeGeometries(geometries,false);
-    if(combined){const mesh=new THREE.Mesh(combined,material);mesh.castShadow=castShadows;mesh.receiveShadow=true;group.add(mesh);geometries.forEach(g=>g.dispose());}
-    else for(const g of geometries){const mesh=new THREE.Mesh(g,material);mesh.castShadow=castShadows;mesh.receiveShadow=true;group.add(mesh);}
-  }
-  original.forEach(g=>g.dispose());return group;
-}
-interface Landmark {id:string;group:THREE.Group;buildings:BuildingAABB[];exact:boolean}
-export function createLandmarkStream(city:CityLayout,root:THREE.Group,castShadows:boolean,onChanged:()=>void){
-  const fits=new Map<string,Fit>(),loaded=new Map<string,Landmark>(),loading=new Set<string>(),failed=new Set<string>();
-  let disposed=false;
-  async function initialize(){
-    const r=await fetch('/manhattan/landmarks-fit.json');if(!r.ok)throw Error('Landmark fit HTTP '+r.status);
-    const j=await r.json() as {fits:Record<string,Fit>};
-    for(const [id,f] of Object.entries(j.fits))if(SOURCES[id])fits.set(id,f);
-  }
-  async function build(id:string,f:Fit){
-    if(loading.has(id)||loaded.has(id)||failed.has(id)||disposed)return;
-    loading.add(id);
-    try{
-      const builders=await loadSet(SOURCES[id]),make=builders[id];if(!make)throw Error('Missing upstream builder '+id);
-      const ground=city.groundHeightAt!,gy=ground(f.cx,f.cz);
-      const ctx:LandmarkCtx={fit:f,groundAt:(dx,dz)=>{const [x,z]=rotateRing([dx,dz],f);return ground(x,z);},clearRoad:(x,z)=>[x,z]};
-      const authored=make(ctx);
-      const buildings=primitiveColliders(authored,f,gy,id);
-      let group=mergeLandmark(authored,castShadows),exact=false;
-      if(id==='empire-state'){
-        try{
-          // The source GLB replaces the visual massing; keep conservative source tier
-          // colliders + authored crown colliders until mesh-accurate collision is added.
-          const model=await loadEmpireStateModel(castShadows);
-          const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3());
-          if(size.x<=0||size.y<=0||size.z<=0)throw Error('Invalid original Empire bounds');
-          if((size.x>size.z)!==(f.w>f.d))model.rotation.y=Math.PI/2;
-          model.updateMatrixWorld(true);
-          const aligned=new THREE.Box3().setFromObject(model),span=aligned.getSize(new THREE.Vector3());
-          model.scale.set(f.w/span.x,f.roofH/span.y,f.d/span.z);
-          model.updateMatrixWorld(true);
-          const fitted=new THREE.Box3().setFromObject(model),center=fitted.getCenter(new THREE.Vector3());
-          model.position.set(-center.x,-fitted.min.y,-center.z);
-          const replacement=new THREE.Group();replacement.add(model);
-          group.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});group=replacement;exact=true;
-          document.documentElement.dataset.nycEmpire='ready';
-        }catch(e){document.documentElement.dataset.nycEmpire='fallback';console.warn('Original landmark fallback',e);}
-      }
-      if(disposed){group.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});return;}
-      group.position.set(f.cx,gy,f.cz);group.rotation.y=f.rot;group.name='NYC landmark '+id;
-      root.add(group);loaded.set(id,{id,group,buildings,exact});
-      document.documentElement.dataset.nycLandmarks=String(loaded.size);onChanged();
-    }catch(e){failed.add(id);console.warn('Landmark load failed',id,e);}
-    finally{loading.delete(id);}
-  }
-  return {initialize,update(x:number,z:number){
-    // At most one new detailed landmark build at a time; cache seven authored assets.
-    const ordered=[...fits].sort((a,b)=>Math.hypot(a[1].cx-x,a[1].cz-z)-Math.hypot(b[1].cx-x,b[1].cz-z));
-    for(const [id,f] of ordered){
-      const distance=Math.hypot(f.cx-x,f.cz-z),item=loaded.get(id);
-      if(item)item.group.visible=distance<1150;
-      else if(distance<1050&&loading.size===0&&!failed.has(id)){void build(id,f);}
-    }
-  },colliders(x:number,z:number){return [...loaded.values()].filter(l=>Math.hypot(l.group.position.x-x,l.group.position.z-z)<900).flatMap(l=>l.buildings);},
-  empireReplaced(){return loaded.get('empire-state')?.exact===true;},
-  dispose(){disposed=true;for(const {group} of loaded.values()){root.remove(group);group.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});}loaded.clear();}
+
+/**
+ * Adds iconic PlayStation Marvel's Spider-Man Manhattan landmarks & NYC urban atmosphere:
+ * - Avengers Tower cantilevered Quinjet deck + glowing 3D geometric 'A' crest on Central Spire
+ * - Oscorp Tower emerald-lit diagrid crown & twin spires
+ * - Times Square LED vertical accent strips along Grand Ave
+ * - NYC Zebra Crosswalks at every Midtown intersection (InstancedMesh)
+ * - Classic green NYC Subway Entrance kiosks with glowing globes
+ * - Animated rising Manhattan street steam vents
+ * - Rooftop skylights, radio masts & blinking red aviation beacons
+ */
+export function buildManhattanLandmarks(
+  root: THREE.Group,
+  city: CityLayout
+): ManhattanLandmarksHandle {
+  const geometries: THREE.BufferGeometry[] = [];
+  const materials: THREE.Material[] = [];
+
+  const tg = <T extends THREE.BufferGeometry>(g: T): T => {
+    geometries.push(g);
+    return g;
   };
+  const tm = <T extends THREE.Material>(m: T): T => {
+    materials.push(m);
+    return m;
+  };
+
+  const sharedBox = tg(new THREE.BoxGeometry(1, 1, 1));
+  const sharedCyl = tg(new THREE.CylinderGeometry(1, 1, 1, 12));
+  const sharedSphere = tg(new THREE.SphereGeometry(1, 10, 10));
+
+  const darkSteelMat = tm(
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25, metalness: 0.88 })
+  );
+  const silverSteelMat = tm(
+    new THREE.MeshStandardMaterial({ color: 0xbcd0e6, roughness: 0.2, metalness: 0.9 })
+  );
+  const avengersGlowMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 2.2,
+      roughness: 0.12,
+      metalness: 0.4,
+    })
+  );
+  const oscorpGlowMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0x86efac,
+      emissive: 0x10b981,
+      emissiveIntensity: 1.9,
+      roughness: 0.16,
+      metalness: 0.5,
+    })
+  );
+  const neonRedMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0xfca5a5,
+      emissive: 0xef4444,
+      emissiveIntensity: 2.1,
+      roughness: 0.2,
+    })
+  );
+  const neonAmberMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0xfde68a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.8,
+      roughness: 0.2,
+    })
+  );
+
+  // --- 1. AVENGERS TOWER CROWN (Central Spire at x=35, z=-105) ---
+  const spireTop = city.buildings.find((b) => b.id === 'b_central_spire_top');
+  const spireMid = city.buildings.find((b) => b.id === 'b_central_spire_mid');
+  if (spireTop && spireMid) {
+    const avGroup = new THREE.Group();
+    avGroup.position.set(spireTop.x, spireTop.height, spireTop.z);
+
+    // Cantilevered Quinjet Landing Deck jutting south toward Grand Avenue
+    const deck = new THREE.Mesh(tg(new THREE.BoxGeometry(20, 2.2, 16)), darkSteelMat);
+    deck.position.set(0, -18, 12.5);
+    avGroup.add(deck);
+
+    // Illuminated cyan runway border around Quinjet deck
+    const deckGlow = new THREE.Mesh(tg(new THREE.BoxGeometry(20.6, 0.5, 16.6)), avengersGlowMat);
+    deckGlow.position.set(0, -17.1, 12.5);
+    avGroup.add(deckGlow);
+
+    // Sleek angled Stark architectural fin rising behind the deck
+    const slantRoof = new THREE.Mesh(tg(new THREE.BoxGeometry(18.5, 16, 12)), silverSteelMat);
+    slantRoof.position.set(0, 6, -2);
+    slantRoof.rotation.x = -0.22;
+    avGroup.add(slantRoof);
+
+    // Giant Illuminated 3D Geometric 'A' Crest facing south (+Z) over Midtown!
+    const aCrest = new THREE.Group();
+    aCrest.position.set(0, -7, 9.6);
+    const leftLeg = new THREE.Mesh(tg(new THREE.BoxGeometry(1.8, 13.5, 1.2)), avengersGlowMat);
+    leftLeg.position.set(-2.6, 0, 0);
+    leftLeg.rotation.z = -0.26;
+    const rightLeg = new THREE.Mesh(tg(new THREE.BoxGeometry(1.8, 13.5, 1.2)), avengersGlowMat);
+    rightLeg.position.set(2.6, 0, 0);
+    rightLeg.rotation.z = 0.26;
+    const crossBar = new THREE.Mesh(tg(new THREE.BoxGeometry(7.2, 1.5, 1.3)), avengersGlowMat);
+    crossBar.position.set(0.4, -1.8, 0.15);
+    const arrowRing = new THREE.Mesh(tg(new THREE.TorusGeometry(6.8, 0.55, 8, 24)), avengersGlowMat);
+    arrowRing.position.set(0, -0.5, -0.2);
+    aCrest.add(leftLeg, rightLeg, crossBar, arrowRing);
+    avGroup.add(aCrest);
+
+    // Twin vertical cyan energy ribs down the upper tower edges
+    for (const side of [-1, 1]) {
+      const rib = new THREE.Mesh(tg(new THREE.BoxGeometry(0.9, 68, 0.9)), avengersGlowMat);
+      rib.position.set(side * 9.3, -34, 9.2);
+      avGroup.add(rib);
+    }
+
+    root.add(avGroup);
+  }
+
+  // --- 2. OSCORP TOWER CROWN (Tallest tower in NW Midtown block x ~ -35, z ~ -105) ---
+  const oscorpTower = city.buildings
+    .filter((b) => b.x < -5 && b.x > -68 && b.z < -72 && b.height >= 48)
+    .sort((a, b) => b.height - a.height)[0];
+  if (oscorpTower) {
+    const osGroup = new THREE.Group();
+    osGroup.position.set(oscorpTower.x, oscorpTower.height, oscorpTower.z);
+
+    // Obsidian diagonal glass crown pyramid
+    const crownBase = new THREE.Mesh(
+      tg(new THREE.CylinderGeometry(oscorpTower.width * 0.22, oscorpTower.width * 0.48, 18, 4)),
+      darkSteelMat
+    );
+    crownBase.rotation.y = Math.PI * 0.25;
+    crownBase.position.y = 9;
+    osGroup.add(crownBase);
+
+    // Glowing emerald Oscorp halo ring + needle spire
+    const halo = new THREE.Mesh(
+      tg(new THREE.TorusGeometry(oscorpTower.width * 0.36, 0.55, 8, 24)),
+      oscorpGlowMat
+    );
+    halo.rotation.x = Math.PI / 2;
+    halo.position.y = 14;
+    osGroup.add(halo);
+
+    const needle = new THREE.Mesh(tg(new THREE.CylinderGeometry(0.25, 0.75, 22, 8)), oscorpGlowMat);
+    needle.position.y = 26;
+    osGroup.add(needle);
+
+    // Vertical emerald trim ribs along Oscorp Tower corners
+    const hw = oscorpTower.width * 0.5 + 0.25;
+    const hd = oscorpTower.depth * 0.5 + 0.25;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const fin = new THREE.Mesh(
+          tg(new THREE.BoxGeometry(0.7, oscorpTower.height * 0.78, 0.7)),
+          oscorpGlowMat
+        );
+        fin.position.set(sx * hw, -oscorpTower.height * 0.39, sz * hd);
+        osGroup.add(fin);
+      }
+    }
+    root.add(osGroup);
+  }
+
+  // --- 3. TIMES SQUARE / GRAND AVE ARCHITECTURAL NEON LED TRIM STRIPS ---
+  const neonStrips: THREE.MeshStandardMaterial[] = [avengersGlowMat, oscorpGlowMat, neonRedMat, neonAmberMat];
+  let stripIdx = 0;
+  for (const b of city.buildings) {
+    if (
+      Math.abs(b.x) < 58 &&
+      b.height >= 44 &&
+      b.style !== 'spire_landmark' &&
+      b.style !== 'bridge_pylon' &&
+      b.style !== 'construction' &&
+      stripIdx < 10
+    ) {
+      const mat = neonStrips[stripIdx % neonStrips.length];
+      const strip = new THREE.Mesh(tg(new THREE.BoxGeometry(b.width + 0.65, 0.65, b.depth + 0.65)), mat);
+      strip.position.set(b.x, b.height - 1.4, b.z);
+      root.add(strip);
+      stripIdx++;
+    }
+  }
+
+  // --- 4. NYC ZEBRA CROSSWALKS AT EVERY INTERSECTION (InstancedMesh) ---
+  const zebraMats: THREE.Matrix4[] = [];
+  const tmpM = new THREE.Matrix4();
+  const qIdentity = new THREE.Quaternion();
+  const qRot90 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+
+  for (const ax of [-70, 0, 70]) {
+    for (const sz of [-70, 0, 70]) {
+      // North & South crosswalks across the Avenue
+      for (const side of [-1, 1]) {
+        for (let s = -5; s <= 5; s += 2.0) {
+          tmpM.compose(
+            new THREE.Vector3(ax + s, 0.068, sz + side * 9.2),
+            qIdentity,
+            new THREE.Vector3(0.95, 0.02, 2.8)
+          );
+          zebraMats.push(tmpM.clone());
+        }
+      }
+      // East & West crosswalks across the Street
+      for (const side of [-1, 1]) {
+        for (let s = -5; s <= 5; s += 2.0) {
+          tmpM.compose(
+            new THREE.Vector3(ax + side * 9.2, 0.068, sz + s),
+            qRot90,
+            new THREE.Vector3(0.95, 0.02, 2.8)
+          );
+          zebraMats.push(tmpM.clone());
+        }
+      }
+    }
+  }
+  const zebraMat = tm(
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.78, metalness: 0.04 })
+  );
+  const zebraInst = new THREE.InstancedMesh(sharedBox, zebraMat, zebraMats.length);
+  zebraMats.forEach((m, i) => zebraInst.setMatrixAt(i, m));
+  zebraInst.instanceMatrix.needsUpdate = true;
+  zebraInst.computeBoundingSphere();
+  root.add(zebraInst);
+
+  // --- 5. CLASSIC GREEN NYC SUBWAY ENTRANCE KIOSKS & GLOWING GLOBES ---
+  const subwayGreenMat = tm(
+    new THREE.MeshStandardMaterial({ color: 0x165b3d, roughness: 0.45, metalness: 0.65 })
+  );
+  const subwayGlobeMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 1.6,
+    })
+  );
+  const subwaySpots: [number, number][] = [
+    [10.2, -55],
+    [-10.2, -55],
+    [10.2, 16],
+    [-10.2, 16],
+    [10.2, 82],
+    [-60.2, 14],
+  ];
+  for (const [sx, sz] of subwaySpots) {
+    const k = new THREE.Group();
+    k.position.set(sx, 0, sz);
+    const rail = new THREE.Mesh(tg(new THREE.BoxGeometry(2.2, 1.25, 4.4)), subwayGreenMat);
+    rail.position.y = 0.65;
+    const stairPit = new THREE.Mesh(tg(new THREE.BoxGeometry(1.8, 0.12, 3.8)), darkSteelMat);
+    stairPit.position.y = 0.1;
+    const post = new THREE.Mesh(tg(new THREE.CylinderGeometry(0.08, 0.09, 3.1, 8)), subwayGreenMat);
+    post.position.set(0, 1.55, 2.1);
+    const globe = new THREE.Mesh(tg(new THREE.SphereGeometry(0.28, 10, 10)), subwayGlobeMat);
+    globe.position.set(0, 3.25, 2.1);
+    k.add(rail, stairPit, post, globe);
+    root.add(k);
+  }
+
+  // --- 6. ROOFTOP SKYLIGHTS, SATELLITE DISHES & BLINKING AVIATION BEACONS ---
+  const skylightMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0x93c5fd,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.45,
+      roughness: 0.12,
+      metalness: 0.8,
+    })
+  );
+  const beaconPositions: THREE.Vector3[] = [];
+  for (const b of city.buildings) {
+    if (b.style === 'bridge_pylon' || b.style === 'construction') continue;
+    // Add glass skylight atrium box on non-helipad towers
+    if (!b.hasHelipad && b.width >= 18 && b.depth >= 18) {
+      const sk = new THREE.Mesh(tg(new THREE.BoxGeometry(5.2, 1.2, 4.2)), skylightMat);
+      sk.position.set(b.x + b.width * 0.16, b.height + 0.6, b.z + b.depth * 0.16);
+      root.add(sk);
+    }
+    // Add tall blinking aviation antenna on tall skyscrapers (> 70m)
+    if (b.height >= 70 && !b.hasSpire) {
+      const mast = new THREE.Mesh(sharedCyl, silverSteelMat);
+      mast.scale.set(0.18, 9.5, 0.18);
+      mast.position.set(b.x - b.width * 0.25, b.height + 4.75, b.z - b.depth * 0.25);
+      root.add(mast);
+      beaconPositions.push(new THREE.Vector3(b.x - b.width * 0.25, b.height + 9.7, b.z - b.depth * 0.25));
+    }
+  }
+  const beaconInst =
+    beaconPositions.length > 0
+      ? new THREE.InstancedMesh(sharedSphere, neonRedMat, beaconPositions.length)
+      : null;
+  if (beaconInst) {
+    beaconPositions.forEach((p, i) => {
+      tmpM.compose(p, qIdentity, new THREE.Vector3(0.45, 0.45, 0.45));
+      beaconInst.setMatrixAt(i, tmpM);
+    });
+    beaconInst.instanceMatrix.needsUpdate = true;
+    beaconInst.computeBoundingSphere();
+    root.add(beaconInst);
+  }
+
+  // --- 7. ANIMATED RISING MANHATTAN STREET STEAM VENTS ---
+  const steamVents: { x: number; z: number; phase: number }[] = [
+    { x: -4.2, z: -42, phase: 0.0 },
+    { x: 4.4, z: -18, phase: 1.4 },
+    { x: -3.8, z: 24, phase: 2.7 },
+    { x: 4.1, z: 54, phase: 3.9 },
+    { x: -66.5, z: -26, phase: 0.8 },
+    { x: 66.5, z: -12, phase: 2.1 },
+    { x: -16, z: 73.5, phase: 4.5 },
+    { x: 24, z: -66.5, phase: 5.2 },
+  ];
+  const PUFFS_PER_VENT = 4;
+  const steamMat = tm(
+    new THREE.MeshBasicMaterial({
+      color: 0xe2e8f0,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    })
+  );
+  const steamInst = new THREE.InstancedMesh(
+    sharedSphere,
+    steamMat,
+    steamVents.length * PUFFS_PER_VENT
+  );
+  steamInst.frustumCulled = false;
+  root.add(steamInst);
+
+  const _p = new THREE.Vector3();
+  const _s = new THREE.Vector3();
+
+  const update = (_dt: number, elapsed: number) => {
+    // Pulse red rooftop aviation beacons like real NYC skyscrapers!
+    neonRedMat.emissiveIntensity = 1.4 + Math.max(0, Math.sin(elapsed * 3.8)) * 1.8;
+
+    // Drift translucent NYC manhole steam plumes upward
+    let idx = 0;
+    for (const v of steamVents) {
+      for (let k = 0; k < PUFFS_PER_VENT; k++) {
+        const cycle = (elapsed * 0.45 + v.phase + k / PUFFS_PER_VENT) % 1;
+        const h = 0.4 + cycle * 6.8;
+        const driftX = Math.sin(elapsed * 1.1 + v.phase + k) * (0.25 + cycle * 1.1);
+        const driftZ = Math.cos(elapsed * 0.9 + v.phase) * (0.2 + cycle * 0.8);
+        const radius = (0.38 + cycle * 1.35) * (1 - Math.max(0, cycle - 0.72) * 3.2);
+        _p.set(v.x + driftX, h, v.z + driftZ);
+        _s.set(Math.max(0.01, radius), Math.max(0.01, radius * 0.85), Math.max(0.01, radius));
+        tmpM.compose(_p, qIdentity, _s);
+        steamInst.setMatrixAt(idx++, tmpM);
+      }
+    }
+    steamInst.instanceMatrix.needsUpdate = true;
+  };
+
+  const setWeatherMode = (mode: WeatherMode) => {
+    const isNight = mode === 'night';
+    const isRain = mode === 'rain';
+    avengersGlowMat.emissiveIntensity = isNight ? 3.1 : isRain ? 2.6 : 1.9;
+    oscorpGlowMat.emissiveIntensity = isNight ? 2.8 : isRain ? 2.4 : 1.7;
+    neonAmberMat.emissiveIntensity = isNight ? 2.6 : isRain ? 2.1 : 1.4;
+    skylightMat.emissiveIntensity = isNight ? 1.4 : isRain ? 1.0 : 0.35;
+    steamMat.opacity = isRain ? 0.32 : isNight ? 0.26 : 0.18;
+  };
+
+  const dispose = () => {
+    geometries.forEach((g) => g.dispose());
+    materials.forEach((m) => m.dispose());
+  };
+
+  return { update, setWeatherMode, dispose };
 }

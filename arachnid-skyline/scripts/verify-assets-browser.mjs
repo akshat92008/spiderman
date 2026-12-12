@@ -87,6 +87,7 @@ try {
   await page.goto(base+'/?map=manhattan&autostart=1&mode=freeswing',{waitUntil:'domcontentloaded',timeout:60000});
   await page.waitForSelector('[data-testid="game-canvas"]',{timeout:90000});
   await page.waitForFunction(()=>document.documentElement.getAttribute('data-asset-city')==='ready' && Number(document.documentElement.dataset.manhattanBuildings)>100 && Number(document.documentElement.dataset.manhattanResident)>=9,{timeout:120000});
+  await page.waitForFunction(()=>document.documentElement.dataset.manhattanCampaign==='explore',{timeout:120000});
   const coverage=await page.evaluate(()=>Number(document.documentElement.dataset.manhattanCoverage));
   if(process.env.REQUIRE_FULL_MANHATTAN==='1'&&coverage!==3237)throw new Error('Full map snapshot unavailable: '+coverage);
   if(await page.locator('html').getAttribute('data-manhattan-terrain')!=='ready')throw new Error('Source DEM not ready');
