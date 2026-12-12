@@ -232,6 +232,7 @@ export default function SpiderGameShell() {
           onSave={() => {}}
           onJumpToChapter={() => {}}
           onEquipSuit={handleEquipSuit}
+          suitAssetStatus={assetStatus.hero}
           onUnlockSkill={() => {}}
           onSetWeather={() => {}}
           onUploadModel={async () => {}}
@@ -283,6 +284,7 @@ export default function SpiderGameShell() {
           onSave={handleSave}
           onJumpToChapter={handleJumpToChapter}
           onEquipSuit={handleEquipSuit}
+          suitAssetStatus={assetStatus.hero}
           onUnlockSkill={handleUnlockSkill}
           onSetWeather={handleSetWeather}
           onUploadModel={handleUploadModel}

@@ -30,6 +30,19 @@ try {
   console.log('ACTUAL ASSET STATUS', JSON.stringify(state));
   if (state.city.status !== 'ready' || !/(original|optimized)/i.test(state.city.detail || '') || state.hero.status !== 'ready' || !state.hero.detail?.includes('Meshy') || state.gangster.status !== 'ready' || state['armed-enemy'].status !== 'ready') throw new Error('Required original city, Meshy hero or armed enemy failed to mount');
   if (state.empire.status !== 'ready') throw new Error('Original Empire State Building failed to mount; inspect the LFS retrieval log');
+  // Exercise the real wardrobe and require each selected source mesh to mount.
+  // A successful texture fetch alone does not prove that a suit rendered.
+  await page.keyboard.press('KeyU');
+  await page.waitForSelector('[data-testid="equip-suit-advanced_scarlet"]', { timeout: 30000 });
+  for (const suit of ['advanced_scarlet','stealth_noir','meshy_classic','meshy_variant_1','meshy_variant_2']) {
+    await page.getByTestId('equip-suit-' + suit).click({ timeout: 30000 });
+    await page.waitForFunction(id => {
+      const el = document.documentElement;
+      return el.getAttribute('data-asset-hero') === 'ready' && (el.getAttribute('data-asset-hero-detail') || '').includes(id + ' · UV/PBR skin transfer');
+    }, suit, { timeout: 120000 });
+    console.log('Verified suit mount:', suit);
+    await page.screenshot({ path: 'asset-verification/suit-' + suit + '.png', timeout: 60000 });
+  }
   // Validate actual browser decoding, not just the presence of files or HTTP 200 responses.
   media = await page.evaluate(async () => {
     const sounds = ['ambience_nyc', 'music_manhattan', 'music_boss', 'music_doom', 'sfx_cutscene_sting', 'sfx_web_thwip', 'sfx_repulsor', 'sfx_hulk_smash', 'sfx_hulk_roar', 'sfx_hulk_clap', 'sfx_doom_blast', 'sfx_doom_shield'];

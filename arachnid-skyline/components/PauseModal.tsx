@@ -48,6 +48,7 @@ interface PauseModalProps {
   onSave: () => void;
   onJumpToChapter: (chapter: StoryChapterId) => void;
   onEquipSuit: (suitId: SuitId) => void;
+  suitAssetStatus?: { state: 'loading' | 'ready' | 'error'; detail: string };
   onUnlockSkill: (skillId: SkillId) => void;
   onSetWeather: (weather: WeatherMode) => void;
   onUploadModel: (file: File) => Promise<void>;
@@ -85,6 +86,7 @@ export default function PauseModal({
   onSave,
   onJumpToChapter,
   onEquipSuit,
+  suitAssetStatus,
   onUnlockSkill,
   onSetWeather,
   onUploadModel,
@@ -406,6 +408,7 @@ export default function PauseModal({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {SUIT_CATALOG.map((suit) => {
                     const equipped = activeSuit === suit.id;
+                    const loadState = equipped ? suitAssetStatus?.state : undefined;
                     return (
                       <div
                         key={suit.id}
@@ -447,8 +450,10 @@ export default function PauseModal({
                               : 'bg-slate-800 hover:bg-[#dc2626] text-white'
                           }`}
                         >
-                          {equipped ? 'Equipped' : 'Equip Suit'}
+                          {equipped ? loadState === 'loading' ? 'Loading model…' : loadState === 'error' ? 'Retry model' : 'Equipped' : 'Equip Suit'}
                         </button>
+                        {equipped && loadState === 'error' && <div className="text-xs text-red-300 break-words">{suitAssetStatus?.detail}</div>}
+                        {suit.id === 'velocity_mk2' && <div className="text-xs text-slate-400">Legacy recolor, not a separate Meshy model.</div>}
                       </div>
                     );
                   })}
