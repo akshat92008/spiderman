@@ -1,0 +1,2 @@
+# Recorded voice assets
+Place licensed, original recorded lines here as MP3, OGG or WAV. Map each exact CommsMessage id to its local path in manifest.json. Recorded lines play automatically; optional local speech remains the fallback. Empty manifest means no recordings have been supplied, not a fully voiced game. Run node scripts/verify-dialogue-assets.mjs; REQUIRE_RECORDED_DIALOGUE=1 makes absence a release failure. Do not link temporary signed generation URLs or impersonate existing actors.

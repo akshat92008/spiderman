@@ -56,6 +56,9 @@ export class ProceduralAudio {
   private cinematicActive=false;
   private speechEnabled=false;
   private speechId='';
+  private voiceManifest:Record<string,string>={};
+  private voiceEl:HTMLAudioElement|null=null;
+  private voiceManifestReady=false;
   private utterance:SpeechSynthesisUtterance|null=null;
   private lastSfx=new Map<SfxKey,number>();
   private liveSources=new Set<AudioBufferSourceNode>();
@@ -111,6 +114,7 @@ export class ProceduralAudio {
 
       // Cues are created on demand; only active/fading tracks play.
       try{this.speechEnabled=window.localStorage.getItem('skyline-spoken-comms')==='1';}catch{}
+      this.loadVoiceManifest();
 
       this.initialized = true;
       if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
@@ -208,6 +212,16 @@ export class ProceduralAudio {
     if(this.masterGain&&this.ctx)this.masterGain.gain.setTargetAtTime(mute?0:.48,this.ctx.currentTime,.04);
     this.syncMusicPlayback();
   }
+  private loadVoiceManifest():void{
+    fetch('/audio/dialogue/manifest.json').then(r=>r.ok?r.json():{}).then((data:unknown)=>{
+      const next:Record<string,string>={};
+      if(data&&typeof data==='object')for(const [id,url] of Object.entries(data)){
+        if(/^[a-zA-Z0-9_-]+$/.test(id)&&typeof url==='string'&&/^\/audio\/dialogue\/[a-zA-Z0-9_-]+\.(mp3|ogg|wav)$/.test(url))next[id]=url;
+      }
+      this.voiceManifest=next;this.voiceManifestReady=true;
+      document.documentElement.dataset.recordedDialogue=String(Object.keys(next).length);
+    }).catch(()=>{this.voiceManifestReady=true;});
+  }
   public spokenCommsEnabled():boolean{return this.speechEnabled;}
   public toggleSpokenComms():boolean{
     this.speechEnabled=!this.speechEnabled;
@@ -217,12 +231,21 @@ export class ProceduralAudio {
   }
   public stopSpeech():void{
     if(this.utterance&&typeof window!=='undefined'&&'speechSynthesis' in window)window.speechSynthesis.cancel();
+    if(this.voiceEl){this.voiceEl.pause();this.voiceEl.removeAttribute('src');this.voiceEl.load();this.voiceEl=null;}
     this.utterance=null;this.speechId='';
   }
   public syncDialogue(message:CommsMessage|null):void{
-    if(!this.speechEnabled||this.muted||this.activeTrack==='none'||!message){this.stopSpeech();return;}
+    if(this.muted||this.activeTrack==='none'||!message){this.stopSpeech();return;}
+    if(!this.voiceManifestReady)return;
+    const recording=this.voiceManifest[message.id];
+    if(!recording&&!this.speechEnabled){this.stopSpeech();return;}
     if(this.speechId===message.id)return;
     this.stopSpeech();this.speechId=message.id;
+    if(recording){
+      const el=new Audio(recording);this.voiceEl=el;el.volume=.8;
+      el.play().catch(()=>{if(this.voiceEl===el)this.voiceEl=null;});
+      return;
+    }
     if(typeof window==='undefined'||!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return;
     try{
       const line=new SpeechSynthesisUtterance(message.text.replace(/\[[^\]]+\]/g,''));
@@ -425,7 +448,7 @@ export class ProceduralAudio {
     }
     this.stopSpeech();
     for(const el of Object.values(this.musicElements)){if(el){el.pause();el.removeAttribute('src');el.load();}}
-    this.musicElements={};this.lastSfx.clear();this.liveSources.clear();
+    this.musicElements={};this.lastSfx.clear();this.liveSources.clear();this.voiceManifest={};this.voiceManifestReady=false;
     if (this.ctx) {
       this.ctx.close().catch(() => {});
       this.ctx = null;

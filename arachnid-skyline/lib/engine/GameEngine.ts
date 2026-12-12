@@ -1197,7 +1197,8 @@ export class GameEngine {
     this.adaptResolution(rawDt);
     const dt = Math.min(rawDt, 0.05);
     this.elapsed += dt;
-    const dialogue=this.screen==='playing'&&!this.cinematic.isActive()?this.combatWorld.activeComms:null;
+    const intro=this.cinematic.getHudState();
+    const dialogue=this.screen==='playing'?(intro&&intro.progress>.26&&intro.progress<.82?{id:'intro_'+intro.kind,speaker:intro.title,role:intro.alias,portrait:intro.kind as import('../game/types').CommsMessage['portrait'],text:intro.quote,duration:4.6}:!intro?this.combatWorld.activeComms:null):null;
     this.audio.syncDialogue(dialogue);
     this.audio.updateMix(dt,Boolean(dialogue),this.cinematic.isActive());
 
@@ -1304,6 +1305,7 @@ export class GameEngine {
         const obstruction=raycastCity(this.camLook,ray,this.city.buildings,dist);
         if(obstruction)this.camPos.copy(this.camLook).addScaledVector(ray,Math.max(.5,obstruction.distance-.5));
       }
+      this.camPos.y=Math.max(this.camPos.y,(this.city.groundHeightAt?.(this.camPos.x,this.camPos.z)??0)+.85);
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
       const shake = this.combatWorld.cameraTrauma * this.combatWorld.cameraTrauma;
