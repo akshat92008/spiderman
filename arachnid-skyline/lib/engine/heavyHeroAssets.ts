@@ -17,8 +17,10 @@ export function parseBrandNewDay(bytes:ArrayBuffer):THREE.Group{
  manager.setURLModifier(brandNewDayTextureURL);
  return new FBXLoader(manager).parse(bytes,BRAND_NEW_DAY_DIR);
 }
-export function nativeHeavyClips(animations:THREE.AnimationClip[]):Record<string,THREE.AnimationClip>{
+export function nativeHeavyClips(animations:THREE.AnimationClip[],root?:THREE.Object3D):Record<string,THREE.AnimationClip>{
  const clips:Record<string,THREE.AnimationClip>={};
+ const byName=new Map<string,THREE.Bone[]>();
+ root?.traverse(o=>{if(o instanceof THREE.Bone){const bones=byName.get(o.name)??[];bones.push(o);byName.set(o.name,bones);}});
  for(const source of animations){
   if(!Number.isFinite(source.duration)||source.duration<=0||!source.tracks.some(t=>t.name.endsWith('.quaternion')))continue;
   const clip=source.clone();
@@ -28,6 +30,14 @@ export function nativeHeavyClips(animations:THREE.AnimationClip[]):Record<string
    if(!t.name.endsWith('.position')||!/(?:^|[|:])(?:root|Bip001|Armature|hero_hulk01_S09|pelvis|hips|Bip001[ _]?Pelvis)\.position$/i.test(t.name))continue;
    const v=t.values;if(v.length<3)continue;
    for(let i=3;i<v.length;i+=3){v[i]=v[0];v[i+2]=v[2];}
+  }
+  // Three's name-based mixer binds the first matching bone only. The original
+  // Hulk FBX has five independent copies of the Biped. Bind every copy by UUID.
+  if(root){const bound=new Map<string,THREE.KeyframeTrack>();
+    for(const t of clip.tracks){const dot=t.name.lastIndexOf('.'),name=t.name.slice(0,dot),suffix=t.name.slice(dot),bones=byName.get(name);
+      if(bones&&bones.length>1){for(const bone of bones){const tr=t.clone();tr.name=bone.uuid+suffix;if(!bound.has(tr.name))bound.set(tr.name,tr);}}
+      else if(!bound.has(t.name))bound.set(t.name,t);
+    }clip.tracks=[...bound.values()];
   }
   clips[clip.name]=clip;
  }
