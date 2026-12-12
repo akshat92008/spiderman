@@ -57,6 +57,76 @@ function createWallCrawlClip(model:THREE.Object3D):THREE.AnimationClip|null {
   }
   return tracks.length===8?new THREE.AnimationClip('wallCrawl',1,tracks):null;
 }
+// Two-bone surface contact correction after the crawl mixer. The authored cycle
+// supplies the limb rhythm; world-space stance targets prevent planted limbs
+// from sliding as the physics capsule moves along a facade.
+type CrawlChain={upper:THREE.Bone;lower:THREE.Bone;tip:THREE.Bone;offset:number;clearance:number;anchor:THREE.Vector3|null};
+type CrawlContacts={chains:CrawlChain[];building:string;normal:THREE.Vector3};
+const crawlContacts=new WeakMap<THREE.Object3D,CrawlContacts>();
+function contactRig(model:THREE.Object3D):CrawlContacts{
+  const cached=crawlContacts.get(model);if(cached)return cached;
+  const bones=new Map<string,THREE.Bone>();
+  model.traverse(o=>{if((o as THREE.Bone).isBone)bones.set(o.name.split(':').pop()!.replace(/^mixamorig\d*/i,'').replace(/[^a-z0-9]/gi,'').toLowerCase(),o as THREE.Bone);});
+  const chains:CrawlChain[]=[];
+  for(const side of ['left','right'] as const){
+    for(const [u,l,t,off,clearance] of [['arm','forearm','hand',0,.045],['upleg','leg','foot',.5,.105]] as const){
+      const upper=bones.get(side+u),lower=bones.get(side+l),tip=bones.get(side+t);
+      if(upper&&lower&&tip)chains.push({upper,lower,tip,offset:(off+(side==='right'?.5:0))%1,clearance,anchor:null});
+    }
+  }
+  const state={chains,building:'',normal:new THREE.Vector3()};crawlContacts.set(model,state);return state;
+}
+function turnBoneToward(bone:THREE.Bone,child:THREE.Bone,target:THREE.Vector3){
+  if(!bone.parent)return;
+  const p=bone.getWorldPosition(new THREE.Vector3()),from=child.getWorldPosition(new THREE.Vector3()).sub(p),to=target.clone().sub(p);
+  if(from.lengthSq()<1e-8||to.lengthSq()<1e-8)return;
+  const delta=new THREE.Quaternion().setFromUnitVectors(from.normalize(),to.normalize());
+  const world=bone.getWorldQuaternion(new THREE.Quaternion()),parent=bone.parent.getWorldQuaternion(new THREE.Quaternion());
+  bone.quaternion.copy(parent.invert().multiply(delta).multiply(world)).normalize();
+  bone.updateWorldMatrix(true,true);
+}
+function solveContact(chain:CrawlChain,target:THREE.Vector3,normal:THREE.Vector3){
+  const a=chain.upper.getWorldPosition(new THREE.Vector3()),b=chain.lower.getWorldPosition(new THREE.Vector3()),c=chain.tip.getWorldPosition(new THREE.Vector3());
+  const l1=a.distanceTo(b),l2=b.distanceTo(c),dir=target.clone().sub(a);
+  if(l1<.015||l2<.015||dir.lengthSq()<1e-8)return;
+  const distance=clamp(dir.length(),Math.abs(l1-l2)+.002,(l1+l2)*.985);
+  dir.normalize();
+  // Bend away from the wall using the current joint's bend plane, with an
+  // outward normal fallback when the original chain is straight.
+  const bend=b.clone().sub(a);bend.addScaledVector(dir,-bend.dot(dir));
+  if(bend.lengthSq()<1e-5)bend.copy(normal).addScaledVector(dir,-normal.dot(dir));
+  if(bend.lengthSq()<1e-5)return;
+  bend.normalize();
+  const along=(l1*l1-l2*l2+distance*distance)/(2*distance),height=Math.sqrt(Math.max(0,l1*l1-along*along));
+  const mid=a.clone().addScaledVector(dir,along).addScaledVector(bend,height);
+  const end=a.clone().addScaledVector(dir,distance);
+  turnBoneToward(chain.upper,chain.lower,mid);turnBoneToward(chain.lower,chain.tip,end);
+}
+function applyCrawlContacts(model:THREE.Object3D,player:PlayerState,phase:number){
+  const state=contactRig(model);
+  if(state.chains.length!==4)return;
+  const normal=new THREE.Vector3(player.wall.normal.x,0,player.wall.normal.z).normalize();
+  if(normal.lengthSq()<.5)return;
+  if(state.building!==player.wall.buildingId||state.normal.dot(normal)<.96){state.chains.forEach(c=>c.anchor=null);state.building=player.wall.buildingId;state.normal.copy(normal);}
+  const plane=new THREE.Vector3(player.position.x,player.position.y,player.position.z).addScaledVector(normal,-player.radius);
+  const moving=Math.hypot(player.velocity.x,player.velocity.y,player.velocity.z)>.12;
+  model.updateWorldMatrix(true,true);
+  for(const chain of state.chains){
+    const cycle=((phase+chain.offset)%1+1)%1,planted=!moving||cycle<.62;
+    const tip=chain.tip.getWorldPosition(new THREE.Vector3()),base=chain.upper.getWorldPosition(new THREE.Vector3());
+    const reach=base.distanceTo(chain.lower.getWorldPosition(new THREE.Vector3()))+chain.lower.getWorldPosition(new THREE.Vector3()).distanceTo(tip);
+    const projected=tip.clone().addScaledVector(normal,chain.clearance-tip.clone().sub(plane).dot(normal));
+    if(planted){
+      if(!chain.anchor||chain.anchor.distanceTo(base)>reach*.97)chain.anchor=projected;
+      // Keep the lock on the current facade plane even at slight polygon seams.
+      chain.anchor.addScaledVector(normal,chain.clearance-chain.anchor.clone().sub(plane).dot(normal));
+    }else chain.anchor=null;
+    const target=chain.anchor??projected.addScaledVector(normal,.16*Math.sin(Math.PI*(cycle-.62)/.38));
+    solveContact(chain,target,normal);
+  }
+}
+function resetCrawlContacts(model:THREE.Object3D){const state=crawlContacts.get(model);if(state){state.building='';state.chains.forEach(c=>c.anchor=null);}}
+
 export interface HeroRig {
   root: THREE.Group;
   contactShadow: THREE.Mesh;
@@ -1461,6 +1531,14 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         rootRoll = -0.45;
       }
       bodyPivot.rotation.set(damp(bodyPivot.rotation.x,rootPitch,16,dt),rootYaw,damp(bodyPivot.rotation.z,rootRoll,16,dt));
+      const model=activeSuitRig?.bundle.model??spiderAsset?.model;
+      const crawlAction=activeSuitRig?activeSuitRig.actions.wallCrawl:spiderActions.wallCrawl;
+      if(model){
+        if(player.wall.active&&player.animState==='wall_climb'&&crawlAction&&player.animTime>.12){
+          const duration=Math.max(.01,crawlAction.getClip().duration);
+          applyCrawlContacts(model,player,crawlAction.time/duration);
+        }else resetCrawlContacts(model);
+      }
       return;
     }
 
