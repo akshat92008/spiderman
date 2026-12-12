@@ -36,6 +36,7 @@ import {
 } from './math';
 import { CityLayout, getSupportHeightAt } from './cityData';
 import { GRAVITY } from './physics';
+import { planStreetPatrol, distanceXZ } from './streetPatrol';
 import {
   createInitialGadgetSlots,
   getHeroMeta,
@@ -83,6 +84,7 @@ export interface WorldCombatState {
   outcomeDelayTimer: number;
   elapsedSec: number;
   patrolCycle: number;
+  streetPatrol?: {sequence:number;completed:number;retryAt:number};
   topSpeedMph: number;
   maxBlocksSwung: number;
 }
@@ -849,6 +851,7 @@ export function stepCombatAndAI(
 
   // --- 6. STEP CRIME EVENTS & 5-CHAPTER STORY PROGRESSION ---
   stepCrimesAndMission(player, world, city, events);
+  if(city.mapKind==='manhattan-preview')city.streetThreats=world.enemies.filter(e=>e.hp>0&&e.aiState!=='ko'&&distanceXZ(e.position,player.position)<100).map(e=>e.position);
 
   // --- 7. STEP ACTIVE SUPERVILLAIN BOSS (VOLT STRIKER / IRON MANTIS) ---
   if (world.boss.active && world.boss.action !== 'defeated') {
@@ -2574,7 +2577,16 @@ function stepCrimesAndMission(
   city: CityLayout,
   events: CombatEvent[]
 ): void {
-    if (world.mode === 'freeswing' && city.mapKind === 'manhattan-preview' && !world.crimes.length) return;
+    if (world.mode === 'freeswing' && city.mapKind === 'manhattan-preview' && !world.crimes.length && !city.activeStreets?.length) return;
+  if(world.mode==='freeswing'&&city.mapKind==='manhattan-preview'&&city.activeStreets?.length&&!world.streetPatrol&&world.mission.crimesCleared===0){
+    const plans=[];
+    for(let i=0;i<3;i++){const plan=planStreetPatrol(city,player.position,i,plans.map(p=>p.crime.location));if(plan)plans.push(plan);else break;}
+    if(plans.length===3){
+      world.streetPatrol={sequence:3,completed:0,retryAt:0};
+      world.crimes=plans.map(p=>p.crime);
+      world.enemies=plans.flatMap(p=>p.spawns.map((s,i)=>createEnemy(p.crime.id+'_'+i,s.archetype,s.position,p.crime.id)));
+    }
+  }
   let clearedCount = 0;
   for (let i = 0; i < world.crimes.length; i++) {
     const c = world.crimes[i];
@@ -2588,6 +2600,7 @@ function stepCrimesAndMission(
     if (!c.completed && alive === 0) {
       c.completed = true;
       c.active = false;
+      if(world.streetPatrol&&world.mode==='freeswing')world.streetPatrol.completed++;
       c.civiliansSaved = c.civiliansTotal;
       world.mission.civiliansSaved += c.civiliansTotal;
       world.score += 1000;
@@ -2608,6 +2621,32 @@ function stepCrimesAndMission(
   world.mission.crimesCleared = clearedCount;
 
   if (world.mode === 'freeswing') {
+    if(world.streetPatrol){
+      const patrol=world.streetPatrol;
+      if(world.elapsedSec>=patrol.retryAt){
+        patrol.retryAt=world.elapsedSec+2;
+        // Replace individual cleared or abandoned distant alerts; keep the actor budget bounded.
+        const slot=world.crimes.findIndex(c=>c.completed?distanceXZ(c.location,player.position)>c.radius+15:distanceXZ(c.location,player.position)>260);
+        if(slot>=0){
+          const old=world.crimes[slot];
+          const plan=planStreetPatrol(city,player.position,patrol.sequence,world.crimes.map(c=>c.location));
+          if(plan){
+            patrol.sequence++;
+            world.enemies=world.enemies.filter(e=>e.crimeId!==old.id);
+            world.crimes[slot]=plan.crime;
+            world.enemies.push(...plan.spawns.map((s,i)=>createEnemy(plan.crime.id+'_'+i,s.archetype,s.position,plan.crime.id)));
+            world.banner={title:'NEW STREET ALERT',subtitle:plan.crime.title,accent:'cyan',timer:3.5};
+          }
+        }
+      }
+      const remaining=world.crimes.filter(c=>!c.completed);
+      const closest=remaining.reduce<CrimeEvent|null>((best,c)=>!best||distanceXZ(player.position,c.location)<distanceXZ(player.position,best.location)?c:best,null);
+      world.mission.crimesCleared=patrol.completed;
+      world.mission.crimesRequired=patrol.completed+remaining.length;
+      world.mission.waypoint=closest?{...closest.location}:null;
+      world.mission.objective=closest?'Respond: '+closest.title+' · '+closest.enemiesRemaining+' enemies remaining':'Leave cleared locations for new patrol alerts.';
+      return;
+    }
     // Keep the city replayable without loading additional maps or endlessly accumulating actors.
     if (clearedCount === world.crimes.length && world.crimes.every(c =>
       horizDistVec3(player.position, c.location) > c.radius + 15

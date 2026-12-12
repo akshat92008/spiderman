@@ -4,6 +4,8 @@ import { NYC_REAL_BUILDINGS } from './nycBuildingsData';
 
 export interface CityLayout {
   mapKind?: 'legacy' | 'manhattan-preview';
+  activeStreets?: import('./streetSegments').StreetSegment[];
+  streetThreats?: Vec3[];
   buildings: BuildingAABB[];
   zipPoints: ZipPoint[];
   avenueXs: number[]; // north-south roads (center X)
