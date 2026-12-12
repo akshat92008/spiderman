@@ -566,6 +566,7 @@ export interface HudSnapshot {
     webbedPercent: number;
   } | null;
   cinematicIntro: CinematicIntroState | null;
+  storyCinematic: { title: string; subtitle: string; speaker: string; quote: string; progress: number } | null;
   banner: {
     title: string;
     subtitle: string;

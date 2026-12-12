@@ -39,6 +39,7 @@ import {
 import {
   GADGET_CATALOG,
   getHeroMeta,
+  getChapterInfo,
   getLevelFromXp,
   getSuitMeta,
   HERO_CATALOG,
@@ -224,6 +225,70 @@ export class GameEngine {
 
   private resizeObserver: ResizeObserver | null = null;
   private readonly cinematic = new BossCinematicDirector();
+  private storyCinematic: { chapter: StoryChapterId; elapsed: number; epilogue: boolean } | null = null;
+  private epilogueShown = false;
+
+  private beginStoryCinematic(chapter: StoryChapterId, epilogue = false): void {
+    this.storyCinematic = { chapter, elapsed: 0, epilogue };
+    this.clearInputs();
+    this.audio.playCutsceneSting();
+    this.audio.setWindSpeed(0, false);
+  }
+
+  private getStoryCinematicHud(): HudSnapshot['storyCinematic'] {
+    const scene = this.storyCinematic;
+    if (!scene) return null;
+    const info = getChapterInfo(scene.chapter);
+    const lines: Record<StoryChapterId, [string, string]> = {
+      1: ['Yuri Watanabe', 'An Oscorp convoy is under attack on Grand Avenue. We need you, Spider-Man.'],
+      2: ['MJ Watson', 'The convoy was a diversion. Follow the signal to the Midtown helipad.'],
+      3: ['Yuri Watanabe', 'Rhino is loose. Midtown Park is in his path.'],
+      4: ['Yuri Watanabe', 'Three workers are trapped at the waterfront. Bring everyone home.'],
+      5: ['Peter Parker', 'Eddie. This ends here. The city is not your battlefield.'],
+      6: ['Tony Stark', 'Doom has taken the plaza. You are not fighting him alone.'],
+    };
+    const [speaker, quote] = scene.epilogue ? ['Peter Parker', 'Manhattan gets another sunrise. That is what matters.'] : lines[scene.chapter];
+    return { title: scene.epilogue ? 'A CITY STILL STANDING' : info.title,
+      subtitle: scene.epilogue ? 'EPILOGUE · MANHATTAN' : info.code + ' · ' + info.district,
+      speaker, quote, progress: Math.min(1, scene.elapsed / 4.8) };
+  }
+
+  private stepStoryCinematic(dt: number): void {
+    const cut = this.storyCinematic;
+    if (!cut) return;
+    cut.elapsed += dt;
+    const t = Math.min(1, cut.elapsed / 4.8);
+    const smooth = t * t * (3 - 2 * t);
+    const p = this.player.position;
+    const yaw = this.camYaw;
+    const angle = yaw + (1 - smooth) * 1.05;
+    const radius = 7.5 + (1 - smooth) * 3.5;
+    const anchor: Vec3 = { x: p.x, y: p.y + 1.7, z: p.z };
+    const offset: Vec3 = { x: Math.sin(angle) * radius, y: 2.4 + (1 - smooth) * 3.5, z: Math.cos(angle) * radius };
+    const direction = normalizeVec3(offset);
+    const distance = Math.hypot(offset.x, offset.y, offset.z);
+    const hit = raycastCity(anchor, direction, this.city.buildings, distance);
+    const safe = hit ? Math.max(0.5, hit.distance - 0.6) : distance;
+    this.camPos.set(anchor.x + direction.x * safe, anchor.y + direction.y * safe, anchor.z + direction.z * safe);
+    this.camLook.set(anchor.x - Math.sin(yaw) * smooth * 3, anchor.y, anchor.z - Math.cos(yaw) * smooth * 3);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+    this.camera.fov = 47 + 16 * smooth;
+    this.camera.updateProjectionMatrix();
+    this.cityScene.updateDynamicCity(dt * 0.5, this.elapsed, p);
+    this.vfx.stepParticles(dt);
+    this.syncVisuals(dt);
+    if (t >= 1) {
+      this.storyCinematic = null;
+      this.clearInputs();
+      if (cut.epilogue) { this.finishRun('victory'); return; }
+    }
+    this.hudEmitAccum += dt;
+    if (this.hudEmitAccum >= 0.08 || t >= 1) {
+      this.hudEmitAccum = 0;
+      this.emitHud();
+    }
+  }
 
   constructor(container: HTMLElement, callbacks: GameEngineCallbacks) {
     this.container = container;
@@ -573,6 +638,8 @@ export class GameEngine {
     if (this.screen !== 'playing' && this.screen !== 'paused') return;
     this.mode = 'campaign';
     this.campaignCheckpointEnabled = checkpoint;
+    this.storyCinematic = null;
+    this.epilogueShown = false;
     if (this.cinematic.isActive()) this.cinematic.skip(this.combatWorld.boss);
     const previous = this.combatWorld;
     this.player = createInitialPlayerState(this.city.spawnPos, this.city.spawnYaw);
@@ -613,8 +680,15 @@ export class GameEngine {
   }
 
   public skipCinematicIntro(): void {
-    if (!this.cinematic.isActive()) return;
-    this.cinematic.skip(this.combatWorld.boss);
+    if (this.storyCinematic) {
+      const epilogue = this.storyCinematic.epilogue;
+      this.storyCinematic = null;
+      this.clearInputs();
+      if (epilogue) { this.finishRun('victory'); return; }
+    } else {
+      if (!this.cinematic.isActive()) return;
+      this.cinematic.skip(this.combatWorld.boss);
+    }
     this.camFov = 63;
     this.camera.fov = 63;
     this.camera.updateProjectionMatrix();
@@ -654,6 +728,8 @@ export class GameEngine {
   }
 
   public startGame(mode: GameMode, resumeCheckpoint = false): void {
+    this.storyCinematic = null;
+    this.epilogueShown = false;
     this.audio.unlock();
     if (this.cinematic.isActive()) this.cinematic.skip(this.combatWorld.boss);
     this.mode = mode;
@@ -700,6 +776,7 @@ export class GameEngine {
     this.syncMusicForState();
     this.callbacks.onScreenChange('playing');
     if (checkpoint && checkpoint > 1) this.jumpToChapter(checkpoint, false, true);
+    else if (mode === 'campaign') this.beginStoryCinematic(1);
     this.emitHud();
   }
 
@@ -733,6 +810,7 @@ export class GameEngine {
   }
 
   public returnToTitle(): void {
+    this.storyCinematic = null;
     this.screen = 'title';
     this.gadgetWheelOpen = false;
     document.body.dataset.state = 'title';
@@ -919,10 +997,11 @@ export class GameEngine {
 
     if (this.screen === 'playing') {
       // Allow instant skipping of PlayStation Boss Entrance Cutscene with Space or Enter!
-      if (this.cinematic.isActive() && (code === 'Space' || code === 'Enter')) {
+      if ((this.cinematic.isActive() || this.storyCinematic) && (code === 'Space' || code === 'Enter')) {
         this.skipCinematicIntro();
         return;
       }
+      if (this.storyCinematic) return;
       const wheelKey = this.bindings.gadgetWheel || 'Tab';
       if (code === wheelKey && !this.keysDown.has(code)) {
         this.setGadgetWheelOpen(!this.gadgetWheelOpen);
@@ -967,7 +1046,7 @@ export class GameEngine {
   };
 
   private onMouseDown = (e: MouseEvent) => {
-    if (this.screen !== 'playing' || this.gadgetWheelOpen) return;
+    if (this.screen !== 'playing' || this.gadgetWheelOpen || this.storyCinematic) return;
     this.audio.unlock();
 
     if (!this.pointerLocked && this.renderer.domElement.requestPointerLock) {
@@ -1177,6 +1256,7 @@ export class GameEngine {
 
   private stepPlayingFrame(dt: number): void {
     this._events.length = 0;
+    if (this.storyCinematic) { this.stepStoryCinematic(dt); return; }
 
     // --- PLAYSTATION CINEMATIC VILLAIN ENTRANCE CUTSCENE MODE ---
     if (this.cinematic.isActive() && this.combatWorld.boss.active) {
@@ -1266,6 +1346,10 @@ export class GameEngine {
           highestChapter: this.combatWorld.mission.chapter,
         });
       }
+      if (this.mode === 'campaign' && previousChapter !== this.combatWorld.mission.chapter &&
+          this.combatWorld.outcome === 'none' && !this.combatWorld.boss.active) {
+        this.beginStoryCinematic(this.combatWorld.mission.chapter);
+      }
       this.cityScene.updateDynamicCity(simDt, this.elapsed, this.player.position);
     }
 
@@ -1294,7 +1378,11 @@ export class GameEngine {
     if (this.combatWorld.outcome !== 'none') {
       this.combatWorld.outcomeDelayTimer -= dt;
       if (this.combatWorld.outcomeDelayTimer <= 0) {
-        this.finishRun(this.combatWorld.outcome);
+        if (this.combatWorld.outcome === 'victory' && this.mode === 'campaign' && !this.epilogueShown) {
+          this.epilogueShown = true;
+          this.beginStoryCinematic(6, true);
+          this.emitHud();
+        } else this.finishRun(this.combatWorld.outcome);
         return;
       }
     }
@@ -1441,7 +1529,7 @@ export class GameEngine {
 
     this.vfx.updateProjectiles(this.combatWorld.projectiles);
     const hideBeaconForBoss =
-      this.cinematic.isActive() ||
+      Boolean(this.storyCinematic) || this.cinematic.isActive() ||
       (this.combatWorld.boss.active &&
         horizDistVec3(this.player.position, this.combatWorld.boss.position) < 48);
     this.vfx.updateBeaconAndMarkers(
@@ -1680,6 +1768,7 @@ export class GameEngine {
           }
         : null,
       cinematicIntro: this.cinematic.getHudState(),
+      storyCinematic: this.getStoryCinematicHud(),
       banner: cw.banner
         ? { title: cw.banner.title, subtitle: cw.banner.subtitle, accent: cw.banner.accent }
         : null,

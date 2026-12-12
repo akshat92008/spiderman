@@ -24,6 +24,7 @@ import GadgetWheel from './GadgetWheel';
 import PauseModal, { type PauseTab } from './PauseModal';
 import EndModal from './EndModal';
 import BossIntroOverlay from './BossIntroOverlay';
+import StoryCinematicOverlay from './StoryCinematicOverlay';
 
 export default function SpiderGameShell() {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -238,13 +239,17 @@ export default function SpiderGameShell() {
         />
       )}
 
+      {screen === 'playing' && hud?.storyCinematic && (
+        <StoryCinematicOverlay scene={hud.storyCinematic} onSkip={handleSkipIntro} />
+      )}
+
       {/* PlayStation-Style Widescreen Villain Entrance Cutscene */}
       {screen === 'playing' && hud?.cinematicIntro?.active && (
         <BossIntroOverlay intro={hud.cinematicIntro} onSkip={handleSkipIntro} />
       )}
 
       {/* Live Playing HUD (hidden cleanly during widescreen villain entrance cutscene) */}
-      {screen === 'playing' && hud && !hud.cinematicIntro?.active && (
+      {screen === 'playing' && hud && !hud.cinematicIntro?.active && !hud.storyCinematic && (
         <GameHUD
           hud={hud}
           buildings={buildings}
@@ -259,7 +264,7 @@ export default function SpiderGameShell() {
       )}
 
       {/* Slow-Motion Radial Spider-Gadget Wheel */}
-      {screen === 'playing' && hud && hud.gadgetWheelOpen && !hud.cinematicIntro?.active && (
+      {screen === 'playing' && hud && hud.gadgetWheelOpen && !hud.cinematicIntro?.active && !hud.storyCinematic && (
         <GadgetWheel
           activeGadget={hud.activeGadget}
           gadgets={hud.gadgets}
