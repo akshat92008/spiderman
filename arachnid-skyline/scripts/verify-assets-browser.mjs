@@ -37,10 +37,16 @@ try {
   for (const id of ['advanced_scarlet','stealth_noir','velocity_mk2','meshy_variant_3','iron_arachnid']) {
     await page.getByTestId('equip-suit-'+id).click();
     await page.waitForFunction(id => document.documentElement.getAttribute('data-visible-suit') === id && document.documentElement.getAttribute('data-asset-hero') === 'ready' && Number(document.documentElement.getAttribute('data-suit-clips')) > 0, id, {timeout:180000});
+    // Resume before capturing the actual model; the pause overlay obscures it.
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(800);
     await page.screenshot({path:'asset-verification/suit-'+id+'.png',timeout:60000});
     console.log('Verified wardrobe switch:',id);
+    if (id !== 'iron_arachnid') {
+      await page.keyboard.press('Escape');
+      await page.getByTestId('armory-tab-suits').click();
+    }
   }
-  await page.keyboard.press('Escape');
   // Validate actual browser decoding, not just the presence of files or HTTP 200 responses.
   media = await page.evaluate(async () => {
     const sounds = ['ambience_nyc', 'music_manhattan', 'music_boss', 'music_doom', 'sfx_cutscene_sting', 'sfx_web_thwip', 'sfx_repulsor', 'sfx_hulk_smash', 'sfx_hulk_roar', 'sfx_hulk_clap', 'sfx_doom_blast', 'sfx_doom_shield'];
