@@ -615,18 +615,18 @@ export interface RealNycCityBundle {
  * Loads the user's real 81-building 3D New York City Manhattan GLB (`nyc_manhattan.glb`, 4.0 MB Meshopt),
  * aligned 1:1 with `NYC_REAL_BUILDINGS` physics/web-swinging coordinates.
  */
-export async function loadRealNycCity(castShadows: boolean): Promise<RealNycCityBundle> {
-  reportAsset('city', 'loading', 'Original supplied NYC GLB');
+export async function loadRealNycCity(castShadows: boolean, preferOriginal = false): Promise<RealNycCityBundle> {
+  reportAsset('city', 'loading', preferOriginal ? 'Original supplied NYC GLB' : 'Optimized supplied NYC GLB');
   let scene: THREE.Group;
-  let source = '/models/city/nyc_original.glb';
+  let source = preferOriginal ? '/models/city/nyc_original.glb' : '/models/city/nyc_manhattan.glb';
   try {
     scene = (await loadGltfAsync(source)).scene;
-    if (!meshCount(scene)) throw new Error('Original city has no renderable meshes');
+    if (!meshCount(scene)) throw new Error('Preferred city has no renderable meshes');
   } catch (error) {
-    console.warn('Original NYC GLB failed, trying its optimized copy', error);
-    source = '/models/city/nyc_manhattan.glb';
+    console.warn('Preferred NYC GLB failed, trying alternate supplied model', error);
+    source = preferOriginal ? '/models/city/nyc_manhattan.glb' : '/models/city/nyc_original.glb';
     scene = (await loadGltfAsync(source)).scene;
-    if (!meshCount(scene)) throw new Error('Optimized city has no renderable meshes');
+    if (!meshCount(scene)) throw new Error('Alternate city has no renderable meshes');
   }
   scene.name = source.includes('original') ? 'Supplied NYC original GLB' : 'Supplied NYC optimized GLB';
   scene.position.set(NYC_GLB_OFFSET_X, 0, NYC_GLB_OFFSET_Z);
@@ -834,7 +834,7 @@ export async function loadVehicleTemplates(castShadows: boolean): Promise<Vehicl
       if (obj instanceof THREE.Mesh) {
         obj.castShadow = castShadows;
         obj.receiveShadow = true;
-        obj.frustumCulled = false;
+        obj.frustumCulled = !(obj as THREE.SkinnedMesh).isSkinnedMesh;
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const m of mats) {
           if (m instanceof THREE.MeshStandardMaterial && m.emissiveIntensity > 1.8) {
@@ -900,7 +900,7 @@ export async function loadVehicleTemplates(castShadows: boolean): Promise<Vehicl
         if (obj instanceof THREE.Mesh) {
           obj.castShadow = castShadows;
           obj.receiveShadow = true;
-          obj.frustumCulled = false;
+          obj.frustumCulled = !(obj as THREE.SkinnedMesh).isSkinnedMesh;
         }
       });
       const norm = normalizeVehicleMesh(scene, urls[i].len);
@@ -933,7 +933,7 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
         if (obj instanceof THREE.Mesh) {
           obj.castShadow = castShadows;
           obj.receiveShadow = true;
-          obj.frustumCulled = false;
+          obj.frustumCulled = !(obj as THREE.SkinnedMesh).isSkinnedMesh;
         }
       });
       out.push({

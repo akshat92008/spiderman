@@ -53,7 +53,8 @@ export interface CitySceneHandle {
 export function buildCityScene(
   city: CityLayout,
   textures: ProceduralTextureSet,
-  castShadows: boolean
+  castShadows: boolean,
+  preferOriginalCity = false
 ): CitySceneHandle {
   const outerRoot = new THREE.Group();
   const root = new THREE.Group();
@@ -946,7 +947,7 @@ export function buildCityScene(
   let disposed = false;
 
   // Stream the user's real 81-skyscraper 3D New York City GLB (4.0 MB Meshopt) and swap out procedural boxes!
-  loadRealNycCity(castShadows)
+  loadRealNycCity(castShadows, preferOriginalCity)
     .then((bundle) => {
       if (disposed) return;
       realNycBundle = bundle;
@@ -986,7 +987,7 @@ export function buildCityScene(
   });
 
   // Replace 100% of street traffic with real 3D GLB vehicles (NYPD Crown Vic, NYC Yellow Taxi, Sport Sedan, Muscle Coupe, SUV, Retro Car!)
-  loadVehicleTemplates(castShadows).then((vehicleSet) => {
+  loadVehicleTemplates(false).then((vehicleSet) => {
     const templates = vehicleSet.templates;
     if (disposed || templates.length === 0) return;
     const nypdRedMat = trackMat(
@@ -1014,6 +1015,7 @@ export function buildCityScene(
         : templates[carIdx % templates.length];
 
       const holder = new THREE.Group();
+      holder.visible = false;
       const clone = SkeletonUtils.clone(tpl);
       holder.add(clone);
 
@@ -1033,25 +1035,22 @@ export function buildCityScene(
       realCarMap.set(carIdx, { mesh: holder, sirenRed, sirenBlue });
     });
 
-    // Hide blocky proxy instanced cars completely once real 3D vehicles are mounted
-    carBodyInst.visible = false;
-    carCabinInst.visible = false;
-    carHeadInst.visible = false;
-    carTailInst.visible = false;
+    // Keep cheap instanced traffic for distant LOD; near instances are zero-scaled.
   });
 
   // Replace 100% of sidewalk pedestrians with real 3D NYPD Officers & NYC Citizens!
-  loadNpcTemplates(castShadows).then((npcTemplates) => {
+  loadNpcTemplates(false).then((npcTemplates) => {
     if (disposed || npcTemplates.length === 0) return;
     peds.forEach((_, pedIdx) => {
       const tpl = npcTemplates[pedIdx % npcTemplates.length];
       const holder = new THREE.Group();
+      holder.visible = false;
       const clone = SkeletonUtils.clone(tpl.group);
       holder.add(clone);
       realAssetsGroup.add(holder);
       realPedMap.set(pedIdx, holder);
     });
-    pedInst.visible = false;
+    // Keep inexpensive distant pedestrian silhouettes.
   });
 
   // Pre-allocated scratch helpers for zero-GC animation loop
@@ -1064,6 +1063,10 @@ export function buildCityScene(
   const updateDynamicCity = (dt: number, elapsed: number, focusPos?: Vec3) => {
     // Update moving street traffic + real 3D vehicles + headlights & taillights
     const sirenFlash = Math.sin(elapsed * 16) > 0;
+    const focusX = focusPos?.x ?? 0;
+    const focusY = focusPos?.y ?? 0;
+    const focusZ = focusPos?.z ?? 0;
+    const distanceSq = (x: number, z: number) => (x - focusX) ** 2 + focusY ** 2 + (z - focusZ) ** 2;
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
       let yaw = 0;
@@ -1096,13 +1099,20 @@ export function buildCityScene(
       }
 
       const realCar = realCarMap.get(i);
-      if (realCar) {
+      const nearCar = !!realCar && distanceSq(c.x, c.z) < (realCar.mesh.visible ? 85 : 70) ** 2;
+      if (realCar) realCar.mesh.visible = nearCar;
+      if (realCar && nearCar) {
         realCar.mesh.position.set(c.x, 0.08, c.z);
         realCar.mesh.rotation.y = yaw + Math.PI;
         if (realCar.sirenRed && realCar.sirenBlue) {
           realCar.sirenRed.visible = sirenFlash;
           realCar.sirenBlue.visible = !sirenFlash;
         }
+        tmpMat4.makeScale(0, 0, 0);
+        carBodyInst.setMatrixAt(i, tmpMat4);
+        carCabinInst.setMatrixAt(i, tmpMat4);
+        carHeadInst.setMatrixAt(i, tmpMat4);
+        carTailInst.setMatrixAt(i, tmpMat4);
         continue;
       }
 
@@ -1169,10 +1179,14 @@ export function buildCityScene(
       const bob = Math.abs(Math.sin(elapsed * 5.2 + p.phase)) * 0.07;
 
       const realPed = realPedMap.get(i);
-      if (realPed) {
+      const nearPed = !!realPed && distanceSq(p.x, p.z) < (realPed.visible ? 50 : 40) ** 2;
+      if (realPed) realPed.visible = nearPed;
+      if (realPed && nearPed) {
         realPed.position.set(p.x, 0.16 + bob, p.z);
         realPed.rotation.y = p.dir > 0 ? 0 : Math.PI;
         realPed.rotation.z = Math.sin(elapsed * 5.2 + p.phase) * 0.04;
+        tmpMat4.makeScale(0, 0, 0);
+        pedInst.setMatrixAt(i, tmpMat4);
         continue;
       }
 

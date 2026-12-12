@@ -1,9 +1,5 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import type {
   CombatEvent,
   GadgetId,
@@ -155,8 +151,12 @@ export class GameEngine {
   private callbacks: GameEngineCallbacks;
   private isSoftwareGl: boolean;
   private renderer: THREE.WebGLRenderer;
-  private composer: EffectComposer | null = null;
-  private bloomPass: UnrealBloomPass | null = null;
+  private readonly highQuality: boolean;
+  private renderScale = 1;
+  private maxRenderScale = 1;
+  private perfSeconds = 0;
+  private perfFrames = 0;
+  private fastWindows = 0;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private hemiLight: THREE.HemisphereLight;
@@ -227,6 +227,7 @@ export class GameEngine {
     this.container = container;
     this.callbacks = callbacks;
     this.isSoftwareGl = detectSoftwareWebGL();
+    this.highQuality = !this.isSoftwareGl && new URLSearchParams(window.location.search).get('quality') === 'high';
     this.bindings = loadKeyBindings();
     const initialSave = loadSaveData();
     this.bestScore = initialSave.bestScore;
@@ -235,16 +236,16 @@ export class GameEngine {
 
     // --- Renderer Setup (Three.js r160+ PBR + Software-WebGL Guard) ---
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: this.highQuality,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
-    );
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.maxRenderScale = Math.min(window.devicePixelRatio || 1, this.highQuality ? 1.5 : 1);
+    this.renderScale = this.isSoftwareGl ? 0.75 : this.maxRenderScale;
+    this.renderer.setPixelRatio(this.renderScale);
+    this.renderer.shadowMap.enabled = this.highQuality;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     const rect = container.getBoundingClientRect();
@@ -279,7 +280,7 @@ export class GameEngine {
 
     this.sunLight = new THREE.DirectionalLight(0xffe0b2, 2.15);
     this.sunLight.position.set(110, 135, 75);
-    this.sunLight.castShadow = !this.isSoftwareGl;
+    this.sunLight.castShadow = this.highQuality;
     this.sunLight.shadow.mapSize.width = 1024;
     this.sunLight.shadow.mapSize.height = 1024;
     this.sunLight.shadow.camera.near = 15;
@@ -298,22 +299,12 @@ export class GameEngine {
     this.rimLight.position.set(-90, 70, -110);
     this.scene.add(this.rimLight);
 
-    // --- Cinematic Unreal Bloom Post-Processing Pipeline (Hardware GPU only) ---
-    if (!this.isSoftwareGl) {
-      const composer = new EffectComposer(this.renderer);
-      composer.setSize(w, h);
-      composer.addPass(new RenderPass(this.scene, this.camera));
-      const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.34, 0.45, 0.84);
-      composer.addPass(bloom);
-      composer.addPass(new OutputPass());
-      this.composer = composer;
-      this.bloomPass = bloom;
-    }
+    // Render directly: no full-screen bloom or extra render targets.
 
     // --- Build Midtown Harbor District, Hero, Enemies, Dual Bosses & VFX ---
-    this.textures = createProceduralTextures(this.renderer.capabilities.getMaxAnisotropy());
+    this.textures = createProceduralTextures(Math.min(4, this.renderer.capabilities.getMaxAnisotropy()));
     this.city = generateCityLayout();
-    this.cityScene = buildCityScene(this.city, this.textures, !this.isSoftwareGl);
+    this.cityScene = buildCityScene(this.city, this.textures, this.highQuality, this.highQuality);
     this.scene.add(this.cityScene.root);
 
     this.player = createInitialPlayerState(this.city.spawnPos, this.city.spawnYaw);
@@ -325,11 +316,11 @@ export class GameEngine {
       activeSuit: initialSave.activeSuit,
     });
 
-    this.heroRig = createHeroRig(this.textures, !this.isSoftwareGl);
+    this.heroRig = createHeroRig(this.textures, this.highQuality);
     this.heroRig.setSuit(initialSave.activeSuit);
     this.scene.add(this.heroRig.root, this.heroRig.contactShadow);
 
-    this.actorsMgr = createActorsVisualManager(this.textures, !this.isSoftwareGl);
+    this.actorsMgr = createActorsVisualManager(this.textures, this.highQuality);
     this.scene.add(this.actorsMgr.root);
 
     this.vfx = createVfxSystem();
@@ -412,9 +403,6 @@ export class GameEngine {
     this.rimLight.color.setHex(p.rimColor);
     this.rimLight.intensity = p.rimIntensity;
     this.renderer.toneMappingExposure = p.exposure;
-    if (this.bloomPass) {
-      this.bloomPass.strength = p.bloomStrength;
-    }
 
     this.cityScene.setWeatherMode(mode);
 
@@ -821,11 +809,7 @@ export class GameEngine {
   }
 
   private renderScene(): void {
-    if (this.composer && !this.isSoftwareGl) {
-      this.composer.render();
-    } else {
-      this.renderer.render(this.scene, this.camera);
-    }
+    this.renderer.render(this.scene, this.camera);
   }
 
   private handleResize = () => {
@@ -836,9 +820,6 @@ export class GameEngine {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    if (this.composer) {
-      this.composer.setSize(w, h);
-    }
     this.renderScene();
   };
 
@@ -1105,12 +1086,46 @@ export class GameEngine {
     this.frameId = window.setTimeout(poll, 5);
   }
 
+  // Hysteresis prevents resolution oscillation; never change the simulation rate.
+  private adaptResolution(rawDt: number): void {
+    if (this.screen !== 'playing' || document.hidden || rawDt > 0.5) {
+      this.perfSeconds = 0;
+      this.perfFrames = 0;
+      this.fastWindows = 0;
+      return;
+    }
+    this.perfSeconds += rawDt;
+    this.perfFrames++;
+    if (this.perfSeconds < 2) return;
+    const fps = this.perfFrames / this.perfSeconds;
+    this.perfSeconds = 0;
+    this.perfFrames = 0;
+    let next = this.renderScale;
+    const floor = Math.min(0.6, this.maxRenderScale);
+    if (fps < 45) {
+      next = Math.max(floor, this.renderScale - 0.1);
+      this.fastWindows = 0;
+    } else if (fps > 57) {
+      if (++this.fastWindows >= 3) {
+        next = Math.min(this.maxRenderScale, this.renderScale + 0.05);
+        this.fastWindows = 0;
+      }
+    } else {
+      this.fastWindows = 0;
+    }
+    if (Math.abs(next - this.renderScale) > 0.001) {
+      this.renderScale = next;
+      this.renderer.setPixelRatio(next);
+    }
+  }
+
   private tick = () => {
     if (this.disposed) return;
 
     const now = performance.now();
     const rawDt = Math.max(0.001, (now - this.lastTimestamp) / 1000);
     this.lastTimestamp = now;
+    this.adaptResolution(rawDt);
     const dt = Math.min(rawDt, 0.05);
     this.elapsed += dt;
 
@@ -1263,7 +1278,7 @@ export class GameEngine {
     }
 
     this.hudEmitAccum += dt;
-    if (this.hudEmitAccum >= 0.08) {
+    if (this.hudEmitAccum >= 0.10) {
       this.hudEmitAccum = 0;
       this.emitHud();
     }
@@ -1693,7 +1708,6 @@ export class GameEngine {
     this.textures.dispose();
     this.skyDome.geometry.dispose();
     (this.skyDome.material as THREE.Material).dispose();
-    this.composer?.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);
