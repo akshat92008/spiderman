@@ -1533,6 +1533,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         const speed=Math.hypot(player.velocity.x,player.velocity.z),nominal=actual==='walk'?2.1:actual==='sprint'?8.5:5.5;
         target.speed=clamp(speed/nominal,.25,1.85);
       }
+      document.documentElement.dataset.heroMotionState=player.animState;
       if(document.documentElement.dataset.heroAnimation!==actual)document.documentElement.dataset.heroAnimation=actual;
       const clipNames=Object.keys(available).join(',');
       if(document.documentElement.dataset.heroAnimationClips!==clipNames)document.documentElement.dataset.heroAnimationClips=clipNames;
@@ -1617,6 +1618,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         else resetCrawlContacts(model);
         applyGroundContacts(model,player,dt);
         applySwingHandContact(model,player);
+        document.documentElement.dataset.heroFootLocks=String([...(groundLocks.get(model)?.values()??[])].filter(l=>l.anchor&&l.weight>.1).length);
+        document.documentElement.dataset.heroSwingHand=player.swing.active?player.swing.hand:'none';
       }
       return;
     }
