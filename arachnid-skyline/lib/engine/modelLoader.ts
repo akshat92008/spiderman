@@ -1032,6 +1032,8 @@ export async function loadVehicleTemplates(castShadows: boolean): Promise<Vehicl
     { url: '/models/vehicles/electric-fastback.glb', len: 4.65 },
     { url: '/models/vehicles/executive-sedan.glb', len: 4.95 },
     { url: '/models/vehicles/hot-hatchback.glb', len: 4.1 },
+    { url: '/models/vehicles/grand-tourer.glb', len: 4.9 },
+    { url: '/models/vehicles/luxury-limousine.glb', len: 6.0 },
   ];
 
   for (let i = 0; i < urls.length; i++) {
