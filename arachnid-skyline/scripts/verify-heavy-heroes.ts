@@ -18,7 +18,7 @@ THREE.TextureLoader.prototype.load=function(url,onLoad){
 const file='public/models/hulk/brand-new-day/hulk.fbx';
 const bytes=Uint8Array.from(readFileSync(file));
 async function verify(){try{
- const root=parseBrandNewDay(bytes.buffer),clips=nativeHeavyClips(root.animations);
+ const root=parseBrandNewDay(bytes.buffer),clips=nativeHeavyClips(root.animations,root);
  const mats=standardizeHeavyMaterials(root,false);
  let meshes=0,skinned=0;const mapped:string[]=[];
  root.traverse(o=>{if((o as THREE.Mesh).isMesh)meshes++;if((o as THREE.SkinnedMesh).isSkinnedMesh)skinned++;});
@@ -40,9 +40,9 @@ async function verify(){try{
  const gltf=await new GLTFLoader().parseAsync(donorBytes.buffer,'');
  const accepted:string[]=[],rejected:string[]=[];
  const inspect=(o:THREE.Object3D)=>{const rows:{name:string;key:string;bone:boolean}[]=[];o.traverse(n=>rows.push({name:n.name,key:importedBoneKey(n.name),bone:(n as THREE.Bone).isBone===true}));return rows;};
- console.log('HULK RIG DEBUG',JSON.stringify({source:inspect(gltf.scene),target:inspect(root),tracks:gltf.animations[0]?.tracks.filter(t=>t.name.endsWith('.quaternion')).map(t=>t.name)}));
+ console.log('HULK RIG COUNTS',JSON.stringify({source:inspect(gltf.scene).filter(x=>x.bone).length,target:inspect(root).filter(x=>x.bone).length}));
  for(const c of gltf.animations){
-   const mapped=prepareRetargetSource(c,gltf.scene)(root);
+   const mapped=prepareRetargetSource(c,gltf.scene)(root,true);
    if(!mapped){rejected.push(c.name);continue;}
    const m=new THREE.AnimationMixer(root),bindings=mapped.tracks.map(t=>THREE.PropertyBinding.findNode(root,t.name.slice(0,-11)));
    if(bindings.some(b=>!b)){rejected.push(c.name);continue;}
@@ -52,5 +52,6 @@ async function verify(){try{
    m.stopAllAction();if(changed)accepted.push(c.name);else rejected.push(c.name);
  }
  console.log('HULK SUPPLEMENTAL VERIFIED',JSON.stringify({clips:gltf.animations.length,accepted,rejected,bytes:donorBytes.length}));
+ assert.equal(accepted.length,gltf.animations.length,'Supplemental Hulk motion rejection');
 }finally{THREE.TextureLoader.prototype.load=original;}}
 void verify().catch(e=>{console.error(e);process.exitCode=1;});
