@@ -1443,8 +1443,9 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         hulkAuraMesh.rotation.y = elapsed * 2.2;
         hulkAuraMat.opacity = 0.24 + Math.sin(elapsed * 9) * 0.12;
       }
-      const heavyMotion=heavyHeroMotion(player.animState,false,!player.grounded,Math.hypot(player.velocity.x,player.velocity.z));
-      hulkDriver.step(hulkAsset,heavyMotion,dt,1,player.animTime,player.attackState.active&&player.hitReactTimer<=0?attackClipProgress(player.attackState):undefined);
+      const special=player.hitReactTimer<=0&&!player.attackState.active?player.heavyPose:undefined;
+      const heavyMotion=special?.motion??(player.heldCrateId&&player.hitReactTimer<=0&&!player.attackState.active?'grab':heavyHeroMotion(player.animState,false,!player.grounded,Math.hypot(player.velocity.x,player.velocity.z)));
+      hulkDriver.step(hulkAsset,heavyMotion,dt,1,special?special.duration-special.remaining:player.animTime,special?1-special.remaining/special.duration:player.heldCrateId&&heavyMotion==='grab'?1:player.attackState.active&&player.hitReactTimer<=0?attackClipProgress(player.attackState):undefined);
       document.documentElement.dataset.hulkAnimation=hulkDriver.currentClip??'none';
       for (const m of hulkAsset.materials) {
         if (player.hitFlashTimer > 0) {
@@ -1472,8 +1473,9 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       hulkAuraMesh.visible = false;
       const horizSpeed = Math.hypot(player.velocity.x, player.velocity.z);
       const flying = Boolean(player.isFlying) || !player.grounded;
-      const nativeMotion=heavyHeroMotion(player.animState,true,flying,horizSpeed);
-      const nativePlaying=busterDriver.step(hulkbusterAsset,nativeMotion,dt,1,player.animTime,player.attackState.active&&player.hitReactTimer<=0?attackClipProgress(player.attackState):undefined);
+      const special=player.hitReactTimer<=0&&!player.attackState.active?player.heavyPose:undefined;
+      const nativeMotion=special?.motion??heavyHeroMotion(player.animState,true,flying,horizSpeed);
+      const nativePlaying=busterDriver.step(hulkbusterAsset,nativeMotion,dt,1,special?special.duration-special.remaining:player.animTime,special?1-special.remaining/special.duration:player.attackState.active&&player.hitReactTimer<=0?attackClipProgress(player.attackState):undefined);
       document.documentElement.dataset.hulkbusterAnimation=busterDriver.currentClip??'procedural';
       const thrustScale = flying ? 0.9 + Math.sin(elapsed * 32) * 0.25 + horizSpeed * 0.025 : 0.12;
       leftBootJet.visible = flying || suitPowerActive;
@@ -1704,7 +1706,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     getCustomModelName: () =>
       customModelName ??
       (activeHeroId === 'hulk'
-        ? 'The Hulk (Marvel Rivals 3D · 11 Anims)'
+        ? (hulkAsset?.model.name||'Hulk (loading)')
         : activeHeroId === 'hulkbuster'
         ? 'Hulkbuster Mark 44 (Veronica PBR 3D)'
         : suitRigs[activeSuitId]
