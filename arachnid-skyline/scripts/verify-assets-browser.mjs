@@ -21,17 +21,18 @@ page.on('pageerror', error => { diagnostics.push('PAGE ERROR: ' + error); consol
 page.on('response', response => { if (response.url().includes('/models/') && response.status() >= 400) { diagnostics.push('ASSET HTTP ' + response.status() + ': ' + response.url()); console.log(diagnostics.at(-1)); } });
 let state;
 let media;
+let latestCityDiagnostics;
 async function waitForHealthyNYCFrame(){
-  await page.waitForFunction(()=>{const d=document.documentElement.dataset;return Number(d.nycRenderedFrames)>=5&&Number(d.nycCameraClearance)>=.7&&Number(d.nycPlayerClearance)>=-.08&&Number(d.nycPlayerClearance)<500;},{timeout:120000});
+  await page.waitForFunction(()=>{const d=document.documentElement.dataset;return Number(d.nycRenderedFrames)>=5&&Number(d.nycCameraClearance)>=.7&&Number(d.nycPlayerClearance)>=-.08&&Number(d.nycPlayerClearance)<500;}, undefined, {timeout:120000});
   console.log('NYC CAMERA VERIFIED',await page.evaluate(()=>({cameraClearance:document.documentElement.dataset.nycCameraClearance,playerClearance:document.documentElement.dataset.nycPlayerClearance,frames:document.documentElement.dataset.nycRenderedFrames})));
 }
 try {
   await page.goto(base + '/?map=legacy&autostart=1&chapter=1', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForSelector('[data-testid="game-canvas"]', { timeout: 90000 });
-  await page.waitForFunction(() => ['city', 'hero', 'gangster', 'empire'].every(k => ['ready','error'].includes(document.documentElement.getAttribute('data-asset-' + k) || '')), { timeout: 180000 }).catch(e => console.log('Asset wait:', String(e)));
+  await page.waitForFunction(() => ['city', 'hero', 'gangster', 'empire'].every(k => ['ready','error'].includes(document.documentElement.getAttribute('data-asset-' + k) || '')), undefined, { timeout: 180000 }).catch(e => console.log('Asset wait:', String(e)));
   state = await page.evaluate(() => Object.fromEntries(['city', 'hero', 'gangster', 'empire', 'armed-enemy'].map(k => [k, { status: document.documentElement.getAttribute('data-asset-' + k), detail: document.documentElement.getAttribute('data-asset-' + k + '-detail') }])));
-  await page.waitForFunction(() => document.documentElement.getAttribute('data-asset-warehouse') === 'ready', { timeout: 90000 });
-  await page.waitForFunction(() => ['tactical','quilted','brawler'].every(k=>['ready','error'].includes(document.documentElement.getAttribute('data-asset-'+k)||'')),{timeout:180000});
+  await page.waitForFunction(() => document.documentElement.getAttribute('data-asset-warehouse') === 'ready', undefined, { timeout: 90000 });
+  await page.waitForFunction(() => ['tactical','quilted','brawler'].every(k=>['ready','error'].includes(document.documentElement.getAttribute('data-asset-'+k)||'')), undefined, {timeout:180000});
   const variants=await page.evaluate(()=>Object.fromEntries(['tactical','quilted','brawler'].map(k=>[k,{status:document.documentElement.getAttribute('data-asset-'+k),mounted:document.documentElement.getAttribute('data-asset-'+k+'-mounted')}])));
   console.log('NEW ENEMY VARIANTS',JSON.stringify(variants));
   if(Object.values(variants).some(v=>v.status!=='ready'||v.mounted!=='true'))throw new Error('New enemy mesh/animation transfer not verified');
@@ -90,15 +91,15 @@ try {
   if (media.some(result => !result.ok)) throw new Error('Supplied audio or PBR texture failed browser decoding');
   await page.goto(base+'/?map=manhattan&autostart=1&mode=freeswing',{waitUntil:'domcontentloaded',timeout:60000});
   await page.waitForSelector('[data-testid="game-canvas"]',{timeout:90000});
-  await page.waitForFunction(()=>document.documentElement.getAttribute('data-asset-city')==='ready' && Number(document.documentElement.dataset.manhattanBuildings)>100 && Number(document.documentElement.dataset.manhattanResident)>=9,{timeout:120000});
-  await page.waitForFunction(()=>document.documentElement.dataset.manhattanCampaign==='explore',{timeout:120000});
+  await page.waitForFunction(()=>document.documentElement.getAttribute('data-asset-city')==='ready' && Number(document.documentElement.dataset.manhattanBuildings)>100 && Number(document.documentElement.dataset.manhattanResident)>=9, undefined, {timeout:120000});
+  await page.waitForFunction(()=>document.documentElement.dataset.manhattanCampaign==='explore', undefined, {timeout:120000});
   const coverage=await page.evaluate(()=>Number(document.documentElement.dataset.manhattanCoverage));
   if(process.env.REQUIRE_FULL_MANHATTAN==='1'&&coverage!==3237)throw new Error('Full map snapshot unavailable: '+coverage);
   if(await page.locator('html').getAttribute('data-manhattan-terrain')!=='ready')throw new Error('Source DEM not ready');
   console.log('NYC PREVIEW',await page.evaluate(()=>({coverage:document.documentElement.dataset.manhattanCoverage,buildings:document.documentElement.dataset.manhattanBuildings,resident:document.documentElement.dataset.manhattanResident})));
   await waitForHealthyNYCFrame();
-  await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycStreetAssets==='ready'&&Number(d.nycVehicles)>0&&Number(d.nycPedestrians)>0;},{timeout:120000});
-  await page.waitForFunction(()=>{const raw=document.documentElement.dataset.nycVisualDetail;if(!raw)return false;const v=JSON.parse(raw);return v.facades===6&&v.storefronts===2&&v.lamps>0&&v.leafClusters>0&&v.roofDetails>0;},{timeout:90000});
+  await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycStreetAssets==='ready'&&Number(d.nycVehicles)>0&&Number(d.nycPedestrians)>0;}, undefined, {timeout:120000});
+  await page.waitForFunction(()=>{const raw=document.documentElement.dataset.nycVisualDetail;if(!raw)return false;const v=JSON.parse(raw);return v.facades===6&&v.storefronts===2&&v.lamps>0&&v.leafClusters>0&&v.roofDetails>0;}, undefined, {timeout:90000});
   console.log('NYC ARCHITECTURAL DETAIL VERIFIED',await page.locator('html').getAttribute('data-nyc-visual-detail'));
   console.log('NYC STREET POPULATION VERIFIED',await page.evaluate(()=>({vehicles:document.documentElement.dataset.nycVehicles,pedestrians:document.documentElement.dataset.nycPedestrians})));
   await page.screenshot({path:'asset-verification/midtown-preview.png',timeout:60000});
@@ -112,32 +113,37 @@ try {
     await page.evaluate(mode=>{const key='arachnid_skyline_save_v1';const save=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...save,weatherMode:mode}));},weather);
     await page.goto(base+'/?map=manhattan&autostart=1&mode=freeswing',{waitUntil:'domcontentloaded',timeout:60000});
     await waitForHealthyNYCFrame();
-    await page.waitForFunction(()=>document.documentElement.dataset.nycStreetAssets==='ready'&&Number(document.documentElement.dataset.nycVehicles)>0,{timeout:120000});
+    await page.waitForFunction(()=>document.documentElement.dataset.nycStreetAssets==='ready'&&Number(document.documentElement.dataset.nycVehicles)>0, undefined, {timeout:120000});
     await page.screenshot({path:'asset-verification/nyc-'+weather+'.png',timeout:60000});
   }
   await page.evaluate(()=>{const key='arachnid_skyline_save_v1';const save=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...save,weatherMode:'sunset'}));});
   await page.goto(base+'/?autostart=1&mode=campaign',{waitUntil:'domcontentloaded',timeout:60000});
-  await page.waitForFunction(()=>document.documentElement.dataset.manhattanCampaign==='ready',{timeout:150000});
+  await page.waitForFunction(()=>document.documentElement.dataset.manhattanCampaign==='ready', undefined, {timeout:150000});
   await waitForHealthyNYCFrame();
   await page.screenshot({path:'asset-verification/nyc-campaign.png',timeout:60000});
   console.log('NYC CAMPAIGN INITIALIZED');
-  await page.waitForFunction(()=>Number(document.documentElement.dataset.nycLandmarks)>=1,{timeout:120000});
+  await page.waitForFunction(()=>Number(document.documentElement.dataset.nycLandmarks)>=1, undefined, {timeout:120000});
   console.log('NYC LANDMARKS',await page.locator('html').getAttribute('data-nyc-landmarks'));
   await page.screenshot({path:'asset-verification/nyc-landmarks.png',timeout:60000});
   await page.goto(base+'/?map=manhattan&autostart=1&mode=freeswing&landmark=empire',{waitUntil:'domcontentloaded',timeout:60000});
-  await page.waitForFunction(()=>document.documentElement.dataset.nycEmpire==='ready'&&document.documentElement.dataset.nycWarehouse==='ready',{timeout:180000});
+  await page.waitForFunction(()=>document.documentElement.dataset.nycEmpire==='ready'&&document.documentElement.dataset.nycWarehouse==='ready', undefined, {timeout:180000});
   await waitForHealthyNYCFrame();
   console.log('NYC ORIGINAL EMPIRE AND WAREHOUSE MOUNTED');
   await page.screenshot({path:'asset-verification/nyc-empire.png',timeout:60000});
   await page.goto(base+'/?map=manhattan&autostart=1&chapter=6&skipintro=1',{waitUntil:'domcontentloaded',timeout:60000});
-  await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycHero==='hulkbuster'&&d.nycBoss==='hulk'&&d.nycBossModel==='ready'&&d.assetHulkbuster==='ready'&&Number(d.assetHulkbusterMeshes)>0;},{timeout:180000});
+  await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycHero==='hulkbuster'&&d.nycBoss==='hulk'&&d.nycBossModel==='ready'&&d.assetHulkbuster==='ready'&&Number(d.assetHulkbusterMeshes)>0;}, undefined, {timeout:180000});
   await waitForHealthyNYCFrame();
   await page.screenshot({path:'asset-verification/hulkbuster-vs-hulk.png',timeout:60000});
   await page.goto(base+'/asset-lab/sewer',{waitUntil:'domcontentloaded',timeout:60000});
-  await page.waitForFunction(()=>document.documentElement.dataset.sewerKit==='ready',{timeout:120000});
+  await page.waitForFunction(()=>document.documentElement.dataset.sewerKit==='ready', undefined, {timeout:120000});
   await page.screenshot({path:'asset-verification/sewer-kit.png',timeout:60000});
   console.log('NYC HULKBUSTER SHOWDOWN AND SEWER KIT VERIFIED');
+} catch(error){
+  diagnostics.push('VERIFICATION FAILURE: '+String(error));
+  latestCityDiagnostics=await page.evaluate(()=>({...document.documentElement.dataset})).catch(()=>null);
+  await page.screenshot({path:'asset-verification/failure-state.png',timeout:60000}).catch(()=>{});
+  throw error;
 } finally {
-  await writeFile('asset-verification/diagnostics.json', JSON.stringify({ state, media, diagnostics }, null, 2));
+  await writeFile('asset-verification/diagnostics.json', JSON.stringify({ state, media, diagnostics,latestCityDiagnostics }, null, 2));
   await browser.close();
 }
