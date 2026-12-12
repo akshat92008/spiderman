@@ -17,7 +17,9 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
   }
   function start(){
     if(started)return;started=true;
-    Promise.all([loadVehicleTemplates(false),loadNpcTemplates(false)]).then(([vehicles,npcs])=>{
+    Promise.allSettled([loadVehicleTemplates(false),loadNpcTemplates(false)]).then(([vehicleResult,npcResult])=>{
+      const vehicles=vehicleResult.status==='fulfilled'?vehicleResult.value:{templates:[],taxiTemplate:null,policeTemplate:null};
+      const npcs=npcResult.status==='fulfilled'?npcResult.value:[];
       const source=[...vehicles.templates,...npcs.map(n=>n.group)];
       if(disposed){const tmp=new THREE.Group();source.forEach(g=>tmp.add(g));release(tmp);return;}
       templates.push(...source);
@@ -28,21 +30,23 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         const tpl=(i%4===0?vehicles.taxiTemplate:i%7===0?vehicles.policeTemplate:null)??vehicles.templates[i%vehicles.templates.length];make(tpl,cars,count,i);
       }
       if(npcs.length)for(let i=0,count=highQuality?18:10;i<count;i++)make(npcs[i%npcs.length].group,peds,count,i);
-      ready=cars.length>0&&peds.length>0;lastRefresh=-Infinity;
-      document.documentElement.dataset.nycStreetAssets=ready?'ready':'error';
+      ready=cars.length>0||peds.length>0;lastRefresh=-Infinity;
+      document.documentElement.dataset.nycStreetAssets=cars.length&&peds.length?'ready':ready?'partial':'error';
     }).catch(e=>{if(!disposed){document.documentElement.dataset.nycStreetAssets='error';console.warn('Street asset population unavailable',e);}});
   }
-  function clear(x:number,z:number,r:number){
+  function clear(x:number,z:number,r:number,buildings:CityLayout['buildings']){
     if(!city.landAt?.(x,z))return false;
     const y=city.groundHeightAt!(x,z);
-    return !city.buildings.some(b=>b.minY<y+3&&b.maxY>y+.1&&x+r>b.minX&&x-r<b.maxX&&z+r>b.minZ&&z-r<b.maxZ&&(!b.footprint||footprintOverlaps(x,z,r,b.footprint)));
+    return !buildings.some(b=>b.minY<y+3&&b.maxY>y+.1&&x+r>b.minX&&x-r<b.maxX&&z+r>b.minZ&&z-r<b.maxZ&&(!b.footprint||footprintOverlaps(x,z,r,b.footprint)));
   }
   function refresh(elapsed:number,pos:Vec3,segments:StreetSegment[]){
     const list=segments.map(s=>({s,d:Math.hypot((s.ax+s.bx)/2-pos.x,(s.az+s.bz)/2-pos.z)})).filter(o=>o.d<155).sort((a,b)=>a.d-b.d).slice(0,85);
+    // Restrict repeated footprint checks to the neighborhood containing these routes.
+    const buildings=city.buildings.filter(b=>b.maxX>=pos.x-220&&b.minX<=pos.x+220&&b.maxZ>=pos.z-220&&b.minZ<=pos.z+220);
     function assign(slots:Slot[],ped:boolean){
       const taken=new Set<string>();
       for(const slot of slots){
-        if(slot.segment&&list.some(o=>o.s.id===slot.segment!.id&&o.d<125)){
+        if(slot.segment&&!taken.has(slot.segment.id)&&list.some(o=>o.s===slot.segment&&o.d<125)){
           taken.add(slot.segment.id);continue;
         }
         slot.segment=null;slot.node.visible=false;
@@ -54,7 +58,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
           const offset=ped?s.width/2+1.25:Math.min(s.width*.23,2.8);
           const side=slot.phase>.5?-1:1;
           const options=[offset*side,-offset*side];
-          const lane=options.find(o=>[.18,.4,.6,.82].every(t=>{const p=streetPoint(s,t,o);return clear(p.x,p.z,ped?.35:1.15);}));
+          const lane=options.find(o=>Array.from({length:Math.ceil(s.length/3)+1},(_,i)=>.15+.7*i/Math.ceil(s.length/3)).every(t=>{const p=streetPoint(s,t,o);return clear(p.x,p.z,ped?.35:1.15,buildings);}));
           if(lane===undefined)continue;
           slot.segment=s;slot.offset=lane;taken.add(s.id);break;
         }
@@ -62,9 +66,10 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
     }
     assign(cars,false);assign(peds,true);lastRefresh=elapsed;
   }
+  let previousSegments:StreetSegment[]|null=null;
   return {update(elapsed:number,pos:Vec3,segments:StreetSegment[]){
     if(disposed||!city.groundHeightAt)return;start();if(!ready)return;
-    if(elapsed-lastRefresh>.8)refresh(elapsed,pos,segments);
+    if(previousSegments!==segments||elapsed-lastRefresh>.8){refresh(elapsed,pos,segments);previousSegments=segments;}
     function place(slots:Slot[],ped:boolean){
       let visible=0;
       for(const slot of slots){
@@ -82,5 +87,5 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
     }
     document.documentElement.dataset.nycVehicles=String(place(cars,false));
     document.documentElement.dataset.nycPedestrians=String(place(peds,true));
-  },dispose(){disposed=true;templates.forEach(t=>group.add(t));release(group);root.remove(group);}};
+  },dispose(){if(disposed)return;disposed=true;templates.forEach(t=>group.add(t));release(group);root.remove(group);cars.length=0;peds.length=0;templates.length=0;previousSegments=null;}};
 }
