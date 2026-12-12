@@ -29,6 +29,7 @@ import {
   hasSkill,
   jumpToStoryChapter,
   stepCombatAndAI,
+  createEnemy,grantXp,
   type WorldCombatState,
 } from '../game/combat';
 import {
@@ -51,6 +52,7 @@ import { createVfxSystem, type VfxSystem } from './vfx';
 import { ProceduralAudio } from './audio';
 import { chooseMusicCue,combatMusicUntil,stabilizeMusicCue,type MusicCue } from '../game/musicDirector';
 import {appendRadioLine,bossPhaseLine,chapterBridgeLine} from '../game/storyRadio';
+import {SIDE_ACTIVITIES,startSideActivity,tickSideActivity,recordSideResult,sideWaypoint,sideHud,clearSideEnemies,type SideRun,type SideRecords} from '../game/sideActivities';
 import { BossCinematicDirector } from './cinematicCutscene';
 
 export interface GameEngineCallbacks {
@@ -234,6 +236,9 @@ export class GameEngine {
   private musicCueSince=0;
   private radioSeen=new Set<string>();
   private radioChapter:StoryChapterId=1;
+  private sideRun:SideRun|null=null;
+  private sideSelected=0;
+  private sideRecords:SideRecords={};
 
   constructor(container: HTMLElement, callbacks: GameEngineCallbacks) {
     this.container = container;
@@ -588,6 +593,7 @@ export class GameEngine {
     if (this.screen !== 'playing' && this.screen !== 'paused') return;
     this.mode = 'campaign';
     this.combatWorld.mode = 'campaign';
+    this.sideRun=null;
     this.cinematic.reset();this.radioSeen.clear();this.radioChapter=chapterId;this.combatMusicHold=0;
     const dest = jumpToStoryChapter(this.combatWorld, this.player, this.city, chapterId);
     if (this.combatWorld.boss.kind === 'hulk' && this.combatWorld.boss.active) this.setPlayableHero('hulkbuster', false);
@@ -678,6 +684,7 @@ export class GameEngine {
 
   public startGame(mode: GameMode): void {
     this.mapWorldInitialized=this.city.mapKind!=='manhattan-preview';
+    this.sideRun=null;this.sideSelected=0;this.sideRecords=loadSaveData().sideRecords??{};
     this.combatMusicHold=0;this.musicCue='none';this.radioSeen.clear();this.radioChapter=1;this.cinematic.reset();this.audio.stopSpeech();
     this.mapRenderedFrames=0;
     this.queuedChapter=null;
@@ -957,6 +964,15 @@ export class GameEngine {
         this.pauseGame();
         this.callbacks.onOpenArmory?.();
         return;
+      }
+      if(this.mode==='freeswing'&&!e.repeat&&(code==='KeyJ'||code==='KeyK')){
+        const running=this.sideRun&&(this.sideRun.stage==='active'||this.sideRun.stage==='travel');
+        if(code==='KeyJ'){
+          if(running&&this.sideRun)clearSideEnemies(this.combatWorld,this.sideRun);
+          this.sideRun=null;this.sideSelected=(this.sideSelected+1)%SIDE_ACTIVITIES.length;
+        }else if(!running){this.sideRun=startSideActivity(SIDE_ACTIVITIES[this.sideSelected]);}
+        else if(this.sideRun){clearSideEnemies(this.combatWorld,this.sideRun);this.sideRun=null;}
+        this.emitHud();return;
       }
       if(code==='KeyB'&&!e.repeat){
         const enabled=this.audio.toggleSpokenComms();
@@ -1350,6 +1366,16 @@ export class GameEngine {
       }
 
       stepCombatAndAI(this.player, this.combatWorld, input, this.city, simDt, this._events);
+      if(this.mode==='freeswing'&&this.sideRun){
+        const r=this.sideRun;tickSideActivity(this.combatWorld,r,this.player,this.city,simDt,createEnemy);
+        if(r.stage==='completed'&&!r.rewarded){
+          const reward=recordSideResult(this.sideRecords,r.activity,r.elapsed);this.sideRecords=reward.records;r.medal=reward.medal;r.xp=reward.xp;r.rewarded=true;
+          grantXp(this.combatWorld,reward.xp);this.combatWorld.score+=reward.xp*2;
+          saveProgress({sideRecords:this.sideRecords,xp:this.combatWorld.xp,skillPoints:this.combatWorld.skillPoints,unlockedSkills:this.combatWorld.unlockedSkills});
+          this.combatWorld.banner={title:'CHALLENGE COMPLETE · '+reward.medal.toUpperCase(),subtitle:r.activity.title+' · '+reward.xp+' XP',accent:'gold',timer:4};
+          this._events.push({type:'crime_clear',position:{...this.player.position},intensity:.7});
+        }
+      }
       this.cityScene.updateDynamicCity(simDt, this.elapsed, this.player.position);
     }
 
@@ -1535,7 +1561,7 @@ export class GameEngine {
       (this.combatWorld.boss.active &&
         horizDistVec3(this.player.position, this.combatWorld.boss.position) < 48);
     this.vfx.updateBeaconAndMarkers(
-      hideBeaconForBoss ? null : this.combatWorld.mission.waypoint,
+      hideBeaconForBoss ? null : (this.sideRun&&this.mode==='freeswing'?sideWaypoint(this.city,this.sideRun)??this.combatWorld.mission.waypoint:this.combatWorld.mission.waypoint),
       this.cinematic.isActive() ? null : this.player.candidateAnchor,
       this.cinematic.isActive()
         ? null
@@ -1559,6 +1585,7 @@ export class GameEngine {
         civSaved.push(c.completed);
       }
     }
+    if(this.sideRun?.stage==='active'&&this.sideRun.activity.kind==='rescue'&&this.sideRun.site){civPositions.push(this.sideRun.site);civSaved.push(false);}
     this.actorsMgr.syncCivilians(civPositions, civSaved, this.elapsed);
 
     this.sunLight.target.position.set(
@@ -1736,7 +1763,10 @@ export class GameEngine {
       gadgetsCopy[key] = { ...cw.gadgets[key] };
     }
 
+    const sideTarget=this.sideRun&&this.mode==='freeswing'?sideWaypoint(this.city,this.sideRun):null;
+    const waypoint=sideTarget??cw.mission.waypoint;
     const snapshot: HudSnapshot = {
+      sideActivity:this.mode==='freeswing'?sideHud(this.sideSelected,this.sideRun,this.sideRecords,cw):undefined,
       screen: this.screen,
       mode: this.mode,
       activeHero: p.activeHero,
@@ -1807,8 +1837,8 @@ export class GameEngine {
         .filter((c) => !c.completed)
         .map((c) => ({ x: c.location.x, z: c.location.z, active: true })),
       radarEnemies,
-      radarWaypoint: cw.mission.waypoint
-        ? { x: cw.mission.waypoint.x, z: cw.mission.waypoint.z }
+      radarWaypoint: waypoint
+        ? { x: waypoint.x, z: waypoint.z }
         : null,
       muted: this.audio.isMuted(),
       pointerLocked: this.pointerLocked,

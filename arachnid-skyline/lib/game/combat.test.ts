@@ -6,6 +6,7 @@ import { getSupportHeightAt, raycastCity } from './cityData';
 import { buildingsForTile, zipPointsForBuildings, tilesAround, MANHATTAN_SPAWN, createManhattanPreviewLayout, type TileIndex } from './manhattanData';
 import { decodeTileBinary } from './vendor/nycroam/tileBinary';
 import test from 'node:test';
+import {SIDE_ACTIVITIES,startSideActivity,tickSideActivity,sideSafePoint,sideMedal,recordSideResult,normalizeSideRecords} from './sideActivities';
 import {appendRadioLine,bossPhaseLine,chapterBridgeLine} from './storyRadio';
 import {chooseMusicCue,musicVolume,combatMusicUntil,moveVolume,stabilizeMusicCue,type MusicContext} from './musicDirector';
 import assert from 'node:assert/strict';
@@ -14,6 +15,7 @@ import { createInitialPlayerState, stepPlayerPhysics } from './physics';
 import {
   applyProgressionToWorld,
   createInitialCombatWorld,
+  createEnemy,
   jumpToStoryChapter,
   stepCombatAndAI,
 } from './combat';
@@ -569,4 +571,43 @@ test('phase 6: story radio cues are unique and bounded',()=>{
  for(let i=1;i<=6;i++)appendRadioLine(queue,null,chapterBridgeLine(i as 1|2|3|4|5|6),seen);
  assert.ok(queue.length<=8);
  assert.equal(line.portrait,'hulkbuster');
+});
+
+test('phase 7: twelve authored side activities across four gameplay categories',()=>{
+ assert.equal(SIDE_ACTIVITIES.length,12);
+ assert.equal(new Set(SIDE_ACTIVITIES.map(a=>a.id)).size,12);
+ assert.equal(new Set(SIDE_ACTIVITIES.map(a=>a.kind)).size,4);
+});
+test('phase 7: reward improvement only and persistence validation',()=>{
+ const a=SIDE_ACTIVITIES.find(a=>a.kind==='traversal')!;
+ const first=recordSideResult({},a,a.silver);assert.equal(first.medal,'silver');assert.ok(first.xp>0);
+ const repeat=recordSideResult(first.records,a,a.silver+1);assert.equal(repeat.xp,0);assert.equal(repeat.records[a.id].medal,'silver');
+ const better=recordSideResult(repeat.records,a,a.gold);assert.equal(better.medal,'gold');assert.ok(better.xp>0);
+ assert.deepEqual(normalizeSideRecords(better.records),better.records);
+ assert.deepEqual(normalizeSideRecords({bad:{runs:100,bestSeconds:1,medal:'gold'}}),{});
+});
+test('phase 7: collectible route requires reaching every cache',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const world=createInitialCombatWorld(city,'freeswing'),p=createInitialPlayerState(city.crimeLocations.armoredHeist,0);
+ const run=startSideActivity(SIDE_ACTIVITIES[0]);
+ tickSideActivity(world,run,p,city,1/60,createEnemy);assert.ok(run.site);
+ p.position={...run.site};tickSideActivity(world,run,p,city,1/60,createEnemy);
+ assert.equal(run.stage,'active');assert.equal(run.route.length,4);
+ for(const point of run.route){p.position={...point};tickSideActivity(world,run,p,city,1/60,createEnemy);}
+ assert.equal(run.stage,'completed');
+});
+test('phase 7: combat challenge wave completion and timeout cleanup',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const world=createInitialCombatWorld(city,'freeswing'),p=createInitialPlayerState(city.crimeLocations.armoredHeist,0);
+ const a=SIDE_ACTIVITIES.find(a=>a.id==='arena_midtown')!,run=startSideActivity(a);
+ tickSideActivity(world,run,p,city,1/60,createEnemy);assert.ok(run.site);
+ p.position={...run.site};tickSideActivity(world,run,p,city,1/60,createEnemy);
+ assert.equal(run.stage,'active');assert.equal(world.enemies.filter(e=>e.crimeId==='side_'+a.id).length,3);
+ run.elapsed=a.limit;tickSideActivity(world,run,p,city,1/60,createEnemy);
+ assert.equal(run.stage,'failed');assert.equal(world.enemies.filter(e=>e.crimeId==='side_'+a.id).length,0);
+});
+test('phase 7: water and invalid saved records are rejected',()=>{
+ const city=createManhattanPreviewLayout();city.landAt=()=>false;
+ assert.equal(sideSafePoint(city,city.spawnPos,1,[],32),null);
+ assert.deepEqual(normalizeSideRecords(null),{});
 });

@@ -2616,12 +2616,14 @@ function stepCrimesAndMission(
       world.patrolCycle += 1;
       const variants: EnemyArchetype[] = ['thug', 'marksman', 'acrobat', 'brute', 'enforcer'];
       world.crimes = next.crimes;
+      const sideEnemies=world.enemies.filter(e=>e.crimeId.startsWith('side_'));
       world.enemies = next.enemies.map((e, i) => createEnemy(
         `patrol_${world.patrolCycle}_${i}`,
         variants[(variants.indexOf(e.archetype) + world.patrolCycle) % variants.length],
         e.position,
         e.crimeId
       ));
+      world.enemies.push(...sideEnemies);
       world.projectiles = [];
       clearedCount = 0;
       world.banner = { title: 'NEW PATROL ALERTS', subtitle: 'New enemy formations reported across the city.', accent: 'cyan', timer: 4 };

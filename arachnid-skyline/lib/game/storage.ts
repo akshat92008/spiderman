@@ -1,5 +1,7 @@
 import { DEFAULT_KEY_BINDINGS, type KeyBindings, type SaveData } from './types';
 
+import {normalizeSideRecords} from './sideActivities';
+
 const KEYS_STORAGE = 'arachnid_skyline_keybindings_v1';
 const SAVE_STORAGE = 'arachnid_skyline_save_v1';
 
@@ -45,6 +47,7 @@ export function loadSaveData(): SaveData {
     activeHero: 'spiderman',
     weatherMode: 'sunset',
     highestChapter: 1,
+    sideRecords:{},
   };
   if (typeof window === 'undefined') return fallback;
   try {
@@ -56,6 +59,7 @@ export function loadSaveData(): SaveData {
       ...parsed,
       activeSuit: (['advanced_scarlet', 'advanced_suit', 'stealth_noir', 'iron_arachnid', 'velocity_mk2'] as const).some(id => id === parsed.activeSuit) ? parsed.activeSuit! : fallback.activeSuit,
       unlockedSkills: Array.isArray(parsed.unlockedSkills) ? parsed.unlockedSkills : [],
+      sideRecords:normalizeSideRecords(parsed.sideRecords),
     };
   } catch {
     return fallback;

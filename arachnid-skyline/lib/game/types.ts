@@ -517,6 +517,7 @@ export interface CombatEvent {
 
 export interface HudSnapshot {
   screen: GameScreenState;
+  sideActivity?:import('./sideActivities').SideHud;
   mode: GameMode;
   activeHero: PlayableHeroId;
   hp: number;
@@ -628,4 +629,5 @@ export interface SaveData {
   activeHero?: PlayableHeroId;
   weatherMode: WeatherMode;
   highestChapter: StoryChapterId;
+  sideRecords?:import('./sideActivities').SideRecords;
 }
