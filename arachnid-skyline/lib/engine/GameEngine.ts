@@ -61,7 +61,7 @@ import { ProceduralAudio } from './audio';
 import type {AudioSettings} from '../game/audioSettings';
 import { chooseMusicCue,combatMusicUntil,stabilizeMusicCue,type MusicCue } from '../game/musicDirector';
 import {appendRadioLine,bossPhaseLine,chapterBridgeLine,EPILOGUE_DURATION,epilogueLineAt} from '../game/storyRadio';
-import {CITY_ACTIVITIES,canStartSideActivity,startSideActivity,tickSideActivity,recordSideResult,sideWaypoint,sideHud,clearSideEnemies,type SideRun,type SideRecords} from '../game/sideActivities';
+import {CITY_ACTIVITIES,canStartSideActivity,resolveInteriorActivity,startSideActivity,tickSideActivity,recordSideResult,sideWaypoint,sideHud,clearSideEnemies,type SideRun,type SideRecords} from '../game/sideActivities';
 import { BossCinematicDirector } from './cinematicCutscene';
 
 export interface GameEngineCallbacks {
@@ -744,7 +744,7 @@ export class GameEngine {
 
   private createWorld(mode: GameMode): WorldCombatState {
     const world = createInitialCombatWorld(this.city, mode);
-    if(this.interior){world.enemies=[];world.crimes=[];world.crates=[];world.mission.title=INTERIOR_NAMES[this.interior].toUpperCase();world.mission.objective='Explore the interior. Return to Manhattan using the exit link.';world.mission.waypoint=null;world.mission.crimesRequired=0;return world;}
+    if(this.interior){world.enemies=[];world.crimes=[];world.crates=[];world.mission.title=INTERIOR_NAMES[this.interior].toUpperCase();world.mission.objective=this.sideRun?'Complete the story objective. Use the exit link after extraction.':'Explore the interior. Return to Manhattan using the exit link.';world.mission.waypoint=null;world.mission.crimesRequired=0;return world;}
     if(this.city.mapKind==='manhattan-preview'&&mode==='campaign')world.campaignProgress=createCampaignProgress();
     if(this.city.mapKind==='manhattan-preview'&&mode==='freeswing'){
       world.mission.title='MANHATTAN · FREE PATROL';
@@ -760,6 +760,7 @@ export class GameEngine {
     this.mapWorldInitialized=this.city.mapKind!=='manhattan-preview';
     this.streamHoldFrames=0;this.streamHoldSeconds=0;this.epilogueElapsed=-1;
     this.sideRun=null;this.sideSelected=0;this.sideRecords=loadSaveData().sideRecords??{};
+    if(this.interior){const a=resolveInteriorActivity(new URLSearchParams(window.location.search).get('mission'),this.interior,this.sideRecords);if(a){this.sideSelected=CITY_ACTIVITIES.indexOf(a);this.sideRun=startSideActivity(a);}}
     this.combatMusicHold=0;this.musicCue='none';this.radioSeen.clear();this.radioChapter=1;this.cinematic.reset();this.audio.stopSpeech();
     this.mapRenderedFrames=0;
     this.queuedChapter=null;
@@ -991,12 +992,16 @@ export class GameEngine {
   };
 
   public controlSideActivity(action:'next'|'accept'):void{
-    if(this.interior||this.screen!=='playing'||this.mode!=='freeswing'||this.cinematic.isActive()||!this.mapWorldInitialized)return;
+    if(this.screen!=='playing'||this.mode!=='freeswing'||this.cinematic.isActive()||!this.mapWorldInitialized)return;
+    if(this.interior){if(action==='accept'&&this.sideRun?.stage==='failed'&&canStartSideActivity(this.sideRun.activity,this.sideRecords))this.sideRun=startSideActivity(this.sideRun.activity);this.emitHud();return;}
     const running=this.sideRun&&(this.sideRun.stage==='active'||this.sideRun.stage==='travel');
     if(action==='next'){
       if(running&&this.sideRun)clearSideEnemies(this.combatWorld,this.sideRun);
       this.sideRun=null;this.sideSelected=(this.sideSelected+1)%CITY_ACTIVITIES.length;
-    }else if(!running){const a=CITY_ACTIVITIES[this.sideSelected];if(canStartSideActivity(a,this.sideRecords))this.sideRun=startSideActivity(a);}
+    }else if(!running){const a=CITY_ACTIVITIES[this.sideSelected];if(canStartSideActivity(a,this.sideRecords)){
+      if(a.story?.interior){saveProgress({xp:this.combatWorld.xp,skillPoints:this.combatWorld.skillPoints,unlockedSkills:this.combatWorld.unlockedSkills,sideRecords:this.sideRecords});this.clearInputs();window.location.assign('/?autostart=1&mode=freeswing&interior='+a.story.interior+'&mission='+encodeURIComponent(a.id));return;}
+      this.sideRun=startSideActivity(a);
+    }}
     else if(this.sideRun){clearSideEnemies(this.combatWorld,this.sideRun);this.sideRun=null;}
     this.emitHud();
   }
@@ -1489,7 +1494,7 @@ export class GameEngine {
       stepCombatAndAI(this.player, this.combatWorld, input, this.city, simDt, this._events);
       this.persistCampaignCheckpoint();
       if(this.mode==='freeswing'&&this.sideRun){
-        const r=this.sideRun;tickSideActivity(this.combatWorld,r,this.player,this.city,dt,createEnemy,this._events);
+        const r=this.sideRun;tickSideActivity(this.combatWorld,r,this.player,this.city,simDt,createEnemy,this._events,input);
         if(r.stage==='completed'&&!r.rewarded){
           const reward=recordSideResult(this.sideRecords,r.activity,r.elapsed);this.sideRecords=reward.records;r.medal=reward.medal;r.xp=reward.xp;r.rewarded=true;
           grantXp(this.combatWorld,reward.xp);this.combatWorld.score+=reward.xp*2;
@@ -1745,7 +1750,7 @@ export class GameEngine {
         civSaved.push(c.completed);
       }
     }
-    if(this.sideRun?.stage==='active'&&this.sideRun.activity.kind==='rescue'&&this.sideRun.site){civPositions.push(this.sideRun.site);civSaved.push(false);}
+    if(this.sideRun?.stage==='active'&&this.sideRun.activity.kind==='rescue'&&this.sideRun.site){civPositions.push(this.sideRun.escort??this.sideRun.site);civSaved.push(false);}
     const operation=this.combatWorld.campaignProgress;
     this.vfx.updatePuzzleMarkers(operation?.stage==='active'&&this.combatWorld.mission.operation?.kind==='puzzle'?operation.route:[],operation?.routeIndex??0);
     this.vfx.updatePursuitTarget(operation?.stage==='active'&&this.combatWorld.mission.operation?.kind==='pursuit'?operation.pursuit:null,this._wristPos);
@@ -1908,7 +1913,7 @@ export class GameEngine {
     const sideTarget=this.sideRun&&this.mode==='freeswing'?sideWaypoint(this.city,this.sideRun,cw,p.position):null;
     const waypoint=sideTarget??cw.mission.waypoint;
     const snapshot: HudSnapshot = {
-      sideActivity:!this.interior&&this.mode==='freeswing'?sideHud(this.sideSelected,this.sideRun,this.sideRecords,cw):undefined,
+      sideActivity:this.mode==='freeswing'&&(!this.interior||this.sideRun)?sideHud(this.sideSelected,this.sideRun,this.sideRecords,cw):undefined,
       screen: this.screen,
       mode: this.mode,
       activeHero: p.activeHero,

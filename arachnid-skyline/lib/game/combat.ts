@@ -2977,7 +2977,7 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
    else if(t<.72){
      const origin=b.attackOrigin??b.position,u=clamp((t-.3)/.42,0,1);
      const x=origin.x+(b.targetPos.x-origin.x)*u,z=origin.z+(b.targetPos.z-origin.z)*u;
-     b.position.y=ground(x,z)+Math.sin(u*Math.PI)*(b.kind==='rhino'?4:12);
+     b.position.y=ground(x,z)+Math.sin(u*Math.PI)*(city.interiorKind?3.5:b.kind==='rhino'?4:12);
      move(x,z);
    }else if(bossAttackCrossed(before,t,.72)){
      move(b.targetPos.x,b.targetPos.z);b.position.y=ground(b.position.x,b.position.z);

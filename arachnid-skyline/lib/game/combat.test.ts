@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import {createInteriorLayout} from './interiorLayout';
 import { streetSegments,streetPoint } from './streetSegments';
 import { planStreetPatrol,advanceStreetProgress,PATROL_VARIANT_COUNT } from './streetPatrol';
 import { createTerrainSampler,createLandSampler,type TerrainGrid,type LandOutline } from './manhattanTerrain';
@@ -10,7 +11,7 @@ import test from 'node:test';
 import {bossPattern,bossAttackCrossed,bossRecoveryDamage} from './bossPatterns';
 import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite,chooseEvacuationExit,advanceEscort,SIGNAL_LIMIT,stepCampaignOperations,campaignGroundPoint,operationCompletion,PUZZLE_ORDER,guardSeesPlayer,canSilentTakedown,planPursuit,advancePursuit } from './campaignOperations';
 import { normalizeCampaignCheckpoint } from './storage';
-import {SIDE_ACTIVITIES,NARRATIVE_SIDE_MISSIONS,CITY_ACTIVITIES,canStartSideActivity,startSideActivity,tickSideActivity,sideSafePoint,sideMedal,recordSideResult,normalizeSideRecords,sideDistrict} from './sideActivities';
+import {SIDE_ACTIVITIES,NARRATIVE_SIDE_MISSIONS,CITY_ACTIVITIES,canStartSideActivity,resolveInteriorActivity,startSideActivity,tickSideActivity,sideSafePoint,sideMedal,recordSideResult,normalizeSideRecords,sideDistrict} from './sideActivities';
 import {appendRadioLine,bossPhaseLine,chapterBridgeLine,isBossEncounterLine,radioLineDuration,EPILOGUE_DURATION,epilogueLineAt} from './storyRadio';
 import {chooseMusicCue,musicVolume,combatMusicUntil,moveVolume,stabilizeMusicCue,type MusicContext} from './musicDirector';
 import assert from 'node:assert/strict';
@@ -1080,14 +1081,14 @@ test('final scope: story missions are separate from replayable challenges and un
  assert.deepEqual(normalizeSideRecords(reward.records),reward.records);
 });
 test('final scope: all narrative missions use reachable objective placement and complete in order',()=>{
- const city=generateCityLayout();city.buildings=[];
  for(const a of NARRATIVE_SIDE_MISSIONS){
+  const city=a.story?.interior?createInteriorLayout(a.story.interior):generateCityLayout();if(!a.story?.interior)city.buildings=[];
   const w=createInitialCombatWorld(city,'freeswing'),p=createInitialPlayerState(sideDistrict(city,a.region),0),run=startSideActivity(a);
   for(let i=0;i<900&&run.stage!=='completed';i++){
-   p.position={...(run.route[run.index]??run.site??sideDistrict(city,a.region))};
+   p.position={...(run.rescueBeat==='escort'?run.escort!:run.rescueBeat==='extract'?run.exit!:run.route[run.index]??run.site??sideDistrict(city,a.region))};
    for(const enemy of w.enemies){if(enemy.crimeId==='side_'+a.id){enemy.hp=0;enemy.aiState='ko';}}
    if(run.boss){run.boss.hp=0;run.boss.action='defeated';run.boss.active=false;}
-   w.elapsedSec+=.1;tickSideActivity(w,run,p,city,.1,createEnemy);
+   w.elapsedSec+=.1;tickSideActivity(w,run,p,city,.1,createEnemy,[],{scanHeld:true});
   }
   assert.equal(run.stage,'completed',a.id);
  }
@@ -1168,4 +1169,37 @@ test('moving pursuit requires three ranged restraints and securing the stopped t
  stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({webAttackPressed:true}));assert.equal(cp.pursuit.webs,0);
  for(let i=0;i<120&&!cp.finished;i++){p.position={...cp.pursuit!.position};stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({webAttackPressed:true}));}
  assert.equal(cp.finished,true);
+});
+
+test('interior story entry validates the location and prerequisites',()=>{
+ const a=NARRATIVE_SIDE_MISSIONS.find(x=>x.id==='story_lizard_1')!;
+ const b=NARRATIVE_SIDE_MISSIONS.find(x=>x.id==='story_lizard_2')!;
+ assert.equal(resolveInteriorActivity(a.id,'laboratory',{}),a);
+ assert.equal(resolveInteriorActivity(a.id,'sewer',{}),null);
+ assert.equal(resolveInteriorActivity(b.id,'sewer',{}),null);
+ const done=recordSideResult({},a,60).records;
+ assert.equal(resolveInteriorActivity(b.id,'sewer',done),b);
+ assert.equal(resolveInteriorActivity(a.id,'laboratory',done),null);
+});
+test('laboratory evidence requires held scans and all four stations',()=>{
+ const city=createInteriorLayout('laboratory'),a=NARRATIVE_SIDE_MISSIONS.find(x=>x.id==='story_lizard_1')!;
+ const w=createInitialCombatWorld(city,'freeswing'),p=createInitialPlayerState(sideDistrict(city,a.region),0),r=startSideActivity(a);
+ tickSideActivity(w,r,p,city,.1,createEnemy);assert.equal(r.stage,'active');assert.equal(r.route.length,4);
+ for(const point of r.route)assert.ok(campaignGroundPoint(city,point.x,point.z,1));
+ p.position={...r.route[0]};for(let i=0;i<40;i++)tickSideActivity(w,r,p,city,.1,createEnemy);
+ assert.equal(r.index,0);
+ for(let j=0;j<4;j++){p.position={...r.route[j]};for(let i=0;i<31;i++)tickSideActivity(w,r,p,city,.1,createEnemy,[],{scanHeld:true});}
+ assert.equal(r.stage,'completed');
+});
+test('sewer rescue requires escorting a real witness and staying for extraction',()=>{
+ const city=createInteriorLayout('sewer'),a=NARRATIVE_SIDE_MISSIONS.find(x=>x.id==='story_lizard_2')!;
+ const w=createInitialCombatWorld(city,'freeswing'),p=createInitialPlayerState(sideDistrict(city,a.region),0),r=startSideActivity(a);
+ w.enemies=[];tickSideActivity(w,r,p,city,.1,createEnemy);assert.equal(r.stage,'active');assert.equal(r.rescueBeat,'combat');
+ for(const e of w.enemies){e.hp=0;e.aiState='ko';}
+ tickSideActivity(w,r,p,city,.1,createEnemy);assert.equal(r.rescueBeat,'escort');
+ const before={...r.escort!};p.position={x:0,y:0,z:23};tickSideActivity(w,r,p,city,1,createEnemy);assert.deepEqual(r.escort,before);
+ for(let i=0;i<300&&r.rescueBeat==='escort';i++){p.position={...r.escort!};tickSideActivity(w,r,p,city,.1,createEnemy);}
+ assert.equal(r.rescueBeat,'extract');assert.equal(r.stage,'active');
+ p.position={...r.exit!};for(let i=0;i<31;i++)tickSideActivity(w,r,p,city,.1,createEnemy);
+ assert.equal(r.stage,'completed');assert.equal(w.mission.civiliansSaved,1);
 });
