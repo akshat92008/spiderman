@@ -343,3 +343,24 @@ test('architecture variants preserve style families and atlas bounds',()=>{
   }
   assert.ok(new Set(Array.from({length:80},(_,i)=>facadePhase('building-'+i,0).u)).size>1);
 });
+
+import {trafficRoute,sampleTrafficRoute,trafficRouteClear,trafficTargetSpeed} from './trafficRoutes';
+test('traffic routes follow connected segments, avoid reversing and validate joins',()=>{
+  const next:StreetSegment={id:'next',ax:60,az:0,bx:100,bz:0,dx:1,dz:0,width:8,length:40};
+  const turn:StreetSegment={id:'turn',ax:100,az:0,bx:100,bz:40,dx:0,dz:1,width:8,length:40};
+  const disconnected:StreetSegment={id:'elsewhere',ax:300,az:0,bx:340,bz:0,dx:1,dz:0,width:8,length:40};
+  const route=trafficRoute(visualStreet,true,[visualStreet,next,turn,disconnected],()=>true)!;
+  assert.deepEqual(route.segments,['test','next','turn']);
+  assert.ok(route.length>100);
+  assert.deepEqual(sampleTrafficRoute(route,0),sampleTrafficRoute(route,-10));
+  assert.deepEqual(sampleTrafficRoute(route,route.length),sampleTrafficRoute(route,route.length+10));
+  assert.equal(trafficRouteClear(route,(x)=>x<85),false);
+  const blocked=trafficRoute(visualStreet,true,[visualStreet,next],(x)=>x<57)!;
+  assert.equal(blocked.segments.length,1);
+});
+test('traffic slows for a vehicle directly ahead but ignores adjacent and trailing traffic',()=>{
+  assert.equal(trafficTargetSpeed(0,0,0,7,[{x:0,z:4}]),0);
+  assert.equal(trafficTargetSpeed(0,0,0,7,[{x:4,z:4},{x:0,z:-4}]),7);
+  const reduced=trafficTargetSpeed(0,0,0,7,[{x:0,z:9}]);
+  assert.ok(reduced>0&&reduced<7);
+});

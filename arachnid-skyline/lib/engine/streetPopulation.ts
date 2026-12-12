@@ -6,7 +6,8 @@ import {footprintOverlaps} from '../game/buildingFootprints';
 import {streetPoint,type StreetSegment} from '../game/streetSegments';
 import {loadVehicleTemplates,loadNpcTemplates} from './modelLoader';
 import {createStreetObstacleIndex,pedestrianRoute,laneIsClear} from '../game/streetPopulationLayout';
-interface Slot {node:THREE.Group; segment:StreetSegment|null; offset:number; phase:number; mixer?:THREE.AnimationMixer; walk?:THREE.AnimationAction; idle?:THREE.AnimationAction; playing?:THREE.AnimationAction; speed:number}
+import {trafficRoute,sampleTrafficRoute,trafficRouteClear,trafficTargetSpeed,type TrafficRoute} from '../game/trafficRoutes';
+interface Slot {node:THREE.Group; segment:StreetSegment|null; offset:number; phase:number; mixer?:THREE.AnimationMixer; walk?:THREE.AnimationAction; idle?:THREE.AnimationAction; playing?:THREE.AnimationAction; speed:number; drive?:TrafficRoute; driveDistance?:number; driveSpeed?:number}
 export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQuality:boolean){
   const group=new THREE.Group();group.name='Supplied geographic street population';root.add(group);
   const cars:Slot[]=[],peds:Slot[]=[];const templates:THREE.Group[]=[];
@@ -78,7 +79,35 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         }
       }
     }
-    assign(cars,false);assign(peds,true);lastRefresh=elapsed;
+    // Keep active vehicles on their actual route even after its first segment leaves the local list.
+    const taken=new Set<string>();
+    const near=list.map(o=>o.s);
+    const knownIds=changed?new Set(segments.map(s=>s.id)):null;
+    for(const slot of cars){
+      const route=slot.drive;
+      if(route){
+        const p=sampleTrafficRoute(route,slot.driveDistance??0);
+        const valid=!changed||(route.segments.every(id=>knownIds!.has(id))&&trafficRouteClear(route,clear));
+        if(valid&&Math.hypot(p.x-pos.x,p.z-pos.z)<185){route.segments.forEach(id=>taken.add(id));continue;}
+      }
+      slot.drive=undefined;slot.segment=null;slot.node.visible=false;slot.driveSpeed=0;
+    }
+    for(const slot of cars){
+      if(slot.drive)continue;
+      for(const {s} of list){
+        if(taken.has(s.id))continue;
+        const route=trafficRoute(s,slot.phase>.5,near.filter(n=>!taken.has(n.id)),clear);
+        if(!route)continue;
+        const distance=Math.min(route.length*.55,route.length*slot.phase);
+        const p=sampleTrafficRoute(route,distance);
+        // Avoid spawning on the player's doorstep or on another occupied lane.
+        if(Math.hypot(p.x-pos.x,p.z-pos.z)<15||cars.some(c=>c!==slot&&c.drive&&Math.hypot(c.node.position.x-p.x,c.node.position.z-p.z)<8))continue;
+        slot.drive=route;slot.driveDistance=distance;slot.driveSpeed=0;slot.segment=s;
+        slot.node.position.set(p.x,city.groundHeightAt!(p.x,p.z)+.075,p.z);slot.node.rotation.y=p.yaw;
+        route.segments.forEach(id=>taken.add(id));break;
+      }
+    }
+    assign(peds,true);lastRefresh=elapsed;
   }
   return {update(elapsed:number,pos:Vec3,segments:StreetSegment[]){
     if(disposed||!city.groundHeightAt)return;start();if(!ready)return;
@@ -106,11 +135,31 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       }
       return visible;
     }
-    const vehicles=place(cars,false),pedestrians=place(peds,true);
+    const positions=cars.filter(s=>s.drive).map(s=>({slot:s,x:s.node.position.x,z:s.node.position.z}));
+    let vehicles=0;
+    for(const slot of cars){
+      const route=slot.drive;
+      if(!route){slot.node.visible=false;continue;}
+      const distance=slot.driveDistance??0,here=sampleTrafficRoute(route,distance);
+      const cruise=5.2+slot.phase*2.4;
+      const target=Math.min(trafficTargetSpeed(here.x,here.z,here.yaw,cruise,positions.filter(p=>p.slot!==slot)),Math.sqrt(Math.max(0,(route.length-distance)*4)));
+      const speed=slot.driveSpeed??0;
+      slot.driveSpeed=Math.max(0,speed+Math.max(-dt*5,Math.min(dt*2,target-speed)));
+      slot.driveDistance=Math.min(route.length,distance+slot.driveSpeed*dt);
+      const p=sampleTrafficRoute(route,slot.driveDistance),look=sampleTrafficRoute(route,slot.driveDistance+1.7);
+      slot.node.position.set(p.x,city.groundHeightAt!(p.x,p.z)+.075,p.z);
+      const yaw=Math.hypot(look.x-p.x,look.z-p.z)>.05?Math.atan2(look.x-p.x,look.z-p.z):p.yaw;
+      const turn=Math.atan2(Math.sin(yaw-slot.node.rotation.y),Math.cos(yaw-slot.node.rotation.y));
+      slot.node.rotation.y+=Math.max(-dt*3,Math.min(dt*3,turn));
+      slot.node.visible=Math.hypot(p.x-pos.x,p.z-pos.z)<160;
+      if(slot.node.visible)vehicles++;
+    }
+    const pedestrians=place(peds,true);
     if(elapsed-lastDiagnostics>.5){
       document.documentElement.dataset.nycVehicles=String(vehicles);
       document.documentElement.dataset.nycPedestrians=String(pedestrians);
       document.documentElement.dataset.nycWalkingPedestrians=String(peds.filter(s=>s.node.visible&&s.walk&&s.playing===s.walk).length);
+      document.documentElement.dataset.nycConnectedTraffic=String(cars.filter(s=>s.node.visible&&(s.drive?.segments.length??0)>1).length);
       lastDiagnostics=elapsed;
     }
   },dispose(){disposed=true;for(const s of peds){s.mixer?.stopAllAction();if(s.mixer)s.mixer.uncacheRoot(s.mixer.getRoot());}templates.forEach(t=>group.add(t));release(group);root.remove(group);}};
