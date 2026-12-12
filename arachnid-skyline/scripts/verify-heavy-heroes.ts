@@ -17,7 +17,7 @@ THREE.TextureLoader.prototype.load=function(url,onLoad){
 };
 const file='public/models/hulk/brand-new-day/hulk.fbx';
 const bytes=Uint8Array.from(readFileSync(file));
-try{
+async function verify(){try{
  const root=parseBrandNewDay(bytes.buffer),clips=nativeHeavyClips(root.animations);
  const mats=standardizeHeavyMaterials(root,false);
  let meshes=0,skinned=0;const mapped:string[]=[];
@@ -50,4 +50,5 @@ try{
    m.stopAllAction();if(changed)accepted.push(c.name);else rejected.push(c.name);
  }
  console.log('HULK SUPPLEMENTAL VERIFIED',JSON.stringify({clips:gltf.animations.length,accepted,rejected,bytes:donorBytes.length}));
-}finally{THREE.TextureLoader.prototype.load=original;}
+}finally{THREE.TextureLoader.prototype.load=original;}}
+void verify().catch(e=>{console.error(e);process.exitCode=1;});
