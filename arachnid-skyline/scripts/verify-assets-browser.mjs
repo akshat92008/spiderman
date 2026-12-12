@@ -22,6 +22,7 @@ page.on('response', response => { if (response.url().includes('/models/') && res
 let state;
 let media;
 let latestCityDiagnostics;
+const cityEvidence={};
 async function waitForHealthyNYCFrame(){
   await page.waitForFunction(()=>{const d=document.documentElement.dataset;return Number(d.nycRenderedFrames)>=5&&Number(d.nycCameraClearance)>=.7&&Number(d.nycPlayerClearance)>=-.08&&Number(d.nycPlayerClearance)<500;}, undefined, {timeout:120000});
   console.log('NYC CAMERA VERIFIED',await page.evaluate(()=>({cameraClearance:document.documentElement.dataset.nycCameraClearance,playerClearance:document.documentElement.dataset.nycPlayerClearance,frames:document.documentElement.dataset.nycRenderedFrames})));
@@ -98,6 +99,8 @@ try {
   if(await page.locator('html').getAttribute('data-manhattan-terrain')!=='ready')throw new Error('Source DEM not ready');
   console.log('NYC PREVIEW',await page.evaluate(()=>({coverage:document.documentElement.dataset.manhattanCoverage,buildings:document.documentElement.dataset.manhattanBuildings,resident:document.documentElement.dataset.manhattanResident})));
   await waitForHealthyNYCFrame();
+  cityEvidence.firstInteractive=await page.evaluate(()=>({ms:Number(document.documentElement.dataset.nycFirstInteractiveMs),position:JSON.parse(document.documentElement.dataset.nycPosition||'null')}));
+  if(!Number.isFinite(cityEvidence.firstInteractive.ms)||cityEvidence.firstInteractive.ms<=0)throw Error('Missing first interactive timing');
   await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycStreetAssets==='ready'&&Number(d.nycVehicles)>0&&Number(d.nycPedestrians)>0;}, undefined, {timeout:120000});
   await page.waitForFunction(()=>{const raw=document.documentElement.dataset.nycVisualDetail;if(!raw)return false;const v=JSON.parse(raw);return v.facades===6&&v.storefronts===2&&v.lamps>0&&v.leafClusters>0&&v.roofDetails>0;}, undefined, {timeout:90000});
   console.log('NYC ARCHITECTURAL DETAIL VERIFIED',await page.locator('html').getAttribute('data-nyc-visual-detail'));
@@ -108,6 +111,7 @@ try {
   try{await page.waitForFunction(p=>{const q=JSON.parse(document.documentElement.dataset.nycPosition||'null');return q&&Math.hypot(q.x-p.x,q.z-p.z)>1;},before,{timeout:30000});}finally{await page.keyboard.up('KeyW');}
   await waitForHealthyNYCFrame();
   await page.screenshot({path:'asset-verification/nyc-traversal.png',timeout:60000});
+  cityEvidence.traversal=await page.evaluate(()=>({position:JSON.parse(document.documentElement.dataset.nycPosition||'null'),streaming:JSON.parse(document.documentElement.dataset.nycStreaming||'null'),performance:JSON.parse(document.documentElement.dataset.skylinePerformance||'null')}));
   console.log('NYC RENDER METRICS',await page.evaluate(()=>({firstInteractiveMs:document.documentElement.dataset.nycFirstInteractiveMs,firstPlayableMs:document.documentElement.dataset.nycFirstPlayableMs,streaming:document.documentElement.dataset.nycStreaming,performance:document.documentElement.dataset.skylinePerformance,detail:document.documentElement.dataset.nycVisualDetail,traffic:document.documentElement.dataset.nycConnectedTraffic,walkers:document.documentElement.dataset.nycWalkingPedestrians})));
   for(const weather of ['night','rain']){
     await page.evaluate(mode=>{const key='arachnid_skyline_save_v1';const save=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...save,weatherMode:mode}));},weather);
@@ -115,6 +119,7 @@ try {
     await waitForHealthyNYCFrame();
     await page.waitForFunction(()=>document.documentElement.dataset.nycStreetAssets==='ready'&&Number(document.documentElement.dataset.nycVehicles)>0, undefined, {timeout:120000});
     await page.screenshot({path:'asset-verification/nyc-'+weather+'.png',timeout:60000});
+    cityEvidence[weather]=await page.evaluate(()=>({firstInteractiveMs:Number(document.documentElement.dataset.nycFirstInteractiveMs),detail:JSON.parse(document.documentElement.dataset.nycVisualDetail||'null')}));
   }
   await page.evaluate(()=>{const key='arachnid_skyline_save_v1';const save=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...save,weatherMode:'sunset'}));});
   await page.goto(base+'/?autostart=1&mode=campaign',{waitUntil:'domcontentloaded',timeout:60000});
@@ -144,6 +149,6 @@ try {
   await page.screenshot({path:'asset-verification/failure-state.png',timeout:60000}).catch(()=>{});
   throw error;
 } finally {
-  await writeFile('asset-verification/diagnostics.json', JSON.stringify({ state, media, diagnostics,latestCityDiagnostics }, null, 2));
+  await writeFile('asset-verification/diagnostics.json', JSON.stringify({ state, media, diagnostics,latestCityDiagnostics,cityEvidence }, null, 2));
   await browser.close();
 }

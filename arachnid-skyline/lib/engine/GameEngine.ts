@@ -1,3 +1,4 @@
+import {summarizeFrameTimes} from '../game/frameMetrics';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type {
@@ -158,6 +159,8 @@ export class GameEngine {
   private maxRenderScale = 1;
   private perfSeconds = 0;
   private perfFrames = 0;
+  private frameTimes:number[]=[];
+  private lastLoadingHudMs=-Infinity;
   private fastWindows = 0;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
@@ -675,6 +678,7 @@ export class GameEngine {
     this.mapWorldInitialized=this.city.mapKind!=='manhattan-preview';
     this.mapRenderedFrames=0;
     this.gameStartMs=performance.now();
+    this.lastLoadingHudMs=-Infinity;this.frameTimes=[];this.perfSeconds=0;this.perfFrames=0;
     delete document.documentElement.dataset.nycFirstInteractiveMs;
     this.queuedChapter=null;
     this.audio.unlock();
@@ -1135,13 +1139,16 @@ export class GameEngine {
       this.perfSeconds = 0;
       this.perfFrames = 0;
       this.fastWindows = 0;
+      this.frameTimes.length=0;
       return;
     }
+    this.frameTimes.push(rawDt*1000);
     this.perfSeconds += Math.min(rawDt,2);
     this.perfFrames++;
     if (this.perfSeconds < 2) return;
     const fps = this.perfFrames / this.perfSeconds;
-    document.documentElement.dataset.skylinePerformance=JSON.stringify({fps:Number(fps.toFixed(1)),frameMs:Number((1000/fps).toFixed(2)),renderScale:this.renderScale,drawCalls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries,textures:this.renderer.info.memory.textures});
+    const pacing=summarizeFrameTimes(this.frameTimes);this.frameTimes.length=0;
+    document.documentElement.dataset.skylinePerformance=JSON.stringify({...pacing,frameMs:pacing.fps?Number((1000/pacing.fps).toFixed(2)):0,softwareGl:this.isSoftwareGl,interactive:this.mapWorldInitialized,renderScale:this.renderScale,drawCalls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries,textures:this.renderer.info.memory.textures});
     this.perfSeconds = 0;
     this.perfFrames = 0;
     let next = this.renderScale;
@@ -1228,7 +1235,7 @@ export class GameEngine {
         this.player.velocity.x = this.player.velocity.y = this.player.velocity.z = 0;
         this.syncVisuals(dt);
         this.updateGameplayCamera(dt, 0);
-        this.emitHud();
+        const now=performance.now();if(now-this.lastLoadingHudMs>=150){this.lastLoadingHudMs=now;this.emitHud();}
         return;
       }
     }
@@ -1811,6 +1818,7 @@ export class GameEngine {
     this.heroRig.dispose();
     this.cityScene.dispose();
     this.textures.dispose();
+    this.scene.environment?.dispose();this.scene.environment=null;
     this.skyDome.geometry.dispose();
     (this.skyDome.material as THREE.Material).dispose();
     this.renderer.dispose();

@@ -446,3 +446,13 @@ test('traversal readiness requires only tiles within safe anchor range',()=>{
   assert.deepEqual(collisionCriticalTiles(keys,250,128),['0_0','1_0']);
   assert.deepEqual(collisionCriticalTiles(keys,10,10),['-1_0','0_0','0_-1']);
 });
+
+import {summarizeFrameTimes} from './frameMetrics';
+test('frame pacing includes long stalls rather than clamped simulation intervals',()=>{
+  const stats=summarizeFrameTimes([...Array(19).fill(16),400]);
+  assert.equal(stats.frames,20);
+  assert.equal(stats.stalls,1);
+  assert.equal(stats.maxMs,400);
+  assert.ok(stats.fps<30);
+  assert.equal(summarizeFrameTimes([]).frames,0);
+});
