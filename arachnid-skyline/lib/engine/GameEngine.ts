@@ -1224,6 +1224,7 @@ export class GameEngine {
       }
 
       stepPlayerPhysics(this.player, input, this.city, simDt, this._events);
+      this.audio.updateFootsteps(simDt, Math.hypot(this.player.velocity.x, this.player.velocity.z), this.player.grounded && !this.player.swing.active && !this.gadgetWheelOpen);
 
       // Apply Velocity Webs skill (+18% swing momentum) & Velocity MK-II Bio-Surge (+25% speed)
       if (this.player.swing.active && input.sprintHeld) {
