@@ -21,3 +21,9 @@ node qa-vehicle-lod.mjs /path/to/repository /path/to/review-output
 ```
 
 The six source-only designs are boxy off-roader, electric fastback, executive sedan, grand tourer, hot hatchback and luxury limousine. The four existing static civilian designs are retro car, sport sedan, muscle coupe and luxury SUV. The population agent retains ownership of runtime selection and LOD transitions.
+
+## Second completed generation run
+https://github.com/akshat92008/spiderman/actions/runs/49013450873
+Artifact: https://github.com/akshat92008/spiderman/actions/runs/49013450873/artifacts/16633820541
+
+21 accepted variants, nine rejected aggressive distant variants due to changed mesh signatures. Only muscle_coupe-distant passed, at 21270 triangles. All near/far variants remain available. No variant met its requested triangle cap. The police/taxi asset has two skins and one animation, confirming the need for a separate rig-aware workflow. Do not integrate rejected candidates or weaken the validation gate to claim lower triangle counts.
