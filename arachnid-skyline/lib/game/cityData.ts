@@ -1,3 +1,4 @@
+import { footprintOverlaps, rayFootprint } from './buildingFootprints';
 import type { BuildingAABB, BuildingStyle, Vec3, ZipPoint } from './types';
 import { NYC_REAL_BUILDINGS } from './nycBuildingsData';
 
@@ -11,6 +12,7 @@ export interface CityLayout {
   harborPlaza: { center: Vec3; radius: number };
   waterlineZ: number; // south waterfront edge
   worldHalfSize: number;
+  worldBounds?: { minX:number; maxX:number; minZ:number; maxZ:number };
   spawnPos: Vec3;
   spawnYaw: number;
   bossArenaCenter: Vec3;
@@ -238,7 +240,8 @@ export function raycastCity(
   let bestDist = maxDist;
   for (let i = 0; i < buildings.length; i++) {
     const b = buildings[i];
-    const hit = rayIntersectAABB(origin, dir, b, bestDist);
+    const broad = rayIntersectAABB(origin, dir, b, bestDist);
+    const hit = broad && b.footprint ? rayFootprint(origin,dir,b,bestDist) : broad;
     if (hit && hit.distance < bestDist) {
       bestDist = hit.distance;
       best = hit;
@@ -266,6 +269,7 @@ export function getSupportHeightAt(
       z + radius > b.minZ &&
       z - radius < b.maxZ
     ) {
+      if (b.footprint && !footprintOverlaps(x,z,radius,b.footprint)) continue;
       if (currentY >= b.maxY - 1.35 && b.maxY > supportY) {
         supportY = b.maxY;
       }

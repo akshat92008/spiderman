@@ -27,6 +27,10 @@ try {
   await page.waitForFunction(() => ['city', 'hero', 'gangster', 'empire'].every(k => ['ready','error'].includes(document.documentElement.getAttribute('data-asset-' + k) || '')), { timeout: 180000 }).catch(e => console.log('Asset wait:', String(e)));
   state = await page.evaluate(() => Object.fromEntries(['city', 'hero', 'gangster', 'empire', 'armed-enemy'].map(k => [k, { status: document.documentElement.getAttribute('data-asset-' + k), detail: document.documentElement.getAttribute('data-asset-' + k + '-detail') }])));
   await page.waitForFunction(() => document.documentElement.getAttribute('data-asset-warehouse') === 'ready', { timeout: 90000 });
+  await page.waitForFunction(() => ['tactical','quilted'].every(k=>['ready','error'].includes(document.documentElement.getAttribute('data-asset-'+k)||'')),{timeout:180000});
+  const variants=await page.evaluate(()=>Object.fromEntries(['tactical','quilted'].map(k=>[k,{status:document.documentElement.getAttribute('data-asset-'+k),mounted:document.documentElement.getAttribute('data-asset-'+k+'-mounted')}])));
+  console.log('NEW ENEMY VARIANTS',JSON.stringify(variants));
+  if(Object.values(variants).some(v=>v.status!=='ready'||v.mounted!=='true'))throw new Error('New enemy mesh/animation transfer not verified');
   if (await page.locator('html').getAttribute('data-asset-warehouse-count') !== '7') throw new Error('Warehouse dressing failed to mount');
   await page.screenshot({ path: 'asset-verification/gameplay.png', timeout: 60000 });
   console.log('ACTUAL ASSET STATUS', JSON.stringify(state));
@@ -83,7 +87,9 @@ try {
   await page.goto(base+'/?map=manhattan&autostart=1&mode=freeswing',{waitUntil:'domcontentloaded',timeout:60000});
   await page.waitForSelector('[data-testid="game-canvas"]',{timeout:90000});
   await page.waitForFunction(()=>document.documentElement.getAttribute('data-asset-city')==='ready' && Number(document.documentElement.dataset.manhattanBuildings)>100 && Number(document.documentElement.dataset.manhattanResident)>=9,{timeout:120000});
-  console.log('MIDTOWN PREVIEW',await page.evaluate(()=>({buildings:document.documentElement.dataset.manhattanBuildings,resident:document.documentElement.dataset.manhattanResident})));
+  const coverage=await page.evaluate(()=>Number(document.documentElement.dataset.manhattanCoverage));
+  if(process.env.REQUIRE_FULL_MANHATTAN==='1'&&coverage!==3237)throw new Error('Full map snapshot unavailable: '+coverage);
+  console.log('NYC PREVIEW',await page.evaluate(()=>({coverage:document.documentElement.dataset.manhattanCoverage,buildings:document.documentElement.dataset.manhattanBuildings,resident:document.documentElement.dataset.manhattanResident})));
   await page.screenshot({path:'asset-verification/midtown-preview.png',timeout:60000});
 } finally {
   await writeFile('asset-verification/diagnostics.json', JSON.stringify({ state, media, diagnostics }, null, 2));

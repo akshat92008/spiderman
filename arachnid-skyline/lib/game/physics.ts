@@ -26,6 +26,7 @@ import {
   yawFromDir,
 } from './math';
 import { CityLayout, getSupportHeightAt, raycastCity, RayHit } from './cityData';
+import { nearestFootprintEdge, footprintOverlaps } from './buildingFootprints';
 
 export const GRAVITY = -30;
 export const WALK_SPEED = 7.5;
@@ -288,6 +289,11 @@ export function detectAdjacentWall(
       pos.z >= b.minZ - probe &&
       pos.z <= b.maxZ + probe
     ) {
+      if(b.footprint){
+        const edge=nearestFootprintEdge(pos.x,pos.z,b.footprint);
+        if(edge.distance<=probe+.15)return {building:b,normal:edge.normal,topY:b.maxY};
+        continue;
+      }
       const distMinX = Math.abs(pos.x - b.minX);
       const distMaxX = Math.abs(pos.x - b.maxX);
       const distMinZ = Math.abs(pos.z - b.minZ);
@@ -326,20 +332,11 @@ export function resolveCityCollisions(
 
   // Keep player inside playable waterfront + district bounds softly
   const maxBound = city.worldHalfSize - 4;
-  if (player.position.x < -maxBound) {
-    player.position.x = -maxBound;
-    if (player.velocity.x < 0) player.velocity.x = 0;
-  } else if (player.position.x > maxBound) {
-    player.position.x = maxBound;
-    if (player.velocity.x > 0) player.velocity.x = 0;
-  }
-  if (player.position.z < -maxBound) {
-    player.position.z = -maxBound;
-    if (player.velocity.z < 0) player.velocity.z = 0;
-  } else if (player.position.z > (city.mapKind === 'manhattan-preview' ? maxBound : city.waterlineZ + 26)) {
-    player.position.z = city.mapKind === 'manhattan-preview' ? maxBound : city.waterlineZ + 26;
-    if (player.velocity.z > 0) player.velocity.z = 0;
-  }
+  const bounds=city.worldBounds??{minX:-maxBound,maxX:maxBound,minZ:-maxBound,maxZ:city.waterlineZ+26};
+  if(player.position.x<bounds.minX+ (city.worldBounds?4:0)){player.position.x=bounds.minX+(city.worldBounds?4:0);player.velocity.x=Math.max(0,player.velocity.x);}
+  if(player.position.x>bounds.maxX- (city.worldBounds?4:0)){player.position.x=bounds.maxX-(city.worldBounds?4:0);player.velocity.x=Math.min(0,player.velocity.x);}
+  if(player.position.z<bounds.minZ+ (city.worldBounds?4:0)){player.position.z=bounds.minZ+(city.worldBounds?4:0);player.velocity.z=Math.max(0,player.velocity.z);}
+  if(player.position.z>bounds.maxZ- (city.worldBounds?4:0)){player.position.z=bounds.maxZ-(city.worldBounds?4:0);player.velocity.z=Math.min(0,player.velocity.z);}
 
   for (let i = 0; i < city.buildings.length; i++) {
     const b = city.buildings[i];
@@ -352,6 +349,8 @@ export function resolveCityCollisions(
       continue;
     }
 
+    if(b.footprint && !footprintOverlaps(player.position.x,player.position.z,r,b.footprint)) continue;
+
     // Check if player is above or landing on rooftop
     if (player.position.y >= b.maxY - 1.35 && player.velocity.y <= 4) {
       if (b.maxY > supportY) supportY = b.maxY;
@@ -359,6 +358,18 @@ export function resolveCityCollisions(
     }
 
     if (player.position.y + h <= b.minY) continue;
+
+    if(b.footprint){
+      const edge=nearestFootprintEdge(player.position.x,player.position.z,b.footprint);
+      if(!edge.inside&&edge.distance>=r)continue;
+      let normal=edge.normal;
+      if(!edge.inside&&edge.distance>1e-6)normal={x:(player.position.x-edge.x)/edge.distance,y:0,z:(player.position.z-edge.z)/edge.distance};
+      player.position.x=edge.x+normal.x*(r+.001);
+      player.position.z=edge.z+normal.z*(r+.001);
+      const inward=player.velocity.x*normal.x+player.velocity.z*normal.z;
+      if(inward<0){player.velocity.x-=inward*normal.x;player.velocity.z-=inward*normal.z;}
+      hitWall=true;hitBuilding=b;wallNormal=normal;continue;
+    }
 
     // Lateral push-out along minimum penetration axis
     const penLeft = player.position.x + r - b.minX;
