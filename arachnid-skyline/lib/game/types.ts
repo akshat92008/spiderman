@@ -341,6 +341,7 @@ export interface EnemyState {
   telegraphProgress: number; // 0..1 during windup
   aimTarget: Vec3 | null;
   animTime: number;
+  stealthGuard?:{origin:Vec3;end:Vec3;travel:number;direction:1|-1;disturbed?:boolean};
 }
 
 export interface Projectile {
@@ -481,7 +482,7 @@ export interface MissionState {
   crimesRequired: number;
   civiliansSaved: number;
   enemiesDefeated: number;
-  operation?: {index:number;total:number;completed:number;totalCampaign:number;kind:'recon'|'combat'|'intercept'|'rescue';progress:number;detail?:string;remaining?:number};
+  operation?: {index:number;total:number;completed:number;totalCampaign:number;kind:'recon'|'combat'|'intercept'|'rescue'|'stealth'|'puzzle';progress:number;detail?:string;remaining?:number;alert?:number};
 }
 
 export interface CombatEvent {

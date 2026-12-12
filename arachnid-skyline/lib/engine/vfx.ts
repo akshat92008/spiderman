@@ -28,6 +28,7 @@ export interface VfxSystem {
     player: PlayerState,
     elapsed: number
   ) => void;
+  updatePuzzleMarkers:(points:Vec3[],progress:number)=>void;
   spawnFromEvent: (ev: CombatEvent) => void;
   stepParticles: (dt: number) => void;
   dispose: () => void;
@@ -119,6 +120,32 @@ export function createVfxSystem(): VfxSystem {
   root.add(beaconMesh);
   const objectiveRing=new THREE.Mesh(tg(new THREE.RingGeometry(1.15,1.28,40)),tm(new THREE.MeshBasicMaterial({color:0xe6c1a5,transparent:true,opacity:.68,side:THREE.DoubleSide,depthWrite:false})));
   objectiveRing.rotation.x=-Math.PI/2;objectiveRing.visible=false;root.add(objectiveRing);
+
+  // Three labeled physical terminal props, allocated once and hidden outside the puzzle.
+  const puzzleTextures:THREE.CanvasTexture[]=[];
+  const puzzleTerminals=['A · POWER','B · SIGNAL','C · LOCKOUT'].map((label,i)=>{
+    const group=new THREE.Group();group.visible=false;root.add(group);
+    const housing=new THREE.Mesh(tg(new THREE.BoxGeometry(.8,1.05,.5)),tm(new THREE.MeshStandardMaterial({color:0x303e4a,roughness:.65,metalness:.35})));
+    housing.position.y=.55;housing.castShadow=true;housing.receiveShadow=true;group.add(housing);
+    const screen=new THREE.Mesh(tg(new THREE.BoxGeometry(.59,.30,.04)),tm(new THREE.MeshBasicMaterial({color:0x38bdf8})));
+    screen.position.set(0,.83,.27);group.add(screen);
+    const ring=new THREE.Mesh(tg(new THREE.RingGeometry(.75,.85,32)),tm(new THREE.MeshBasicMaterial({color:0x38bdf8,side:THREE.DoubleSide,transparent:true,opacity:.65,depthWrite:false})));
+    ring.rotation.x=-Math.PI/2;ring.position.y=.06;group.add(ring);
+    const canvas=document.createElement('canvas');canvas.width=256;canvas.height=64;const ctx=canvas.getContext('2d');
+    if(ctx){ctx.fillStyle='#0c1721';ctx.fillRect(0,0,256,64);ctx.strokeStyle='#58bde4';ctx.strokeRect(2,2,252,60);ctx.font='bold 25px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#f3f7fb';ctx.fillText(label,128,32);}
+    const tex=new THREE.CanvasTexture(canvas);puzzleTextures.push(tex);const sprite=new THREE.Sprite(tm(new THREE.SpriteMaterial({map:tex,depthTest:true,depthWrite:false})));
+    sprite.position.y=1.55;sprite.scale.set(2.8,.7,1);group.add(sprite);
+    return {group,screen,ring};
+  });
+  const updatePuzzleMarkers=(points:Vec3[],progress:number)=>{
+    const linked=[1,0,2].slice(0,progress);
+    for(const [i,terminal] of puzzleTerminals.entries()){
+     const pos=points[i];terminal.group.visible=Boolean(pos);
+     if(!pos)continue;terminal.group.position.set(pos.x,pos.y,pos.z);
+     const color=linked.includes(i)?0x4ade80:0x38bdf8;
+     terminal.screen.material.color.setHex(color);terminal.ring.material.color.setHex(color);
+    }
+  };
 
   // Spider-Sense Danger Halo above Hero's Head
   const senseHalo = new THREE.Mesh(
@@ -463,9 +490,11 @@ export function createVfxSystem(): VfxSystem {
     updateWebLines,
     updateProjectiles,
     updateBeaconAndMarkers,
+    updatePuzzleMarkers,
     spawnFromEvent,
     stepParticles,
     dispose: () => {
+      puzzleTextures.forEach(t=>t.dispose());
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
     },

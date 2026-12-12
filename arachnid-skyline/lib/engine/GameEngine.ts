@@ -576,7 +576,7 @@ export class GameEngine {
     this.combatMusicHold=combatMusicUntil(w.elapsedSec,this.combatMusicHold,threat);
     const boss=w.boss.active&&w.boss.action!=='defeated'?w.boss:null;
     // Operation context remains optional so this patch also works with the classic campaign.
-    const objective=(w.mission as typeof w.mission&{operation?:{kind:'recon'|'combat'|'intercept'|'rescue'}}).operation?.kind;
+    const objective=w.mission.operation?.kind;
     const cue=chooseMusicCue({playing:this.screen==='playing',boss:boss?.kind??null,bossPhase:boss?.phase??0,bossMaxPhases:boss?.maxPhases??1,cinematic:this.cinematic.isActive(),threat:threat||w.elapsedSec<this.combatMusicHold,weather:this.weatherMode,swinging:p.swing.active,objective});
     const next=stabilizeMusicCue(this.musicCue,cue,this.elapsed-this.musicCueSince);
     if(next!==this.musicCue){this.musicCue=next;this.musicCueSince=this.elapsed;}
@@ -1695,6 +1695,7 @@ export class GameEngine {
     }
     if(this.sideRun?.stage==='active'&&this.sideRun.activity.kind==='rescue'&&this.sideRun.site){civPositions.push(this.sideRun.site);civSaved.push(false);}
     const operation=this.combatWorld.campaignProgress;
+    this.vfx.updatePuzzleMarkers(operation?.stage==='active'&&this.combatWorld.mission.operation?.kind==='puzzle'?operation.route:[],operation?.routeIndex??0);
     if(operation?.site&&!operation.finished&&this.combatWorld.mission.operation?.kind==='rescue'){civPositions.push(operation.escort??operation.site);civSaved.push(false);}
     this.actorsMgr.syncCivilians(civPositions, civSaved, this.elapsed,this.player.position);
 

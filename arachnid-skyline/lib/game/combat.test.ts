@@ -8,7 +8,7 @@ import { buildingsForTile, zipPointsForBuildings, tilesAround, MANHATTAN_SPAWN, 
 import { decodeTileBinary } from './vendor/nycroam/tileBinary';
 import test from 'node:test';
 import {bossPattern,bossAttackCrossed,bossRecoveryDamage} from './bossPatterns';
-import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite,chooseEvacuationExit,advanceEscort,SIGNAL_LIMIT,stepCampaignOperations,campaignGroundPoint,operationCompletion } from './campaignOperations';
+import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite,chooseEvacuationExit,advanceEscort,SIGNAL_LIMIT,stepCampaignOperations,campaignGroundPoint,operationCompletion,PUZZLE_ORDER,guardSeesPlayer,canSilentTakedown } from './campaignOperations';
 import { normalizeCampaignCheckpoint } from './storage';
 import {SIDE_ACTIVITIES,NARRATIVE_SIDE_MISSIONS,CITY_ACTIVITIES,canStartSideActivity,startSideActivity,tickSideActivity,sideSafePoint,sideMedal,recordSideResult,normalizeSideRecords,sideDistrict} from './sideActivities';
 import {appendRadioLine,bossPhaseLine,chapterBridgeLine,isBossEncounterLine,radioLineDuration,EPILOGUE_DURATION,epilogueLineAt} from './storyRadio';
@@ -544,12 +544,12 @@ test('Street population uses actual tile road coordinates, excludes bridges and 
 });
 
 
-test('phase 5: 30 authored objectives across six chapters with four gameplay types',()=>{
+test('phase 5: 30 authored objectives across six chapters with six gameplay types',()=>{
   const all=Object.values(CAMPAIGN_OPERATIONS).flat();
   assert.equal(all.length,30);
   assert.equal(new Set(all.map(o=>o.title)).size,30);
   assert.ok(Object.values(CAMPAIGN_OPERATIONS).every(ops=>ops.length===5));
-  assert.equal(new Set(all.map(o=>o.kind)).size,4);
+  assert.equal(new Set(all.map(o=>o.kind)).size,6);
   assert.ok(all.filter(o=>o.kind==='combat').every(o=>o.waves!.length>=2));
 });
 
@@ -905,6 +905,15 @@ test('release: Doom checkpoint resumes the final encounter without replaying Hul
  assert.equal(w.boss.kind,'doom');assert.equal(w.campaignProgress.finished,true);
 });
 
+function simulationOperationTarget(w:ReturnType<typeof createInitialCombatWorld>,cp:ReturnType<typeof createCampaignProgress>,fallback:import('./types').Vec3){
+ const kind=CAMPAIGN_OPERATIONS[cp.chapter][cp.index]?.kind;
+ if(cp.stage==='active'&&kind==='puzzle')return cp.route[PUZZLE_ORDER[cp.routeIndex]]??cp.site??fallback;
+ if(cp.stage==='active'&&kind==='stealth'){
+  const g=w.enemies.find(e=>e.stealthGuard&&e.hp>0);
+  if(g)return {x:g.position.x+Math.sin(g.yaw)*2.2,y:g.position.y,z:g.position.z+Math.cos(g.yaw)*2.2};
+ }
+ return cp.escort??cp.route[cp.routeIndex]??cp.site??fallback;
+}
 test('release: all 30 campaign operations can complete in a controlled progression simulation',()=>{
  const city=generateCityLayout();city.buildings=[];
  for(const chapter of [1,2,3,4,5,6] as const){
@@ -913,9 +922,9 @@ test('release: all 30 campaign operations can complete in a controlled progressi
   w.campaignProgress=createCampaignProgress(chapter);const progress=w.campaignProgress;
   for(let i=0;i<1200&&!progress.finished;i++){
    const site=progress.site??(progress.heldBoss?.position??w.mission.waypoint??p.position);
-   p.position={...(progress.escort??progress.route[progress.routeIndex]??site)};p.hp=p.maxHp;p.invulnTimer=1;p.velocity={x:0,y:0,z:0};
-   for(const enemy of w.enemies){if(enemy.crimeId.startsWith('operation_')){enemy.hp=0;enemy.aiState='ko';}}
-   stepCombatAndAI(p,w,makeInput({scanHeld:true}),city,.1,[]);
+   p.position={...simulationOperationTarget(w,progress,site)};p.hp=p.maxHp;p.invulnTimer=1;p.velocity={x:0,y:0,z:0};
+   for(const enemy of w.enemies){if(enemy.crimeId.startsWith('operation_')&&!enemy.stealthGuard){enemy.hp=0;enemy.aiState='ko';}}
+   stepCombatAndAI(p,w,makeInput({scanHeld:true,finisherPressed:CAMPAIGN_OPERATIONS[chapter][progress.index]?.kind==='stealth'}),city,.1,[]);
   }
   assert.equal(progress.completed,chapter*5,'chapter '+chapter+' operation count');
   assert.equal(progress.finished,true,'chapter '+chapter+' completion');
@@ -966,12 +975,13 @@ test('polish: every campaign operation can find reachable ground objectives on b
   jumpToStoryChapter(w,p,city,chapter);w.enemies=[];
   const cp=w.campaignProgress=createCampaignProgress(chapter);
   for(let i=0;i<2000&&!cp.finished;i++){
-   const target=cp.stage==='active'?(cp.escort??cp.route[cp.routeIndex]??cp.site):cp.site;
+   const target=cp.stage==='active'?simulationOperationTarget(w,cp,cp.site??p.position):cp.site;
    p.position={...(target??cp.heldBoss?.position??w.mission.waypoint??p.position)};
    p.velocity={x:0,y:0,z:0};
-   for(const e of w.enemies){if(e.crimeId.startsWith('operation_')){e.hp=0;e.aiState='ko';}}
+   for(const e of w.enemies){if(e.crimeId.startsWith('operation_')&&!e.stealthGuard){e.hp=0;e.aiState='ko';}}
    w.elapsedSec+=.1;
-   stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({scanHeld:true}));
+   if(CAMPAIGN_OPERATIONS[chapter][cp.index]?.kind==='stealth')p.attackState.active=false;
+   stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({scanHeld:true,finisherPressed:CAMPAIGN_OPERATIONS[chapter][cp.index]?.kind==='stealth'}));
    if(cp.site)assert.ok(campaignGroundPoint(city,cp.site.x,cp.site.z,1),'Unsafe operation site');
   }
   assert.equal(cp.completed,chapter*5,'chapter '+chapter+' stuck at operation '+cp.index);
@@ -1104,4 +1114,35 @@ test('side boss mission requires an actual defeat and retries if abandoned',()=>
  tickSideActivity(w,run,p,city,.1,createEnemy,events);assert.equal(run.stage,'active');
  p.position={x:run.boss!.position.x+150,y:0,z:run.boss!.position.z};tickSideActivity(w,run,p,city,.1,createEnemy);
  assert.equal(run.stage,'failed');assert.equal(w.boss.active,false);
+});
+
+test('stealth: sentries see front-facing intruders, not rear approaches',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const e=createEnemy('sentry','thug',{x:0,y:0,z:0},'operation_1_4');
+ e.yaw=0;e.stealthGuard={origin:{...e.position},end:{x:0,y:0,z:-4},travel:0,direction:1};
+ assert.ok(guardSeesPlayer(e,{x:0,y:0,z:-6},city));
+ assert.equal(guardSeesPlayer(e,{x:0,y:0,z:3},city),false);
+ assert.ok(canSilentTakedown(e,{x:0,y:0,z:2.2},city));
+ assert.equal(canSilentTakedown(e,{x:0,y:0,z:-2.2},city),false);
+ assert.equal(canSilentTakedown(e,{x:0,y:6,z:2.2},city),false);
+});
+test('stealth: loud attacks trigger a restart without completing the operation',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.crimeLocations.armoredHeist,0);
+ w.enemies=[];const cp=w.campaignProgress=createCampaignProgress(1,4);
+ stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput());assert.ok(cp.site);p.position={...cp.site};
+ stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput());assert.equal(cp.stage,'active');
+ assert.equal(w.enemies.filter(e=>e.stealthGuard).length,3);
+ stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({attackPressed:true}));
+ assert.equal(cp.stage,'travel');assert.equal(cp.index,4);assert.equal(w.enemies.filter(e=>e.stealthGuard).length,0);
+});
+test('environmental puzzle: incorrect circuit order resets and correct order advances',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
+ jumpToStoryChapter(w,p,city,3);w.enemies=[];const cp=w.campaignProgress=createCampaignProgress(3,4);
+ for(let i=0;i<30&&!cp.site;i++){p.position={...(cp.heldBoss?.position??w.mission.waypoint??p.position)};w.elapsedSec+=.1;stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput());}
+ assert.ok(cp.site);p.position={...cp.site};stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput());assert.equal(cp.route.length,3);
+ const activate=(node:number)=>{p.position={...cp.route[node]};for(let i=0;i<14;i++)stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({scanHeld:true}));};
+ activate(0);assert.equal(cp.routeIndex,0);assert.equal(w.banner?.title,'CIRCUIT RESET');
+ activate(1);assert.equal(cp.routeIndex,1);activate(0);assert.equal(cp.routeIndex,2);activate(2);assert.equal(cp.finished,true);
 });

@@ -860,7 +860,7 @@ export function stepCombatAndAI(
   }
 
   // --- 1. PLAYER FINISHER (F key when Focus >= 60 or Boss Finisher Ready) ---
-  if (input.finisherPressed && !player.attackState.active) {
+  if (input.finisherPressed && !player.attackState.active && world.mission.operation?.kind!=='stealth') {
     const target = acquireCombatTarget(player, world, input.cameraYaw, 14, city);
     if (target) {
       if (target.kind === 'boss' && bossVulnerable(target.boss) && (target.boss.finisherReady || player.focus >= 60)) {
@@ -1732,6 +1732,7 @@ function applyDamageToEnemy(
   events: CombatEvent[]
 ): void {
   if (enemy.aiState === 'ko' || enemy.hp <= 0) return;
+  if(enemy.stealthGuard){enemy.stealthGuard.disturbed=true;return;}
   enemy.hp -= damage;
   enemy.hitFlashTimer = 0.08;
   enemy.hasAttackToken = false;
@@ -2469,6 +2470,7 @@ function stepEnemiesAI(
       e.velocity.z = damp(e.velocity.z, 0, 6, dt);
       continue;
     }
+    if(e.stealthGuard)continue; // The infiltration director owns their patrol movement and detection.
 
     // Gravity & support height for enemies (works on both streets and rooftops!)
     if(city.mapKind==='manhattan-preview'&&Math.hypot(e.position.x-player.position.x,e.position.z-player.position.z)>120)continue;

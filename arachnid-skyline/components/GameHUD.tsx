@@ -463,6 +463,7 @@ export default function GameHUD({
               <div className="flex justify-between gap-3"><span className="uppercase text-sky-300">{hud.mission.operation.kind} · {hud.mission.operation.index}/{hud.mission.operation.total}</span><span>{hud.mission.operation.completed}/{hud.mission.operation.totalCampaign} operations</span></div>
               <div className="mt-1 h-1 bg-slate-700"><div className="h-full bg-sky-400" style={{width:`${hud.mission.operation.progress*100}%`}}/></div>
               {hud.mission.operation.detail&&<div className="mt-1 text-[11px] text-slate-300">{hud.mission.operation.detail}</div>}
+              {hud.mission.operation.alert!==undefined&&<div className="mt-1 text-[11px] text-amber-200">Detection · {Math.round(hud.mission.operation.alert*100)}%<div className="h-1 bg-slate-700"><div className="h-full bg-amber-400" style={{width:Math.min(100,hud.mission.operation.alert*100)+'%'}}/></div></div>}
               {hud.mission.operation.remaining!==undefined&&<div className="mt-1 font-mono text-amber-200">{Math.ceil(hud.mission.operation.remaining)}s · Signal lifetime</div>}
             </div>}
             {hud.sideActivity&&<div data-testid="side-activity" className="mt-3 border-t border-slate-600 pt-2 text-left">
