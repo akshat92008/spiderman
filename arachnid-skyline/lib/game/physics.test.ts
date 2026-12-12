@@ -291,3 +291,15 @@ test('lane validation rejects obstructions between original checkpoints',()=>{
   assert.equal(laneIsClear(visualStreet,2,.5,()=>true),true);
   assert.equal(laneIsClear(visualStreet,2,.5,(x)=>Math.abs(x-15)>1.1),false);
 });
+
+import {junctionSignals} from './streetVisualLayout';
+test('junction signals require intersecting streets and stay outside traffic lanes',()=>{
+  const cross:StreetSegment={id:'cross-signals',ax:30,az:-30,bx:30,bz:30,dx:0,dz:1,width:8,length:60};
+  const roads=[visualStreet,cross];
+  const signals=junctionSignals(roads,()=>true,4);
+  assert.equal(signals.length,4);
+  assert.ok(signals.every(p=>roads.every(s=>streetDistance(s,p.x,p.z)>s.width/2)));
+  assert.equal(junctionSignals([visualStreet],()=>true,4).length,0);
+  assert.equal(junctionSignals(roads,()=>false,4).length,0);
+  assert.equal(junctionSignals(roads,()=>true,2).length,2);
+});

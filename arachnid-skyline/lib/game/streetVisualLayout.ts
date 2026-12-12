@@ -37,3 +37,31 @@ export function streetFurniture(streets:readonly StreetSegment[],clear:(x:number
   }
   return result;
 }
+
+export interface JunctionSignal {x:number;z:number;yaw:number}
+export function junctionSignals(streets:readonly StreetSegment[],clear:(x:number,z:number,r:number)=>boolean,limit:number){
+  const out:JunctionSignal[]=[],junctions:{x:number;z:number}[]=[];
+  const roads=streets.filter(s=>s.width>=7);
+  for(let i=0;i<roads.length;i++)for(let j=i+1;j<roads.length;j++){
+    if(out.length>=limit)return out;
+    const a=roads[i],b=roads[j],det=a.dx*b.dz-a.dz*b.dx;
+    if(Math.abs(det)<.65)continue;
+    const dx=b.ax-a.ax,dz=b.az-a.az;
+    const t=(dx*b.dz-dz*b.dx)/det,u=(dx*a.dz-dz*a.dx)/det;
+    if(t<-1||t>a.length+1||u<-1||u>b.length+1)continue;
+    const x=a.ax+a.dx*t,z=a.az+a.dz*t;
+    if(junctions.some(p=>Math.hypot(p.x-x,p.z-z)<9))continue;
+    junctions.push({x,z});
+    // Solve for offsets normal to both roads: works for rotated Manhattan grids.
+    for(const sa of [-1,1])for(const sb of [-1,1]){
+      if(out.length>=limit)return out;
+      const da=sa*(a.width/2+1.05),db=sb*(b.width/2+1.05);
+      const ox=(da*b.dx-db*a.dx)/det,oz=(da*b.dz-db*a.dz)/det;
+      const px=x+ox,pz=z+oz;
+      if(roads.some(s=>streetDistance(s,px,pz)<s.width/2+.55)||!clear(px,pz,.5))continue;
+      if(out.some(p=>Math.hypot(p.x-px,p.z-pz)<4))continue;
+      out.push({x:px,z:pz,yaw:Math.atan2(x-px,z-pz)});
+    }
+  }
+  return out;
+}
