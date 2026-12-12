@@ -6,7 +6,9 @@ export const BOSS_FX:Record<BossKind,CombatFxStyle>={
  rhino:style(0xd8a77a,0xe1d3bd,0x8d8273,22,14,.58,8,true,5,.35),
  venom:style(0x484054,0x9280ae,0x39313f,20,13,.56,8,true,3,.8),
  hulk:style(0xa1c487,0xd9d9b8,0x807b60,25,17,.6,10,true,6,.35),
- doom:style(0x64c4a0,0xe5c88a,0x63766b,22,16,.52,9,true,3,1)
+ doom:style(0x64c4a0,0xe5c88a,0x63766b,22,16,.52,9,true,3,1),
+ shocker:style(0xe3b669,0xf1dbaf,0x9f896a,22,18,.48,9,true,3,.55),
+ lizard:style(0x72935a,0xb2c58b,0x626b4c,18,15,.45,7,true,4,.5)
 };
 const HERO_FX={
  spiderman:style(0xe4e9ec,0xe7b483,0xaaa29b,13,12,.28,0,true,0,1),
