@@ -1768,6 +1768,7 @@ function applyDamageToBoss(
         world.mission.chapterCode = STORY_CHAPTERS[2].code;
         world.mission.title = STORY_CHAPTERS[2].title.toUpperCase();
         world.mission.objective = 'Rhino just smashed into Midtown Park — Intercept Aleksei Sytsevich!';
+        world.mission.waypoint = { ...boss.position };
         world.banner = {
           title: 'VULTURE DEFEATED · +700 XP',
           subtitle: 'Chapter 03 Unlocked: Unstoppable Force — Rhino sighted in Midtown Park!',
@@ -2765,7 +2766,7 @@ function stepBossAI(
     b.yaw = yawFromDir(dir.x, dir.z);
     b.telegraphProgress = clamp(b.actionTimer / b.actionDuration, 0, 1);
     if (b.actionTimer >= b.actionDuration) {
-      if (b.action === 'phase_transition' && hDist < b.telegraphRadius && player.invulnTimer <= 0) {
+      if (b.action === 'phase_transition' && hDist < b.telegraphRadius && player.invulnTimer <= 0 && Math.abs(toPlayer.y)<4) {
         damagePlayer(player, 14, world, events);
       }
       b.action = 'stalk';
@@ -2787,6 +2788,7 @@ function stepBossAI(
   }
 
   if (b.action === 'leap_slam') {
+    const previousT=b.actionTimer/b.actionDuration;
     b.actionTimer += dt;
     const t = clamp(b.actionTimer / b.actionDuration, 0, 1);
     b.telegraphProgress = t;
@@ -2797,7 +2799,8 @@ function stepBossAI(
       b.position.z = damp(b.position.z, b.targetPos.z, 4.2, dt);
       b.position.y = (_city.groundHeightAt?.(b.position.x,b.position.z)??0)+Math.sin(lt * Math.PI) * 14;
       b.yaw = yawFromDir(dir.x, dir.z);
-    } else if (b.position.y > baseY+0.05) {
+    } else if (previousT < 0.78) {
+      // Fire exactly once at the landing threshold, even when terrain height changes.
       b.position.y = baseY;
       world.cameraTrauma = Math.min(1, world.cameraTrauma + 0.75);
       events.push({ type: b.kind === 'hulk' ? 'hulk_smash' : 'boss_slam', position: { ...b.position }, intensity: 1.7 });
