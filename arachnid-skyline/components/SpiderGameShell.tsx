@@ -25,6 +25,7 @@ import GadgetWheel from './GadgetWheel';
 import PauseModal, { type PauseTab } from './PauseModal';
 import EndModal from './EndModal';
 import BossIntroOverlay from './BossIntroOverlay';
+import PerformanceCapture from './PerformanceCapture';
 import { getAssetStatus, type AssetStatusMap } from '@/lib/engine/assetStatus';
 
 export default function SpiderGameShell() {
@@ -203,6 +204,7 @@ export default function SpiderGameShell() {
     <main className="relative w-screen h-screen overflow-hidden bg-[#0b101b]">
       {/* Dedicated Isolated WebGL Canvas Mount */}
       <div ref={mountRef} className="fixed inset-0 w-full h-full" />
+      <PerformanceCapture/>
 
       {(screen === 'playing' || screen === 'title') && visibleAssetIssues.length>0 && (
         <div data-testid="asset-status" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[90] max-w-[90vw] rounded-md border border-slate-500/80 bg-slate-950/95 px-4 py-2 text-xs text-white shadow-xl pointer-events-none">

@@ -169,6 +169,8 @@ export class GameEngine {
   private fastWindows = 0;
   private perfWorst=0;
   private perfLongFrames=0;
+  private perfFrameTimes:number[]=[];
+  private perfSampleId=0;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private hemiLight: THREE.HemisphereLight;
@@ -1190,17 +1192,19 @@ export class GameEngine {
     if (this.screen !== 'playing' || !this.mapWorldInitialized || document.hidden || rawDt > 30) {
       this.perfSeconds = 0;
       this.perfFrames = 0;
-      this.fastWindows = 0;this.perfWorst=0;this.perfLongFrames=0;
+      this.fastWindows = 0;this.perfWorst=0;this.perfLongFrames=0;this.perfFrameTimes.length=0;
       return;
     }
     this.perfSeconds += rawDt;
     this.perfWorst=Math.max(this.perfWorst,rawDt*1000);if(rawDt>.05)this.perfLongFrames++;
+    this.perfFrameTimes.push(rawDt*1000);
     this.perfFrames++;
     if (this.perfSeconds < 2 || this.perfFrames<3) return;
     const fps = this.perfFrames / this.perfSeconds;
-    document.documentElement.dataset.skylinePerformance=JSON.stringify({fps:Number(fps.toFixed(2)),frameMs:Number((1000/fps).toFixed(2)),worstFrameMs:Number(this.perfWorst.toFixed(1)),longFrames:this.perfLongFrames,frameCount:this.perfFrames,softwareRenderer:this.isSoftwareGl,streamHoldFrames:this.streamHoldFrames,streamHoldSimulationSeconds:Number(this.streamHoldSeconds.toFixed(2)),renderScale:this.renderScale,drawCalls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries,textures:this.renderer.info.memory.textures});
+    const sorted=[...this.perfFrameTimes].sort((a,b)=>a-b),p95=sorted[Math.max(0,Math.ceil(sorted.length*.95)-1)]??0;
+    document.documentElement.dataset.skylinePerformance=JSON.stringify({sampleId:++this.perfSampleId,windowSeconds:this.perfSeconds,p95FrameMs:Number(p95.toFixed(2)),fps:Number(fps.toFixed(2)),frameMs:Number((1000/fps).toFixed(2)),worstFrameMs:Number(this.perfWorst.toFixed(1)),longFrames:this.perfLongFrames,frameCount:this.perfFrames,softwareRenderer:this.isSoftwareGl,streamHoldFrames:this.streamHoldFrames,streamHoldSimulationSeconds:Number(this.streamHoldSeconds.toFixed(2)),renderScale:this.renderScale,drawCalls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries,textures:this.renderer.info.memory.textures});
     this.perfSeconds = 0;
-    this.perfFrames = 0;this.perfWorst=0;this.perfLongFrames=0;
+    this.perfFrames = 0;this.perfWorst=0;this.perfLongFrames=0;this.perfFrameTimes.length=0;
     const budget=renderScaleStep(this.renderScale,this.maxRenderScale,this.fastWindows,fps,this.isSoftwareGl);
     this.fastWindows=budget.fastWindows;
     const next=budget.scale;

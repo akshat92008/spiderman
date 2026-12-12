@@ -19,3 +19,8 @@ The browser artifact contains actual in-game screenshots and diagnostics, includ
 
 Do not report a ten-hour campaign, sustained target FPS, or AAA-quality visual acceptance without physical-device and human playthrough evidence.
 Recorded voice manifest remains empty until original licensed recordings are supplied. Run `REQUIRE_RECORDED_DIALOGUE=1 node scripts/verify-dialogue-assets.mjs` before a fully voiced release.
+
+## Hardware recording and full voice coverage
+Append `?benchmark=1` (or `&benchmark=1`) to the game URL. In Free Swing, press F8 to begin recording after the city loads. Traverse for 10 minutes, press F8 to stop, then export JSON. Repeat with `quality=high`. Report measured average FPS, per-window p95, worst frame, long-frame counts and streaming holds. Do not equate headless software-renderer diagnostics with a Mac GPU benchmark.
+
+Run `bun scripts/dialogue-catalog.ts --export` for the exact recording script, filenames and coverage. The fully voiced release gate is `bun scripts/dialogue-catalog.ts --require-all`.

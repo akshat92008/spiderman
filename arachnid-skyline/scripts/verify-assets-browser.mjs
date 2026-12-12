@@ -134,7 +134,7 @@ try {
   performanceSamples.push({scene:'midtown-traversal',...metrics});
   if(!metrics.performance)throw new Error('Missing actual renderer performance sample');
   const renderMetrics=JSON.parse(metrics.performance);
-  if(!Number.isFinite(renderMetrics.fps)||renderMetrics.frameCount<3||!Number.isFinite(renderMetrics.worstFrameMs))throw new Error('Invalid frame timing diagnostics');
+  if(!Number.isFinite(renderMetrics.fps)||renderMetrics.frameCount<3||!Number.isFinite(renderMetrics.worstFrameMs)||!Number.isFinite(renderMetrics.p95FrameMs)||!Number.isInteger(renderMetrics.streamHoldFrames))throw new Error('Invalid frame timing diagnostics');
   for(const weather of ['night','rain']){
     await page.evaluate(mode=>{const key='arachnid_skyline_save_v1';const save=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...save,weatherMode:mode}));},weather);
     await page.goto(base+'/?map=manhattan&autostart=1&mode=freeswing',{waitUntil:'domcontentloaded',timeout:60000});

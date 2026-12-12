@@ -22,6 +22,12 @@ jobs:
         env:
           REQUIRE_FULL_MANHATTAN: '1'
       - run: bun scripts/verify-manhattan-data.ts
+      - name: Report dialogue recording coverage
+        run: |
+          node scripts/verify-dialogue-assets.mjs
+          bun scripts/dialogue-catalog.ts --export
+          mkdir -p asset-verification
+          cp dialogue-recording-catalog.json asset-verification/
       - name: Install browser verification tools
         run: |
           bun add --no-save playwright
