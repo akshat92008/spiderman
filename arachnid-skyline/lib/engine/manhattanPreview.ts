@@ -130,27 +130,31 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const baseMat=new THREE.MeshStandardMaterial({color:0x344d58,roughness:.48,metalness:.08,normalMap:riverNormal,normalScale:new THREE.Vector2(.65,.65)});
   const waterMesh=new THREE.Mesh(baseGeo,baseMat);waterMesh.rotation.x=-Math.PI/2;waterMesh.position.y=-.1;root.add(waterMesh);
   const residents=new Map<string,ResidentTile>(),known=new Set<string>(),spans=new Map<string,RegionSpan>();
- const distant=new Map<string,THREE.InstancedMesh>();
+ const distant=new Map<string,THREE.Mesh>();
   const distantEmpty=new Set<string>();
-  const distantGeometry=new THREE.BoxGeometry(1,1,1);
-  const distantMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.88});
-  const distantTransform=new THREE.Object3D(),distantColor=new THREE.Color();
+  const distantMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.88,vertexColors:true,side:THREE.DoubleSide});
+  const distantColor=new THREE.Color();
   function removeDistant(key:string){
     const mesh=distant.get(key);if(!mesh)return;
-    root.remove(mesh);mesh.dispose();distant.delete(key);
+    root.remove(mesh);mesh.geometry.dispose();distant.delete(key);
   }
   function addDistant(key:string,tile:TileJson){
     const buildings=buildingsForTile(tile,city.groundHeightAt).filter(b=>b.maxY-b.minY>=9&&b.width>=3&&b.depth>=3);
     if(!buildings.length){distantEmpty.add(key);return;}
-    const mesh=new THREE.InstancedMesh(distantGeometry,distantMaterial,buildings.length);
-    for(const [i,b] of buildings.entries()){
-      distantTransform.position.set(b.x,(b.minY+b.maxY)/2,b.z);
-      distantTransform.rotation.set(0,0,0);
-      distantTransform.scale.set(b.width,b.maxY-b.minY,b.depth);distantTransform.updateMatrix();mesh.setMatrixAt(i,distantTransform.matrix);
-      const colors=b.style==='glass_tower'?[0x788d9b,0x82939b]:b.style==='art_deco'?[0xb2aca0,0x989b98]:[0x937e71,0xa2978a];
-      mesh.setColorAt(i,distantColor.setHex(colors[b.colorIndex%2]));
+    const positions:number[]=[],colors:number[]=[];
+    for(const b of buildings){
+      if(!b.footprint)continue;
+      const walls:MeshData={positions:[],uvs:[]},roofs:MeshData={positions:[],uvs:[]};
+      appendFootprint(b,walls,roofs);
+      const palette=b.style==='glass_tower'?[0x788d9b,0x82939b]:b.style==='art_deco'?[0xb2aca0,0x989b98]:[0x937e71,0xa2978a];
+      distantColor.setHex(palette[b.colorIndex%2]);
+      for(const [part,tint] of [[walls,1],[roofs,.84]] as const){
+        for(let i=0;i<part.positions.length;i+=3){positions.push(part.positions[i],part.positions[i+1],part.positions[i+2]);colors.push(distantColor.r*tint,distantColor.g*tint,distantColor.b*tint);}
+      }
     }
-    mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();
+    if(!positions.length){distantEmpty.add(key);return;}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();g.computeBoundingSphere();
+    const mesh=new THREE.Mesh(g,distantMaterial);
     mesh.name='distant_skyline_'+key;mesh.castShadow=false;mesh.receiveShadow=false;root.add(mesh);distant.set(key,mesh);
   }
   const regions=new Map<string,ArrayBuffer>(),pending=new Map<string,Promise<void>>(),failures=new Map<string,number>();
@@ -514,7 +518,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   reportAsset('empire','ready','Original Empire State model retained in original campaign');
   return {root,waterMesh,readyAt,traversalReadyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
     disposed=true;controller.abort();streetPopulation.dispose();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);
-    for(const key of distant.keys())removeDistant(key);distantGeometry.dispose();distantMaterial.dispose();
+    for(const key of distant.keys())removeDistant(key);distantMaterial.dispose();
     regions.clear();pending.clear();tileFailures.clear();shoreEdges.clear();trunkGeo.dispose();baseGeo.dispose();architecture.dispose();detailKit.dispose();facadeGeometry.dispose();
     [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,curbMat,crossingMat,seawallMat,sidewalkMat,seamMat,contactMat,plazaMat,pierMat,sportsMat,sandMat].forEach(m=>m.dispose());ownedTextures.forEach(t=>t.dispose());
   }};

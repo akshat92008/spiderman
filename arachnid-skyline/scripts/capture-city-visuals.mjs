@@ -18,7 +18,7 @@ async function capture(name,weather,landmark='',roof=false){
   await page.waitForSelector('[data-testid="game-canvas"]',{timeout:90000});
   await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.assetCity==='ready'&&Number(d.nycRenderedFrames)>=5&&Number(d.manhattanBuildings)>100&&Number(d.nycCameraClearance)>.65;},undefined,{timeout:180000});
   await page.waitForFunction(()=>{const raw=document.documentElement.dataset.nycVisualDetail;if(!raw)return false;const d=JSON.parse(raw);return d.facadeParts>0&&d.lamps>0&&d.leafClusters>0&&d.sidewalkMeters>0;},undefined,{timeout:120000});
-  await page.waitForFunction(mode=>document.documentElement.dataset.nycWeather===mode,weather,{timeout:15000});
+  await page.waitForFunction(mode=>document.documentElement.dataset.nycWeather===mode&&document.documentElement.dataset.nycWeatherSettled==='true',weather,{timeout:90000});
   if(roof)await page.waitForFunction(()=>Boolean(document.documentElement.dataset.nycRoofView)&&Number(document.documentElement.dataset.nycPlayerClearance)>20,undefined,{timeout:30000});
   // Capture actual WebGL frames, never concept art or menu artwork.
   await page.screenshot({path:dir+'/'+name+'.png',timeout:60000});

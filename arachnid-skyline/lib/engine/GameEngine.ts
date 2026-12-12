@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {createOutdoorReflections} from './outdoorReflections';
+import {createCityRain} from './cityRain';
 import {buildInteriorScene} from './interiorScene';
 import {createInteriorLayout,INTERIOR_NAMES,parseInterior,ROOM_CEILING,type InteriorKind} from '../game/interiorLayout';
 import type {
@@ -183,6 +184,9 @@ export class GameEngine {
   private sunLight: THREE.DirectionalLight;
   private rimLight: THREE.DirectionalLight;
   private skyDome: THREE.Mesh;
+  private cityRain:ReturnType<typeof createCityRain>;
+  private weatherBlendRemaining=0;
+  private weatherStart:WeatherPreset|null=null;
 
   private textures: ProceduralTextureSet;
   private city: CityLayout;
@@ -311,6 +315,7 @@ export class GameEngine {
     // Procedural Sky Dome (dynamically tinted by WeatherMode)
     this.skyDome = this.createSkyDome();
     this.scene.add(this.skyDome);
+    this.cityRain=createCityRain(this.highQuality);this.scene.add(this.cityRain.root);
 
     // --- 3-Point Warm/Cool Lighting Rig ---
     this.hemiLight = new THREE.HemisphereLight(0x88bae8, 0x45352d, 0.92);
@@ -448,8 +453,13 @@ export class GameEngine {
   }
 
   private applyWeatherPreset(mode: WeatherMode, persist: boolean): void {
+    const previous=this.weatherMode;
     this.weatherMode = mode;
     document.documentElement.dataset.nycWeather=mode;
+    this.weatherStart=persist&&!this.interior&&previous!==mode?WEATHER_PRESETS[previous]:null;
+    this.weatherBlendRemaining=this.weatherStart?2.4:0;
+    this.lightningFlash=0;
+    document.documentElement.dataset.nycWeatherSettled=this.weatherStart?'false':'true';
     const p = WEATHER_PRESETS[mode];
     this.scene.background = new THREE.Color(p.bg);
     this.scene.fog = new THREE.FogExp2(p.fogColor, p.fogDensity);
@@ -481,6 +491,19 @@ export class GameEngine {
       saveProgress({ weatherMode: mode });
       this.emitHud();
     }
+  }
+
+  private updateWeatherBlend(dt:number):void{
+    if(!this.weatherStart||this.interior)return;
+    const a=this.weatherStart,b=WEATHER_PRESETS[this.weatherMode];this.weatherBlendRemaining=Math.max(0,this.weatherBlendRemaining-dt);
+    const t=1-this.weatherBlendRemaining/2.4,k=t*t*(3-2*t),mix=(x:number,y:number)=>x+(y-x)*k;
+    const color=(out:THREE.Color,x:number,y:number)=>out.setHex(x).lerp(new THREE.Color(y),k);
+    const sky=(this.skyDome.material as THREE.ShaderMaterial).uniforms;
+    color(sky.topColor.value,a.topColor,b.topColor);color(sky.midColor.value,a.midColor,b.midColor);color(sky.horizonColor.value,a.horizonColor,b.horizonColor);
+    if(this.scene.fog instanceof THREE.FogExp2){color(this.scene.fog.color,a.fogColor,b.fogColor);this.scene.fog.density=mix(a.fogDensity,b.fogDensity);}
+    color(this.hemiLight.color,a.hemiSky,b.hemiSky);color(this.hemiLight.groundColor,a.hemiGround,b.hemiGround);this.hemiLight.intensity=mix(a.hemiIntensity,b.hemiIntensity);
+    color(this.sunLight.color,a.sunColor,b.sunColor);this.sunLight.intensity=mix(a.sunIntensity,b.sunIntensity);color(this.rimLight.color,a.rimColor,b.rimColor);this.rimLight.intensity=mix(a.rimIntensity,b.rimIntensity);this.renderer.toneMappingExposure=mix(a.exposure,b.exposure);
+    if(this.weatherBlendRemaining<=0){this.weatherStart=null;document.documentElement.dataset.nycWeatherSettled='true';}
   }
 
   public setWeatherMode(mode: WeatherMode): void {
@@ -1269,8 +1292,9 @@ export class GameEngine {
     this.audio.syncDialogue(dialogue);
     this.audio.updateMix(dt,Boolean(dialogue),this.cinematic.isActive());
 
+    this.updateWeatherBlend(dt);
     // Dramatic Storm Rain occasional distant lightning flash
-    if (!this.interior&&this.weatherMode === 'rain') {
+    if (!this.interior&&!this.weatherStart&&this.weatherMode === 'rain') {
       this.nextLightningTimer -= dt;
       if (this.nextLightningTimer <= 0) {
         this.lightningFlash = 1.0;
@@ -1293,6 +1317,7 @@ export class GameEngine {
       this.vfx.stepParticles(dt);
     }
 
+    this.cityRain.update(dt,this.camera.position,!this.interior&&this.weatherMode==='rain'&&this.screen==='playing');
     if(this.screen!=='title')this.renderScene();
     if(this.city.mapKind==='manhattan-preview'&&this.screen==='playing'&&this.mapWorldInitialized&&this.city.groundHeightAt){
       const p=this.player.position,c=this.camera.position;
@@ -1983,6 +2008,7 @@ export class GameEngine {
     this.heroRig.dispose();
     this.cityScene.dispose();
     this.textures.dispose();
+    this.cityRain.dispose();
     this.skyDome.geometry.dispose();
     (this.skyDome.material as THREE.Material).dispose();
     this.outdoorReflections.dispose();
