@@ -34,7 +34,7 @@ export default function EndModal({ summary, onPlayAgain, onTitle }: EndModalProp
             }`}
           >
             {isVictory
-              ? 'Apex Protocol Stopped · Midtown Secured'
+              ? 'Latverian Siege Stopped · Manhattan Secured'
               : `Hero Down · Chapter 0${summary.chapterReached ?? 1}`}
           </div>
           <h2 className="font-display text-4xl font-extrabold tracking-wider uppercase text-white mt-0.5">
@@ -84,7 +84,7 @@ export default function EndModal({ summary, onPlayAgain, onTitle }: EndModalProp
               onClick={onPlayAgain}
               className="flex items-center justify-between px-6 py-3 bg-[#dc2626] hover:bg-[#ef4444] text-white font-display text-xl font-bold tracking-wider uppercase cursor-pointer"
             >
-              <span>{isVictory ? 'Play Again' : 'Try Again'}</span>
+              <span>{isVictory ? 'Play Again' : 'Retry Checkpoint'}</span>
               <Play className="w-5 h-5 fill-current" />
             </button>
 

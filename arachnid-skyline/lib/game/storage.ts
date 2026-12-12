@@ -1,4 +1,4 @@
-import { DEFAULT_KEY_BINDINGS, type KeyBindings, type SaveData } from './types';
+import { DEFAULT_KEY_BINDINGS, type KeyBindings, type SaveData, type StoryChapterId } from './types';
 
 const KEYS_STORAGE = 'arachnid_skyline_keybindings_v1';
 const SAVE_STORAGE = 'arachnid_skyline_save_v1';
@@ -91,4 +91,25 @@ export function formatKeyCode(code: string): string {
   if (code === 'AltLeft' || code === 'AltRight') return 'Alt';
   if (code === 'Escape') return 'Esc';
   return code;
+}
+
+
+// A checkpoint is a chapter boundary, not an in-combat world snapshot.
+const CHECKPOINT_STORAGE = 'arachnid_skyline_campaign_checkpoint_v1';
+export function loadCampaignCheckpoint(): StoryChapterId | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(CHECKPOINT_STORAGE);
+    const chapter = raw === null ? null : Number(raw);
+    return chapter !== null && Number.isInteger(chapter) && chapter >= 1 && chapter <= 6
+      ? chapter as StoryChapterId : null;
+  } catch { return null; }
+}
+
+export function saveCampaignCheckpoint(chapter: StoryChapterId | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (chapter === null) window.localStorage.removeItem(CHECKPOINT_STORAGE);
+    else window.localStorage.setItem(CHECKPOINT_STORAGE, String(chapter));
+  } catch { /* local storage may be unavailable */ }
 }

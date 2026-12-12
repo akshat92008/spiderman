@@ -32,6 +32,7 @@ import {
   createInitialCombatWorld,
   hasSkill,
   jumpToStoryChapter,
+  prepareChapterCheckpoint,
   stepCombatAndAI,
   type WorldCombatState,
 } from '../game/combat';
@@ -44,7 +45,7 @@ import {
   SKILL_CATALOG,
 } from '../game/gadgetsAndStory';
 import { clamp, damp, horizDistVec3, normalizeVec3, subVec3 } from '../game/math';
-import { loadKeyBindings, loadSaveData, saveProgress } from '../game/storage';
+import { loadKeyBindings, loadSaveData, saveProgress, loadCampaignCheckpoint, saveCampaignCheckpoint } from '../game/storage';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures';
 import { buildCityScene, type CitySceneHandle } from './cityBuilder';
 import { createHeroRig, type HeroRig } from './characterRig';
@@ -176,6 +177,7 @@ export class GameEngine {
   private mode: GameMode = 'campaign';
   private weatherMode: WeatherMode = 'sunset';
   private gadgetWheelOpen = false;
+  private campaignCheckpointEnabled = false;
   private customModelObjectUrl: string | null = null;
   private lightningFlash = 0;
   private nextLightningTimer = 7.5;
@@ -567,10 +569,19 @@ export class GameEngine {
     this.emitHud();
   }
 
-  public jumpToChapter(chapterId: StoryChapterId, skipIntro = false): void {
+  public jumpToChapter(chapterId: StoryChapterId, skipIntro = false, checkpoint = false): void {
     if (this.screen !== 'playing' && this.screen !== 'paused') return;
     this.mode = 'campaign';
-    this.combatWorld.mode = 'campaign';
+    this.campaignCheckpointEnabled = checkpoint;
+    if (this.cinematic.isActive()) this.cinematic.skip(this.combatWorld.boss);
+    const previous = this.combatWorld;
+    this.player = createInitialPlayerState(this.city.spawnPos, this.city.spawnYaw);
+    this.combatWorld = createInitialCombatWorld(this.city, 'campaign');
+    applyProgressionToWorld(this.combatWorld, this.player, previous);
+    this.heroRig.setHero('spiderman');
+    this.heroRig.setSuit(this.combatWorld.activeSuit);
+    prepareChapterCheckpoint(this.combatWorld, chapterId);
+    this.clearInputs();
     const dest = jumpToStoryChapter(this.combatWorld, this.player, this.city, chapterId);
     this.camYaw = 0;
     this.camPitch = 0.22;
@@ -642,9 +653,13 @@ export class GameEngine {
     this.bindings = { ...next };
   }
 
-  public startGame(mode: GameMode): void {
+  public startGame(mode: GameMode, resumeCheckpoint = false): void {
     this.audio.unlock();
+    if (this.cinematic.isActive()) this.cinematic.skip(this.combatWorld.boss);
     this.mode = mode;
+    this.campaignCheckpointEnabled = mode === 'campaign';
+    const checkpoint = mode === 'campaign' && resumeCheckpoint ? loadCampaignCheckpoint() : null;
+    if (mode === 'campaign' && !checkpoint) saveCampaignCheckpoint(1);
     this.screen = 'playing';
     this.gadgetWheelOpen = false;
     document.body.dataset.state = 'playing';
@@ -684,6 +699,7 @@ export class GameEngine {
 
     this.syncMusicForState();
     this.callbacks.onScreenChange('playing');
+    if (checkpoint && checkpoint > 1) this.jumpToChapter(checkpoint, false, true);
     this.emitHud();
   }
 
@@ -726,6 +742,7 @@ export class GameEngine {
     if (document.pointerLockElement) {
       document.exitPointerLock?.();
     }
+    if (this.cinematic.isActive()) this.cinematic.skip(this.combatWorld.boss);
     this.player = createInitialPlayerState(this.city.spawnPos, this.city.spawnYaw);
     this.heroRig.setHero('spiderman');
     this.stageHeroForTitle();
@@ -742,6 +759,9 @@ export class GameEngine {
   }
 
   public saveGameNow(): void {
+    if (this.campaignCheckpointEnabled && this.mode === 'campaign' && this.combatWorld.outcome === 'none') {
+      saveCampaignCheckpoint(this.combatWorld.mission.chapter);
+    }
     const saved = saveProgress({
       bestScore: Math.max(this.bestScore, this.combatWorld.score),
       highestMissionStage: this.combatWorld.mission.stage,
@@ -1224,7 +1244,17 @@ export class GameEngine {
         }
       }
 
+      const previousChapter = this.combatWorld.mission.chapter;
       stepCombatAndAI(this.player, this.combatWorld, input, this.city, simDt, this._events);
+      if (this.campaignCheckpointEnabled && this.mode === 'campaign' &&
+          previousChapter !== this.combatWorld.mission.chapter && this.combatWorld.outcome === 'none') {
+        saveCampaignCheckpoint(this.combatWorld.mission.chapter);
+        saveProgress({
+          xp: this.combatWorld.xp, skillPoints: this.combatWorld.skillPoints,
+          unlockedSkills: this.combatWorld.unlockedSkills, activeSuit: this.combatWorld.activeSuit,
+          highestChapter: this.combatWorld.mission.chapter,
+        });
+      }
       this.cityScene.updateDynamicCity(simDt, this.elapsed, this.player.position);
     }
 
@@ -1266,6 +1296,7 @@ export class GameEngine {
   }
 
   private finishRun(outcome: 'victory' | 'defeat'): void {
+    if (outcome === 'victory' && this.campaignCheckpointEnabled) saveCampaignCheckpoint(null);
     this.screen = 'gameover';
     this.gadgetWheelOpen = false;
     document.body.dataset.state = 'gameover';

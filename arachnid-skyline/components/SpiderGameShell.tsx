@@ -17,7 +17,7 @@ import type {
   WeatherMode,
 } from '@/lib/game/types';
 import { DEFAULT_KEY_BINDINGS } from '@/lib/game/types';
-import { loadKeyBindings, loadSaveData } from '@/lib/game/storage';
+import { loadKeyBindings, loadSaveData, loadCampaignCheckpoint } from '@/lib/game/storage';
 import TitleScreen from './TitleScreen';
 import GameHUD from './GameHUD';
 import GadgetWheel from './GadgetWheel';
@@ -34,6 +34,7 @@ export default function SpiderGameShell() {
   const [buildings, setBuildings] = useState<BuildingAABB[]>([]);
   const [bindings, setBindings] = useState<KeyBindings>(DEFAULT_KEY_BINDINGS);
   const [bestScore, setBestScore] = useState<number>(0);
+  const [checkpoint, setCheckpoint] = useState<StoryChapterId | null>(null);
   const [summary, setSummary] = useState<RunSummary | null>(null);
   const [titleControlsOpen, setTitleControlsOpen] = useState(false);
   const [pauseInitialTab, setPauseInitialTab] = useState<PauseTab>('menu');
@@ -41,6 +42,7 @@ export default function SpiderGameShell() {
   useEffect(() => {
     setBindings(loadKeyBindings());
     setBestScore(loadSaveData().bestScore);
+    setCheckpoint(loadCampaignCheckpoint());
   }, []);
 
   const callbacksRef = useRef({
@@ -49,6 +51,7 @@ export default function SpiderGameShell() {
       setScreen(next);
       if (runSum) setSummary(runSum);
       setBestScore(loadSaveData().bestScore);
+    setCheckpoint(loadCampaignCheckpoint());
     },
     onOpenArmory: () => {
       setPauseInitialTab('suits');
@@ -102,11 +105,11 @@ export default function SpiderGameShell() {
     };
   }, []);
 
-  const handleStart = useCallback((mode: GameMode) => {
+  const handleStart = useCallback((mode: GameMode, resumeCheckpoint = false) => {
     setTitleControlsOpen(false);
     setPauseInitialTab('menu');
     setSummary(null);
-    engineRef.current?.startGame(mode);
+    engineRef.current?.startGame(mode, resumeCheckpoint);
   }, []);
 
   const handleResume = useCallback(() => {
@@ -140,6 +143,11 @@ export default function SpiderGameShell() {
     setSummary(null);
     engineRef.current?.startGame(hud?.mode ?? 'campaign');
   }, [hud?.mode]);
+
+  const handleRetry = useCallback(() => {
+    setSummary(null);
+    engineRef.current?.startGame(hud?.mode ?? 'campaign', summary?.outcome === 'defeat');
+  }, [hud?.mode, summary?.outcome]);
 
   const handleTitle = useCallback(() => {
     setTitleControlsOpen(false);
@@ -201,6 +209,7 @@ export default function SpiderGameShell() {
       {screen === 'title' && !titleControlsOpen && (
         <TitleScreen
           bestScore={bestScore}
+          checkpoint={checkpoint}
           bindings={bindings}
           onStart={handleStart}
           onOpenControls={() => setTitleControlsOpen(true)}
@@ -282,7 +291,7 @@ export default function SpiderGameShell() {
 
       {/* Victory / Game Over Modal */}
       {screen === 'gameover' && summary && (
-        <EndModal summary={summary} onPlayAgain={handleRestart} onTitle={handleTitle} />
+        <EndModal summary={summary} onPlayAgain={handleRetry} onTitle={handleTitle} />
       )}
     </main>
   );

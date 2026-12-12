@@ -6,6 +6,7 @@ import {
   applyProgressionToWorld,
   createInitialCombatWorld,
   jumpToStoryChapter,
+  prepareChapterCheckpoint,
   stepCombatAndAI,
 } from './combat';
 import type { CombatEvent, InputState } from './types';
@@ -368,3 +369,18 @@ test('Chapter 6 Final Boss Dr. Doom runs 3 phases with Latverian Arcane Shield a
   assert.equal(world.outcome, 'victory', 'Defeating Dr. Doom must trigger victory');
 });
 
+
+
+test('restoring Chapter 5 marks previous required crimes complete without awarding XP', () => {
+  const city = generateCityLayout();
+  const world = createInitialCombatWorld(city, 'campaign');
+  const player = createInitialPlayerState(city.spawnPos, city.spawnYaw);
+  prepareChapterCheckpoint(world, 5);
+  jumpToStoryChapter(world, player, city, 5);
+  assert.equal(world.mission.chapter, 5);
+  assert.equal(world.crimes[0].completed, true);
+  assert.equal(world.crimes[2].completed, true);
+  assert.equal(world.enemies.some(e => e.crimeId === 'crime_heist' || e.crimeId === 'crime_waterfront'), false);
+  assert.equal(world.xp, 0);
+  assert.equal(world.mission.civiliansSaved, 5);
+});

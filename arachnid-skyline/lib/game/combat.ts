@@ -493,6 +493,23 @@ export function applyProgressionToWorld(
   }
 }
 
+// Recreate prior objectives as completed when restoring a chapter boundary.
+export function prepareChapterCheckpoint(world: WorldCombatState, chapter: StoryChapterId): void {
+  const completedIds = new Set<string>();
+  if (chapter >= 2) completedIds.add('crime_heist');
+  if (chapter >= 5) completedIds.add('crime_waterfront');
+  world.enemies = world.enemies.filter(e => !completedIds.has(e.crimeId));
+  for (const crime of world.crimes) {
+    if (!completedIds.has(crime.id)) continue;
+    crime.completed = true;
+    crime.active = false;
+    crime.enemiesRemaining = 0;
+    crime.civiliansSaved = crime.civiliansTotal;
+  }
+  world.mission.crimesCleared = world.crimes.filter(c => c.completed).length;
+  world.mission.civiliansSaved = world.crimes.reduce((n, c) => n + c.civiliansSaved, 0);
+}
+
 export function jumpToStoryChapter(
   world: WorldCombatState,
   player: PlayerState,

@@ -2,32 +2,34 @@
 
 import React, { useEffect } from 'react';
 import { Compass, Play, SlidersHorizontal } from 'lucide-react';
-import type { GameMode, KeyBindings } from '@/lib/game/types';
+import type { GameMode, KeyBindings, StoryChapterId } from '@/lib/game/types';
 import { formatKeyCode } from '@/lib/game/storage';
 
 interface TitleScreenProps {
   bestScore: number;
   bindings: KeyBindings;
-  onStart: (mode: GameMode) => void;
+  checkpoint: StoryChapterId | null;
+  onStart: (mode: GameMode, resumeCheckpoint?: boolean) => void;
   onOpenControls: () => void;
 }
 
 export default function TitleScreen({
   bestScore,
+  checkpoint,
   bindings,
   onStart,
   onOpenControls,
 }: TitleScreenProps) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Enter' || e.code === 'Space') {
+      if ((e.code === 'Enter' || e.code === 'Space') && !(e.target instanceof HTMLElement && e.target.closest('button, input, select, textarea, a'))) {
         e.preventDefault();
-        onStart('campaign');
+        onStart('campaign', checkpoint !== null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onStart]);
+  }, [onStart, checkpoint]);
 
   return (
     <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-8 md:p-14">
@@ -110,6 +112,13 @@ export default function TitleScreen({
 
         {/* Clean <=3 Menu Actions */}
         <div className="flex flex-col gap-3 max-w-[300px]">
+          {checkpoint !== null && (
+            <button type="button" onClick={() => onStart('campaign', true)}
+              className="flex items-center justify-between px-6 py-3.5 bg-white text-slate-950 font-display text-xl font-bold tracking-wider uppercase hover:bg-slate-200 cursor-pointer">
+              <span>Continue · Chapter {String(checkpoint).padStart(2, '0')}</span>
+              <Play className="w-5 h-5 fill-current" aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             data-start="true"
@@ -120,7 +129,7 @@ export default function TitleScreen({
               boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
             }}
           >
-            <span className="whitespace-nowrap">Play Campaign</span>
+            <span className="whitespace-nowrap">New Campaign</span>
             <Play className="w-5 h-5 fill-current shrink-0" aria-hidden="true" />
           </button>
 

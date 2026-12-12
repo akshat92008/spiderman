@@ -28,7 +28,7 @@ function createSafeLoadingManager(): THREE.LoadingManager {
 
 const sharedManager = createSafeLoadingManager();
 const fbxLoader = new FBXLoader(sharedManager);
-const gltfLoader = new GLTFLoader(sharedManager);
+const gltfLoader = new GLTFLoader(new THREE.LoadingManager());
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 const texLoader = new THREE.TextureLoader();
 
