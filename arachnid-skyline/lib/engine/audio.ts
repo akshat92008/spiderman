@@ -201,6 +201,7 @@ export class ProceduralAudio {
   public setMusicTrack(track:MusicTrackId):void{
     if(this.activeTrack===track)return;
     this.activeTrack=track;
+    if(track==='none'&&this.ctx&&this.rainGain)this.rainGain.gain.setTargetAtTime(0,this.ctx.currentTime,.08);
     this.syncMusicPlayback();
   }
   public updateMix(dt:number,dialogue:boolean,cinematic:boolean):void{
@@ -212,7 +213,7 @@ export class ProceduralAudio {
       el.volume=moveVolume(el.volume,key===this.activeTrack?target:0,dt);
       if(key!==this.activeTrack&&el.volume<.001){el.volume=0;el.pause();}
     }
-    if(this.ambienceEl)this.ambienceEl.volume=moveVolume(this.ambienceEl.volume,cinematic?.035:dialogue?.07:.13,dt);
+    if(this.ambienceEl)this.ambienceEl.volume=moveVolume(this.ambienceEl.volume,this.streetGain*(cinematic?.27:dialogue?.54:1),dt);
   }
   public setMuted(mute:boolean):void{
     this.muted=mute;
@@ -281,7 +282,7 @@ export class ProceduralAudio {
   public setCityEnvironment(height:number,rain:boolean,night:boolean,active:boolean):void {
     const mix=citySoundMix(height,rain,night);
     this.streetGain=active?mix.street:0;
-    if(this.ambienceEl)this.ambienceEl.volume=this.muted?0:this.streetGain;
+    // updateMix owns the ambience fade and dialogue ducking.
     if(this.ctx&&this.rainGain)this.rainGain.gain.setTargetAtTime(active?mix.rain:0,this.ctx.currentTime,.18);
   }
 

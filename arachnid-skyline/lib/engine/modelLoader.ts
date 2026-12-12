@@ -926,6 +926,8 @@ export interface NpcTemplateItem {
   kind: 'police' | 'citizen';
   group: THREE.Group;
   clips: THREE.AnimationClip[];
+  walkClip?: THREE.AnimationClip;
+  idleClip?: THREE.AnimationClip;
 }
 
 export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplateItem[]> {
@@ -950,6 +952,8 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
         kind: s.kind,
         group: normalizeCharacterModel(scene, 1.78, Math.PI),
         clips: animations.map(stripRootHorizontalMotion),
+        walkClip: animations.filter(c=>/walk|locomotion/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name)&&c.duration>0).map(stripRootHorizontalMotion)[0],
+        idleClip: animations.filter(c=>/idle|stand/i.test(c.name)&&c.duration>0).map(stripRootHorizontalMotion)[0],
       });
     } catch {
       // Non-fatal fallback
