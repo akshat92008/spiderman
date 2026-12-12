@@ -33,7 +33,7 @@ export function footprintOverlaps(x:number,z:number,r:number,rings:number[][]):b
   if(footprintContains(x,z,rings))return true;
   return r>0&&nearestFootprintEdge(x,z,rings).distance<r;
 }
-export function rayFootprint(origin:Vec3,dir:Vec3,b:BuildingAABB,maxDist:number){
+export function rayFootprint(origin:Vec3,dir:Vec3,b:BuildingAABB,maxDist:number): {point:Vec3;normal:Vec3;distance:number;building:BuildingAABB}|null {
   const rings=b.footprint!;
   let best=maxDist,normal:Vec3|null=null;
   function take(t:number,n:Vec3){if(t>.001&&t<best){best=t;normal=n;}}
@@ -49,6 +49,7 @@ export function rayFootprint(origin:Vec3,dir:Vec3,b:BuildingAABB,maxDist:number)
     const t=(y-origin.y)/dir.y;
     if(footprintContains(origin.x+t*dir.x,origin.z+t*dir.z,rings))take(t,{x:0,y:ny,z:0});
   }
-  if(!normal)return null;
-  return {point:{x:origin.x+best*dir.x,y:origin.y+best*dir.y,z:origin.z+best*dir.z},normal,distance:best,building:b};
+  const hitNormal=normal as Vec3|null;
+  if(!hitNormal)return null;
+  return {point:{x:origin.x+best*dir.x,y:origin.y+best*dir.y,z:origin.z+best*dir.z},normal:hitNormal,distance:best,building:b};
 }
