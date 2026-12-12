@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { streetSegments,streetPoint } from './streetSegments';
+import { planStreetPatrol,advanceStreetProgress,PATROL_VARIANT_COUNT } from './streetPatrol';
 import { createTerrainSampler,createLandSampler,type TerrainGrid,type LandOutline } from './manhattanTerrain';
 import { footprintContains, nearestFootprintEdge, rayFootprint } from './buildingFootprints';
 import { getSupportHeightAt, raycastCity } from './cityData';
@@ -536,6 +537,45 @@ test('Street population uses actual tile road coordinates, excludes bridges and 
  assert.equal(segs.length,3);assert.equal(segs[0].ax,256);assert.equal(segs[0].az,-256);assert.equal(segs[0].width,12);
  const p=streetPoint(segs[0],.5,3);assert.ok(p.x>256);assert.equal(p.z,-253);
  assert.ok(segs.every(s=>s.length<=80));
+});
+
+
+test('phase 3: street encounter planner uses safe, elevated and distinct road sites',()=>{
+  const city=createManhattanPreviewLayout();city.groundHeightAt=()=>14;city.landAt=()=>true;
+  city.activeStreets=[{id:'a',ax:80,az:-20,bx:80,bz:20,width:10,length:40,dx:0,dz:1},{id:'b',ax:-80,az:-20,bx:-80,bz:20,width:10,length:40,dx:0,dz:1}];
+  const origin={x:0,y:14,z:0};
+  const first=planStreetPatrol(city,origin,0,[]);assert.ok(first);
+  const second=planStreetPatrol(city,origin,1,[first.crime.location]);assert.ok(second);
+  assert.notEqual(first.crime.location.x,second.crime.location.x);
+  assert.equal(first.spawns.length,first.crime.totalEnemies);
+  assert.ok(first.spawns.every(e=>e.position.y===14));
+  assert.equal(PATROL_VARIANT_COUNT,6);
+  city.landAt=()=>false;assert.equal(planStreetPatrol(city,origin,0,[]),null);
+});
+
+test('phase 3: ambient routes move at bounded speed and reverse at endpoints',()=>{
+  let t=.5,dir=1;
+  for(let i=0;i<500;i++){const next=advanceStreetProgress(t,dir,5,30,1/60);assert.ok(Math.abs(next.t-t)<=5/30/60+.00001);t=next.t;dir=next.direction;assert.ok(t>=.15&&t<=.85);}
+  assert.notEqual(t,.5);
+});
+
+test('phase 3: free patrol generates local alerts and preserves campaign isolation',()=>{
+  const city=createManhattanPreviewLayout();city.groundHeightAt=()=>0;city.landAt=()=>true;
+  city.activeStreets=Array.from({length:6},(_,i)=>{const a=i*Math.PI/3,x=Math.cos(a)*120,z=Math.sin(a)*120;return{id:String(i),ax:x-20,az:z,bx:x+20,bz:z,width:12,length:40,dx:1,dz:0};});
+  const p=createInitialPlayerState({x:0,y:0,z:0},0),w=createInitialCombatWorld(city,'freeswing');
+  stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
+  assert.ok(w.streetPatrol);assert.equal(w.crimes.length,3);assert.ok(w.enemies.length<=15);
+  const cleared=w.crimes[0];for(const e of w.enemies)if(e.crimeId===cleared.id){e.hp=0;e.aiState='ko';}
+  stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
+  assert.equal(w.mission.crimesCleared,1);assert.equal(w.boss.active,false);
+  w.elapsedSec+=3;stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
+  assert.ok(!w.crimes.some(c=>c.id===cleared.id));assert.equal(w.crimes.length,3);
+  assert.equal(w.mission.crimesCleared,1);
+  assert.ok(w.enemies.length<=15);
+  const campaign=createInitialCombatWorld(city,'campaign');
+  stepCombatAndAI(p,campaign,makeInput(),city,1/60,[]);
+  assert.equal(campaign.streetPatrol,undefined);
+  assert.equal(campaign.crimes[0].id,'crime_heist');
 });
 
 

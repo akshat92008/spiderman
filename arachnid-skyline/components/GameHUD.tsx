@@ -459,10 +459,10 @@ export default function GameHUD({
               <div className="mt-2 flex gap-2 pointer-events-auto"><button type="button" data-testid="side-next" onClick={()=>onSideActivity?.('next')} className="border border-slate-600 px-2 py-1 text-[11px] text-white hover:bg-slate-700">Next [J]</button><button type="button" data-testid="side-accept" onClick={()=>onSideActivity?.('accept')} className="border border-sky-700 bg-sky-950 px-2 py-1 text-[11px] text-white hover:bg-sky-800">{hud.sideActivity.stage==='travel'||hud.sideActivity.stage==='active'?'Cancel':hud.sideActivity.stage==='completed'||hud.sideActivity.stage==='failed'?'Replay':'Accept'} [K]</button></div>
             </div>}
             {hud.activeCrime &&
-              (hud.mission.stage === 'stop_crimes' || hud.mission.stage === 'harbor_siege') && (
+              (hud.mission.stage === 'stop_crimes' || hud.mission.stage === 'harbor_siege' || hud.mode==='freeswing') && (
                 <div className="text-[11px] font-mono-tabular text-amber-300 mt-0.5">
                   {hud.activeCrime.title} · {hud.activeCrime.distanceM}m ·{' '}
-                  {hud.activeCrime.enemiesRemaining} Hostiles
+                  {hud.activeCrime.enemiesRemaining} Hostiles{hud.mode==='freeswing'?' · '+hud.mission.crimesCleared+' cleared':''}
                 </div>
               )}
           </div>
