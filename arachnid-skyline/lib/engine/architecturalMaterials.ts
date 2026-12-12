@@ -4,12 +4,12 @@ export {facadeVariant,FACADE_SPANS} from '../game/architectureLayout';
 
 type RGB=[number,number,number];
 const palettes:{wall:RGB;frame:RGB;glass:RGB;style:'glass'|'stone'|'brick'}[]=[
-  {wall:[101,116,127],frame:[118,129,134],glass:[58,88,106],style:'glass'},
-  {wall:[126,130,128],frame:[142,147,146],glass:[72,96,109],style:'glass'},
+  {wall:[72,88,99],frame:[96,108,117],glass:[49,74,92],style:'glass'},
+  {wall:[125,126,119],frame:[155,155,146],glass:[81,100,108],style:'glass'},
   {wall:[169,159,144],frame:[194,184,166],glass:[61,77,84],style:'stone'},
   {wall:[150,148,141],frame:[178,175,166],glass:[65,82,90],style:'stone'},
-  {wall:[124,85,70],frame:[158,141,119],glass:[57,69,77],style:'brick'},
-  {wall:[137,112,96],frame:[174,158,142],glass:[62,76,85],style:'brick'}
+  {wall:[105,65,49],frame:[151,130,108],glass:[49,61,65],style:'brick'},
+  {wall:[149,129,110],frame:[186,174,153],glass:[62,76,85],style:'brick'}
 ];
 
 function rgb(a:RGB,d=0){return 'rgb('+a.map(v=>Math.max(0,Math.min(255,Math.round(v+d)))).join(',')+')';}
@@ -40,16 +40,16 @@ export function createArchitecturalMaterials(){
       const wx=x+inset,wy=y+top,ww=cw-inset*2,wh=ch-top-bottom;
       ctx.fillStyle=rgb(p.frame,-24);ctx.fillRect(wx-2,wy-2,ww+4,wh+4);
       b.fillStyle='#666';b.fillRect(wx-2,wy-2,ww+4,wh+4);
-      const g=ctx.createLinearGradient(wx,wy,wx+ww,wy+wh);const d=(rand()-.5)*38;
-      g.addColorStop(0,rgb(p.glass,d+35));g.addColorStop(.55,rgb(p.glass,d));g.addColorStop(1,rgb(p.glass,d-24));
+      const g=ctx.createLinearGradient(wx,wy,wx+ww*.18,wy+wh);const d=(rand()-.5)*46;
+      g.addColorStop(0,rgb(p.glass,d+28));g.addColorStop(.35,rgb(p.glass,d+14));g.addColorStop(.68,rgb(p.glass,d-7));g.addColorStop(1,rgb(p.glass,d-26));
       ctx.fillStyle=g;ctx.fillRect(wx,wy,ww,wh);r.fillStyle='#666';r.fillRect(wx,wy,ww,wh);b.fillStyle='#777';b.fillRect(wx,wy,ww,wh);
       if(rand()<.25){
         const blind=wh*(.25+rand()*.5);ctx.fillStyle='rgba(170,167,149,.38)';ctx.fillRect(wx+2,wy+2,ww-4,blind);
         ctx.fillStyle='rgba(45,48,48,.19)';for(let yy=wy+4;yy<wy+blind;yy+=4)ctx.fillRect(wx+2,yy,ww-4,1);
       }else if(isGlass){
-        ctx.fillStyle='rgba(188,207,212,.12)';ctx.beginPath();ctx.moveTo(wx,wy);ctx.lineTo(wx+ww*.45,wy);ctx.lineTo(wx+ww,wy+wh*.7);ctx.lineTo(wx+ww,wy+wh);ctx.closePath();ctx.fill();
+        ctx.fillStyle='rgba(188,207,212,.10)';ctx.fillRect(wx,wy+wh*.15,ww,wh*.13);ctx.fillStyle='rgba(24,40,48,.16)';ctx.fillRect(wx,wy+wh*.74,ww,wh*.2);
       }
-      ctx.fillStyle=rgb(p.frame,-29);ctx.fillRect(wx+ww/2-1,wy,2,wh);ctx.fillRect(wx,wy+wh*.63,ww,1.5);
+      ctx.fillStyle=rgb(p.frame,-29);if(!isGlass||index===1)ctx.fillRect(wx+ww/2-1,wy,2,wh);if(!isGlass)ctx.fillRect(wx,wy+wh*.63,ww,1.5);
       ctx.fillStyle=rgb(p.frame,12);ctx.fillRect(wx-3,wy+wh,ww+6,shop?5:3);
       b.fillStyle='#b9b9b9';b.fillRect(wx-3,wy+wh,ww+6,3);
       if(rand()<.18){e.fillStyle=shop?'#ae8d66':'#78624a';e.fillRect(wx+2,wy+2,ww-4,wh-4);}
@@ -73,7 +73,7 @@ export function createArchitecturalMaterials(){
       }
     }
     const maps=[texture(c,true),texture(bump,false),texture(rough,false),texture(em,true)];textures.push(...maps);
-    const m=new THREE.MeshStandardMaterial({map:maps[0],bumpMap:maps[1],bumpScale:isGlass?.055:.12,roughnessMap:maps[2],roughness:1,metalness:isGlass?.34:.03,envMapIntensity:isGlass?.65:.28,emissiveMap:maps[3],emissive:0xffddb1,emissiveIntensity:0,vertexColors:true,side:THREE.DoubleSide});
+    const m=new THREE.MeshStandardMaterial({map:maps[0],bumpMap:maps[1],bumpScale:isGlass?.018:.085,roughnessMap:maps[2],roughness:1,metalness:isGlass?.34:.03,envMapIntensity:isGlass?.65:.28,emissiveMap:maps[3],emissive:0xffddb1,emissiveIntensity:0,vertexColors:true,side:THREE.DoubleSide});
     materials.push(m);return m;
   };
   const facades=palettes.map((_,i)=>make(i));

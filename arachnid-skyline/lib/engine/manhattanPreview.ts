@@ -22,8 +22,8 @@ import {createRiverNormal} from './riverSurface';
 import {indexShoreEdges,type ShoreEdge} from '../game/shorelineLayout';
 
 type TreeDetail={x:number;y:number;z:number;h:number};
-const emptyDetail=()=>({lamps:0,roofDetails:0,leafClusters:0,streetFurniture:0,signals:0,roofUnits:0,waterTowers:0});
-interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; streets:StreetSegment[]; zipPoints:ZipPoint[]; closeDetail:THREE.Group; farDetail:THREE.Group; profile:SurfaceProfile; shoreline:number; trees:TreeDetail[]; dressed:boolean; detail:{lamps:number;roofDetails:number;leafClusters:number;streetFurniture:number;signals:number;roofUnits:number;waterTowers:number}; empireFallback?:THREE.Group }
+const emptyDetail=()=>({lamps:0,roofDetails:0,leafClusters:0,streetFurniture:0,signals:0,roofUnits:0,waterTowers:0,facadeProfiles:0});
+interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; streets:StreetSegment[]; zipPoints:ZipPoint[]; closeDetail:THREE.Group; farDetail:THREE.Group; profile:SurfaceProfile; shoreline:number; trees:TreeDetail[]; dressed:boolean; detail:{lamps:number;roofDetails:number;leafClusters:number;streetFurniture:number;signals:number;roofUnits:number;waterTowers:number;facadeProfiles:number}; empireFallback?:THREE.Group }
 interface RegionSpan { file:string; offset:number; length:number }
 const BASE='/manhattan/';
 const ROAD_WIDTHS: Record<string,number> = { primary:14,secondary:11,tertiary:9,residential:7,unclassified:7,service:4,pedestrian:5,footway:2.5,path:2,cycleway:2.5 };
@@ -358,7 +358,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       const details=[...residents.values()].map(t=>t.detail);
       const profiles={highrise:0,neighbourhood:0,green:0,waterfront:0};for(const r of residents.values())profiles[r.profile]++;
       document.documentElement.dataset.nycDistrictProfiles=JSON.stringify(profiles);
-      document.documentElement.dataset.nycVisualDetail=JSON.stringify({facades:facades.length,storefronts:architecture.storefronts.length,lamps:details.reduce((n,d)=>n+d.lamps,0),leafClusters:details.reduce((n,d)=>n+d.leafClusters,0),roofDetails:details.reduce((n,d)=>n+d.roofDetails,0),streetFurniture:details.reduce((n,d)=>n+d.streetFurniture,0),signals:details.reduce((n,d)=>n+d.signals,0),roofUnits:details.reduce((n,d)=>n+d.roofUnits,0),waterTowers:details.reduce((n,d)=>n+d.waterTowers,0),shorelineMeters:Math.round([...residents.values()].reduce((n,r)=>n+r.shoreline,0))});
+      document.documentElement.dataset.nycVisualDetail=JSON.stringify({facades:facades.length,storefronts:architecture.storefronts.length,lamps:details.reduce((n,d)=>n+d.lamps,0),leafClusters:details.reduce((n,d)=>n+d.leafClusters,0),roofDetails:details.reduce((n,d)=>n+d.roofDetails,0),streetFurniture:details.reduce((n,d)=>n+d.streetFurniture,0),signals:details.reduce((n,d)=>n+d.signals,0),roofUnits:details.reduce((n,d)=>n+d.roofUnits,0),waterTowers:details.reduce((n,d)=>n+d.waterTowers,0),facadeProfiles:details.reduce((n,d)=>n+d.facadeProfiles,0),shorelineMeters:Math.round([...residents.values()].reduce((n,r)=>n+r.shoreline,0))});
       detailsDirty=false;
     }
     const playable=readyAt(pos);
