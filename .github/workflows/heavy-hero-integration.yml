@@ -1,0 +1,35 @@
+name: Heavy hero integration verification
+on:
+  push:
+    branches: [phase/heavy-hero-animation-dec13]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: arachnid-skyline
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          sparse-checkout: |
+            arachnid-skyline
+            models/characters/hulk-brand-new-day
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: node scripts/prepare-heavy-heroes.mjs
+        env:
+          REQUIRE_HEAVY_HEROES: '1'
+      - run: npx --yes tsx scripts/verify-heavy-heroes.ts
+      - run: npx --yes tsx --test lib/engine/heavyHeroPlayback.test.ts lib/game/*.test.ts
+      - run: npx tsc --noEmit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: heavy-hero-source-manifest
+          path: arachnid-skyline/public/models/hulk/brand-new-day/manifest.json
