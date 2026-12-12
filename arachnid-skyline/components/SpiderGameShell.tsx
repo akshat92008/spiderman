@@ -251,6 +251,7 @@ export default function SpiderGameShell() {
           onUploadModel={async () => {}}
           onClearModel={() => {}}
           onUpdateBindings={handleUpdateBindings}
+          onAudioSettings={next=>engineRef.current?.setAudioSettings(next)}
         />
       )}
 
@@ -304,6 +305,7 @@ export default function SpiderGameShell() {
           onUploadModel={handleUploadModel}
           onClearModel={handleClearModel}
           onUpdateBindings={handleUpdateBindings}
+          onAudioSettings={next=>engineRef.current?.setAudioSettings(next)}
         />
       )}
 

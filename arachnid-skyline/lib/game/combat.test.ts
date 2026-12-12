@@ -1033,3 +1033,21 @@ test('campaign polish: multi-site investigation requires scanning both separated
  for(let i=0;i<40;i++)stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({scanHeld:true}));
  assert.equal(cp.index,1);
 });
+
+test('campaign defense: dockyard uplink requires the player to secure every synchronization interval',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.crimeLocations.waterfrontHostage,0);
+ jumpToStoryChapter(w,p,city,4);w.enemies=[];w.campaignProgress=createCampaignProgress(4,1);
+ const cp=w.campaignProgress;
+ for(let i=0;i<120&&!cp.site;i++){p.position={...(w.mission.waypoint??p.position)};w.elapsedSec+=.1;stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput());}
+ assert.ok(cp.site);p.position={...cp.site};stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput());
+ assert.equal(cp.stage,'active');assert.equal(cp.wave,0);
+ for(const e of w.enemies){e.hp=0;e.aiState='ko';}
+ p.position={x:cp.site.x+25,y:cp.site.y,z:cp.site.z};
+ for(let i=0;i<80;i++){w.elapsedSec+=.1;stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput());}
+ assert.equal(cp.wave,0);assert.equal(cp.defenseCharge,0);
+ p.position={...cp.site};
+ for(let i=0;i<70&&cp.wave===0;i++){w.elapsedSec+=.1;stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput());}
+ assert.equal(cp.wave,1);assert.equal(cp.defenseCharge,0);
+ assert.equal(cp.index,1);assert.ok(w.enemies.some(e=>e.hp>0&&e.crimeId==='operation_4_1'));
+});

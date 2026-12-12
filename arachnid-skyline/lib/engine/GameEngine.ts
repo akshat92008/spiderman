@@ -54,6 +54,7 @@ import { createHeroRig, type HeroRig } from './characterRig';
 import { createActorsVisualManager, type ActorsVisualManager } from './enemyRig';
 import { createVfxSystem, type VfxSystem } from './vfx';
 import { ProceduralAudio } from './audio';
+import type {AudioSettings} from '../game/audioSettings';
 import { chooseMusicCue,combatMusicUntil,stabilizeMusicCue,type MusicCue } from '../game/musicDirector';
 import {appendRadioLine,bossPhaseLine,chapterBridgeLine,EPILOGUE_DURATION,epilogueLineAt} from '../game/storyRadio';
 import {SIDE_ACTIVITIES,startSideActivity,tickSideActivity,recordSideResult,sideWaypoint,sideHud,clearSideEnemies,type SideRun,type SideRecords} from '../game/sideActivities';
@@ -804,6 +805,8 @@ export class GameEngine {
     this.callbacks.onScreenChange('title');
     this.emitHud();
   }
+
+  public setAudioSettings(settings:AudioSettings):void{this.audio.setAudioSettings(settings);}
 
   public toggleMute(): boolean {
     this.audio.unlock();

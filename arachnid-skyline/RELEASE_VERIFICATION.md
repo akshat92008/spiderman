@@ -24,3 +24,7 @@ Recorded voice manifest remains empty until original licensed recordings are sup
 Append `?benchmark=1` (or `&benchmark=1`) to the game URL. In Free Swing, press F8 to begin recording after the city loads. Traverse for 10 minutes, press F8 to stop, then export JSON. Repeat with `quality=high`. Report measured average FPS, per-window p95, worst frame, long-frame counts and streaming holds. Do not equate headless software-renderer diagnostics with a Mac GPU benchmark.
 
 Run `bun scripts/dialogue-catalog.ts --export` for the exact recording script, filenames and coverage. The fully voiced release gate is `bun scripts/dialogue-catalog.ts --require-all`.
+
+## Campaign and audio acceptance
+- In Chapter 4 Dockyard Siege and Chapter 6 Latverian Advance, clear each wave, move back to the terminal and remain within 10 m until synchronization finishes. Verify leaving the terminal does not complete the wave or award progression.
+- Pause → Audio: verify master, music, effects, ambience and dialogue each change only their intended channel, with preferences restored after reload. Local device speech is optional and is not recorded voice acting.

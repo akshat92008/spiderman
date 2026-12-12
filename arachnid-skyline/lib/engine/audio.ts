@@ -5,6 +5,7 @@
  */
 
 import {citySoundMix} from '../game/cityImmersion';
+import {loadAudioSettings,saveAudioSettings,audioChannelGain,type AudioSettings} from '../game/audioSettings';
 
 import { MUSIC_CUES,musicVolume,moveVolume,type MusicCue } from '../game/musicDirector';
 import type {CommsMessage} from '../game/types';
@@ -44,6 +45,8 @@ export class ProceduralAudio {
   private stepIndex = 0;
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private environmentGain:GainNode|null=null;
+  private settings=loadAudioSettings();
   private windGain: GainNode | null = null;
   private windFilter: BiquadFilterNode | null = null;
   private rainGain: GainNode | null = null;
@@ -84,10 +87,11 @@ export class ProceduralAudio {
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.48;
+      this.masterGain.gain.value = .48*audioChannelGain(this.settings,'effects',this.muted);
       const limiter=this.ctx.createDynamicsCompressor();
       limiter.threshold.value=-12;limiter.knee.value=12;limiter.ratio.value=5;limiter.attack.value=.004;limiter.release.value=.18;
       this.masterGain.connect(limiter);limiter.connect(this.ctx.destination);
+      this.environmentGain=this.ctx.createGain();this.environmentGain.gain.value=.48*audioChannelGain(this.settings,'ambience',this.muted);this.environmentGain.connect(limiter);
 
       // Continuous velocity-modulated skyline wind noise bed
       const bufferSize = this.ctx.sampleRate * 2;
@@ -110,20 +114,20 @@ export class ProceduralAudio {
 
       noise.connect(this.windFilter);
       this.windFilter.connect(this.windGain);
-      this.windGain.connect(this.masterGain);
+      this.windGain.connect(this.environmentGain);
       const rainFilter=this.ctx.createBiquadFilter();rainFilter.type='highpass';rainFilter.frequency.value=1600;
       this.rainGain=this.ctx.createGain();this.rainGain.gain.value=0;
-      noise.connect(rainFilter);rainFilter.connect(this.rainGain);this.rainGain.connect(this.masterGain);
+      noise.connect(rainFilter);rainFilter.connect(this.rainGain);this.rainGain.connect(this.environmentGain);
       noise.start();
 
       // Prepare looping NYC ambience + dynamic orchestral music elements
       this.ambienceEl = new Audio('/audio/ambience_nyc.mp3');
       this.ambienceEl.loop = true;
-      this.ambienceEl.volume = this.muted ? 0 : 0.14;
+      this.ambienceEl.volume = .14*audioChannelGain(this.settings,'ambience',this.muted);
       this.ambienceEl.preload = 'none';
 
       // Cues are created on demand; only active/fading tracks play.
-      try{this.speechEnabled=window.localStorage.getItem('skyline-spoken-comms')==='1';}catch{}
+      this.settings=loadAudioSettings();this.speechEnabled=this.settings.localVoice;
       this.loadVoiceManifest();
 
       this.initialized = true;
@@ -210,17 +214,24 @@ export class ProceduralAudio {
   public updateMix(dt:number,dialogue:boolean,cinematic:boolean):void{
     this.dialogueActive=dialogue;this.cinematicActive=cinematic;
     if(!this.initialized||this.muted||this.activeTrack==='none')return;
-    const target=musicVolume(this.activeTrack,dialogue||this.voicePlaying,cinematic);
+    const target=musicVolume(this.activeTrack,dialogue||this.voicePlaying,cinematic)*audioChannelGain(this.settings,'music',this.muted);
     for(const [key,el] of Object.entries(this.musicElements)){
       if(!el)continue;
       el.volume=moveVolume(el.volume,key===this.activeTrack?target:0,dt);
       if(key!==this.activeTrack&&el.volume<.001){el.volume=0;el.pause();}
     }
-    if(this.ambienceEl)this.ambienceEl.volume=moveVolume(this.ambienceEl.volume,this.streetGain*(cinematic?.27:dialogue?.54:1),dt);
+    if(this.ambienceEl)this.ambienceEl.volume=moveVolume(this.ambienceEl.volume,this.streetGain*(cinematic?.27:dialogue?.54:1)*audioChannelGain(this.settings,'ambience',this.muted),dt);
+  }
+  public setAudioSettings(value:AudioSettings):void{
+    const old=this.settings;this.settings=saveAudioSettings(value);this.speechEnabled=this.settings.localVoice;
+    if(this.ctx){this.masterGain?.gain.setTargetAtTime(.48*audioChannelGain(this.settings,'effects',this.muted),this.ctx.currentTime,.04);this.environmentGain?.gain.setTargetAtTime(.48*audioChannelGain(this.settings,'ambience',this.muted),this.ctx.currentTime,.04);}
+    const voiceGain=audioChannelGain(this.settings,'dialogue',this.muted);
+    if(this.voiceEl)this.voiceEl.volume=.8*voiceGain;
+    if(old.localVoice!==this.settings.localVoice||voiceGain===0||old.dialogue!==this.settings.dialogue||old.master!==this.settings.master)this.stopSpeech();
   }
   public setMuted(mute:boolean):void{
     this.muted=mute;
-    if(this.masterGain&&this.ctx)this.masterGain.gain.setTargetAtTime(mute?0:.48,this.ctx.currentTime,.04);
+    if(this.ctx){this.masterGain?.gain.setTargetAtTime(.48*audioChannelGain(this.settings,'effects',mute),this.ctx.currentTime,.04);this.environmentGain?.gain.setTargetAtTime(.48*audioChannelGain(this.settings,'ambience',mute),this.ctx.currentTime,.04);}
     this.syncMusicPlayback();
   }
   private loadVoiceManifest():void{
@@ -237,7 +248,7 @@ export class ProceduralAudio {
   public toggleSpokenComms():boolean{
     this.speechEnabled=!this.speechEnabled;
     if(!this.speechEnabled)this.stopSpeech();
-    try{window.localStorage.setItem('skyline-spoken-comms',this.speechEnabled?'1':'0');}catch{}
+    this.settings=saveAudioSettings({...this.settings,localVoice:this.speechEnabled});
     return this.speechEnabled;
   }
   public stopSpeech():void{
@@ -246,14 +257,14 @@ export class ProceduralAudio {
     this.utterance=null;this.speechId='';this.voicePlaying=false;
   }
   public syncDialogue(message:CommsMessage|null):void{
-    if(this.muted||this.activeTrack==='none'||!message){this.stopSpeech();return;}
+    if(this.muted||this.activeTrack==='none'||!message||audioChannelGain(this.settings,'dialogue')===0){this.stopSpeech();return;}
     if(!this.voiceManifestReady)return;
     const recording=this.voiceManifest[message.id];
     if(!recording&&!this.speechEnabled){this.stopSpeech();return;}
     if(this.speechId===message.id)return;
     this.stopSpeech();this.speechId=message.id;
     if(recording){
-      const el=new Audio(recording);this.voiceEl=el;el.volume=.8;
+      const el=new Audio(recording);this.voiceEl=el;el.volume=.8*audioChannelGain(this.settings,'dialogue');
       el.onplaying=()=>{if(this.voiceEl===el)this.voicePlaying=true;};
       el.onended=()=>{if(this.voiceEl===el)this.voicePlaying=false;};
       el.onerror=()=>{if(this.voiceEl===el)this.voicePlaying=false;};
@@ -266,7 +277,7 @@ export class ProceduralAudio {
     if(typeof window==='undefined'||!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return;
     try{
       const line=new SpeechSynthesisUtterance(message.text.replace(/\[[^\]]+\]/g,''));
-      line.lang='en-US';line.rate=1.04;line.volume=.65;
+      line.lang='en-US';line.rate=1.04;line.volume=.65*audioChannelGain(this.settings,'dialogue');
       line.pitch=message.portrait==='hulk'||message.portrait==='doom'||message.portrait==='venom'?.76:message.portrait==='maya'||message.portrait==='captain'?1.1:1;
       const voices=window.speechSynthesis.getVoices().filter(v=>v.lang.startsWith('en')&&v.localService);
       const female=message.portrait==='maya'||message.portrait==='captain';

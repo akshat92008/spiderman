@@ -110,6 +110,16 @@ try {
   await waitForHealthyNYCFrame();
   await page.waitForFunction(()=>{const n=Number(document.documentElement.dataset.nycPatrolAlerts);return n>0&&n<=3;},undefined,{timeout:60000});
   console.log('PHASE 3 DYNAMIC STREET ALERTS',await page.locator('html').getAttribute('data-nyc-patrol-alerts'));
+  await page.keyboard.press('Escape');
+  await page.getByTestId('armory-tab-audio').click({timeout:60000});
+  await page.getByTestId('audio-settings').waitFor({timeout:60000});
+  const audioSlider=page.getByTestId('audio-music');
+  await audioSlider.focus();await page.keyboard.press('Home');await page.keyboard.press('ArrowRight');
+  const audioState=await page.evaluate(()=>JSON.parse(localStorage.getItem('skyline-audio-settings-v1')||'null'));
+  if(audioState?.music!==.05||audioState.effects!==1)throw new Error('Independent saved audio settings failed');
+  await page.getByRole('button',{name:'Reset audio defaults'}).click();
+  await page.keyboard.press('Escape');
+  console.log('SAVED AUDIO MIXER VERIFIED');
   await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycStreetAssets==='ready'&&Number(d.nycVehicles)>0&&Number(d.nycPedestrians)>0;},undefined,{timeout:120000});
   await page.waitForFunction(()=>{const raw=document.documentElement.dataset.nycVisualDetail;if(!raw)return false;const v=JSON.parse(raw);return v.facades===6&&v.storefronts===2&&v.lamps>0&&v.leafClusters>0&&v.roofDetails>0;},undefined,{timeout:90000});
   await page.waitForFunction(()=>Number(document.documentElement.dataset.nycGroundScans)===9&&Number(document.documentElement.dataset.nycFacadeScans)===6,undefined,{timeout:120000});
