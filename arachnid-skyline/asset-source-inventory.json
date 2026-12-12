@@ -1,0 +1,722 @@
+{
+  "sourceCommit": "44da95dcde45205df57d5024af325bbcf90c2c46",
+  "notes": "Inventory only; new 3D assets require mesh, UV, rig, animation and performance checks before runtime loading. BLEND needs conversion.",
+  "sourceGroups": [
+    {
+      "path": "models/animations/pro-magic-pack/Crouch Idle.fbx",
+      "size": 253441,
+      "sha": "17c3c5c4513bc014f8496682731f824f3d2a3efa"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Crouch To Standing Idle.fbx",
+      "size": 237521,
+      "sha": "3b000ffb791d5964cfc795a05a648b0f28b49bea"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Crouch Turn Left 90.fbx",
+      "size": 291377,
+      "sha": "53e27a62446e42d58d253c699069ed31b4acb3c0"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Crouch Turn Right 90.fbx",
+      "size": 279169,
+      "sha": "09e60c14be96fd1413326c44e8ae2aede5d09cd9"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Crouch Walk Back.fbx",
+      "size": 261825,
+      "sha": "9919befdf413c4c9577146c94ed92e3c7553175d"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Crouch Walk Forward.fbx",
+      "size": 255633,
+      "sha": "a9596b4276b42938341d51036398df6e3d6ce8b5"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Crouch Walk Left.fbx",
+      "size": 256849,
+      "sha": "b42417bef2639a2646f1148b9a51eb7183f7dc41"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Crouch Walk Right.fbx",
+      "size": 260529,
+      "sha": "e4cdc9fe7783d15cb0b8257d3fb4576ecd0d14f3"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Meshy_AI_Quilted_Vigilante_20261212_generate.fbx",
+      "size": 4183185,
+      "sha": "484c0860359f4d264d75c36df7b8549c3b6451fc"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing 1H Magic Attack 01.fbx",
+      "size": 329329,
+      "sha": "57b15059a80e47dbb4ff5eaa2542ab5ab6dbf042"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing 1H Magic Attack 02.fbx",
+      "size": 315825,
+      "sha": "25b10f359e9250820bd09394910a58a6f58555d4"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing 1H Magic Attack 03.fbx",
+      "size": 313841,
+      "sha": "15526cc9eeb720f314b4b757a63e64f1f30974ec"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing 2H Cast Spell 01.fbx",
+      "size": 316513,
+      "sha": "8eeb485a8f22ef3a5206875ad7aa5b095a7fa315"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing 2H Magic Area Attack 01.fbx",
+      "size": 372561,
+      "sha": "43f6cbcf7a22df55a8a482907a8b0d33c0b24b4a"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing 2H Magic Area Attack 02.fbx",
+      "size": 393185,
+      "sha": "f125b23900bc550e4548612c036e3198d6a1f852"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing 2H Magic Attack 01.fbx",
+      "size": 353473,
+      "sha": "f1b0a5d7899da6256d296f7a7b99de2f7a981194"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing 2H Magic Attack 02.fbx",
+      "size": 354817,
+      "sha": "05b9fc6c65bca4cbed83464c962bf57226cabbd2"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing 2H Magic Attack 03.fbx",
+      "size": 428497,
+      "sha": "8dc7c067cc94981e2f3b3fefd706a1c376c12ea9"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing 2H Magic Attack 04.fbx",
+      "size": 396241,
+      "sha": "0e205bb7dc1e9895bb60d13d9eea41a2c1e5ced4"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing 2H Magic Attack 05.fbx",
+      "size": 414145,
+      "sha": "524813f90cb54d14a20fabfda23775f4a5b2c573"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Block End.fbx",
+      "size": 259233,
+      "sha": "98f031c10c7190272672eb9ac011bd32d3e397b5"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Block Idle.fbx",
+      "size": 332129,
+      "sha": "b76c63557b9dc1dafb76e063ca116ef39bff9026"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Block React Large.fbx",
+      "size": 262977,
+      "sha": "7b69238a162f88625cc443bf7a45dc2d03e46bf6"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Block Start.fbx",
+      "size": 284209,
+      "sha": "04202c6f8cd8011f6450eb7ea5d173ab314261d4"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Idle 03.fbx",
+      "size": 642945,
+      "sha": "0d659865eb61ae4d9f3c20cd05ce3723b3b579b6"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Idle 04.fbx",
+      "size": 546353,
+      "sha": "b0b216918cae8d2c3b0b91fa5fe7012547b2737c"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Idle To Crouch.fbx",
+      "size": 241201,
+      "sha": "3b0a0165e71ecd6179fa67787f22f9b1ebf3f518"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Jump Running Landing.fbx",
+      "size": 273745,
+      "sha": "b9ef5ceeee1516e4a423c6330d7dd61cc45fc277"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Jump Running.fbx",
+      "size": 254801,
+      "sha": "2e7c752a19efe38a308875580f7dbedf9cad9738"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Jump.fbx",
+      "size": 330545,
+      "sha": "8ebf7c3b82a750870f1525163539c096982706fd"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Land To Standing Idle.fbx",
+      "size": 251889,
+      "sha": "aeddf9af63b3dac8df458a6ad4c3bcd51f7868b6"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing React Death Backward.fbx",
+      "size": 400385,
+      "sha": "e2fd543babe631c9a454b88f813e251dfa6dbced"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing React Death Forward.fbx",
+      "size": 428033,
+      "sha": "6ed2a55adfbbee36f229f2405865e455e9b64043"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing React Death Left.fbx",
+      "size": 396177,
+      "sha": "557325df361872f3fd59871b7f6041f26752f8a7"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing React Death Right.fbx",
+      "size": 399537,
+      "sha": "d2fd33f1661c91dcdaecf131aca2ad7f37eac9be"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing React Large From Back.fbx",
+      "size": 283393,
+      "sha": "2eb28e26ad9e937ea4f32fd16073ee7f63688015"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing React Large From Front.fbx",
+      "size": 271761,
+      "sha": "68d6c75b89b46c41838c31a2350216c5d64d1a22"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing React Large From Left.fbx",
+      "size": 277841,
+      "sha": "e875b7683d9146fc7b5da10c3784c2ce89a3c84b"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing React Large From Right.fbx",
+      "size": 282817,
+      "sha": "ed008a6706df8b1ac5d3a4a8d6e21a091491a66d"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing React Small From Back.fbx",
+      "size": 250449,
+      "sha": "6c736a0404568e64821bbed33fe49fa83783f8ec"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing React Small From Front.fbx",
+      "size": 248545,
+      "sha": "cbe88187b3d231ac3da7df0da9ec71f909e9fbed"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing React Small From Left.fbx",
+      "size": 249761,
+      "sha": "613483a2e23b8ce2808131c9eb97481d7c0319fa"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing React Small From Right.fbx",
+      "size": 244433,
+      "sha": "0364b47524b07ef937ef4b6855a1d776a899fb4c"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Run Back.fbx",
+      "size": 224673,
+      "sha": "43dd94be4040a32cedf23bcc5f15f8b58557366c"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Run Forward.fbx",
+      "size": 231617,
+      "sha": "7e56e056ed649ed3d9872663620a2ee0c783b02b"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Run Left.fbx",
+      "size": 231185,
+      "sha": "4345534992ba921819aaf80507a98ec5b98d6a92"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Run Right.fbx",
+      "size": 233857,
+      "sha": "1ffb631986c78fbd0f2bd3a0a4d3e98f9dae1331"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Sprint Forward.fbx",
+      "size": 219233,
+      "sha": "5f02601a0691834cda22f4734cb56bde30f6d95c"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Turn Left 90.fbx",
+      "size": 288929,
+      "sha": "809baf3cddcef98ab8fc448614fd6fa9d158086f"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Turn Right 90.fbx",
+      "size": 279361,
+      "sha": "4b5edc97241800767dec414501c2e6fe3907594a"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Walk Back.fbx",
+      "size": 259345,
+      "sha": "937e31fd99fddeb970a6f2b5a4d773d884397628"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Walk Forward.fbx",
+      "size": 255633,
+      "sha": "ca48dca7fcc5bed57cb86fe0be162dfac5737ab8"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Walk Left.fbx",
+      "size": 258113,
+      "sha": "73ac8c56cec27875c51304f425e2bca709dd2163"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/Standing Walk Right.fbx",
+      "size": 261857,
+      "sha": "344c7cca4acc525cef388197fdd1d60d4a199771"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/standing 1H cast spell 01.fbx",
+      "size": 314881,
+      "sha": "c5e9ddb146e9e8daa70552ab6266d7a485fbfd40"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/standing idle 02.fbx",
+      "size": 416593,
+      "sha": "bb551c197c8fb42eae3abe644d02f4698925a171"
+    },
+    {
+      "path": "models/animations/pro-magic-pack/standing idle.fbx",
+      "size": 282561,
+      "sha": "931e80be4c84418692c281ac33400de20f409a1d"
+    },
+    {
+      "path": "models/characters/Meshy_AI_Masked_Brawler_20261212_texture_fbx/Meshy_AI_Masked_Brawler_20261212_texture_fbx/Meshy_AI_Masked_Brawler_20261212_texture.fbx",
+      "size": 14724972,
+      "sha": "60193788b3ddfba29a5f8ed8d5d9044beb427ec3"
+    },
+    {
+      "path": "models/characters/Meshy_AI_Masked_Brawler_20261212_texture_fbx/Meshy_AI_Masked_Brawler_20261212_texture_fbx/Meshy_AI_Masked_Brawler_20261212_texture.png",
+      "size": 4934401,
+      "sha": "a5ace655a6c28b41f3198e93003caa73b8771312"
+    },
+    {
+      "path": "models/characters/Meshy_AI_Masked_Brawler_20261212_texture_fbx/Meshy_AI_Masked_Brawler_20261212_texture_fbx/Meshy_AI_Masked_Brawler_20261212_texture_metallic.png",
+      "size": 36158,
+      "sha": "5717f337715bbd1cfa86f99c2654de737e7cd178"
+    },
+    {
+      "path": "models/characters/Meshy_AI_Masked_Brawler_20261212_texture_fbx/Meshy_AI_Masked_Brawler_20261212_texture_fbx/Meshy_AI_Masked_Brawler_20261212_texture_normal.png",
+      "size": 4434272,
+      "sha": "68fc5f71a48278031d99ecf4fd32fd8f89d4cf75"
+    },
+    {
+      "path": "models/characters/Meshy_AI_Masked_Brawler_20261212_texture_fbx/Meshy_AI_Masked_Brawler_20261212_texture_fbx/Meshy_AI_Masked_Brawler_20261212_texture_roughness.png",
+      "size": 1315492,
+      "sha": "b847855ad7eac2c9cccb784f9e6c6383e16b7646"
+    },
+    {
+      "path": "models/characters/Meshy_AI_Quilted_Vigilante_20261212_generate.fbx",
+      "size": 3099916,
+      "sha": "977d6cd466c87f825e6277fccaae07189235c325"
+    },
+    {
+      "path": "models/characters/Meshy_AI_Quilted_Vigilante_20261212_texture/Meshy_AI_Quilted_Vigilante_20261212_texture_fbx/Meshy_AI_Quilted_Vigilante_20261212_texture.fbx",
+      "size": 11560284,
+      "sha": "19f1b222aac31ca60376886d627ecb6971069091"
+    },
+    {
+      "path": "models/characters/Meshy_AI_Quilted_Vigilante_20261212_texture/Meshy_AI_Quilted_Vigilante_20261212_texture_fbx/Meshy_AI_Quilted_Vigilante_20261212_texture.png",
+      "size": 5437971,
+      "sha": "c718904277c41d07ebb7162c1a296213306e2fde"
+    },
+    {
+      "path": "models/characters/Meshy_AI_Quilted_Vigilante_20261212_texture/Meshy_AI_Quilted_Vigilante_20261212_texture_fbx/Meshy_AI_Quilted_Vigilante_20261212_texture_metallic.png",
+      "size": 292595,
+      "sha": "78d7c52cdb48244986b5452c6d02d2ae4d5f81f5"
+    },
+    {
+      "path": "models/characters/Meshy_AI_Quilted_Vigilante_20261212_texture/Meshy_AI_Quilted_Vigilante_20261212_texture_fbx/Meshy_AI_Quilted_Vigilante_20261212_texture_normal.png",
+      "size": 5065662,
+      "sha": "5d1c124eb840bbe629cd4d6b4011dab7080f451a"
+    },
+    {
+      "path": "models/characters/Meshy_AI_Quilted_Vigilante_20261212_texture/Meshy_AI_Quilted_Vigilante_20261212_texture_fbx/Meshy_AI_Quilted_Vigilante_20261212_texture_roughness.png",
+      "size": 1209418,
+      "sha": "25761bb40c2bdf8382c7b75e9957fc7b774b0a28"
+    },
+    {
+      "path": "models/characters/Meshy_AI_Skull_Mask_Tactical_Soldier_20261212_generate.fbx",
+      "size": 4399740,
+      "sha": "9db3a544c4991dffe7eb07ba004b948c917f9f27"
+    },
+    {
+      "path": "models/characters/Meshy_AI_Skull_Mask_Tactical_Soldier_20261212_texture_fbx/Meshy_AI_Skull_Mask_Tactical_Soldier_20261212_texture_fbx/Meshy_AI_Skull_Mask_Tactical_Soldier_20261212_texture.fbx",
+      "size": 13164076,
+      "sha": "3eb96440b2b1cfc9288d7565da7c9ba6d1f56ddc"
+    },
+    {
+      "path": "models/characters/Meshy_AI_Skull_Mask_Tactical_Soldier_20261212_texture_fbx/Meshy_AI_Skull_Mask_Tactical_Soldier_20261212_texture_fbx/Meshy_AI_Skull_Mask_Tactical_Soldier_20261212_texture.png",
+      "size": 5338298,
+      "sha": "2638dcfd9a36fba05ac3def14e3c5f6d342ae2b9"
+    },
+    {
+      "path": "models/characters/Meshy_AI_Skull_Mask_Tactical_Soldier_20261212_texture_fbx/Meshy_AI_Skull_Mask_Tactical_Soldier_20261212_texture_fbx/Meshy_AI_Skull_Mask_Tactical_Soldier_20261212_texture_metallic.png",
+      "size": 26900,
+      "sha": "cdead4c2f79214a6368c3201df7698ff381cf058"
+    },
+    {
+      "path": "models/characters/Meshy_AI_Skull_Mask_Tactical_Soldier_20261212_texture_fbx/Meshy_AI_Skull_Mask_Tactical_Soldier_20261212_texture_fbx/Meshy_AI_Skull_Mask_Tactical_Soldier_20261212_texture_normal.png",
+      "size": 5200597,
+      "sha": "4d43aa9374c5100c9aa5dcac275e74d4fd9c654b"
+    },
+    {
+      "path": "models/characters/Meshy_AI_Skull_Mask_Tactical_Soldier_20261212_texture_fbx/Meshy_AI_Skull_Mask_Tactical_Soldier_20261212_texture_fbx/Meshy_AI_Skull_Mask_Tactical_Soldier_20261212_texture_roughness.png",
+      "size": 1454287,
+      "sha": "850fd3cf6bdf0ec9358ff90d5667b6db9c1e24e4"
+    },
+    {
+      "path": "models/characters/fire-captain.glb",
+      "size": 1086428,
+      "sha": "d193c483d5897fcfc6ce18622c706d34e68dfd71"
+    },
+    {
+      "path": "models/environments/sewer modular.blend",
+      "size": 44799428,
+      "sha": "34a33efde254ba167c3be792e573575802a385f6"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/Meshy_AI_Skull_Mask_Tactical_Soldier_20261212_generate.fbx",
+      "size": 5645201,
+      "sha": "fccdbe6fe6c2c2115d157bcc9ebcfcc30b0f010f"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/crouching turn 90 left.fbx",
+      "size": 252321,
+      "sha": "edb362c7fad2fdb868ba41a57bfaa53ee38168c0"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/crouching turn 90 right.fbx",
+      "size": 250529,
+      "sha": "794c589da45bcefb6906fca95f094fcba57e18d5"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/death crouching headshot front.fbx",
+      "size": 298081,
+      "sha": "3333922d9e01c486fac3890dae2b905c396794d9"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/death from back headshot.fbx",
+      "size": 393873,
+      "sha": "aab3bf9866a6bf499c764d82923cf888b79e5477"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/death from front headshot.fbx",
+      "size": 348913,
+      "sha": "b28f4b9f0699fcf59352f03f6cb5a4117d3529fb"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/death from right.fbx",
+      "size": 361793,
+      "sha": "57a98f661ba559cafcc5c0fd0ecf7aeb8ae0c824"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/death from the back.fbx",
+      "size": 352385,
+      "sha": "d42e803fe56287e40b848acb62653f69e3b64c41"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/death from the front.fbx",
+      "size": 363633,
+      "sha": "b34e74ad05313033faffd2baccc11fc5db4bbed9"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/idle aiming.fbx",
+      "size": 275825,
+      "sha": "d2b9cb6d581e63ca422e3023845fe4088fa33d55"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/idle crouching aiming.fbx",
+      "size": 276017,
+      "sha": "7999f273d31eca919eb328bae00c37e6c8f4405a"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/idle crouching.fbx",
+      "size": 275249,
+      "sha": "c66c098528c21e8021a8005511c72b21d07b8de2"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/idle.fbx",
+      "size": 277521,
+      "sha": "73df49614cdc5d988bdaeb0dbc1fd409b6819f71"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/jump down.fbx",
+      "size": 218801,
+      "sha": "145d5914ed8c22008ba9b9b15fe5b5e5621c5527"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/jump loop.fbx",
+      "size": 231089,
+      "sha": "848217b90af102de6016ddc22e8ea29d4d9eb2a0"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/jump up.fbx",
+      "size": 216977,
+      "sha": "8cb258bf74d0ae1f7823d2ee3ed2e09d1dd545c2"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/run backward left.fbx",
+      "size": 268993,
+      "sha": "16537b5945c748c5518b4a51701cdaeb1cfb0294"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/run backward right.fbx",
+      "size": 267377,
+      "sha": "82cf15f50dc93fd308bfb33416fba7b4759df613"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/run backward.fbx",
+      "size": 267473,
+      "sha": "93d16d01c484062966099b3fc2d1bc7b51985ebc"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/run forward left.fbx",
+      "size": 269857,
+      "sha": "d16352b0501ad30bfe06d50d1da444fd2cf4ca43"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/run forward right.fbx",
+      "size": 266721,
+      "sha": "71d5afcb53f412de423cef7043756e9b6ed62720"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/run forward.fbx",
+      "size": 266865,
+      "sha": "79b14220c921a869c9b0c29d3d5c84d753334801"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/run left.fbx",
+      "size": 269857,
+      "sha": "4dd83d7f79d0fa2b74dabc6c75575cae4e3a6ffe"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/run right.fbx",
+      "size": 268913,
+      "sha": "4902865b431c4cc8e5b977b8b48674ed0f8e85ec"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/sprint backward left.fbx",
+      "size": 269857,
+      "sha": "4a90b8cda91e39def9606f124ab6070a3957290e"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/sprint backward right.fbx",
+      "size": 266977,
+      "sha": "dc9573c335f9632dfbaed3eab75342169a940bb2"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/sprint backward.fbx",
+      "size": 269857,
+      "sha": "858906e48129fcd4e784fa89ec1b3eb459efbed1"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/sprint forward left.fbx",
+      "size": 269857,
+      "sha": "726d199c581f12652ed44821d987902061562618"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/sprint forward right.fbx",
+      "size": 269281,
+      "sha": "9a072a7129e46c1b178340ff83fb5338f3df4899"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/sprint forward.fbx",
+      "size": 269633,
+      "sha": "29dd9fea9c3412a0514a2a95ee247613e5c118d0"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/sprint left.fbx",
+      "size": 267153,
+      "sha": "29caaa2e5e38d2eade5a3b0192ccf9fb199b4a15"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/sprint right.fbx",
+      "size": 267697,
+      "sha": "01724bc706fd237a2c6baf929711604fb44b6583"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/turn 90 left.fbx",
+      "size": 230801,
+      "sha": "ca86147aeb36c525031bb5bed573616ed0f6731b"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/turn 90 right.fbx",
+      "size": 233313,
+      "sha": "59633eafee29f470c7fb394498ad712391288d2d"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/walk backward left.fbx",
+      "size": 234113,
+      "sha": "3e363b36db14f5fb786af1bb4b6d91e0aa8af04d"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/walk backward right.fbx",
+      "size": 237425,
+      "sha": "1b4c13bceb76356e01853980a052b812b77e16ea"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/walk backward.fbx",
+      "size": 236593,
+      "sha": "114a1b42d078ea3baf87382629709d79fb254ed7"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/walk crouching backward left.fbx",
+      "size": 233281,
+      "sha": "98ac4217de37b61db92614a3fc4b9fc6896cdfc8"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/walk crouching backward right.fbx",
+      "size": 236049,
+      "sha": "e006afd7908bc8d705a889c279c122004a1b261e"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/walk crouching backward.fbx",
+      "size": 236737,
+      "sha": "f24adacba53d0ef9a504120afaedf0fba07e4c3c"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/walk crouching forward left.fbx",
+      "size": 236049,
+      "sha": "904781eaafb95c0b7438838e48c85bd0faf9502d"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/walk crouching forward right.fbx",
+      "size": 234113,
+      "sha": "b5956d7eb93748bc7b154f9af78e80f55db7a1d9"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/walk crouching forward.fbx",
+      "size": 236801,
+      "sha": "c40b39efd2f34eb1fa3e9d44959f3434e8e7d1a9"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/walk crouching left.fbx",
+      "size": 235073,
+      "sha": "e9b579dfb1f6e0dc3f07ad204419b0d2bd216025"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/walk crouching right.fbx",
+      "size": 235985,
+      "sha": "9ec489246c9666d301d4ce6850e2da3c3a133ca4"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/walk forward left.fbx",
+      "size": 236593,
+      "sha": "f6ecd2e792c6a9344b5deafce053789b1e8d0fee"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/walk forward right.fbx",
+      "size": 234929,
+      "sha": "5936e5b56dffbf49d6af57d739b1e34d90cf52df"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/walk forward.fbx",
+      "size": 235441,
+      "sha": "cf66059ad1b946551701d2e86b3759b7f08991f8"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/walk left.fbx",
+      "size": 235073,
+      "sha": "b5b6c2587a24900dd732d117bc1f4bb206b69a1f"
+    },
+    {
+      "path": "models/props/pro-rifle-pack-1/walk right.fbx",
+      "size": 235073,
+      "sha": "1d562b5e6ae3334db1fa5077965ac3f9d4fd6399"
+    }
+  ],
+  "music": [
+    {
+      "source": "assets/audio/Sentinel of the City (Main Menu Arrangement).mp3",
+      "runtime": "/audio/music_menu.mp3"
+    },
+    {
+      "source": "assets/audio/Open-World Traversal Theme.mp3",
+      "runtime": "/audio/music_traversal.mp3"
+    },
+    {
+      "source": "assets/audio/Night Patrol Soundtrack.mp3",
+      "runtime": "/audio/music_night_patrol.mp3"
+    },
+    {
+      "source": "assets/audio/Rain Over Midnight (Exploration Theme).mp3",
+      "runtime": "/audio/music_rain_exploration.mp3"
+    },
+    {
+      "source": "assets/audio/Sunset Over Manhattan (Orchestral Swell).mp3",
+      "runtime": "/audio/music_sunset.mp3"
+    },
+    {
+      "source": "assets/audio/Dawn's Quiet Confidence.mp3",
+      "runtime": "/audio/music_dawn.mp3"
+    },
+    {
+      "source": "assets/audio/Street Combat Theme.mp3",
+      "runtime": "/audio/music_street_combat.mp3"
+    },
+    {
+      "source": "assets/audio/Skyline Pursuit.mp3",
+      "runtime": "/audio/music_pursuit.mp3"
+    },
+    {
+      "source": "assets/audio/Rescue Protocol.mp3",
+      "runtime": "/audio/music_rescue.mp3"
+    },
+    {
+      "source": "assets/audio/Shadow Infiltration (Stealth Theme).mp3",
+      "runtime": "/audio/music_stealth.mp3"
+    },
+    {
+      "source": "assets/audio/Colossus Unbound.mp3",
+      "runtime": "/audio/music_colossus.mp3"
+    },
+    {
+      "source": "assets/audio/Dark Symbiosis.mp3",
+      "runtime": "/audio/music_symbiosis.mp3"
+    },
+    {
+      "source": "assets/audio/Iron Sovereign.mp3",
+      "runtime": "/audio/music_sovereign.mp3"
+    },
+    {
+      "source": "assets/audio/Iron Talon.mp3",
+      "runtime": "/audio/music_talon.mp3"
+    },
+    {
+      "source": "assets/audio/Shockwave Gauntlet.mp3",
+      "runtime": "/audio/music_shockwave.mp3"
+    },
+    {
+      "source": "assets/audio/Final Stand.mp3",
+      "runtime": "/audio/music_final_stand.mp3"
+    },
+    {
+      "source": "assets/audio/Heroic_triumphant_or_#2-1797021880327.mp3",
+      "runtime": "/audio/music_manhattan_alt_1.mp3"
+    },
+    {
+      "source": "assets/audio/Heroic_triumphant_or_#3-1797021880328.mp3",
+      "runtime": "/audio/music_manhattan_alt_2.mp3"
+    },
+    {
+      "source": "assets/audio/Heroic_triumphant_or_#4-1797021880329.mp3",
+      "runtime": "/audio/music_manhattan_alt_3.mp3"
+    },
+    {
+      "source": "assets/audio/Dark_majestic_gothic_#2-1797021958765.mp3",
+      "runtime": "/audio/music_doom_alt_1.mp3"
+    },
+    {
+      "source": "assets/audio/Dark_majestic_gothic_#4-1797021958766.mp3",
+      "runtime": "/audio/music_doom_alt_2.mp3"
+    }
+  ]
+}

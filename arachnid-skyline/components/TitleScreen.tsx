@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Compass, Play, SlidersHorizontal } from 'lucide-react';
 import type { GameMode, KeyBindings } from '@/lib/game/types';
 import { formatKeyCode } from '@/lib/game/storage';
@@ -18,6 +18,26 @@ export default function TitleScreen({
   onStart,
   onOpenControls,
 }: TitleScreenProps) {
+  const menuAudio = useRef<HTMLAudioElement | null>(null);
+  const [musicOn, setMusicOn] = useState(false);
+  const [motionAllowed, setMotionAllowed] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setMotionAllowed(!mq.matches);
+    sync(); mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+  useEffect(() => {
+    const el = new Audio('/audio/music_menu.mp3');
+    el.loop = true; el.volume = 0.23; el.preload = 'none'; menuAudio.current = el;
+    return () => { el.pause(); menuAudio.current = null; };
+  }, []);
+  const toggleMusic = () => {
+    const el = menuAudio.current;
+    if (!el) return;
+    if (el.paused) el.play().then(() => setMusicOn(true)).catch(() => setMusicOn(false));
+    else { el.pause(); setMusicOn(false); }
+  };
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Enter' || e.code === 'Space') {
@@ -31,6 +51,8 @@ export default function TitleScreen({
 
   return (
     <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-8 md:p-14">
+      <div className="fixed inset-0 bg-black" aria-hidden="true" style={{ backgroundImage: 'url(/images/menu_background.jpg)', backgroundSize: 'cover', backgroundPosition: 'center' }} />
+      {motionAllowed && <video autoPlay muted loop playsInline preload="metadata" poster="/images/menu_background.jpg" className="fixed inset-0 w-full h-full object-cover pointer-events-none" aria-hidden="true"><source src="/video/menu_cinematic.mp4" type="video/mp4" /></video>}
       {/* Subtle left-side contrast scrim so typography stays crisp over golden-hour skyline */}
       <div
         aria-hidden="true"
@@ -144,6 +166,7 @@ export default function TitleScreen({
           </button>
         </div>
 
+        <button type="button" onClick={toggleMusic} aria-pressed={musicOn} className="mt-4 text-sm text-slate-200 pointer-events-auto focus-visible:outline-white">{musicOn ? 'Mute menu music' : 'Play menu music'}</button>
         {bestScore > 0 && (
           <div className="mt-5 text-xs font-mono-tabular text-slate-300 tracking-wide hud-stroke">
             Best Score {bestScore.toLocaleString()}

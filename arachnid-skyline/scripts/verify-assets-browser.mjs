@@ -49,10 +49,10 @@ try {
   // Validate actual browser decoding, not just the presence of files or HTTP 200 responses.
   media = await page.evaluate(async () => {
     const sounds = ['ambience_nyc', 'music_manhattan', 'music_boss', 'music_doom', 'sfx_cutscene_sting', 'sfx_web_thwip', 'sfx_repulsor', 'sfx_hulk_smash', 'sfx_hulk_roar', 'sfx_hulk_clap', 'sfx_doom_blast', 'sfx_doom_shield'];
+    const additionalSounds = ["/audio/music_menu.mp3","/audio/music_traversal.mp3","/audio/music_night_patrol.mp3","/audio/music_rain_exploration.mp3","/audio/music_sunset.mp3","/audio/music_dawn.mp3","/audio/music_street_combat.mp3","/audio/music_pursuit.mp3","/audio/music_rescue.mp3","/audio/music_stealth.mp3","/audio/music_colossus.mp3","/audio/music_symbiosis.mp3","/audio/music_sovereign.mp3","/audio/music_talon.mp3","/audio/music_shockwave.mp3","/audio/music_final_stand.mp3","/audio/music_manhattan_alt_1.mp3","/audio/music_manhattan_alt_2.mp3","/audio/music_manhattan_alt_3.mp3","/audio/music_doom_alt_1.mp3","/audio/music_doom_alt_2.mp3"];
     const results = [];
     const ctx = new OfflineAudioContext(1, 44100, 44100);
-    for (const name of sounds) {
-      const path = '/audio/' + name + '.mp3';
+    for (const path of [...sounds.map(name => '/audio/' + name + '.mp3'), ...additionalSounds]) {
       try {
         const response = await fetch(path);
         if (!response.ok) throw new Error('HTTP ' + response.status);

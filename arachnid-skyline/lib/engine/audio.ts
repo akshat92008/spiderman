@@ -33,6 +33,12 @@ const MUSIC_URLS: Record<Exclude<MusicTrackId, 'none'>, string> = {
   doom: '/audio/music_doom.mp3',
 };
 
+const MUSIC_VARIANTS: Record<Exclude<MusicTrackId, 'none'>, string[]> = {
+  manhattan: ['traversal', 'night_patrol', 'rain_exploration', 'sunset', 'dawn', 'pursuit', 'rescue', 'stealth', 'manhattan', 'manhattan_alt_1', 'manhattan_alt_2', 'manhattan_alt_3'].map(x => '/audio/music_' + x + '.mp3'),
+  boss: ['street_combat', 'colossus', 'symbiosis', 'talon', 'shockwave', 'final_stand', 'boss'].map(x => '/audio/music_' + x + '.mp3'),
+  doom: ['sovereign', 'doom', 'doom_alt_1', 'doom_alt_2'].map(x => '/audio/music_' + x + '.mp3'),
+};
+
 export class ProceduralAudio {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -97,8 +103,16 @@ export class ProceduralAudio {
       this.ambienceEl.preload = 'none';
 
       (['manhattan', 'boss', 'doom'] as const).forEach((track) => {
-        const el = new Audio(MUSIC_URLS[track]);
-        el.loop = true;
+        const variants = MUSIC_VARIANTS[track];
+        let index = 0;
+        const el = new Audio(variants[index] || MUSIC_URLS[track]);
+        el.loop = variants.length === 1;
+        if (variants.length > 1) el.addEventListener('ended', () => {
+          if (this.musicElements[track] !== el) return;
+          index = (index + 1) % variants.length;
+          el.src = variants[index];
+          if (!this.muted && this.activeTrack === track) el.play().catch(() => {});
+        });
         el.volume = this.muted ? 0 : 0.24;
         el.preload = 'none';
         this.musicElements[track] = el;
