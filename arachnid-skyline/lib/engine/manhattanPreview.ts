@@ -9,6 +9,7 @@ import type { CitySceneHandle } from './cityBuilder';
 import type { ProceduralTextureSet } from './textures';
 import { reportAsset } from './assetStatus';
 import { createLandmarkStream,isEmpireSourceBuilding } from './manhattanLandmarks';
+import { loadWarehouseProp } from './modelLoader';
 
 interface ResidentTile { group: THREE.Group; buildings: BuildingAABB[]; geometry: THREE.BufferGeometry[]; empireFallback?:THREE.Group }
 interface RegionSpan { file:string; offset:number; length:number }
@@ -79,6 +80,25 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const controller=new AbortController();
   let disposed=false,ready=false,dirty=false,full=false;
   const landmarks=createLandmarkStream(city,root,castShadows,()=>{dirty=true;});
+  const dressing=new THREE.Group();dressing.name='Supplied waterfront environment props';root.add(dressing);
+  let dressingStarted=false;
+  function updateDressing(pos:Vec3){
+    const center=city.crimeLocations.waterfrontHostage;
+    const near=Math.hypot(pos.x-center.x,pos.z-center.z)<650;
+    dressing.visible=near;
+    if(!near||dressingStarted)return;dressingStarted=true;
+    const specs=[['Crate_Large',-12,12,1.2],['Steel_Drum',12,12,.9],['Pallet',-15,14,.18],['Traffic_Cone',15,14,.65],['Safety_Barrier',0,19,1],['Cable_Reel',-15,-14,1.15],['Tripod_Worklight',15,-14,1.55]] as const;
+    Promise.allSettled(specs.map(async ([name,dx,dz,height])=>{
+      const prop=await loadWarehouseProp(name,height);
+      if(disposed){disposeDressing(prop);return;}
+      const x=center.x+dx,z=center.z+dz;prop.position.set(x,city.groundHeightAt!(x,z)+.02,z);dressing.add(prop);
+    })).then(results=>{if(!disposed)document.documentElement.dataset.nycWarehouse=results.every(r=>r.status==='fulfilled')?'ready':'error';});
+  }
+  function disposeDressing(group:THREE.Object3D){
+    const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>(),ts=new Set<THREE.Texture>();
+    group.traverse(o=>{if(o instanceof THREE.Mesh){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){ms.add(m);for(const v of Object.values(m))if(v instanceof THREE.Texture)ts.add(v);}}});
+    gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());ts.forEach(t=>t.dispose());
+  }
   async function fetchIndex(){
     const [dem,outline]=await Promise.all(['terrain.json','outline.json'].map(async f=>{const r=await fetch(BASE+f,{signal:controller.signal});if(!r.ok)throw Error(f+' HTTP '+r.status);return r.json();}));
     if(disposed)return;
@@ -208,7 +228,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   }
   function updateDynamicCity(_dt:number,_elapsed:number,pos?:Vec3){
     if(disposed||!ready||!pos)return;
-    landmarks.update(pos.x,pos.z);
+    landmarks.update(pos.x,pos.z);updateDressing(pos);
     const wanted=indexedTilesAround(pos.x,pos.z,2,known),keep=new Set(wanted);
     const neededFiles=new Set(wanted.map(k=>spans.get(k)!.file));
     for(const [key,record] of residents)if(!keep.has(key))removeTile(key,record);
@@ -240,7 +260,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   function setWeatherMode(mode:WeatherMode){roadMat.roughness=mode==='rain'?.55:.93;floorMat.roughness=mode==='rain'?.65:.9;}
   reportAsset('empire','ready','Original Empire State model retained in original campaign');
   return {root,waterMesh,readyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
-    disposed=true;controller.abort();landmarks.dispose();for(const [k,r] of residents)removeTile(k,r);
+    disposed=true;controller.abort();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);
     regions.clear();pending.clear();trunkGeo.dispose();canopyGeo.dispose();baseGeo.dispose();
     [floorMat,roadMat,stripeMat,parkMat,roofMat,baseMat,trunkMat,canopyMat,...facades].forEach(m=>m.dispose());
   }};

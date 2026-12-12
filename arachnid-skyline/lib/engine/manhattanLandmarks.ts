@@ -124,7 +124,7 @@ export function createLandmarkStream(city:CityLayout,root:THREE.Group,castShadow
     for(const [id,f] of ordered){
       const distance=Math.hypot(f.cx-x,f.cz-z),item=loaded.get(id);
       if(item)item.group.visible=distance<1150;
-      else if(distance<1050&&loading.size===0&&!failed.has(id)){void build(id,f);break;}
+      else if(distance<1050&&loading.size===0&&!failed.has(id)){void build(id,f);}
     }
   },colliders(x:number,z:number){return [...loaded.values()].filter(l=>Math.hypot(l.group.position.x-x,l.group.position.z-z)<900).flatMap(l=>l.buildings);},
   empireReplaced(){return loaded.get('empire-state')?.exact===true;},

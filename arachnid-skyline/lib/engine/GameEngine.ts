@@ -307,9 +307,14 @@ export class GameEngine {
 
     // --- Build Midtown Harbor District, Hero, Enemies, Dual Bosses & VFX ---
     this.textures = createProceduralTextures(Math.min(4, this.renderer.capabilities.getMaxAnisotropy()));
-    const manhattan = new URLSearchParams(window.location.search).get('map') === 'manhattan';
+    const mapParams=new URLSearchParams(window.location.search);
+    const manhattan=mapParams.get('map')==='manhattan';
     this.city = manhattan ? createManhattanPreviewLayout() : generateCityLayout();
-    if (manhattan) this.mode = 'freeswing';
+    if (manhattan){
+      this.mode='freeswing';
+      // Explicit free-roam landmark tour entry, on a surveyed open street location.
+      if(mapParams.get('landmark')==='empire'&&mapParams.get('mode')==='freeswing')this.city.spawnPos={x:-480,y:0,z:900};
+    }
     this.cityScene = manhattan
       ? buildManhattanPreviewScene(this.city, this.textures, this.highQuality)
       : buildCityScene(this.city, this.textures, this.highQuality, this.highQuality);

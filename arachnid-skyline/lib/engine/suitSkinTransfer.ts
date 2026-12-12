@@ -28,7 +28,7 @@ function nearest(root: Node, p: THREE.Vector3): { index: number; distance: numbe
   return { index, distance };
 }
 
-export function transferTexturedSurface(donor: THREE.Group, textured: THREE.Group): THREE.SkinnedMesh {
+export function transferTexturedSurface(donor: THREE.Group, textured: THREE.Group,maxRmsDistance?:number): THREE.SkinnedMesh {
   donor.updateMatrixWorld(true);
   textured.updateMatrixWorld(true);
   const skins: THREE.SkinnedMesh[] = [];
@@ -73,6 +73,11 @@ export function transferTexturedSurface(donor: THREE.Group, textured: THREE.Grou
       score+=nearest(kd,tmp).distance;
     }
     if (score<bestScore) {bestScore=score;bestAngle=angle;}
+  }
+  if(maxRmsDistance!==undefined){
+    const sampleStep=Math.max(1,Math.floor(pos.count/512));
+    const rms=Math.sqrt(bestScore/Math.ceil(pos.count/sampleStep));
+    if(!Number.isFinite(rms)||rms>maxRmsDistance){geometry.dispose();throw Error('Donor geometry mismatch: RMS '+rms.toFixed(3)+'m');}
   }
   geometry.rotateY(bestAngle);
   const aligned = geometry.getAttribute('position');

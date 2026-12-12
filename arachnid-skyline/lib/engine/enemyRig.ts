@@ -139,8 +139,8 @@ export function createActorsVisualManager(
   // --- Async Real 3D Enemy Templates (Gangster 2255 + Containment Suit Brute) ---
   let gangsterTemplate: EnemyTemplateAsset | null = null;
   let bruteTemplate: EnemyTemplateAsset | null = null;
-  const newTemplates: Partial<Record<'tactical'|'quilted',EnemyTemplateAsset>>={};
-  const newState:Record<'tactical'|'quilted','idle'|'loading'|'ready'|'error'>={tactical:'idle',quilted:'idle'};
+  const newTemplates: Partial<Record<'tactical'|'quilted'|'brawler',EnemyTemplateAsset>>={};
+  const newState:Record<'tactical'|'quilted'|'brawler','idle'|'loading'|'ready'|'error'>={tactical:'idle',quilted:'idle',brawler:'idle'};
 
   const enemyMap = new Map<string, EnemyMeshEntry>();
 
@@ -173,7 +173,7 @@ export function createActorsVisualManager(
 
   const attachRealMeshToEnemy = (entry: EnemyMeshEntry) => {
     if (entry.modelAttached) return;
-    const variant=entry.archetype==='marksman'?'tactical':entry.archetype==='enforcer'?'quilted':null;
+    const variant=entry.archetype==='marksman'?'tactical':entry.archetype==='enforcer'?'quilted':entry.archetype==='brute'?'brawler':null;
     // Load expensive Meshy UV transfers only when this archetype first appears.
     if(variant&&newState[variant]==='idle'){
       newState[variant]='loading';
@@ -192,7 +192,7 @@ export function createActorsVisualManager(
       });
     }
     if(variant&&newState[variant]==='loading')return;
-    const tpl = entry.archetype === 'brute' ? bruteTemplate : (variant&&newTemplates[variant])||gangsterTemplate;
+    const tpl = (variant&&newTemplates[variant])||(entry.archetype==='brute'?bruteTemplate:gangsterTemplate);
     if (!tpl) return;
     const spec = ARCHETYPE_COLORS[entry.archetype];
     const inst = tpl.cloneInstance(spec.tint);
@@ -763,7 +763,7 @@ export function createActorsVisualManager(
       const animated = Boolean(entry.mixer && entry.clips);
       if (entry.mixer && entry.clips) {
         const desired = e.aiState === 'ko' ? 'ko'
-          : (e.archetype === 'marksman' || e.archetype === 'enforcer') && (e.aiState === 'windup' || e.aiState === 'attack') ? 'aim'
+          : (e.archetype === 'marksman' || e.archetype === 'enforcer' || e.archetype === 'brute') && (e.aiState === 'windup' || e.aiState === 'attack') ? 'aim'
           : moving > 3 ? 'run' : moving > 0.5 ? (e.aiState === 'strafe' ? 'strafe' : 'walk') : 'idle';
         const clip = entry.clips[desired] || entry.clips.idle;
         if (clip && entry.currentClip !== clip.name) {
