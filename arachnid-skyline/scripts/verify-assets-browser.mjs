@@ -26,6 +26,8 @@ try {
   await page.waitForSelector('[data-testid="game-canvas"]', { timeout: 90000 });
   await page.waitForFunction(() => ['city', 'hero', 'gangster', 'empire'].every(k => ['ready','error'].includes(document.documentElement.getAttribute('data-asset-' + k) || '')), { timeout: 180000 }).catch(e => console.log('Asset wait:', String(e)));
   state = await page.evaluate(() => Object.fromEntries(['city', 'hero', 'gangster', 'empire', 'armed-enemy'].map(k => [k, { status: document.documentElement.getAttribute('data-asset-' + k), detail: document.documentElement.getAttribute('data-asset-' + k + '-detail') }])));
+  await page.waitForFunction(() => document.documentElement.getAttribute('data-asset-warehouse') === 'ready', { timeout: 90000 });
+  if (await page.locator('html').getAttribute('data-asset-warehouse-count') !== '7') throw new Error('Warehouse dressing failed to mount');
   await page.screenshot({ path: 'asset-verification/gameplay.png', timeout: 60000 });
   console.log('ACTUAL ASSET STATUS', JSON.stringify(state));
   if (state.city.status !== 'ready' || !/(original|optimized)/i.test(state.city.detail || '') || state.hero.status !== 'ready' || !state.hero.detail?.includes('advanced_scarlet · original Stark FBX rig') || state.gangster.status !== 'ready' || state['armed-enemy'].status !== 'ready') throw new Error('Required original city, original Stark hero or armed enemy failed to mount');
@@ -49,10 +51,11 @@ try {
   // Validate actual browser decoding, not just the presence of files or HTTP 200 responses.
   media = await page.evaluate(async () => {
     const sounds = ['ambience_nyc', 'music_manhattan', 'music_boss', 'music_doom', 'sfx_cutscene_sting', 'sfx_web_thwip', 'sfx_repulsor', 'sfx_hulk_smash', 'sfx_hulk_roar', 'sfx_hulk_clap', 'sfx_doom_blast', 'sfx_doom_shield'];
+    const additionalSounds = ["/audio/music_menu.mp3","/audio/music_traversal.mp3","/audio/music_night_patrol.mp3","/audio/music_rain_exploration.mp3","/audio/music_sunset.mp3","/audio/music_dawn.mp3","/audio/music_street_combat.mp3","/audio/music_pursuit.mp3","/audio/music_rescue.mp3","/audio/music_stealth.mp3","/audio/music_colossus.mp3","/audio/music_symbiosis.mp3","/audio/music_sovereign.mp3","/audio/music_talon.mp3","/audio/music_shockwave.mp3","/audio/music_final_stand.mp3","/audio/music_manhattan_alt_1.mp3","/audio/music_manhattan_alt_2.mp3","/audio/music_manhattan_alt_3.mp3","/audio/music_doom_alt_1.mp3","/audio/music_doom_alt_2.mp3"];
+    additionalSounds.push("/audio/vendor/kenney/punch_medium.ogg", "/audio/vendor/kenney/punch_heavy.ogg", "/audio/vendor/kenney/footstep_1.ogg", "/audio/vendor/kenney/footstep_2.ogg");
     const results = [];
     const ctx = new OfflineAudioContext(1, 44100, 44100);
-    for (const name of sounds) {
-      const path = '/audio/' + name + '.mp3';
+    for (const path of [...sounds.map(name => '/audio/' + name + '.mp3'), ...additionalSounds]) {
       try {
         const response = await fetch(path);
         if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -77,6 +80,11 @@ try {
   });
   console.log('MEDIA DECODE STATUS', JSON.stringify(media));
   if (media.some(result => !result.ok)) throw new Error('Supplied audio or PBR texture failed browser decoding');
+  await page.goto(base+'/?map=manhattan&autostart=1&mode=freeswing',{waitUntil:'domcontentloaded',timeout:60000});
+  await page.waitForSelector('[data-testid="game-canvas"]',{timeout:90000});
+  await page.waitForFunction(()=>document.documentElement.getAttribute('data-asset-city')==='ready' && Number(document.documentElement.dataset.manhattanBuildings)>100 && Number(document.documentElement.dataset.manhattanResident)>=9,{timeout:120000});
+  console.log('MIDTOWN PREVIEW',await page.evaluate(()=>({buildings:document.documentElement.dataset.manhattanBuildings,resident:document.documentElement.dataset.manhattanResident})));
+  await page.screenshot({path:'asset-verification/midtown-preview.png',timeout:60000});
 } finally {
   await writeFile('asset-verification/diagnostics.json', JSON.stringify({ state, media, diagnostics }, null, 2));
   await browser.close();

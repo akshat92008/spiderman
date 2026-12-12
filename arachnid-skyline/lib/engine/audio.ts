@@ -14,7 +14,11 @@ type SfxKey =
   | 'hulk_roar'
   | 'hulk_clap'
   | 'doom_blast'
-  | 'doom_shield';
+  | 'doom_shield'
+  | 'punch_medium'
+  | 'punch_heavy'
+  | 'footstep_1'
+  | 'footstep_2';
 
 const SFX_URLS: Record<SfxKey, string> = {
   cutscene_sting: '/audio/sfx_cutscene_sting.mp3',
@@ -25,6 +29,10 @@ const SFX_URLS: Record<SfxKey, string> = {
   hulk_clap: '/audio/sfx_hulk_clap.mp3',
   doom_blast: '/audio/sfx_doom_blast.mp3',
   doom_shield: '/audio/sfx_doom_shield.mp3',
+  punch_medium: '/audio/vendor/kenney/punch_medium.ogg',
+  punch_heavy: '/audio/vendor/kenney/punch_heavy.ogg',
+  footstep_1: '/audio/vendor/kenney/footstep_1.ogg',
+  footstep_2: '/audio/vendor/kenney/footstep_2.ogg',
 };
 
 const MUSIC_URLS: Record<Exclude<MusicTrackId, 'none'>, string> = {
@@ -33,7 +41,15 @@ const MUSIC_URLS: Record<Exclude<MusicTrackId, 'none'>, string> = {
   doom: '/audio/music_doom.mp3',
 };
 
+const MUSIC_VARIANTS: Record<Exclude<MusicTrackId, 'none'>, string[]> = {
+  manhattan: ['traversal', 'night_patrol', 'rain_exploration', 'sunset', 'dawn', 'pursuit', 'rescue', 'stealth', 'manhattan', 'manhattan_alt_1', 'manhattan_alt_2', 'manhattan_alt_3'].map(x => '/audio/music_' + x + '.mp3'),
+  boss: ['street_combat', 'colossus', 'symbiosis', 'talon', 'shockwave', 'final_stand', 'boss'].map(x => '/audio/music_' + x + '.mp3'),
+  doom: ['sovereign', 'doom', 'doom_alt_1', 'doom_alt_2'].map(x => '/audio/music_' + x + '.mp3'),
+};
+
 export class ProceduralAudio {
+  private stepTimer = 0;
+  private stepIndex = 0;
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private windGain: GainNode | null = null;
@@ -97,8 +113,16 @@ export class ProceduralAudio {
       this.ambienceEl.preload = 'none';
 
       (['manhattan', 'boss', 'doom'] as const).forEach((track) => {
-        const el = new Audio(MUSIC_URLS[track]);
-        el.loop = true;
+        const variants = MUSIC_VARIANTS[track];
+        let index = 0;
+        const el = new Audio(variants[index] || MUSIC_URLS[track]);
+        el.loop = variants.length === 1;
+        if (variants.length > 1) el.addEventListener('ended', () => {
+          if (this.musicElements[track] !== el) return;
+          index = (index + 1) % variants.length;
+          el.src = variants[index];
+          if (!this.muted && this.activeTrack === track) el.play().catch(() => {});
+        });
         el.volume = this.muted ? 0 : 0.24;
         el.preload = 'none';
         this.musicElements[track] = el;
@@ -290,6 +314,7 @@ export class ProceduralAudio {
   }
 
   public playImpact(heavy = false): void {
+    if (this.playBufferSfx(heavy ? 'punch_heavy' : 'punch_medium', heavy ? 0.8 : 0.65, 0.94 + Math.random() * 0.12)) return;
     if (!this.ctx || !this.masterGain || this.muted) return;
     const now = this.ctx.currentTime;
     const jitter = 0.92 + Math.random() * 0.16;
@@ -307,6 +332,15 @@ export class ProceduralAudio {
     gain.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + (heavy ? 0.27 : 0.14));
+  }
+
+  public updateFootsteps(dt: number, speed: number, grounded: boolean): void {
+    if (!grounded || speed < 1.8 || this.muted) { this.stepTimer = 0; return; }
+    this.stepTimer -= Math.max(0, dt);
+    if (this.stepTimer > 0) return;
+    this.stepTimer = Math.max(0.21, Math.min(0.55, 2.4 / speed));
+    const key: SfxKey = this.stepIndex++ % 2 === 0 ? 'footstep_1' : 'footstep_2';
+    this.playBufferSfx(key, Math.min(0.55, 0.22 + speed * 0.018), 0.95 + Math.random() * 0.1);
   }
 
   public playPerfectDodge(): void {
@@ -382,6 +416,8 @@ export class ProceduralAudio {
     this.sfxBuffers.clear();
     this.sfxLoadingStarted = false;
     this.activeTrack = 'none';
+    this.stepTimer = 0;
+    this.stepIndex = 0;
     this.initialized = false;
   }
 }

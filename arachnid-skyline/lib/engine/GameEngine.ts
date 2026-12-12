@@ -1263,6 +1263,8 @@ export class GameEngine {
         this.player.velocity.x = this.player.velocity.y = this.player.velocity.z = 0;
       }
 
+      this.audio.updateFootsteps(simDt, Math.hypot(this.player.velocity.x, this.player.velocity.z), this.player.grounded && !this.player.swing.active && !this.gadgetWheelOpen);
+
       // Apply Velocity Webs skill (+18% swing momentum) & Velocity MK-II Bio-Surge (+25% speed)
       if (this.player.swing.active && input.sprintHeld) {
         let speedBonus = 0;

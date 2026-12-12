@@ -11,6 +11,7 @@ import {
   loadRealNycCity,
   loadEmpireStateModel,
   loadVehicleTemplates,
+  loadWarehouseProp,
   type RealNycCityBundle,
 } from './modelLoader';
 
@@ -1054,6 +1055,33 @@ export function buildCityScene(
     // Keep inexpensive distant pedestrian silhouettes.
   });
 
+  // Reuse supplied CC0 industrial props on the waterfront, outside the main fight area.
+  // The real city GLB hides the fallback root, so attach dressing to realAssetsGroup.
+  const warehouseDressing = new THREE.Group();
+  warehouseDressing.name = 'Warehouse Essentials · waterfront dressing';
+  realAssetsGroup.add(warehouseDressing);
+  const propSpecs = [
+    ['Crate_Large',80,144,1.2],['Steel_Drum',100,146,.9],['Pallet',79,147,.18],
+    ['Traffic_Cone',102,147,.65],['Safety_Barrier',85,148,1.0],
+    ['Cable_Reel',95,148,1.15],['Tripod_Worklight',105,135,1.55]
+  ] as const;
+  function disposeProp(group: THREE.Object3D) {
+    const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>(),ts=new Set<THREE.Texture>();
+    group.traverse(o=>{if(o instanceof THREE.Mesh){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){
+      ms.add(m);for(const v of Object.values(m))if(v instanceof THREE.Texture)ts.add(v);
+    }}});
+    gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());ts.forEach(t=>t.dispose());
+  }
+  Promise.allSettled(propSpecs.map(async ([name,x,z,height])=>{
+    const prop=await loadWarehouseProp(name,height);
+    if(disposed){disposeProp(prop);return;}
+    prop.position.set(x,.04,z);warehouseDressing.add(prop);
+  })).then(results=>{
+    if(disposed)return;
+    document.documentElement.setAttribute('data-asset-warehouse',results.every(r=>r.status==='fulfilled')?'ready':'error');
+    document.documentElement.setAttribute('data-asset-warehouse-count',String(warehouseDressing.children.length));
+  });
+
   // Pre-allocated scratch helpers for zero-GC animation loop
   const _pos = new THREE.Vector3();
   const _quat = new THREE.Quaternion();
@@ -1213,6 +1241,7 @@ export function buildCityScene(
     dispose: () => {
       disposed = true;
       landmarks.dispose();
+      disposeProp(warehouseDressing);
       roadTexEW.dispose();
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());

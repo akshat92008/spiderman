@@ -956,3 +956,18 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
 }
 
 
+
+// CC0 Warehouse Essentials: exact supplied GLBs, normalized only for world scale.
+export async function loadWarehouseProp(name: string, height: number): Promise<THREE.Group> {
+  const {scene} = await loadGltfAsync('/models/vendor/warehouse/'+name+'.glb');
+  if(!meshCount(scene))throw new Error('Empty warehouse GLB '+name);
+  const bounds=new THREE.Box3().setFromObject(scene);
+  const size=bounds.getSize(new THREE.Vector3());
+  if(size.y<=0||!Number.isFinite(size.y))throw new Error('Invalid warehouse prop bounds '+name);
+  const holder=new THREE.Group();
+  const scale=height/size.y;
+  const center=bounds.getCenter(new THREE.Vector3());
+  scene.scale.setScalar(scale);scene.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
+  scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=false;o.receiveShadow=true;}});
+  holder.add(scene);holder.name=name;return holder;
+}
