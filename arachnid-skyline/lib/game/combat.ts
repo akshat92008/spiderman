@@ -34,7 +34,7 @@ import {
   vec3,
   yawFromDir,
 } from './math';
-import { CityLayout, getSupportHeightAt } from './cityData';
+import { CityLayout, getSupportHeightAt, raycastCity } from './cityData';
 import { GRAVITY } from './physics';
 import {
   createInitialGadgetSlots,
@@ -683,11 +683,33 @@ function addComboHit(world: WorldCombatState, player: PlayerState, points: numbe
 /**
  * Intelligent target acquisition: picks the best nearby living enemy or active Boss in range.
  */
+// Segment/sphere entry time, rather than endpoint distance, prevents fast shots tunnelling.
+export function sweptHitTime(from: Vec3, to: Vec3, center: Vec3, radius: number): number | null {
+  const dx=to.x-from.x, dy=to.y-from.y, dz=to.z-from.z;
+  const x=from.x-center.x, y=from.y-center.y, z=from.z-center.z;
+  const c=x*x+y*y+z*z-radius*radius;
+  if(c<=0) return 0;
+  const a=dx*dx+dy*dy+dz*dz;
+  if(a<1e-12) return null;
+  const b=x*dx+y*dy+z*dz, disc=b*b-a*c;
+  if(disc<0) return null;
+  const t=(-b-Math.sqrt(disc))/a;
+  return t>=0&&t<=1?t:null;
+}
+
+function unobstructed(from: Vec3, to: Vec3, city: CityLayout): boolean {
+  const delta=subVec3(to,from), length=lenVec3(delta);
+  return length<0.02 || !raycastCity(from,scaleVec3(delta,1/length),city.buildings,length);
+}
+
+function chest(p: Vec3, height=1): Vec3 { return {x:p.x,y:p.y+height,z:p.z}; }
+
 export function acquireCombatTarget(
   player: PlayerState,
   world: WorldCombatState,
   cameraYaw: number,
-  maxRange: number
+  maxRange: number,
+  city?: CityLayout
 ): { kind: 'enemy'; enemy: EnemyState } | { kind: 'boss'; boss: BossState } | null {
   const fwd = forwardFromYaw(cameraYaw);
   let bestEnemy: EnemyState | null = null;
@@ -697,7 +719,7 @@ export function acquireCombatTarget(
     const e = world.enemies[i];
     if (e.aiState === 'ko' || e.hp <= 0) continue;
     const d = distVec3(player.position, e.position);
-    if (d > maxRange) continue;
+    if (d > maxRange || (city && !unobstructed(chest(player.position),chest(e.position),city))) continue;
     const dir = normalizeVec3(subVec3(e.position, player.position));
     const align = dir.x * fwd.x + dir.z * fwd.z;
     const score = align * 14 - d * 1.15 + (e.aiState === 'webbed' ? 6 : 0);
@@ -709,7 +731,7 @@ export function acquireCombatTarget(
 
   if (world.boss.active && world.boss.action !== 'defeated' && world.boss.hp > 0) {
     const d = distVec3(player.position, world.boss.position);
-    if (d <= maxRange + 3) {
+    if (d <= maxRange + 3 && (!city || unobstructed(chest(player.position),chest(world.boss.position,1.5),city))) {
       const dir = normalizeVec3(subVec3(world.boss.position, player.position));
       const align = dir.x * fwd.x + dir.z * fwd.z;
       const bossScore = align * 15 - d * 1.0 + 4;
@@ -814,7 +836,7 @@ export function stepCombatAndAI(
 
   // --- 1. PLAYER FINISHER (F key when Focus >= 60 or Boss Finisher Ready) ---
   if (input.finisherPressed && !player.attackState.active) {
-    const target = acquireCombatTarget(player, world, input.cameraYaw, 14);
+    const target = acquireCombatTarget(player, world, input.cameraYaw, 14, city);
     if (target) {
       if (target.kind === 'boss' && (target.boss.finisherReady || player.focus >= 60)) {
         triggerFinisherOnBoss(player, target.boss, world, events);
@@ -832,7 +854,7 @@ export function stepCombatAndAI(
   // --- 3. PLAYER MELEE COMBAT (Left Click — Contextual Light/Heavy/Uppercut/Air/Slam/Web-Strike) ---
   if (player.attackBufferTimer > 0 && (!player.attackState.active || player.attackState.timer > player.attackState.duration * 0.62)) {
     player.attackBufferTimer = 0;
-    startPlayerMeleeAttack(player, world, input, events);
+    startPlayerMeleeAttack(player, world, input, city, events);
   }
 
   if (player.attackState.active) {
@@ -1058,6 +1080,7 @@ function startPlayerMeleeAttack(
   player: PlayerState,
   world: WorldCombatState,
   input: InputState,
+  city: CityLayout,
   events: CombatEvent[]
 ): void {
   // Cancel swing cleanly into aerial strike or web strike!
@@ -1066,7 +1089,7 @@ function startPlayerMeleeAttack(
   }
   player.wall.active = false;
 
-  const target = acquireCombatTarget(player, world, input.cameraYaw, 15);
+  const target = acquireCombatTarget(player, world, input.cameraYaw, 15, city);
   const targetPos =
     target?.kind === 'enemy'
       ? target.enemy.position
@@ -1176,7 +1199,7 @@ function startPlayerMeleeAttack(
 function stepPlayerActiveAttack(
   player: PlayerState,
   world: WorldCombatState,
-  _city: CityLayout,
+  city: CityLayout,
   dt: number,
   events: CombatEvent[]
 ): void {
@@ -1203,6 +1226,7 @@ function stepPlayerActiveAttack(
         const d = distVec3(player.position, e.position);
         if (d < 8.5) {
           applyDamageToEnemy(e, 34, player, world, true, events);
+          if (e.hp <= 0) continue;
           e.velocity.y = 11.5;
           e.aiState = 'launched';
           e.shieldActive = false;
@@ -1218,6 +1242,12 @@ function stepPlayerActiveAttack(
     return;
   }
 
+  // A web strike may spend most of its animation closing the distance.
+  // Do not consume its only damage window before the hero has arrived.
+  if (atk.type === 'web_strike' && !atk.hitApplied && atk.timer < atk.duration * 0.92) {
+    const target = atk.targetId === 'boss' ? world.boss : world.enemies.find(e=>e.id===atk.targetId);
+    if (target && target.hp>0 && distVec3(player.position,target.position)>4.4) return;
+  }
   // Active hit window at ~38% of animation
   if (!atk.hitApplied && atk.timer >= atk.duration * 0.36) {
     atk.hitApplied = true;
@@ -1273,7 +1303,7 @@ function stepPlayerActiveAttack(
       const e = world.enemies[i];
       if (e.aiState === 'ko') continue;
       const d = distVec3(player.position, e.position);
-      if (d > reach) continue;
+      if (d > reach || !unobstructed(chest(player.position),chest(e.position),city)) continue;
 
       const toE = normalizeVec3(subVec3(e.position, player.position));
       if (d > 1.6 && toE.x * fwd.x + toE.z * fwd.z < -0.15) continue;
@@ -1291,6 +1321,7 @@ function stepPlayerActiveAttack(
 
       if (isHeavy) e.shieldActive = false;
       applyDamageToEnemy(e, dmg, player, world, isHeavy, events);
+      if (e.hp <= 0) continue;
 
       if (atk.type === 'uppercut') {
         e.velocity.y = 12.8;
@@ -1311,7 +1342,7 @@ function stepPlayerActiveAttack(
     // Check Boss hit
     if (world.boss.active && world.boss.action !== 'defeated') {
       const d = distVec3(player.position, world.boss.position);
-      if (d <= reach + 1.4) {
+      if (d <= reach + 1.4 && unobstructed(chest(player.position),chest(world.boss.position,1.5),city)) {
         hitSomething = true;
         applyDamageToBoss(world.boss, dmg, player, world, isHeavy, events);
       }
@@ -1670,10 +1701,11 @@ function applyDamageToEnemy(
   heavy: boolean,
   events: CombatEvent[]
 ): void {
-  if (enemy.aiState === 'ko') return;
+  if (enemy.aiState === 'ko' || enemy.hp <= 0) return;
   enemy.hp -= damage;
   enemy.hitFlashTimer = 0.08;
   enemy.hasAttackToken = false;
+  enemy.aimTarget = null;
   enemy.telegraphProgress = 0;
 
   addComboHit(world, player, heavy ? 120 : 65);
@@ -2092,6 +2124,7 @@ function stepProjectiles(
     if (p.type === 'web_bomb') {
       p.velocity.y += GRAVITY * 0.42 * dt;
     }
+    const previous = {...p.position};
     p.position.x += p.velocity.x * dt;
     p.position.y += p.velocity.y * dt;
     p.position.z += p.velocity.z * dt;
@@ -2104,12 +2137,26 @@ function stepProjectiles(
       continue;
     }
 
+    const delta=subVec3(p.position,previous), length=lenVec3(delta);
+    const wall=length>0.001?raycastCity(previous,scaleVec3(delta,1/length),city.buildings,length):null;
+    const wallTime=wall?wall.distance/length:Infinity;
+    let closestTime=wallTime;
+    let closestEnemy: EnemyState | null=null;
+    let bossHit=false;
     if (!p.fromEnemy) {
+      for (const e of world.enemies) {
+        if(e.hp<=0||e.aiState==='ko') continue;
+        const t=sweptHitTime(previous,p.position,chest(e.position),e.radius+0.9);
+        if(t!==null&&t<closestTime){closestTime=t;closestEnemy=e;}
+      }
+      if(world.boss.active&&world.boss.hp>0&&world.boss.action!=='defeated'){
+        const t=sweptHitTime(previous,p.position,chest(world.boss.position,1.5),2.2);
+        if(t!==null&&t<closestTime){closestTime=t;closestEnemy=null;bossHit=true;}
+      }
       let hit = false;
       for (let j = 0; j < world.enemies.length; j++) {
         const e = world.enemies[j];
-        if (e.aiState === 'ko') continue;
-        if (distVec3(p.position, { x: e.position.x, y: e.position.y + 1.0, z: e.position.z }) < e.radius + 0.9) {
+        if (e === closestEnemy) {
           hit = true;
           if (p.type === 'web_bomb') {
             detonateWebBomb(e.position, player, world, events);
@@ -2186,13 +2233,7 @@ function stepProjectiles(
 
       // Check player gadget hit against active Boss!
       if (!hit && world.boss.active && world.boss.action !== 'defeated') {
-        if (
-          distVec3(p.position, {
-            x: world.boss.position.x,
-            y: world.boss.position.y + 1.5,
-            z: world.boss.position.z,
-          }) < 2.2
-        ) {
+        if (bossHit) {
           hit = true;
           if (p.type === 'web_bomb') {
             detonateWebBomb(world.boss.position, player, world, events);
@@ -2222,21 +2263,20 @@ function stepProjectiles(
         }
       }
 
-      if (hit) {
+      if (hit || wall) {
+        if (!hit && wall && p.type==='web_bomb') detonateWebBomb(wall.point,player,world,events);
         world.projectiles.splice(i, 1);
       }
     } else if (p.fromEnemy) {
-      // Check enemy / boss projectile hit on player
-      const d = distVec3(p.position, {
-        x: player.position.x,
-        y: player.position.y + 1.0,
-        z: player.position.z,
-      });
-      if (d < player.radius + p.radius + 0.35) {
+      // Resolve the first swept contact; architecture blocks enemy fire too.
+      const t=sweptHitTime(previous,p.position,chest(player.position),player.radius+p.radius+0.35);
+      if (t !== null && t < wallTime) {
         if (player.invulnTimer <= 0) {
           damagePlayer(player, p.damage, world, events);
         }
         world.projectiles.splice(i, 1);
+      } else if(wall) {
+        world.projectiles.splice(i,1);
       }
     }
   }
@@ -2341,10 +2381,18 @@ function stepEnemiesAI(
   events: CombatEvent[]
 ): void {
   let activeTokens = 0;
-  for (let i = 0; i < world.enemies.length; i++) {
-    if (world.enemies[i].hasAttackToken) activeTokens++;
-  }
   const MAX_TOKENS = 3;
+  // Interrupted, defeated or unloaded enemies must never reserve attack slots.
+  for (const e of world.enemies) {
+    const eligible=e.hp>0&&(e.aiState==='windup'||e.aiState==='attack')&&
+      distVec3(e.position,player.position)<=44&&Math.abs(e.position.y-player.position.y)<=16;
+    if(!eligible || !e.hasAttackToken || activeTokens>=MAX_TOKENS){
+      if(e.aiState==='windup'||e.aiState==='attack'){
+        e.aiState='recover';e.stateTimer=0;e.velocity.x=0;e.velocity.z=0;
+      }
+      e.hasAttackToken=false;e.telegraphProgress=0;e.aimTarget=null;
+    }else activeTokens++;
+  }
 
   for (let i = 0; i < world.enemies.length; i++) {
     const e = world.enemies[i];
@@ -2352,7 +2400,8 @@ function stepEnemiesAI(
     if (e.hitFlashTimer > 0) e.hitFlashTimer = Math.max(0, e.hitFlashTimer - dt);
     if (e.attackCooldown > 0) e.attackCooldown = Math.max(0, e.attackCooldown - dt);
 
-    if (e.aiState === 'ko') {
+    if (e.hp <= 0 || e.aiState === 'ko') {
+      e.aiState='ko';
       e.koTimer = Math.max(0, e.koTimer - dt);
       e.velocity.x = damp(e.velocity.x, 0, 6, dt);
       e.velocity.z = damp(e.velocity.z, 0, 6, dt);
@@ -2421,6 +2470,7 @@ function stepEnemiesAI(
         e.archetype === 'brute' ? 0.72 : e.archetype === 'marksman' ? 0.65 : 0.44;
       e.stateTimer += dt;
       e.telegraphProgress = clamp(e.stateTimer / windupDuration, 0, 1);
+      if(e.telegraphProgress<0.55) e.aimTarget={...player.position};
       if (e.stateTimer >= windupDuration) {
         e.aiState = 'attack';
         e.stateTimer = 0;
@@ -2429,7 +2479,7 @@ function stepEnemiesAI(
         if (e.archetype === 'marksman') {
           const aimDir = normalizeVec3(
             subVec3(
-              { x: player.position.x, y: player.position.y + 1.0, z: player.position.z },
+              chest(e.aimTarget??player.position),
               { x: e.position.x, y: e.position.y + 1.35, z: e.position.z }
             )
           );
@@ -2446,12 +2496,11 @@ function stepEnemiesAI(
         } else {
           // Melee / Charge / Dash lunge
           const lungeSpeed = e.archetype === 'brute' ? 16 : e.archetype === 'acrobat' ? 19 : 11;
-          e.velocity.x = dirToPlayer.x * lungeSpeed;
-          e.velocity.z = dirToPlayer.z * lungeSpeed;
-          const hitRange = e.archetype === 'brute' ? 3.8 : 2.7;
-          if (dist < hitRange && player.invulnTimer <= 0) {
-            damagePlayer(player, spec.damage, world, events);
-          }
+          const aim=e.aimTarget??player.position;
+          const dir=normalizeVec3({x:aim.x-e.position.x,y:0,z:aim.z-e.position.z});
+          e.velocity.x = dir.x * lungeSpeed;
+          e.velocity.z = dir.z * lungeSpeed;
+          e.yaw=yawFromDir(dir.x,dir.z);
         }
       }
       continue;
@@ -2459,13 +2508,23 @@ function stepEnemiesAI(
 
     if (e.aiState === 'attack') {
       e.stateTimer += dt;
-      e.position.x += e.velocity.x * dt;
-      e.position.z += e.velocity.z * dt;
+      const next={x:e.position.x+e.velocity.x*dt,y:e.position.y,z:e.position.z+e.velocity.z*dt};
+      if(unobstructed(chest(e.position),chest(next),city)){
+        e.position.x=next.x;e.position.z=next.z;
+      }
+      if(e.archetype!=='marksman'&&e.aimTarget){
+        const range=e.archetype==='brute'?3.8:2.7;
+        if(distVec3(e.position,player.position)<range&&unobstructed(chest(e.position),chest(player.position),city)){
+          e.aimTarget=null; // one impact per committed attack, including if dodged
+          damagePlayer(player,spec.damage,world,events);
+        }
+      }
       e.velocity.x = damp(e.velocity.x, 0, 9, dt);
       e.velocity.z = damp(e.velocity.z, 0, 9, dt);
       if (e.stateTimer >= 0.28) {
         e.aiState = 'recover';
         e.stateTimer = 0;
+        e.aimTarget=null;
         if (e.hasAttackToken) {
           e.hasAttackToken = false;
           activeTokens--;
@@ -2553,11 +2612,14 @@ function stepEnemiesAI(
       }
     }
 
-    e.position.x += moveVec.x * dt;
-    e.position.z += moveVec.z * dt;
+    // Slide around building edges rather than crossing solid geometry.
+    const nextX={...e.position,x:e.position.x+moveVec.x*dt};
+    if(unobstructed(chest(e.position),chest(nextX),city)) e.position.x=nextX.x;
+    const nextZ={...e.position,z:e.position.z+moveVec.z*dt};
+    if(unobstructed(chest(e.position),chest(nextZ),city)) e.position.z=nextZ.z;
 
     // Request an attack token before entering windup telegraph
-    if (wantsAttack && e.attackCooldown <= 0 && activeTokens < MAX_TOKENS) {
+    if (wantsAttack && e.attackCooldown <= 0 && activeTokens < MAX_TOKENS && unobstructed(chest(e.position),chest(player.position),city)) {
       e.hasAttackToken = true;
       activeTokens++;
       e.aiState = 'windup';
@@ -3112,7 +3174,7 @@ function updateSpiderSense(player: PlayerState, world: WorldCombatState): void {
 
   for (let i = 0; i < world.enemies.length; i++) {
     const e = world.enemies[i];
-    if (e.aiState === 'windup' && e.telegraphProgress > 0.1) {
+    if (e.hp > 0 && e.hasAttackToken && e.aiState === 'windup' && e.telegraphProgress > 0.1 && distVec3(e.position,player.position)<44) {
       active = true;
       if (e.telegraphProgress > maxIntensity) {
         maxIntensity = e.telegraphProgress;
