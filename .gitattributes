@@ -1,1 +1,2 @@
 models/environments/empire_state_building_new_york_city_ny_usa.glb filter=lfs diff=lfs merge=lfs -text
+models/environments/nyc-blocks-zips/*.zip filter=lfs diff=lfs merge=lfs -text
