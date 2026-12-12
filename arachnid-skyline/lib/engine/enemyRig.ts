@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { HeavyMotionDriver } from './heavyHeroPlayback';
+import { heavyBossMotion } from '../game/heavyHeroMotion';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type {
   BossKind,
@@ -366,6 +368,7 @@ export function createActorsVisualManager(
     hulk: false,
   };
   const bossCurrentClips: Partial<Record<BossKind, string>> = {};
+  const hulkBossDriver=new HeavyMotionDriver();
 
   const ensureBossModelLoaded = (kind: BossKind) => {
     if (bossModelSlots[kind] || bossLoadingState[kind]) return;
@@ -599,12 +602,13 @@ export function createActorsVisualManager(
     // Drive Venom's skeletal animations (and any clips on Vulture/Rhino)
     if (activeBundle) {
       if (activeBundle.mixer) {
-        if (boss.kind === 'venom' || boss.kind === 'hulk') {
-          const desired = boss.kind === 'hulk'
-            ? boss.action === 'stalk' || boss.action === 'overdrive_charge' ? 'Run_Fwd_C'
-              : boss.action === 'leap_slam' ? (boss.actionTimer/boss.actionDuration<.72 ? 'Jump_Falling_C' : '101291_Jump_Attack_Land')
-              : boss.action === 'claw_combo' || boss.action==='hover_barrage' ? 'Smashing' : 'Idle_C'
-            : selectVenomClip(boss.action);
+        if(boss.kind==='hulk'){
+          const progress=boss.actionDuration>0?boss.actionTimer/boss.actionDuration:0;
+          hulkBossDriver.step(activeBundle,heavyBossMotion(boss.action,progress),dt,1,progress);
+          document.documentElement.dataset.hulkBossAnimation=hulkBossDriver.currentClip??'none';
+        }else{
+          if (boss.kind === 'venom') {
+          const desired = selectVenomClip(boss.action);
           const clipName = activeBundle.clips[desired] ? desired : 'Idle_C';
           if (clipName !== (bossCurrentClips[boss.kind] ?? '') && activeBundle.clips[clipName]) {
             const prev = activeBundle.clips[(bossCurrentClips[boss.kind] ?? '')]
@@ -616,11 +620,14 @@ export function createActorsVisualManager(
             bossCurrentClips[boss.kind] = clipName;
           }
         }
-        activeBundle.mixer.update(dt);
+          activeBundle.mixer.update(dt);
+        }
       }
 
       // Expressive procedural combat tilt & hit flash on real 3D boss model
-      if (boss.action === 'staggered') {
+      if(boss.kind==='hulk'&&hulkBossDriver.currentClip){
+        activeBundle.model.rotation.x=0;activeBundle.model.rotation.z=0;
+      }else if (boss.action === 'staggered') {
         activeBundle.model.rotation.x = 0.24;
         activeBundle.model.rotation.z = Math.sin(elapsed * 18) * 0.06;
       } else if (boss.action === 'defeated') {
