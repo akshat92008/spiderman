@@ -28,7 +28,9 @@ jobs:
       - name: Hydrate only Friendly Neighborhood source
         run: git lfs pull --include="models/characters/friendly-neighborhood-spider-man/**" --exclude=""
       - name: Install Blender
-        run: sudo apt-get update && sudo apt-get install -y blender
+        run: sudo apt-get update && sudo apt-get install -y blender python3-numpy
+      - name: Verify Blender FBX Python dependencies
+        run: blender --background --python-exit-code 1 --python-expr "import numpy; print(numpy.__version__)"
       - name: Convert, check skinning, textures and asset budget
         run: blender --background --python-exit-code 1 --python arachnid-skyline/scripts/convert-friendly-neighborhood.py
       - uses: actions/upload-artifact@v4
