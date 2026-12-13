@@ -1190,7 +1190,7 @@ function startPlayerMeleeAttack(
       active: true,
       type: 'air_combo',
       timer: 0,
-      duration: 0.32,
+      duration: player.activeHero==='spiderman'?.44:.32,
       hitApplied: false,
       comboStep: (player.attackState.comboStep % 3) + 1,
       comboResetTimer: 1.5,
@@ -1206,7 +1206,7 @@ function startPlayerMeleeAttack(
       active: true,
       type: 'uppercut',
       timer: 0,
-      duration: 0.4,
+      duration: player.activeHero==='spiderman'?.58:.4,
       hitApplied: false,
       comboStep: 0,
       comboResetTimer: 1.5,
@@ -1220,7 +1220,7 @@ function startPlayerMeleeAttack(
   // 4-Hit Fluid Ground Combo (Light 1 -> Light 2 -> Light 3 -> Heavy Finisher Kick)
   const step = (player.attackState.comboStep % 4) + 1;
   const types = ['light_1', 'light_2', 'light_3', 'light_4'] as const;
-  const durations = [0.26, 0.27, 0.3, 0.42];
+  const durations = player.activeHero==='spiderman'?[0.43,0.43,0.46,0.72]:[0.26,0.27,0.3,0.42];
   player.attackState = {
     active: true,
     type: types[step - 1],

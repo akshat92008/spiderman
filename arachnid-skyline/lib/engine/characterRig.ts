@@ -977,7 +977,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   let previousSpiderTime=-1;
   let slideExitUntil=-Infinity;
   const attackClockOwned=new WeakSet<THREE.AnimationAction>();
-  const oneShots=new Set(['nativeWebShot','nativeWebPull','nativeFinisher','nativeComboA','nativeComboB','nativeComboC','nativeSkill01A','nativeSkill04A','nativeSkill07B','nativeAirAttack','jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
+  const oneShots=new Set(['nativeWebShot','nativeWebPull','nativeFinisher','nativeComboA','nativeComboB','nativeComboC','nativeSkill01A','nativeSkill01B','nativeSkill04A','nativeSkill07B','nativeAirAttack','jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
   const gaitClips=new Set(['walk','run','sprint',...Object.keys(DIRECTIONAL_SPEEDS)]);
   const groundLocomotionStates=new Set(['idle','walk','run','sprint']);
   const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string,attack:boolean)=>{
@@ -1019,7 +1019,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     for(const [k,action] of Object.entries(actions)){
       if(!action.isScheduled())continue;
       const target=desired[k]??0;
-      const weight=damp(action.getEffectiveWeight(),target,oneShots.has(key)?24:15,Math.max(0,dt));
+      const weight=damp(action.getEffectiveWeight(),target,player.attackState.active?42:oneShots.has(key)?24:15,Math.max(0,dt));
       if(target===0&&weight<.002){action.stop();attackClockOwned.delete(action);continue;}
       weighted.push({action,weight,target});total+=weight;
     }
@@ -1642,56 +1642,61 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
 
     const activeSuitRig = getActiveSuitRig();
     if (activeHeroId === 'spiderman' && (activeSuitRig || (spiderMixer && spiderAsset)) && !customModelGroup) {
-      const target = selectClipForState(player.animState);
-      if(player.animState==='swing_left'||player.animState==='swing_right')lastSwingAt=elapsed;
-      if(player.animState==='land_hard'&&elapsed-lastSwingAt<1.5)target.key='importedSwingLand';
-      if(player.animState==='wall_climb')target.speed=Math.min(1.7,Math.hypot(player.velocity.x,player.velocity.y,player.velocity.z)*.35);
+      // Combat runs after physics. Derive the visual attack state from the
+      // current combat clock to avoid sampling a previous strike for one frame.
+      const combatStates:Partial<Record<PlayerState['attackState']['type'],AnimationState>>={light_1:'melee_1',light_2:'melee_2',light_3:'melee_3',light_4:'melee_4',heavy:'heavy_attack',uppercut:'uppercut',air_combo:'air_attack',ground_slam:'ground_slam',web_strike:'web_zip',finisher:'finisher'};
+      const visualState:AnimationState=player.hitReactTimer>0?'hit_react':player.attackState.active?(combatStates[player.attackState.type]??player.animState):player.animState;
+      const target = selectClipForState(visualState);
+      if(visualState==='swing_left'||visualState==='swing_right')lastSwingAt=elapsed;
+      if(visualState==='land_hard'&&elapsed-lastSwingAt<1.5)target.key='importedSwingLand';
+      if(visualState==='wall_climb')target.speed=Math.min(1.7,Math.hypot(player.velocity.x,player.velocity.y,player.velocity.z)*.35);
       const available=activeSuitRig?.actions??spiderActions;
-      if(player.animState==='idle'&&player.grounded&&!player.attackState.active&&Math.hypot(player.velocity.x,player.velocity.z)<.12){
+      if(visualState==='idle'&&player.grounded&&!player.attackState.active&&Math.hypot(player.velocity.x,player.velocity.z)<.12){
         const variants=['stand','nativeIdle02','nativeIdle03','nativeIdle04'].filter(key=>!!available[key]);
         if(variants.length>1)target.key=variants[Math.floor(player.animTime/6)%variants.length];
       }
       const speedXZ=Math.hypot(player.velocity.x,player.velocity.z);
       // A jump takeoff is a short one-shot, not a pose to hold until the apex.
-      if(player.animState==='jump'||player.animState==='double_jump'){
+      if(visualState==='jump'||visualState==='double_jump'){
         if(player.animTime>=.24 && available.importedAir) target.key='importedAir';
         else if(available.importedJump) target.speed=clamp(available.importedJump.getClip().duration/.24,0.7,2.8);
         else if(available.jumpUp) target.speed=clamp(available.jumpUp.getClip().duration/.24,0.7,2.8);
       }
-      if(player.animState==='land_hard'){
+      if(visualState==='land_hard'){
         const land=available[target.key]??available.jumpDown;
         if(land)target.speed=clamp(land.getClip().duration/(speedXZ>5?.22:.42),.7,2.8);
       }
-      if(player.swing.active&&(player.animState==='swing_left'||player.animState==='swing_right')){
+      if(player.swing.active&&(visualState==='swing_left'||visualState==='swing_right')){
         if(player.swing.swingTime<.12&&available.swingStart){target.key='swingStart';target.speed=clamp(available.swingStart.getClip().duration/.12,1,3);}
         else target.speed=swingCadence(player.velocity.x,player.velocity.y,player.velocity.z,player.swing.ropeLength);
       }
-      if(player.animState==='wall_climb'){if(available.dec13LowCrawl)target.key='dec13LowCrawl';else if(available.importedLowCrawl)target.key='importedLowCrawl';}
+      if(visualState==='wall_climb'){if(available.dec13LowCrawl)target.key='dec13LowCrawl';else if(available.importedLowCrawl)target.key='importedLowCrawl';}
       // Use distinct authored transitions when the supplied pack is present.
-      if(player.animState==='slide'&&available.importedSlideStart&&player.animTime<available.importedSlideStart.getClip().duration*.85)target.key='importedSlideStart';
-      if(previousSpiderState==='slide'&&player.animState==='idle'&&available.importedSlideExit)slideExitUntil=elapsed+available.importedSlideExit.getClip().duration;
-      if(player.animState==='idle'&&elapsed<slideExitUntil&&available.importedSlideExit)target.key='importedSlideExit';
+      if(visualState==='slide'&&available.importedSlideStart&&player.animTime<available.importedSlideStart.getClip().duration*.85)target.key='importedSlideStart';
+      if(previousSpiderState==='slide'&&visualState==='idle'&&available.importedSlideExit)slideExitUntil=elapsed+available.importedSlideExit.getClip().duration;
+      if(visualState==='idle'&&elapsed<slideExitUntil&&available.importedSlideExit)target.key='importedSlideExit';
       // The three short authored skill02 segments form an optional native combo.
       // Use only when bound, and preserve the existing combat clock and hit windows.
-      const comboKey=player.animState==='melee_2'?'nativeComboA':player.animState==='melee_3'?'nativeComboB':player.animState==='melee_4'?'nativeComboC':null;
+      const comboKey=visualState==='melee_2'?'nativeComboA':visualState==='melee_3'?'nativeComboB':visualState==='melee_4'?'nativeComboC':null;
       if(comboKey&&available[comboKey])target.key=comboKey;
-      if(player.animState==='heavy_attack'&&available.nativeSkill04A)target.key='nativeSkill04A';
-      if(player.animState==='uppercut'&&available.nativeSkill01A)target.key='nativeSkill01A';
+      if(visualState==='heavy_attack'&&available.nativeSkill04A&&available.nativeSkill04A.getClip().duration<=Math.max(.4,player.attackState.duration)*1.8)target.key='nativeSkill04A';
+      // Long multi-action skill01-01 has a large body turn. Use a short
+      // authored uppercut if the suit provides one; otherwise keep the basic strike.
       // skill07-02 is a 4.87-second authored cinematic, not a short aerial strike.
       // Do not compress that sequence into the ordinary attack clock.
-      if(player.animState==='air_attack'&&available.nativeAirAttack)target.key='nativeAirAttack';
-      if(player.animState==='finisher'&&available.nativeFinisher)target.key='nativeFinisher';
+      if(visualState==='air_attack'&&available.nativeAirAttack)target.key='nativeAirAttack';
+      if(visualState==='finisher'&&available.nativeFinisher&&available.nativeFinisher.getClip().duration<=Math.max(.4,player.attackState.duration)*1.8)target.key='nativeFinisher';
       const useGesture=!!webGesture&&!!available[webGesture.key]&&!player.attackState.active&&!player.swing.active&&!player.wall.active&&player.hitReactTimer<=0;
       if(useGesture&&webGesture){target.key=webGesture.key;target.speed=clamp(available[target.key].getClip().duration/(target.key==='nativeWebShot'?.85:.65),.8,2.5);}
-      const stateRestarted=previousSpiderState!==player.animState||player.animTime+.035<previousSpiderTime||(useGesture&&webGestureRestart);
+      const stateRestarted=previousSpiderState!==visualState||player.animTime+.035<previousSpiderTime||(useGesture&&webGestureRestart);
       if(useGesture)webGestureRestart=false;
-      previousSpiderState=player.animState;previousSpiderTime=player.animTime;
+      previousSpiderState=visualState;previousSpiderTime=player.animTime;
       const actual=chooseClip(available,target.key,player.attackState.active);
-      if(!useGesture&&player.grounded&&['walk','run','sprint'].includes(player.animState)){
+      if(!useGesture&&player.grounded&&['walk','run','sprint'].includes(visualState)){
         const speed=Math.hypot(player.velocity.x,player.velocity.z),nominal=actual==='walk'?3.5:actual==='sprint'?12:8;
         target.speed=clamp(speed/nominal,.25,2.2);
       }
-      document.documentElement.dataset.heroMotionState=player.animState;
+      document.documentElement.dataset.heroMotionState=visualState;
       if(document.documentElement.dataset.heroAnimation!==actual)document.documentElement.dataset.heroAnimation=actual;
       document.documentElement.dataset.heroAnimationRate=target.speed.toFixed(2);
       const clipNames=Object.keys(available).join(',');
@@ -1736,30 +1741,30 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       bodyPivot.scale.setScalar(1);
       // Authored clips already contain body motion; avoid doubling fallback flips.
       let rootPitch = 0;
-      let rootRoll = clamp(player.roll * 0.25, -0.15, 0.15);
+      let rootRoll = player.attackState.active?0:clamp(player.roll * 0.25, -0.15, 0.15);
       const rootYaw = 0;
-      if (player.animState === 'swing_left' || player.animState === 'swing_right') {
+      if (visualState === 'swing_left' || visualState === 'swing_right') {
         const ropeDir=new THREE.Vector3(player.swing.anchor.x-player.position.x,player.swing.anchor.y-player.position.y,player.swing.anchor.z-player.position.z).normalize();
         const forward=-Math.sin(player.yaw)*ropeDir.x-Math.cos(player.yaw)*ropeDir.z;
         const side=Math.cos(player.yaw)*ropeDir.x-Math.sin(player.yaw)*ropeDir.z;
         rootPitch=clamp(-forward*.42-player.velocity.y*.009,-.42,.42);
         rootRoll=clamp(side*.35+player.roll*.25,-.40,.40);
-      } else if (player.animState === 'dive') {
+      } else if (visualState === 'dive') {
         rootPitch = actual === 'braceDrop' ? 0.35 : 0;
-      } else if (player.animState === 'wall_climb') {
+      } else if (visualState === 'wall_climb') {
         rootPitch = -0.22;rootRoll=0;
-      } else if (player.animState === 'wall_run_vertical') {
+      } else if (visualState === 'wall_run_vertical') {
         rootPitch = -0.35;
-      } else if (player.animState === 'wall_run_left') {
+      } else if (visualState === 'wall_run_left') {
         rootRoll = 0.45;
-      } else if (player.animState === 'wall_run_right') {
+      } else if (visualState === 'wall_run_right') {
         rootRoll = -0.45;
       }
       bodyPivot.rotation.set(damp(bodyPivot.rotation.x,rootPitch,16,dt),rootYaw,damp(bodyPivot.rotation.z,rootRoll,16,dt));
       const model=activeSuitRig?.bundle.model??spiderAsset?.model;
       const crawlAction=available[actual];
       if(model){
-        if(player.wall.active&&player.animState==='wall_climb'&&crawlAction&&(actual==='wallCrawl'||actual==='importedLowCrawl'||actual==='dec13LowCrawl')&&player.animTime>.12)applyCrawlContacts(model,player,crawlAction.time/Math.max(.01,crawlAction.getClip().duration));
+        if(player.wall.active&&visualState==='wall_climb'&&crawlAction&&(actual==='wallCrawl'||actual==='importedLowCrawl'||actual==='dec13LowCrawl')&&player.animTime>.12)applyCrawlContacts(model,player,crawlAction.time/Math.max(.01,crawlAction.getClip().duration));
         else resetCrawlContacts(model);
         applyGroundContacts(model,player,dt);
         applySwingHandContact(model,player);

@@ -729,6 +729,29 @@ function loadSharedIronSpiderDonors(){
             }
           }
         }
+        // Biped's animated parent carries the body rotation, not the pelvis
+        // channel. Collapse its local rotation into the humanoid hips before
+        // transferring; otherwise the limbs act against a frozen torso.
+        const hips:THREE.Bone[]=[];
+        scene.traverse(o=>{if(o instanceof THREE.Bone&&importedBoneKey(o.name)==='hips')hips.push(o);});
+        if(hips.length===1&&hips[0].parent instanceof THREE.Bone){
+          const hip=hips[0],parent=hip.parent;
+          const rootTrack=source.tracks.find(t=>t.name===parent.name+'.quaternion');
+          const hipTrack=body.tracks.find(t=>t.name===hip.name+'.quaternion');
+          if(rootTrack&&hipTrack&&rootTrack.getValueSize()===4&&hipTrack.getValueSize()===4){
+            const times=Array.from(new Set([...rootTrack.times,...hipTrack.times])).sort((a,b)=>a-b);
+            const sample=(track:THREE.KeyframeTrack,time:number)=>{
+              const ts=track.times;let hi=0;while(hi<ts.length-1&&ts[hi]<time)hi++;
+              const lo=Math.max(0,hi-1),q=new THREE.Quaternion().fromArray(track.values,lo*4);
+              if(lo!==hi)q.slerp(new THREE.Quaternion().fromArray(track.values,hi*4),THREE.MathUtils.clamp((time-ts[lo])/Math.max(.00001,ts[hi]-ts[lo]),0,1));
+              return q.normalize();
+            };
+            const inv=parent.quaternion.clone().invert(),values:number[]=[];
+            for(const time of times)values.push(...inv.clone().multiply(sample(rootTrack,time)).multiply(sample(hipTrack,time)).normalize().toArray());
+            body.tracks=body.tracks.filter(t=>t!==hipTrack);
+            body.tracks.push(new THREE.QuaternionKeyframeTrack(hip.name+'.quaternion',times,values));
+          }
+        }
         body.name=key;
         out.set(key,prepareRetargetSource(body,scene));
       }
