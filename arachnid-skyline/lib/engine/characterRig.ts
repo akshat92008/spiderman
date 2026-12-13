@@ -933,7 +933,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   let previousSpiderTime=-1;
   let slideExitUntil=-Infinity;
   const attackClockOwned=new WeakSet<THREE.AnimationAction>();
-  const oneShots=new Set(['nativeWebShot','nativeWebPull','nativeFinisher','jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
+  const oneShots=new Set(['nativeWebShot','nativeWebPull','nativeFinisher','nativeComboA','nativeComboB','nativeComboC','jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
   const gaitClips=new Set(['walk','run','sprint',...Object.keys(DIRECTIONAL_SPEEDS)]);
   const groundLocomotionStates=new Set(['idle','walk','run','sprint']);
   const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string,attack:boolean)=>{
@@ -1624,6 +1624,10 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       if(player.animState==='slide'&&available.importedSlideStart&&player.animTime<available.importedSlideStart.getClip().duration*.85)target.key='importedSlideStart';
       if(previousSpiderState==='slide'&&player.animState==='idle'&&available.importedSlideExit)slideExitUntil=elapsed+available.importedSlideExit.getClip().duration;
       if(player.animState==='idle'&&elapsed<slideExitUntil&&available.importedSlideExit)target.key='importedSlideExit';
+      // The three short authored skill02 segments form an optional native combo.
+      // Use only when bound, and preserve the existing combat clock and hit windows.
+      const comboKey=player.animState==='melee_2'?'nativeComboA':player.animState==='melee_3'?'nativeComboB':player.animState==='melee_4'?'nativeComboC':null;
+      if(comboKey&&available[comboKey])target.key=comboKey;
       if(player.animState==='finisher'&&available.nativeFinisher)target.key='nativeFinisher';
       const useGesture=!!webGesture&&!!available[webGesture.key]&&!player.attackState.active&&!player.swing.active&&!player.wall.active&&player.hitReactTimer<=0;
       if(useGesture&&webGesture){target.key=webGesture.key;target.speed=clamp(available[target.key].getClip().duration/(target.key==='nativeWebShot'?.38:.55),.8,6);}
