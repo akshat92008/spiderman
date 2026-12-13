@@ -937,12 +937,12 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   const gaitClips=new Set(['walk','run','sprint',...Object.keys(DIRECTIONAL_SPEEDS)]);
   const groundLocomotionStates=new Set(['idle','walk','run','sprint']);
   const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string,attack:boolean)=>{
-    const fallback:Record<string,string[]>={importedSwingA:['importedSwingB','hanging','swingStart'],importedSwingB:['importedSwingA','hanging','swingStart'],importedRoll:['strafeLeft'],importedSwingLand:['importedLand','jumpDown'],importedVault:['jumpUp'],importedJump:['jumpUp'],importedAir:['braceDrop'],importedLand:['jumpDown'],importedSlide:['jumpDown'],importedHit:['stand'],importedHook:['hookPunch'],hookPunch:['importedHook','crossPunch'],wallCrawl:['importedLowCrawl','braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],sprint:['run','walk'],run:['stand']};
+    const fallback:Record<string,string[]>={nativeWebShot:['swingStart'],nativeWebPull:['swingStart'],nativeIdle02:['stand'],nativeIdle03:['stand'],nativeIdle04:['stand'],importedSwingA:['importedSwingB','hanging','swingStart'],importedSwingB:['importedSwingA','hanging','swingStart'],importedRoll:['strafeLeft'],importedSwingLand:['importedLand','jumpDown'],importedVault:['jumpUp'],importedJump:['jumpUp'],importedAir:['braceDrop'],importedLand:['jumpDown'],importedSlide:['jumpDown'],importedHit:['stand'],importedHook:['hookPunch'],hookPunch:['importedHook','crossPunch'],wallCrawl:['importedLowCrawl','braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],sprint:['run','walk'],run:['stand']};
     return [key,...(fallback[key]??[]),...(attack?['punch1']:[]),'stand',...Object.keys(actions)].find(k=>!!actions[k])??'stand';
   };
   // Normalize all live action weights; synchronize adjacent gaits to one step phase.
   const driveSpiderActions=(actions:Record<string,THREE.AnimationAction>,previousKey:string,key:string,speed:number,player:PlayerState,dt:number,restarted:boolean)=>{
-    const locomotion=player.grounded&&groundLocomotionStates.has(player.animState)&&!player.attackState.active&&key!=='importedSlideExit'&&key!=='nativeWebShot'&&key!=='nativeWebPull'&&key!=='nativeFinisher';
+    const locomotion=player.grounded&&groundLocomotionStates.has(player.animState)&&!player.attackState.active&&key!=='importedSlideExit'&&key!=='nativeWebShot'&&key!=='nativeWebPull'&&key!=='nativeFinisher'&&!key.startsWith('nativeIdle');
     const v=Math.hypot(player.velocity.x,player.velocity.z);
     const gait=locomotion?directionalGaitWeights(player.velocity.x,player.velocity.z,player.yaw,Object.keys(actions)):{};
     const desired:Record<string,number>=Object.keys(gait).length?gait:{[key]:1};
@@ -1043,8 +1043,9 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       case 'finisher':
         return { key: 'roundhouseKick', speed: 1.5 };
       case 'web_shot':
+        return { key: 'nativeWebShot', speed: 2.5 };
       case 'web_pull':
-        return { key: 'swingStart', speed: 1.65 };
+        return { key: 'nativeWebPull', speed: 1.5 };
       default:
         return { key: 'stand', speed: 1.0 };
     }
@@ -1599,6 +1600,10 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       if(player.animState==='land_hard'&&elapsed-lastSwingAt<1.5)target.key='importedSwingLand';
       if(player.animState==='wall_climb')target.speed=Math.min(1.7,Math.hypot(player.velocity.x,player.velocity.y,player.velocity.z)*.35);
       const available=activeSuitRig?.actions??spiderActions;
+      if(player.animState==='idle'&&player.grounded&&!player.attackState.active&&Math.hypot(player.velocity.x,player.velocity.z)<.12){
+        const variants=['stand','nativeIdle02','nativeIdle03','nativeIdle04'].filter(key=>!!available[key]);
+        if(variants.length>1)target.key=variants[Math.floor(player.animTime/6)%variants.length];
+      }
       const speedXZ=Math.hypot(player.velocity.x,player.velocity.z);
       // A jump takeoff is a short one-shot, not a pose to hold until the apex.
       if(player.animState==='jump'||player.animState==='double_jump'){
