@@ -1,7 +1,7 @@
 name: Gameplay stability checks
 on:
   push:
-    branches: [fix/runtime-stability-dec12]
+    branches: [fix/runtime-stability-dec12, pre-mobile-campaign-polish]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,4 +22,4 @@ jobs:
           node-version: 22
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npx tsc --noEmit
-      - run: npx --yes tsx --test lib/game/*.test.ts
+      - run: npx --yes tsx --test lib/game/*.test.ts lib/engine/*.test.ts
