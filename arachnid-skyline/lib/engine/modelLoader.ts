@@ -235,6 +235,16 @@ export async function loadSpiderManAssets(
   const model = normalizeCharacterModel(baseFbx, 1.84, Math.PI);
 
   cacheImportedTargetPose(model);
+  // Higher priority clips are allowed to arrive before the legacy FBX stream.
+  const preferredIronClips = new Set<string>();
+  void sharedIronSpiderClips(model).then(mapped=>{
+    for(const [key,clip] of Object.entries(mapped)){
+      preferredIronClips.add(key);
+      clips[key]=clip;
+      onClipLoaded?.(key,clip);
+    }
+    if(typeof document!=='undefined')document.documentElement.dataset.sharedIronSpiderBase=Object.keys(mapped).join(',')||'incompatible';
+  }).catch(error=>console.warn('Shared Iron Spider motion unavailable',error));
 
   // Stream remaining 16 FBX traversal & Mixamo martial-arts fighting/kicking clips in the background!
   const animFiles: [string, string][] = [
@@ -270,8 +280,8 @@ export async function loadSpiderManAssets(
           if(!mapped&&['runBack','runLeft','runRight'].includes(name))continue;
           const cleaned = mapped??stripRootHorizontalMotion(original);
           cleaned.name=name;
-          clips[name] = cleaned;
-          onClipLoaded?.(name, cleaned);
+          if(!preferredIronClips.has(name)){clips[name] = cleaned;
+          onClipLoaded?.(name, cleaned);}
         }
         animObj.traverse((child) => {
           if (child instanceof THREE.Mesh) {
@@ -284,7 +294,7 @@ export async function loadSpiderManAssets(
     }
   })();
 
-  void streamUploadedTraversal(model, (name, clip) => { clips[name] = clip; onClipLoaded?.(name, clip); });
+  void streamUploadedTraversal(model, (name, clip) => { if(!preferredIronClips.has(name)){clips[name] = clip; onClipLoaded?.(name, clip);} });
   void (async()=>{let donor:THREE.Group|undefined;try{donor=await loadFbxAsync('/models/spiderman/animations/dec13-low-crawl.fbx');const source=donor.animations[0];const mapped=source&&retargetUploadedClip(source,donor,model,true);if(mapped){mapped.name='dec13LowCrawl';clips.dec13LowCrawl=mapped;onClipLoaded?.('dec13LowCrawl',mapped);document.documentElement.dataset.dec13Crawl='ready';}else document.documentElement.dataset.dec13Crawl='incompatible';}catch{document.documentElement.dataset.dec13Crawl='error';}finally{if(donor)releaseUploadedModel(donor);}})();
   void (async()=>{for(const [key,donor] of Object.entries({walk:'walk',sprint:'sprint',importedHit:'hit',importedJump:'jump',importedLand:'land'})){const clip=await polishClip(donor,model);if(clip&&!clips[key]){clips[key]=clip;onClipLoaded?.(key,clip);}}})();
   return {
@@ -683,6 +693,45 @@ function ironSpiderNativeClips(scene:THREE.Group,animations:THREE.AnimationClip[
  }
  return out;
 }
+// Cache only animation tracks and rest-pose snapshots, never an extra rendered
+// Iron Spider mesh. Each destination is independently full-body validated.
+let sharedIronSpiderDonors:Promise<Map<string,ReturnType<typeof prepareRetargetSource>>>|undefined;
+function loadSharedIronSpiderDonors(){
+  return sharedIronSpiderDonors??=(async()=>{
+    const out=new Map<string,ReturnType<typeof prepareRetargetSource>>();
+    let scene:THREE.Group|undefined;
+    try{
+      const loaded=await loadDec13Model('iron-spider');scene=loaded.scene;
+      const raw=ironSpiderNativeClips(scene,loaded.animations);
+      for(const [key,name] of Object.entries(IRON_SPIDER_NATIVE)){
+        const source=raw[name];if(!source)continue;
+        const body=source.clone();
+        // Only skeletal rotations on humanoid joints; native web geometry,
+        // camera channels and mechanical appendages remain on Iron Spider.
+        body.tracks=body.tracks.filter(t=>{
+          if(!t.name.endsWith('.quaternion'))return false;
+          const k=importedBoneKey(t.name.slice(0,-11));
+          return /^(hips|spine[12]?|neck|head|(?:left|right)(?:shoulder|arm|forearm|hand|upleg|leg|foot|toebase|hand(?:thumb|index|middle|ring|pinky)[123]))$/.test(k);
+        });
+        body.name=key;
+        out.set(key,prepareRetargetSource(body,scene));
+      }
+    }catch(error){console.warn('Iron Spider shared donor unavailable',error);}
+    finally{if(scene)releaseUploadedModel(scene);}
+    return out;
+  })();
+}
+async function sharedIronSpiderClips(target:THREE.Object3D):Promise<Record<string,THREE.AnimationClip>>{
+  cacheImportedTargetPose(target);
+  const clips:Record<string,THREE.AnimationClip>={};
+  for(const [key,convert] of await loadSharedIronSpiderDonors()){
+    // Never accept partial mappings or copy unbound source tracks.
+    const mapped=convert(target);
+    if(mapped){mapped.name=key;clips[key]=mapped;}
+  }
+  return clips;
+}
+
 async function loadNativeIronSpiderSuit(castShadows:boolean):Promise<SpiderSuitModelBundle>{
  const {scene,animations}=await loadDec13Model('iron-spider');try{
    const stats=uploadedModelStats(scene),raw=ironSpiderNativeClips(scene,animations);if(!stats.skins||!raw.idle||!raw.walk||!raw['atk-01']||!raw['skill03-01'])throw Error('Incomplete native Iron Spider rig');
@@ -999,7 +1048,7 @@ export async function loadSpiderManSuitModel(
       let mappedStand:THREE.AnimationClip|null=null;
       try{if(stand.animations[0])mappedStand=retargetUploadedClip(stand.animations[0],stand,candidate,true);}finally{releaseUploadedModel(stand);}
       if(!mappedStand)throw Error('New suit cannot bind to full-body Spider-Man animation');
-      const nativeClips:Record<string,THREE.AnimationClip>={stand:mappedStand};
+      const nativeClips:Record<string,THREE.AnimationClip>={stand:mappedStand,...await sharedIronSpiderClips(candidate)};
       const rules:[string,RegExp][]=[['stand',/^(?:.*[@_:])?(?:idle|stand)(?:_loop)?$/i],['walk',/^(?:.*[@_:])?walk(?:_forward|_loop)?$/i],['run',/^(?:.*[@_:])?run(?:_forward|_loop)?$/i],['sprint',/^(?:.*[@_:])?sprint(?:_forward|_loop)?$/i],['importedJump',/jump[_ -]?(?:start|takeoff)$/i],['importedAir',/jump[_ -]?(?:idle|loop|air)(?:_loop)?$/i],['importedLand',/jump[_ -]?land$/i],['dec13LowCrawl',/low[_ -]?crawl$/i],['importedSwingA',/web[_ -]?swing(?:ing)?(?:_loop)?$/i]];
       for(const [key,pattern] of rules){const source=loaded.animations.find(clip=>pattern.test(clip.name));if(!source)continue;const converted=retargetUploadedClip(source,candidate,candidate,true);if(converted){converted.name=key;nativeClips[key]=converted;}}
       const materials:THREE.MeshStandardMaterial[]=[];let leftHandBone:THREE.Object3D|null=null,rightHandBone:THREE.Object3D|null=null,spineBone:THREE.Object3D|null=null;
@@ -1054,7 +1103,8 @@ export async function loadSpiderManSuitModel(
   });
 
   model.name = 'Supplied Mixamo suit: ' + suitId + ' · UV/PBR skin transfer';
-  return { suitId, model, materials, leftHandBone, rightHandBone, spineBone };
+  const nativeClips=await sharedIronSpiderClips(model);
+  return { suitId, model, materials, leftHandBone, rightHandBone, spineBone, nativeClips };
 }
 
 export interface VehicleTemplateSet {
