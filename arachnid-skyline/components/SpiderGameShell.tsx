@@ -260,6 +260,7 @@ export default function SpiderGameShell() {
           onSave={() => {}}
           onJumpToChapter={() => {}}
           onEquipSuit={handleEquipSuit}
+          onEquipArmor={choice=>engineRef.current?.equipArmor(choice)}
           suitAssetStatus={assetStatus.hero}
           onUnlockSkill={() => {}}
           onSetWeather={() => {}}
@@ -315,6 +316,7 @@ export default function SpiderGameShell() {
           onSave={handleSave}
           onJumpToChapter={handleJumpToChapter}
           onEquipSuit={handleEquipSuit}
+          onEquipArmor={choice=>engineRef.current?.equipArmor(choice)}
           suitAssetStatus={assetStatus.hero}
           onUnlockSkill={handleUnlockSkill}
           onSetWeather={handleSetWeather}

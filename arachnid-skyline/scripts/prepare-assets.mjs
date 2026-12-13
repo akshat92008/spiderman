@@ -56,4 +56,11 @@ await import('./prepare-manhattan.mjs');
 
 await import('./prepare-detail-assets.mjs');
 
-await import('./prepare-dec13-suit.mjs');
+// Runtime suits are pre-rigged. The original 53 MiB static GLB is an offline
+// conversion input only and cannot be substituted for a playable skin.
+for(const id of ['brand-new-day-game','friendly-neighborhood-game']){
+  const bytes=await readFile(path.join(publicDir,'dec13',id,'model.glb'));
+  if(bytes.toString('ascii',0,4)!=='glTF'||bytes.length!==bytes.readUInt32LE(8))throw Error('Invalid gameplay model: '+id);
+  const gltf=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
+  if(!gltf.skins?.length||!gltf.images?.length)throw Error('Missing rig or textures: '+id);
+}

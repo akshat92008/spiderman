@@ -62,10 +62,7 @@ try {
     if (await page.getByTestId('equip-suit-' + removed).count()) throw new Error('Removed suit is still selectable: ' + removed);
   }
   const suits=['advanced_suit','stealth_noir','iron_arachnid','brand_new_day','official_spider','advanced_scarlet'];
-  // Conversion publishes this asset independently; record absence explicitly.
-  const friendly=await fetch(base+'/models/dec13/friendly-neighborhood-game/model.glb',{method:'HEAD'});
-  if(friendly.ok)suits.splice(suits.length-1,0,'friendly_neighborhood');
-  else console.warn('FRIENDLY NEIGHBORHOOD NOT VERIFIED: converted GLB not yet published, HTTP '+friendly.status);
+  suits.splice(suits.length-1,0,'friendly_neighborhood');
   const expected={advanced_suit:'UV/PBR skin transfer',stealth_noir:'UV/PBR skin transfer',iron_arachnid:'Infinity War Iron Spider',brand_new_day:'Dec13 brand-new-day',official_spider:'Dec13 spider-man-official',friendly_neighborhood:'Dec13 friendly-neighborhood-game',advanced_scarlet:'original Stark FBX rig'};
   for (const suit of suits) {
     await page.getByTestId('equip-suit-' + suit).click({ timeout: 30000 });

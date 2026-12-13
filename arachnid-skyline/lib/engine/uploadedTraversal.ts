@@ -32,11 +32,16 @@ function snapshot(root:THREE.Object3D):Rig {
   if(!hips)return rig;
   const anchor=(hips as THREE.Object3D).parent;
   const inverse=anchor?anchor.getWorldQuaternion(new THREE.Quaternion()).invert():new THREE.Quaternion();
+  // Blender preserves an FBX axis correction above the exported Mixamo hips.
+  // Compare rotations in the same rest frame as the original Y-up skeleton.
+  const pelvis=hips as THREE.Object3D;
+  const basis=/^mixamorig/i.test(pelvis.name)&&Math.abs(Math.abs(pelvis.quaternion.x)-Math.SQRT1_2)<.001
+    ?pelvis.getWorldQuaternion(new THREE.Quaternion()).invert():inverse;
   root.traverse(o=>{
     if(!(o as THREE.Bone).isBone)return;
     const key=importedBoneKey(o.name);if(!key)return;
     if(rig.has(key)){duplicates.add(key);return;}
-    rig.set(key,{name:o.name,local:o.quaternion.clone().normalize(),world:inverse.clone().multiply(o.getWorldQuaternion(new THREE.Quaternion())).normalize()});
+    rig.set(key,{name:o.name,local:o.quaternion.clone().normalize(),world:basis.clone().multiply(o.getWorldQuaternion(new THREE.Quaternion())).normalize()});
   });
   for(const key of duplicates)rig.delete(key);
   const h=rig.get('hips');

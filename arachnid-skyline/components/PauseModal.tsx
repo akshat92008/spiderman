@@ -50,6 +50,7 @@ interface PauseModalProps {
   onTitle: () => void;
   onSave: () => void;
   onJumpToChapter: (chapter: StoryChapterId) => void;
+  onEquipArmor?: (choice:'mark7'|'buster')=>void;
   onEquipSuit: (suitId: SuitId) => void;
   suitAssetStatus?: { state: 'loading' | 'ready' | 'error'; detail: string };
   onUnlockSkill: (skillId: SkillId) => void;
@@ -90,7 +91,7 @@ export default function PauseModal({
   onTitle,
   onSave,
   onJumpToChapter,
-  onEquipSuit,
+  onEquipSuit, onEquipArmor,
   suitAssetStatus,
   onUnlockSkill,
   onSetWeather,
@@ -427,7 +428,16 @@ export default function PauseModal({
 
           {tab === 'suits' && (
             <div className="flex flex-col gap-5">
-              {/* Supplied playable suit models and legacy Velocity recolor */}
+              {!isFromTitle&&onEquipArmor&&<section className="border-b border-slate-700 pb-3">
+                <h3 className="text-xs uppercase tracking-wider text-sky-300">Flight armor · Hulkbuster abilities</h3>
+                <div className="mt-2 flex gap-3">
+                  {(['mark7','buster'] as const).map(id=><button key={id} type="button" data-testid={'equip-armor-'+id} onClick={()=>onEquipArmor(id)}
+                    className="bg-slate-800 text-white hover:bg-red-700 px-4 py-2 font-bold cursor-pointer">
+                    {id==='mark7'?'Iron Man Mark VII':'Hulkbuster Mark 44'}
+                  </button>)}
+                </div>
+                {hud?.activeHero==='hulkbuster'&&<p role="status" className="mt-2 text-sm text-amber-200">{suitAssetStatus?.detail}</p>}
+              </section>}
               <div>
                 <div className="flex items-center justify-between mb-2.5">
                   <span className="text-xs font-semibold uppercase tracking-wider text-sky-300">
@@ -436,7 +446,7 @@ export default function PauseModal({
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {SUIT_CATALOG.map((suit) => {
-                    const equipped = activeSuit === suit.id;
+                    const equipped = activeSuit === suit.id && (!hud||hud.activeHero==='spiderman');
                     const loadState = equipped ? suitAssetStatus?.state : undefined;
                     return (
                       <div

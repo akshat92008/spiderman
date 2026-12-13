@@ -59,3 +59,17 @@ test('optional hero pelvis motion preserves bounded height without horizontal dr
  const track=result.tracks.find(t=>t.name==='Hips.position');assert.ok(track);
  assert.ok(Math.abs(track.values[4]-.1)<.001);assert.equal(track.values[3],0);assert.equal(track.values[5],0);
 });
+
+test('Blender Mixamo axis correction preserves upright poses on converted skins',()=>{
+ const source=rig(names),target=rig(names.map(n=>'mixamorig'+n));
+ target.root.rotation.x=Math.PI/2;
+ target.bones[0].rotation.x=-Math.PI/2;
+ const clip=motion(source.bones);
+ const arm=clip.tracks.find(t=>t.name==='LeftArm.quaternion')!;
+ const q=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),.4);
+ arm.values.set(q.toArray(),4);
+ const mapped=retargetUploadedClip(clip,source.root,target.root);
+ assert.ok(mapped);
+ const result=mapped.tracks.find(t=>t.name==='mixamorigLeftArm.quaternion')!;
+ assert.ok(new THREE.Quaternion().fromArray(result.values,4).normalize().angleTo(q)<.001);
+});

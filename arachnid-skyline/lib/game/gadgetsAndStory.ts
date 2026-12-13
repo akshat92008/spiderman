@@ -216,7 +216,7 @@ SUIT_CATALOG.push({
 
 SUIT_CATALOG.push({ ...SUIT_CATALOG[0], id:'brand_new_day', name:'Brand New Day Suit', tagline:'Uploaded Brand New Day model. Uses Web Blossom.', emissiveIntensity:0 });
 SUIT_CATALOG.push({ ...SUIT_CATALOG[0], id:'official_spider', name:'Official Spider-Man Suit', tagline:'Uploaded SpiderManOfficial model. Uses Web Blossom.', emissiveIntensity:0 });
-SUIT_CATALOG.push({ ...SUIT_CATALOG[0], id:'friendly_neighborhood', name:'Friendly Neighborhood Suit', tagline:'Original supplied suit with optimized textures; requires converted rig to pass validation.', emissiveIntensity:0 });
+SUIT_CATALOG.push({ ...SUIT_CATALOG[0], id:'friendly_neighborhood', name:'Friendly Neighborhood Suit', tagline:'Seven-tile web pattern and silver lenses. Uses Web Blossom.', emissiveIntensity:0 });
 
 export interface SkillMetadata {
   id: SkillId;

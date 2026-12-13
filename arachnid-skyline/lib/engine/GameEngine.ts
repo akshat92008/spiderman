@@ -26,7 +26,7 @@ import type {
 import {footprintContains} from '../game/buildingFootprints';
 import { generateCityLayout, raycastCity, type CityLayout } from '../game/cityData';
 import { safeCameraPosition, gameplayFov,cameraFraming } from '../game/presentation';
-import {renderScaleStep} from '../game/renderBudget';
+import {renderScaleStep,shadowCadence} from '../game/renderBudget';
 import {finisherView} from '../game/combatPolish';
 import {
   createInitialPlayerState,
@@ -170,6 +170,7 @@ export class GameEngine {
   private isSoftwareGl: boolean;
   private renderer: THREE.WebGLRenderer;
   private readonly highQuality: boolean;
+  private shadowHz=24;
   private renderScale = 1;
   private maxRenderScale = 1;
   private perfSeconds = 0;
@@ -341,7 +342,7 @@ export class GameEngine {
     this.sunLight.shadow.mapSize.height = this.highQuality?1536:1024;
     this.sunLight.shadow.camera.near = 15;
     this.sunLight.shadow.camera.far = 400;
-    const d = 110;
+    const d = 78;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -502,6 +503,7 @@ export class GameEngine {
     this.rimLight.color.setHex(p.rimColor);
     this.rimLight.intensity = p.rimIntensity;
     this.renderer.toneMappingExposure = p.exposure;
+    this.renderer.shadowMap.needsUpdate=this.highQuality;
     this.scene.environment=!this.interior&&mode==='sunset'&&this.photographicEnvironment?this.photographicEnvironment.texture:this.outdoorReflections.get(mode);
     this.scene.environmentIntensity=mode==='night'?.48:mode==='rain'?.9:.92;
     skyMat.uniforms.sunStrength.value=mode==='sunset'?1:mode==='rain'?.08:0;
@@ -553,7 +555,16 @@ export class GameEngine {
     this.emitHud();
   }
 
+  public equipArmor(choice:'mark7'|'buster'):void {
+    if(this.interior)return;
+    this.heroRig.setArmor(choice);
+    this.setPlayableHero('hulkbuster',false);
+    this.emitHud();
+  }
+
   public equipSuit(suitId: SuitId): void {
+    if(this.player.activeHero!=='spiderman')this.setPlayableHero('spiderman',false);
+    if(this.player.activeHero!=='spiderman')return;
     if(suitId==='velocity_mk2')suitId='advanced_scarlet'; // migrate legacy saved/caller IDs
     this.combatWorld.activeSuit = suitId;
     this.heroRig.setSuit(suitId);
@@ -1277,7 +1288,7 @@ export class GameEngine {
   private afterDraw(cb: () => void): void {
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
     if (!gl || typeof gl.fenceSync !== 'function') {
-      this.frameId = window.setTimeout(cb, 80);
+      this.frameId = requestAnimationFrame(cb);
       return;
     }
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -1292,7 +1303,7 @@ export class GameEngine {
         this.frameId = window.setTimeout(poll, 5);
       } else {
         if (sync) gl.deleteSync(sync);
-        this.frameId = window.setTimeout(cb, 80);
+        this.frameId = requestAnimationFrame(cb);
       }
     };
     this.frameId = window.setTimeout(poll, 5);
@@ -1316,6 +1327,7 @@ export class GameEngine {
     document.documentElement.dataset.skylinePerformance=JSON.stringify({sampleId:++this.perfSampleId,windowSeconds:this.perfSeconds,p95FrameMs:Number(p95.toFixed(2)),fps:Number(fps.toFixed(2)),frameMs:Number((1000/fps).toFixed(2)),worstFrameMs:Number(this.perfWorst.toFixed(1)),longFrames:this.perfLongFrames,stallFrames:frameSummary.stalls,frameCount:this.perfFrames,softwareRenderer:this.isSoftwareGl,streamHoldFrames:this.streamHoldFrames,streamHoldSimulationSeconds:Number(this.streamHoldSeconds.toFixed(2)),renderScale:this.renderScale,drawCalls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries,textures:this.renderer.info.memory.textures});
     this.perfSeconds = 0;
     this.perfFrames = 0;this.perfWorst=0;this.perfLongFrames=0;this.perfFrameTimes.length=0;
+    this.shadowHz=shadowCadence(fps,p95);
     const budget=renderScaleStep(this.renderScale,this.maxRenderScale,this.fastWindows,fps,this.isSoftwareGl);
     this.fastWindows=budget.fastWindows;
     const next=budget.scale;
@@ -1332,10 +1344,16 @@ export class GameEngine {
     const rawDt = Math.max(0.001, (now - this.lastTimestamp) / 1000);
     this.lastTimestamp = now;
     if(this.contextLost || document.hidden){this.frameId=requestAnimationFrame(this.tick);return;}
+    // Paused menus are React overlays. Don't submit the same world every frame.
+    if(this.screen==='paused'){
+      this.audio.updateMix(Math.min(rawDt,.05),false,false);
+      this.frameId=requestAnimationFrame(this.tick);
+      return;
+    }
     this.adaptResolution(rawDt);
     const dt = Math.min(rawDt, 0.05);
     this.elapsed += dt;
-    if(this.highQuality&&Math.floor(this.elapsed*24)!==Math.floor((this.elapsed-dt)*24))this.renderer.shadowMap.needsUpdate=true;
+    if(this.highQuality&&this.screen==='playing'&&!this.interior&&Math.floor(this.elapsed*this.shadowHz)!==Math.floor((this.elapsed-dt)*this.shadowHz))this.renderer.shadowMap.needsUpdate=true;
     const intro=this.cinematic.getHudState();
     const dialogue=this.screen==='playing'?(intro&&intro.progress>.25&&intro.progress<.97?{id:'intro_'+intro.kind,speaker:intro.title,role:intro.alias,portrait:intro.kind as import('../game/types').CommsMessage['portrait'],text:intro.quote,duration:4.6}:!intro?this.combatWorld.activeComms:null):null;
     this.audio.syncDialogue(dialogue);
@@ -1874,15 +1892,13 @@ export class GameEngine {
     if(operation?.site&&!operation.finished&&this.combatWorld.mission.operation?.kind==='rescue'){civPositions.push(operation.escort??operation.site);civSaved.push(false);}
     this.actorsMgr.syncCivilians(civPositions, civSaved, this.elapsed,this.player.position);
 
-    this.sunLight.target.position.set(
-      this.player.position.x,
-      this.player.position.y,
-      this.player.position.z
-    );
+    // Move the light in shadow texel increments to reduce crawling edges.
+    const step=2*this.sunLight.shadow.camera.right/this.sunLight.shadow.mapSize.width;
+    this.sunLight.target.position.copy(this.player.position).divideScalar(step).round().multiplyScalar(step);
     this.sunLight.position.set(
-      this.player.position.x + WEATHER_PRESETS[this.weatherMode].sunDir[0]*190,
-      this.player.position.y + WEATHER_PRESETS[this.weatherMode].sunDir[1]*190,
-      this.player.position.z + WEATHER_PRESETS[this.weatherMode].sunDir[2]*190
+      this.sunLight.target.position.x + WEATHER_PRESETS[this.weatherMode].sunDir[0]*190,
+      this.sunLight.target.position.y + WEATHER_PRESETS[this.weatherMode].sunDir[1]*190,
+      this.sunLight.target.position.z + WEATHER_PRESETS[this.weatherMode].sunDir[2]*190
     );
     this.skyDome.position.copy(this.camera.position);
     (this.skyDome.material as THREE.ShaderMaterial).uniforms.cloudTime.value=performance.now()*.001;

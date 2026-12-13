@@ -85,7 +85,7 @@ export async function loadDec13Model(id:string):Promise<{scene:THREE.Group;anima
 export function uploadedModelStats(scene:THREE.Object3D){
  let meshes=0,skins=0,triangles=0;scene.traverse(o=>{if(o instanceof THREE.Mesh){meshes++;triangles+=Math.floor((o.geometry.index?.count??o.geometry.attributes.position?.count??0)/3);if(o instanceof THREE.SkinnedMesh)skins++;}});return {meshes,skins,triangles};
 }
-function releaseUploadedModel(scene:THREE.Object3D){const geos=new Set<THREE.BufferGeometry>(),mats=new Set<THREE.Material>(),textures=new Set<THREE.Texture>(),skins=new Set<THREE.Skeleton>();scene.traverse(o=>{if(o instanceof THREE.SkinnedMesh)skins.add(o.skeleton);if(o instanceof THREE.Mesh){geos.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){mats.add(m);for(const v of Object.values(m))if(v instanceof THREE.Texture)textures.add(v);}}});skins.forEach(x=>x.dispose());geos.forEach(x=>x.dispose());mats.forEach(x=>x.dispose());textures.forEach(x=>x.dispose());}
+export function releaseUploadedModel(scene:THREE.Object3D){const geos=new Set<THREE.BufferGeometry>(),mats=new Set<THREE.Material>(),textures=new Set<THREE.Texture>(),skins=new Set<THREE.Skeleton>();scene.traverse(o=>{if(o instanceof THREE.SkinnedMesh)skins.add(o.skeleton);if(o instanceof THREE.Mesh){geos.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){mats.add(m);for(const v of Object.values(m))if(v instanceof THREE.Texture)textures.add(v);}}});skins.forEach(x=>x.dispose());geos.forEach(x=>x.dispose());mats.forEach(x=>x.dispose());textures.forEach(x=>x.dispose());}
 
 async function loadVerifiedTexture(url: string, isColor: boolean): Promise<THREE.Texture> {
   const texture = await texLoader.loadAsync(url);
@@ -277,17 +277,13 @@ export async function loadSpiderManAssets(
           const original=animObj.animations[0];
           const mapped=retargetUploadedClip(original,animObj,model,true);
           // Directional donors use a separate character rig: never bind unmatched source tracks.
-          if(!mapped&&['runBack','runLeft','runRight'].includes(name))continue;
+          if(!mapped&&['runBack','runLeft','runRight'].includes(name)){releaseUploadedModel(animObj);continue;}
           const cleaned = mapped??stripRootHorizontalMotion(original);
           cleaned.name=name;
           if(!preferredIronClips.has(name)){clips[name] = cleaned;
           onClipLoaded?.(name, cleaned);}
         }
-        animObj.traverse((child) => {
-          if (child instanceof THREE.Mesh) {
-            child.geometry?.dispose();
-          }
-        });
+        releaseUploadedModel(animObj);
       } catch {
         // Non-fatal: fallback to stand clip if an individual animation fails
       }
@@ -703,6 +699,7 @@ function loadSharedIronSpiderDonors(){
     try{
       const loaded=await loadDec13Model('iron-spider');scene=loaded.scene;
       const raw=ironSpiderNativeClips(scene,loaded.animations);
+
       for(const [key,name] of Object.entries(IRON_SPIDER_NATIVE)){
         const source=raw[name];if(!source)continue;
         const body=source.clone();
@@ -735,15 +732,27 @@ function loadSharedIronSpiderDonors(){
     return out;
   })();
 }
+// The Iron Spider export starts in an already posed idle. Relative transfer
+// of that pose leaves unrelated rigs in their bind stance. Use the supplied
+// humanoid idle for those rigs and keep the native idle on Iron Spider.
+let standingSource:Promise<ReturnType<typeof prepareRetargetSource>>|undefined;
+function standingMotion(){
+  return standingSource??=loadFbxAsync('/models/spiderman/animations/stand.fbx').then(scene=>{
+    try{return prepareRetargetSource(scene.animations[0],scene);}
+    finally{releaseUploadedModel(scene);}
+  });
+}
 async function sharedIronSpiderClips(target:THREE.Object3D):Promise<Record<string,THREE.AnimationClip>>{
   cacheImportedTargetPose(target);
   const clips:Record<string,THREE.AnimationClip>={};
   for(const [key,convert] of await loadSharedIronSpiderDonors()){
+    if(key==='stand'||key.startsWith('nativeIdle'))continue;
     // Never accept partial mappings or copy unbound source tracks.
     const mapped=convert(target);
     if(mapped){mapped.name=key;clips[key]=mapped;}
   }
-  if(!clips.stand){const fallback=(await loadSharedIronSpiderDonors()).get('nativeIdle02')?.(target);if(fallback){fallback.name='stand';clips.stand=fallback;}}
+  const idle=(await standingMotion().catch(()=>null))?.(target);
+  if(idle){idle.name='stand';clips.stand=idle;}
   return clips;
 }
 
@@ -756,9 +765,32 @@ async function loadNativeIronSpiderSuit(castShadows:boolean):Promise<SpiderSuitM
    const materials=standardizeHeavyMaterials(scene,castShadows);
    let leftHandBone:THREE.Object3D|null=null,rightHandBone:THREE.Object3D|null=null,spineBone:THREE.Object3D|null=null;
    scene.traverse(o=>{if(o instanceof THREE.Bone){const k=importedBoneKey(o.name);if(k==='lefthand')leftHandBone=o;if(k==='righthand')rightHandBone=o;if(k==='spine1'||k==='spine2')spineBone=o;}});
-   cacheImportedTargetPose(scene);const model=normalizeCharacterModel(scene,1.84,Math.PI);model.name='Infinity War Iron Spider · native animated model';
+   // The supplied accessory vertices are mirrored and use a different
+   // unit scale. Align their hub (-32.13 Y) to the bind joint (+1.37 Y).
+   // Size the hero using the body alone, then restore the native skinned arms.
+   const accessory=scene.getObjectByName('Object_122');
+   const mechanicalArms=accessory instanceof THREE.SkinnedMesh?accessory:undefined;
+   const parent=mechanicalArms?.parent;
+   mechanicalArms?.removeFromParent();
+   cacheImportedTargetPose(scene);
+   const model=normalizeCharacterModel(scene,1.84,Math.PI);
+   if(mechanicalArms&&parent){
+     const geo=mechanicalArms.geometry;
+     geo.scale(-.0425,-.0425,-.0425).translate(0,0,.033);
+     const index=geo.index;
+     if(index){
+       for(let i=0;i<index.count;i+=3){
+         const first=index.getX(i);
+         index.setX(i,index.getX(i+1));index.setX(i+1,first);
+       }
+       index.needsUpdate=true;
+     }
+     mechanicalArms.visible=false;
+     parent.add(mechanicalArms);
+   }
+   model.name='Infinity War Iron Spider · native animated model';
    document.documentElement.dataset.ironSpiderNativeClips=Object.keys(nativeClips).join(',');
-   return {suitId:'iron_arachnid',model,materials,leftHandBone,rightHandBone,spineBone,nativeClips};
+   return {suitId:'iron_arachnid',mechanicalArms,model,materials,leftHandBone,rightHandBone,spineBone,nativeClips};
  }catch(error){releaseUploadedModel(scene);throw error;}
 }
 let ironMotionDonors:Promise<Map<string,ReturnType<typeof prepareRetargetSource>>>|undefined;
@@ -793,13 +825,14 @@ const ABOMINATION_BONES:Record<string,string>={bonearmature:'hips',bone001armatu
 export async function loadDec13OpponentBundle(id:'punisher'|'abomination',castShadows:boolean):Promise<BossModelBundle>{
  const {scene}=await loadDec13Model(id);
  try{
+  if(id==='punisher')scene.traverse(o=>{if(o instanceof THREE.Bone&&/^(Head_0525|Hand_L_047|Hand_R_0106)$/.test(o.name))o.name='socket_'+o.name;});
   if(id==='abomination')scene.traverse(o=>{if(o instanceof THREE.Bone){const name=ABOMINATION_BONES[o.name.toLowerCase().replace(/[^a-z0-9]/g,'')];if(name)o.name=name;}});
   cacheImportedTargetPose(scene);
   const clips:Record<string,THREE.AnimationClip>={};
   const idle=await loadFbxAsync('/models/npcs/animations/idle.fbx');
   try{if(idle.animations[0]){const c=retargetUploadedClip(idle.animations[0],idle,scene);if(c){c.name='idle';clips.idle=c;}}}finally{releaseUploadedModel(idle);}
   await addPolishClips(scene,clips,{walk:'walk',run:'run',hit:'hit',ko:'defeat',melee:'melee',aim:id==='punisher'?'aim':'melee',cover:'cover',coverWalk:'coverWalk'});
-  if(!clips.idle||!clips.walk||!clips.aim||!clips.melee)throw Error('Opponent rig incompatible: '+id);
+  if(!clips.idle||!clips.walk||!clips.aim||!clips.melee)throw Error('Opponent rig incompatible: '+id+' bound '+Object.keys(clips).join(','));
   const materials=standardizeHeavyMaterials(scene,castShadows);const model=normalizeCharacterModel(scene,id==='abomination'?2.38:1.88,Math.PI);model.name=id==='abomination'?'Abomination':'Punisher';
   return {model,mixer:new THREE.AnimationMixer(model),clips,materials};
  }catch(error){releaseUploadedModel(scene);throw error;}
@@ -827,7 +860,8 @@ export async function loadHulkbusterHeroModel(castShadows: boolean): Promise<Bos
       return {model,mixer:new THREE.AnimationMixer(scene),clips,materials};
     }
   }catch(error){console.warn('Animated Hulkbuster unavailable; preserving original armor',error);}
-  const fbx = await loadFbxAsync('/models/hulkbuster/hulkbuster.fbx');
+  const fbx = await loadGltfAsync('/models/runtime/buster.glb').then(g=>g.scene)
+    .catch(()=>loadFbxAsync('/models/hulkbuster/hulkbuster.fbx'));
   if (!meshCount(fbx)) throw new Error('Hulkbuster FBX has no renderable mesh');
   const [mapD, mapN, mapR, mapM] = await Promise.all([
     loadVerifiedTexture('/models/hulkbuster/d_original.png', true),
@@ -992,6 +1026,7 @@ export interface SpiderSuitModelBundle {
   leftHandBone: THREE.Object3D | null;
   rightHandBone: THREE.Object3D | null;
   spineBone: THREE.Object3D | null;
+  mechanicalArms?: THREE.SkinnedMesh;
   nativeClips?: Record<string,THREE.AnimationClip>;
 }
 
@@ -1055,7 +1090,27 @@ export async function loadSpiderManSuitModel(
   if(uploadedId){
     let candidate:THREE.Group|undefined;
     try{
-      const loaded=await loadDec13Model(uploadedId);candidate=loaded.scene;
+      const loaded=await loadDec13Model(uploadedId);
+      candidate=loaded.scene;
+      if(uploadedId==='spider-man-official'){
+        // The supplied FBX points at a workstation path and has no bound diffuse.
+        const dir='/models/dec13/spider-man-official/textures/';
+        const [map,roughnessMap]=await Promise.all([loadVerifiedTexture(dir+'body.webp',true),loadVerifiedTexture(dir+'roughness.webp',false)]);
+        for(const t of [map,roughnessMap])t.wrapS=t.wrapT=THREE.RepeatWrapping;
+        const surface=new THREE.MeshStandardMaterial({map,roughnessMap,roughness:.85,metalness:.08});
+        candidate.traverse(o=>{
+          if(!(o instanceof THREE.Mesh))return;
+          for(const mat of Array.isArray(o.material)?o.material:[o.material])mat.dispose();
+          o.material=surface;
+        });
+      }
+      if(uploadedId==='friendly-neighborhood-game'){
+        candidate.traverse(o=>{
+          if(o instanceof THREE.Mesh&&/^Lense/i.test(o.name)){
+            o.material=new THREE.MeshStandardMaterial({color:0xd9e5ee,metalness:.18,roughness:.32});
+          }
+        });
+      }
       const stats=uploadedModelStats(candidate);
       if(!stats.skins||!stats.meshes||stats.triangles>220000)throw Error('New suit exceeds mesh budget or has no skinned mesh');
       cacheImportedTargetPose(candidate);
@@ -1259,7 +1314,7 @@ export async function loadVehicleTemplates(castShadows: boolean): Promise<Vehicl
     }
   }
   let ambulanceTemplate:THREE.Group|null=null;
-  for(const id of ['police-cruiser','ambulance']){try{const {scene}=await loadDec13Model(id);const stats=uploadedModelStats(scene);if(!stats.meshes||stats.triangles>180000){releaseUploadedModel(scene);continue;}scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=false;o.receiveShadow=true;}});const model=normalizeVehicleMesh(scene,id==='ambulance'?5.7:4.95);model.name='Dec13 '+id;templates.push(model);if(id==='police-cruiser')policeTemplate=model;else ambulanceTemplate=model;}catch(error){console.warn('New vehicle unavailable:',id,error);}}
+  for(const id of ['police-cruiser','ambulance']){try{const {scene}=id==='police-cruiser'?await loadGltfAsync('/models/runtime/police-cruiser.glb'):await loadDec13Model(id);const stats=uploadedModelStats(scene);if(!stats.meshes||stats.triangles>180000){releaseUploadedModel(scene);continue;}scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=false;o.receiveShadow=true;}});const model=normalizeVehicleMesh(scene,id==='ambulance'?5.7:4.95);model.name='Dec13 '+id;templates.push(model);if(id==='police-cruiser')policeTemplate=model;else ambulanceTemplate=model;}catch(error){console.warn('New vehicle unavailable:',id,error);}}
   return { templates, taxiTemplate, policeTemplate, ambulanceTemplate };
 }
 
@@ -1280,7 +1335,7 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
     { kind: 'citizen', url: '/models/npcs/citizen_1.glb' },
     { kind: 'citizen', url: '/models/npcs/citizen_2.glb' },
     { kind: 'citizen', url: '/models/npcs/fire-captain.glb' },
-    ...DEC13_MODELS.filter(x=>x.status==='staged'&&(x.role==='citizen'||x.role==='police')&&x.bytes<=65e6).map(x=>({kind:x.role as 'citizen'|'police',url:uploadUrl(x.id)!,upload:x.id})),
+    ...DEC13_MODELS.filter(x=>x.status==='staged'&&(x.role==='citizen'||x.role==='police')&&['business-man','female-officer','talking-man'].includes(x.id)).map(x=>({kind:x.role as 'citizen'|'police',url:'/models/runtime/'+x.id+'.glb',upload:x.id})),
   ];
   const out: NpcTemplateItem[] = [];
   const reports:{id:string;status:string;triangles?:number}[]=[];
@@ -1302,7 +1357,7 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
   };
   for (const s of specs) {
     try {
-      const { scene, animations } = s.upload?await loadDec13Model(s.upload):await loadGltfAsync(s.url);
+      const { scene, animations } = await loadGltfAsync(s.url);
       const stats=uploadedModelStats(scene);
       if(s.upload&&(!stats.skins||stats.triangles>65000||!stats.meshes)){reports.push({id:s.upload,status:stats.skins?'geometry-budget':'unrigged',triangles:stats.triangles});releaseUploadedModel(scene);continue;}
       scene.traverse((obj) => {

@@ -12,3 +12,11 @@ export function renderScaleStep(current:number,max:number,fastWindows:number,fps
  else fast=0;
  return {scale:next,fastWindows:fast};
 }
+
+// Reduce shadow passes before sacrificing surface detail during sustained load.
+// A single streaming hitch shouldn't blur the entire scene.
+export function shadowCadence(fps:number,p95Ms:number):number {
+  if(fps<32||p95Ms>48)return 10;
+  if(fps<50||p95Ms>28)return 16;
+  return 24;
+}
