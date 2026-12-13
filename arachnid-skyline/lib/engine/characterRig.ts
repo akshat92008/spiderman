@@ -147,6 +147,25 @@ function blendContact(chain:CrawlChain,target:THREE.Vector3,normal:THREE.Vector3
   chain.lower.quaternion.copy(b.slerp(chain.lower.quaternion,weight));
   chain.upper.updateWorldMatrix(true,false);
 }
+// Normalizing a bind pose does not put the animated shoe soles on the
+// pavement. Measure the rendered skin once in steady idle, in world units.
+const soleOffsets=new WeakMap<THREE.Object3D,number>();
+function measureSoles(model:THREE.Object3D,ground:number){
+  model.updateWorldMatrix(true,true);
+  const point=new THREE.Vector3();
+  let lowest=Infinity;
+  model.traverseVisible(o=>{
+    if(!(o instanceof THREE.SkinnedMesh))return;
+    const count=o.geometry.attributes.position.count;
+    const step=Math.max(1,Math.floor(count/4096));
+    for(let i=0;i<count;i+=step){
+      o.getVertexPosition(i,point).applyMatrix4(o.matrixWorld);
+      lowest=Math.min(lowest,point.y);
+    }
+  });
+  const gap=lowest-ground;
+  return Number.isFinite(gap)&&Math.abs(gap)<.14?clamp(.003-gap,-.10,.10):0;
+}
 function applyGroundContacts(model:THREE.Object3D,player:PlayerState,dt:number){
   const moving=['walk','run','sprint'].includes(player.animState);
   if(!player.grounded||player.wall.active||player.attackState.active||Math.abs(player.position.y-player.groundY)>.18){groundLocks.delete(model);return;}
@@ -1032,10 +1051,10 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   const attackClockOwned=new WeakSet<THREE.AnimationAction>();
   const traversalClockOwned=new WeakSet<THREE.AnimationAction>();
   let rollingDodge=false;
-  let crawlWeight=0;
+  let crawlWeight=0,soleOffset=0;
   const oneShots=new Set([FULL_GROUND_JUMP,'runningRoll','nativeWebShot','nativeWebPull','nativeFinisher','nativeComboA','nativeComboB','nativeComboC','nativeSkill01A','nativeSkill01B','nativeSkill04A','nativeSkill07B','nativeAirAttack','jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
   const gaitClips=new Set(['walk','run','sprint',...Object.keys(DIRECTIONAL_SPEEDS)]);
-  const traversalBlendClips=new Set([FULL_GROUND_JUMP,'swingStart','importedSwingA','importedSwingB','hanging','swingEnd','importedSwingLand','importedJump','importedAir','importedLand','jumpUp','jumpDown','braceDrop']);
+  const traversalBlendClips=new Set(['swingGripLeft','swingGripRight',FULL_GROUND_JUMP,'swingStart','importedSwingA','importedSwingB','hanging','swingEnd','importedSwingLand','importedJump','importedAir','importedLand','jumpUp','jumpDown','braceDrop']);
   const groundLocomotionStates=new Set(['idle','walk','run','sprint']);
   const gaitClock=new WeakMap<object,{phase:number;rate:number}>();
   let diagnosticClock=0,diagnosticKey='';
@@ -1268,6 +1287,18 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     }else{
       if(attackClockOwned.has(action)){attackClockOwned.delete(action);action.paused=false;}
       const duration=action.getClip().duration;
+      if(player.swing.active&&(key==='swingGripLeft'||key==='swingGripRight')){
+        // Follow the pendulum, with the legs trailing on descent and
+        // tucking as the hero rises. Stop before the donor's dismount.
+        const v=player.velocity;
+        const arc=clamp(v.y/Math.max(6,Math.hypot(v.x,v.y,v.z)),-1,1);
+        const goal=.41+.40*arc;
+        const sample=damp(loadedPhase.get(action)??goal,goal,8,dt);
+        loadedPhase.set(action,sample);
+        traversalClockOwned.add(action);action.enabled=true;action.paused=true;
+        action.time=sample;
+        return;
+      }
       if(player.swing.active&&(key==='importedSwingA'||key==='importedSwingB')&&Math.abs(duration-73/30)<.005){
         const phase=((loadedPhase.get(action)??0)+Math.max(0,dt)*speed/duration)%1;
         loadedPhase.set(action,phase);
@@ -1844,11 +1875,13 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         const land=available[target.key]??available.jumpDown;
         if(land)target.speed=1;
       }
-      // Only a jump initiated from the ground uses the full authored clip.
+      // Preserve the full standing jump from rest. Use the athletic takeoff,
+      // air and landing set at running speed when all three are loaded.
       // Swings, wall launches, double jumps, attacks and tricks keep the
       // original state machine and interrupt this motion immediately.
       const fromGround=groundLocomotionStates.has(previousSpiderState)||previousSpiderState==='land_hard'||previousSpiderState==='slide';
-      const startGroundJump=visualState==='jump'&&!player.grounded&&player.velocity.y>0&&player.animTime<.10&&fromGround;
+      const movingJump=speedXZ>5&&available.importedJump&&available.importedAir&&available.importedLand;
+      const startGroundJump=!movingJump&&visualState==='jump'&&!player.grounded&&player.velocity.y>0&&player.animTime<.10&&fromGround;
       if(startGroundJump&&available[FULL_GROUND_JUMP]){
         groundJumpRun={actions:available,launch:Math.max(1,player.velocity.y),sample:GROUND_JUMP_SOURCE.start};
       }
@@ -1862,9 +1895,11 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         target.key=FULL_GROUND_JUMP;target.speed=1;
       }
       if(!player.attackState.active&&player.swing.active&&(visualState==='swing_left'||visualState==='swing_right')){
+        const grip=player.swing.hand==='left'?'swingGripLeft':'swingGripRight';
         const start=available.swingStart;
         const intro=start?swingIntroSeconds(start.getClip().duration):0;
-        if(start&&player.swing.swingTime<intro){target.key='swingStart';target.speed=1;}
+        if(available[grip]){target.key=grip;target.speed=1;}
+        else if(start&&player.swing.swingTime<intro){target.key='swingStart';target.speed=1;}
         else{
           target.key=swingLoopKey(player.swing.hand,Object.keys(available));
           const goal=clamp(swingCadence(player.velocity.x,player.velocity.y,player.velocity.z,player.swing.ropeLength),.75,1.25);
@@ -1954,7 +1989,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         const forward=-Math.sin(player.yaw)*ropeDir.x-Math.cos(player.yaw)*ropeDir.z;
         const side=Math.cos(player.yaw)*ropeDir.x-Math.sin(player.yaw)*ropeDir.z;
         // Retargeted swing clips already contain body lean; keep physics banking restrained.
-        const authored=actual==='importedSwingA'||actual==='importedSwingB';
+        const authored=actual==='swingGripLeft'||actual==='swingGripRight'||actual==='importedSwingA'||actual==='importedSwingB';
         rootPitch=clamp(-forward*(authored?.18:.34)-player.velocity.y*.006,-.30,.30);
         rootRoll=clamp(side*(authored?.18:.28)+player.roll*.16,-.28,.28);
       } else if (visualState === 'dive') {
@@ -1981,6 +2016,14 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         bodyPivot.position.set(0,.94*(1-Math.cos(pivot)),-.94*Math.sin(pivot));
       }
       if(model){
+        if(!soleOffsets.has(model)&&visualState==='idle'&&actual==='stand'&&
+           available.stand?.getEffectiveWeight()>.98&&player.grounded&&
+           Math.abs(player.position.y-player.groundY)<.02&&!player.wall.active&&crawlWeight<.001){
+          soleOffsets.set(model,measureSoles(model,player.groundY));
+        }
+        const grounded=player.grounded&&!player.wall.active&&crawlWeight<.001;
+        soleOffset=damp(soleOffset,grounded?(soleOffsets.get(model)??0):0,19,dt);
+        bodyPivot.position.y+=soleOffset;
         saveContactPose(model);
         if(!player.attackState.active&&player.wall.active&&visualState==='wall_climb'&&crawlAction&&(actual==='wallCrawl'||actual==='importedLowCrawl'||actual==='dec13LowCrawl')&&player.animTime>.12)applyCrawlContacts(model,player,crawlAction.time/Math.max(.01,crawlAction.getClip().duration));
         else resetCrawlContacts(model);
