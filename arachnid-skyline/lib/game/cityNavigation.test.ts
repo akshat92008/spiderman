@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {navigationBearing,mapPoint} from './cityNavigation';
+test('north-up map maps screen center and offsets correctly',()=>{assert.deepEqual(mapPoint(400,250,800,500,{x:100,z:200},1000),{x:100,z:200});assert.deepEqual(mapPoint(500,300,800,500,{x:100,z:200},1000),{x:300,z:300});});
+test('navigation points relative to hero heading',()=>{assert.deepEqual(navigationBearing({x:0,z:0},0,{x:0,z:-100}),{distance:100,degrees:0,direction:'N'});assert.equal(navigationBearing({x:0,z:0},Math.PI/2,{x:-100,z:0}).degrees,0);assert.equal(navigationBearing({x:0,z:0},0,{x:100,z:0}).degrees,90);});
