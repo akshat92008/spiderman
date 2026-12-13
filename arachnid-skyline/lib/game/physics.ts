@@ -878,11 +878,17 @@ export function stepPlayerPhysics(
 
   // --- 4. WEB SWING INPUT HANDLING (Right Mouse / AltSwing — Spider-Man only) ---
   if (player.activeHero === 'spiderman') {
-    if (input.swingHeld && !player.swing.active) {
-      // Allow immediate attach on hold (not just initial click) so swinging feels effortless
+    // A held swing button used to reattach on the very next tick after
+    // jumping. A deliberate new press can always start the next swing.
+    const releasing=player.animState==='swing_release'&&player.animTime<SWING_RELEASE_SECONDS;
+    if (input.swingHeld && !player.swing.active && (!releasing||input.swingPressed)) {
       tryStartSwing(player, input.cameraYaw, city, events);
     } else if (!input.swingHeld && player.swing.active) {
-      releaseSwing(player, false, events);
+      // Releasing the web and jumping together is one launch, not a
+      // release followed by a second jump in the same simulation step.
+      const boosted=player.jumpBufferTimer>0;
+      if(boosted)player.jumpBufferTimer=0;
+      releaseSwing(player, boosted, events);
     }
   }
 
