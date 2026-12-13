@@ -67,6 +67,28 @@ try{
 
  const run=await capture('run',['KeyW'],['run','sprint'],16);
  const sprint=await capture('sprint',['KeyW','ShiftLeft'],['sprint'],18);
+ // A full jump must actually exercise the supplied multi-keyframe clip
+ // from ascent through descent and recovery. The former one-frame jump
+ // test passed even when the controller selected effectively static poses.
+ await page.waitForFunction(()=>document.documentElement.dataset.fullGroundJump==='ready'&&document.documentElement.dataset.heroAnimationClips?.split(',').includes('groundJumpFull'),null,{timeout:120000});
+ const fullJump=[];
+ await page.keyboard.down('Space');
+ try{
+   for(let i=0;i<100;i++){
+     const before=Number((await snapshot()).nycRenderedFrames??0);
+     await page.waitForFunction(n=>Number(document.documentElement.dataset.nycRenderedFrames)>n,before,{timeout:45000});
+     const d=await snapshot();
+     if(d.heroAnimation==='groundJumpFull'){
+       const sample={state:d.heroMotionState,clip:d.heroAnimation,time:Number(d.heroGroundJumpTime)};
+       const last=fullJump.at(-1);
+       fullJump.push(sample);
+       if(!last||last.state!==sample.state)await page.screenshot({path:out+'/full-jump-'+sample.state+'.png',timeout:60000});
+     }else if(fullJump.some(s=>s.state==='fall')&&['idle','walk','run','sprint'].includes(d.heroMotionState))break;
+   }
+ }finally{await page.keyboard.up('Space');}
+ report.fullJump=fullJump;
+ const phases=new Set(fullJump.map(s=>s.state));
+ if(!phases.has('jump')||!phases.has('fall')||!phases.has('land_hard')||fullJump.some((s,i)=>!Number.isFinite(s.time)||(i>0&&s.time+.001<fullJump[i-1].time)))throw Error('Full grounded jump acceptance incomplete: '+JSON.stringify(fullJump));
  const jump=await capture('jump',['Space'],['jump','double_jump'],10);
  const swing=await capture('swing',['KeyW','KeyC'],['swing_left','swing_right'],20);
  const release=swing?await capture('release',[],['swing_release','fall','jump'],10):false;

@@ -1759,6 +1759,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         const landing=player.grounded&&visualState==='land_hard'?player.animTime:null;
         const sample=groundJumpSample(groundJumpRun.launch,player.velocity.y,player.position.y-player.groundY,landing,landingSeconds(speedXZ));
         groundJumpRun.sample=Math.max(groundJumpRun.sample,sample);
+        document.documentElement.dataset.heroGroundJumpTime=groundJumpRun.sample.toFixed(4);
         target.key=FULL_GROUND_JUMP;target.speed=1;
       }
       if(!player.attackState.active&&player.swing.active&&(visualState==='swing_left'||visualState==='swing_right')){
