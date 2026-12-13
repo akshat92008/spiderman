@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {interiorBlocks,ROOM_CEILING,type InteriorKind} from '../game/interiorLayout';
+import {interiorBlocks,ROOM_CEILING,INTERIOR_EXIT,type InteriorKind} from '../game/interiorLayout';
 import type {CitySceneHandle} from './cityBuilder';
 import {loadWarehouseProp} from './modelLoader';
 import {reportAsset} from './assetStatus';
@@ -53,6 +53,12 @@ export function buildInteriorScene(kind:InteriorKind,high:boolean):CitySceneHand
  for(const x of [-17,17])for(let z=-24;z<=24;z+=12)box(x,5.8,z,.2,.18,11.7,steel);
  // Aisle paint and a dry central pedestrian strip keep the route legible.
  for(const x of [-4.5,4.5])box(x,.012,0,.10,.018,57,kind==='laboratory'?panel:yellow);
+ // A physical exit sign and illuminated door in the safe central aisle.
+ const exitMat=material({color:0x65d7aa,emissive:0x38b787,emissiveIntensity:.65,roughness:.7});
+ box(INTERIOR_EXIT.x,1.6,29.72,2.7,3.2,.24,dark);
+ for(const x of [-1.42,1.42])box(x,1.6,29.54,.10,3.2,.08,exitMat);
+ box(0,3.24,29.54,2.94,.12,.08,exitMat);
+ const sign=document.createElement('canvas');sign.width=256;sign.height=64;const ctx=sign.getContext('2d');if(ctx){ctx.fillStyle='#114735';ctx.fillRect(0,0,256,64);ctx.fillStyle='#e6fff1';ctx.font='bold 36px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('EXIT · O',128,32);const tex=new THREE.CanvasTexture(sign);tex.colorSpace=THREE.SRGBColorSpace;owned.add(tex);const sm=new THREE.MeshBasicMaterial({map:tex});mats.add(sm);mesh(new THREE.PlaneGeometry(2.2,.55),sm,0,3.65,29.48).rotation.y=Math.PI;}
  // Distinct mission evidence prop located within the clear central aisle.
  const evidenceZ=kind==='warehouse'?-24:kind==='laboratory'?-16:kind==='sewer'?-25:-19;
  box(2.5,.38,evidenceZ,.65,.76,.65,dark);box(2.5,.78,evidenceZ,.58,.09,.58,monitor);

@@ -1,7 +1,7 @@
 import type {Vec3} from './types';
 /** Avoid loading/animating actors across the streamed map; keep a modest hysteresis band. */
 export function actorWithinBudget(actor:Vec3,viewer:Vec3,wasResident:boolean,highQuality:boolean):boolean{
- const radius=highQuality?160:110,margin=wasResident?25:0;
+ const radius=highQuality?125:90,margin=wasResident?20:0;
  return (actor.x-viewer.x)**2+(actor.z-viewer.z)**2<=(radius+margin)**2&&Math.abs(actor.y-viewer.y)<=radius+margin;
 }
 export function renderScaleStep(current:number,max:number,fastWindows:number,fps:number,software:boolean){

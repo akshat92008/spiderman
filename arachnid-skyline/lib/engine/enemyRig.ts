@@ -46,7 +46,7 @@ export interface EnemyMeshEntry {
   lastAnimTime?: number;
   lastPosition?: THREE.Vector3;
   rifle?: THREE.Group;
-  rifleHands?: [THREE.Object3D, THREE.Object3D];
+  rifleHands?: [THREE.Object3D, THREE.Object3D?];
   modelMaterials: THREE.MeshStandardMaterial[];
   bodyMat: THREE.MeshStandardMaterial;
   webCocoon: THREE.Mesh;
@@ -178,6 +178,8 @@ export function createActorsVisualManager(
   const rifleFront = tg(new THREE.BoxGeometry(0.065, 0.075, 0.30));
   const rifleStock = tg(new THREE.BoxGeometry(0.07, 0.10, 0.22));
   const rifleGrip = tg(new THREE.BoxGeometry(0.055, 0.12, 0.09));
+  const rifleMagazine=tg(new THREE.BoxGeometry(.075,.19,.14));
+  const rifleSight=tg(new THREE.BoxGeometry(.065,.065,.14));
   function createRifle(): THREE.Group {
     const group = new THREE.Group();
     group.name = 'Fictional gangster weapon visual';
@@ -185,7 +187,9 @@ export function createActorsVisualManager(
       [rifleBody, rifleMaterial, 0, 0.05],
       [rifleFront, rifleAccent, 0.01, 0.40],
       [rifleStock, rifleAccent, -0.01, -0.29],
-      [rifleGrip, rifleMaterial, -0.10, 0.02],
+      [rifleGrip, rifleMaterial, -0.05, 0.02],
+      [rifleMagazine, rifleAccent, -.14,.20],
+      [rifleSight, rifleMaterial,.09,.12],
     ] as [THREE.BufferGeometry, THREE.Material, number, number][]) {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.position.set(0, y, z);
@@ -230,11 +234,11 @@ export function createActorsVisualManager(
       let right: THREE.Object3D | undefined, left: THREE.Object3D | undefined;
       inst.group.traverse(o => {
         if (!(o as THREE.Bone).isBone) return;
-        const n = o.name.toLowerCase();
-        if (n.endsWith('righthand')) right = o;
-        if (n.endsWith('lefthand')) left = o;
+        const n = o.name.toLowerCase().replace(/[^a-z0-9]/g,'');
+        if (n.endsWith('righthand')||n.endsWith('handr')||n.endsWith('rhand')) right = o;
+        if (n.endsWith('lefthand')||n.endsWith('handl')||n.endsWith('lhand')) left = o;
       });
-      if (right && left) {
+      if (right) {
         entry.rifle = createRifle();
         entry.rifleHands = [right, left];
         entry.modelRoot.add(entry.rifle);
@@ -930,14 +934,16 @@ export function createActorsVisualManager(
 
       if (entry.rifle && entry.rifleHands) {
         entry.rifle.visible = e.aiState !== 'ko' && e.aiState !== 'webbed';
-        entry.modelRoot.updateWorldMatrix(true, true);
+        entry.modelRoot.updateWorldMatrix(true, false);
         entry.rifleHands[0].getWorldPosition(handA);
-        entry.rifleHands[1].getWorldPosition(handB);
+        const support=entry.rifleHands[1];
+        if(support)support.getWorldPosition(handB);
         entry.modelRoot.worldToLocal(handA);
-        entry.modelRoot.worldToLocal(handB);
-        rifleDir.subVectors(handB, handA);
-        if (rifleDir.lengthSq() < 0.001) rifleDir.set(0, -0.15, -1);
-        entry.rifle.position.copy(handA);
+        if(support)entry.modelRoot.worldToLocal(handB);
+        const aiming=e.aiState==='attack'||e.aiState==='windup'||e.aiState==='recover';
+        rifleDir.set(0,-.12,-1);
+        if(support&&aiming&&handB.distanceToSquared(handA)>.025){rifleDir.subVectors(handB,handA).normalize();if(rifleDir.z>.15)rifleDir.set(0,-.12,-1);}
+        entry.rifle.position.copy(handA).addScaledVector(rifleDir,.02);
         entry.rifle.quaternion.setFromUnitVectors(rifleForward, rifleDir.normalize());
       }
 

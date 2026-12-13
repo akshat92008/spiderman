@@ -65,14 +65,14 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
   };
 
   // --- 1. VISIBLE DYNAMIC WEB-LINE STRANDS (Primary Swing Rope + Dual Web-Zip Strands) ---
-  const webStrandGeo = tg(new THREE.CylinderGeometry(0.036, 0.026, 1, 6, 1, true));
+  const webStrandGeo = tg(new THREE.CylinderGeometry(0.017, 0.013, 1, 5, 1, true));
   const webStrandMat = tm(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       emissive: 0xdbeafe,
-      emissiveIntensity: 0.45,
-      roughness: 0.35,
-      metalness: 0.1,
+      emissiveIntensity: 0.13,
+      roughness: 0.7,
+      metalness: 0,
     })
   );
   const swingWebMesh = new THREE.Mesh(webStrandGeo, webStrandMat);
@@ -87,10 +87,10 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
   zipWebRight.frustumCulled = false;
 
   // Web attachment impact splat at building anchor
-  const anchorSplat = new THREE.Mesh(
-    tg(new THREE.SphereGeometry(0.28, 8, 8)),
-    webStrandMat
-  );
+  const anchorTexture=new THREE.TextureLoader().load('/vfx/generated/generated_web_splat.webp');
+  anchorTexture.colorSpace=THREE.SRGBColorSpace;
+  const anchorSplat=new THREE.Sprite(tm(new THREE.SpriteMaterial({map:anchorTexture,transparent:true,depthWrite:false,opacity:.9})));
+  anchorSplat.scale.set(.65,.65,1);
   anchorSplat.visible = false;
 
   root.add(swingWebMesh, zipWebLeft, zipWebRight, anchorSplat);
@@ -417,7 +417,7 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
   ) => {
     if (player.swing.active) {
       _b.set(player.swing.anchor.x, player.swing.anchor.y, player.swing.anchor.z);
-      const thickness = 0.9 + player.swing.tension * 0.5;
+      const thickness = 0.9 + Math.min(1,Math.max(0,player.swing.tension)) * 0.3;
       orientCylinder(swingWebMesh, wristWorldPos, _b, thickness);
       anchorSplat.visible = true;
       anchorSplat.position.copy(_b);
@@ -506,7 +506,7 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
     stepParticles,
     dispose: () => {
       pursuitDisposed=true;if(pursuitModel)disposePursuit(pursuitModel);
-      puzzleTextures.forEach(t=>t.dispose());
+      puzzleTextures.forEach(t=>t.dispose());anchorTexture.dispose();
       decals.dispose();artwork.dispose();dustTexture.dispose();partInst.dispose();projInst.dispose();trailInst.dispose();
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {FX_ARTWORK,artworkLayers,type FxLayer,type FxArtwork} from '../game/vfxArtwork';
 import type {CombatEvent} from '../game/types';
-const COLS=8,ROWS=4,CELL=128,PAD=4;
+const COLS=8,ROWS=5,CELL=128,PAD=4;
 const index=new Map(FX_ARTWORK.map((name,i)=>[name,i]));
 const cellRect=(name:FxArtwork)=>{
  const i=index.get(name)!,x=i%COLS,y=Math.floor(i/COLS);
@@ -46,7 +46,7 @@ export function createArtworkVfx(high:boolean,reduced:boolean){
     const size=CELL-2*PAD,scale=Math.min(size/img.naturalWidth,size/img.naturalHeight),w=img.naturalWidth*scale,h=img.naturalHeight*scale;
     ctx.drawImage(img,x+(size-w)/2,y+(size-h)/2,w,h);
    }resolve();
-  };img.onerror=()=>reject(new Error('Missing authored sprite '+name));img.src='/vfx/kenney/'+name+'.png';
+  };img.onerror=()=>reject(new Error('Missing authored sprite '+name));img.src=name.startsWith('generated_')?'/vfx/generated/'+name+'.webp':'/vfx/kenney/'+name+'.png';
  });
  // Bound the loading burst; atlas construction is a one-time upload, not a per-attack operation.
  (async()=>{

@@ -28,3 +28,6 @@ export const INTERIOR_OBJECTIVES:Record<InteriorKind,{title:string;scan:string;t
  hideout:{title:'Syndicate intelligence',scan:'Scan the stolen intelligence',target:{x:0,y:0,z:-19},spawns:[{x:-4,y:0,z:2,archetype:'enforcer'},{x:4,y:0,z:-6,archetype:'marksman'},{x:0,y:0,z:-14,archetype:'brute'}]}
 };
 export function interiorScanProgress(current:number,dt:number,held:boolean,remaining:number,distance:number){return remaining>0||!held||distance>3?0:Math.min(2.5,current+Math.max(0,dt));}
+
+export const INTERIOR_EXIT={x:0,y:0,z:27};
+export function atInteriorExit(p:{x:number;y:number;z:number}):boolean{return Math.hypot(p.x-INTERIOR_EXIT.x,p.z-INTERIOR_EXIT.z)<2.2&&Math.abs(p.y-INTERIOR_EXIT.y)<1.8;}
