@@ -219,7 +219,7 @@ function saveContactPose(model:THREE.Object3D){
 // the overhead section. Ease through the loaded section in both directions.
 function swingSample(key:string,duration:number,phase:number){
   if(key==='swingStart'&&Math.abs(duration-61/30)<.005)return phase*.46;
-  if(key==='swingEnd'&&Math.abs(duration-56/30)<.005)return .48+phase*.60;
+  if(key==='swingEnd'&&Math.abs(duration-56/30)<.005)return .16+phase*.38;
   return phase*duration;
 }
 function loadedSwingTime(cycles:number){
@@ -1044,6 +1044,22 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   let webGesture:{key:'nativeWebShot'|'nativeWebPull';remaining:number}|null=null,webGestureRestart=false;
   const triggerWebGesture=(kind:'shot'|'pull')=>{webGesture={key:kind==='shot'?'nativeWebShot':'nativeWebPull',remaining:kind==='shot'?.85:.65};webGestureRestart=true;};
   let lastSwingAt=-Infinity;
+  let releaseAge=-1;
+  // The simulation changes release -> jump -> fall, resetting animTime at
+  // each boundary. Carry one visual clock until a new player action takes over.
+  function updateSwingLaunch(state:AnimationState,player:PlayerState,dt:number){
+    if(player.grounded||player.swing.active||player.wall.active||player.attackState.active||player.hitReactTimer>0)return -1;
+    if(state==='swing_release')return player.animTime;
+    if(releaseAge>=0&&(state==='jump'||state==='fall'))return releaseAge+Math.max(0,dt);
+    return -1;
+  }
+  function launchSample(age:number){
+    // braceDrop has a tucked reach, arm spread and staggered recovery.
+    // Stay clear of its final standing pose even on a long fall.
+    const t=Math.max(0,age);
+    if(t<.52)return .28+t;
+    return .80+.47*(1-Math.exp(-2.13*(t-.52)));
+  }
   let previousSpiderState:AnimationState='idle';
   let previousSpiderTime=-1;
   let lastSpiderActions:Record<string,THREE.AnimationAction>|undefined;
@@ -1054,7 +1070,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   let crawlWeight=0,soleOffset=0;
   const oneShots=new Set([FULL_GROUND_JUMP,'runningRoll','nativeWebShot','nativeWebPull','nativeFinisher','nativeComboA','nativeComboB','nativeComboC','nativeSkill01A','nativeSkill01B','nativeSkill04A','nativeSkill07B','nativeAirAttack','jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
   const gaitClips=new Set(['walk','run','sprint',...Object.keys(DIRECTIONAL_SPEEDS)]);
-  const traversalBlendClips=new Set(['swingGripLeft','swingGripRight',FULL_GROUND_JUMP,'swingStart','importedSwingA','importedSwingB','hanging','swingEnd','importedSwingLand','importedJump','importedAir','importedLand','jumpUp','jumpDown','braceDrop']);
+  const traversalBlendClips=new Set(['swingLaunch','swingGripLeft','swingGripRight',FULL_GROUND_JUMP,'swingStart','importedSwingA','importedSwingB','hanging','swingEnd','importedSwingLand','importedJump','importedAir','importedLand','jumpUp','jumpDown','braceDrop']);
   const groundLocomotionStates=new Set(['idle','walk','run','sprint']);
   const gaitClock=new WeakMap<object,{phase:number;rate:number}>();
   let diagnosticClock=0,diagnosticKey='';
@@ -1287,6 +1303,11 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     }else{
       if(attackClockOwned.has(action)){attackClockOwned.delete(action);action.paused=false;}
       const duration=action.getClip().duration;
+      if(key==='swingLaunch'&&releaseAge>=0){
+        traversalClockOwned.add(action);action.enabled=true;action.paused=true;
+        action.time=Math.min(duration*.98,launchSample(releaseAge));
+        return;
+      }
       if(player.swing.active&&(key==='swingGripLeft'||key==='swingGripRight')){
         // Follow the pendulum, with the legs trailing on descent and
         // tucking as the hero rises. Stop before the donor's dismount.
@@ -1906,7 +1927,19 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
           target.speed=damp(swingRate.get(available)??goal,goal,7,dt);swingRate.set(available,target.speed);
         }
       }
-      if(visualState==='swing_release'&&available.swingEnd){
+      releaseAge=updateSwingLaunch(visualState,player,dt);
+      if(releaseAge>=0){
+        // Use a separate action so diving never inherits a paused launch.
+        const drop=available.braceDrop;
+        if(drop&&!available.swingLaunch){
+          const donor=drop.getClip();
+          const launch=new THREE.AnimationClip('swingLaunch',donor.duration,donor.tracks,donor.blendMode);
+          available.swingLaunch=drop.getMixer().clipAction(launch);
+        }
+        if(available.swingLaunch)target.key='swingLaunch';
+        else if(available.importedAir)target.key='importedAir';
+        else if(visualState==='swing_release'&&available.swingEnd)target.key='swingEnd';
+        else target.key=available.hanging?'hanging':'stand';
         target.speed=1;
       }
       if(visualState==='wall_climb'){if(available.dec13LowCrawl)target.key='dec13LowCrawl';else if(available.importedLowCrawl)target.key='importedLowCrawl';}
@@ -1992,6 +2025,9 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         const authored=actual==='swingGripLeft'||actual==='swingGripRight'||actual==='importedSwingA'||actual==='importedSwingB';
         rootPitch=clamp(-forward*(authored?.18:.34)-player.velocity.y*.006,-.30,.30);
         rootRoll=clamp(side*(authored?.18:.28)+player.roll*.16,-.28,.28);
+      } else if (actual==='swingLaunch') {
+        // Lean into the trajectory after the arms open. No extra root flip.
+        rootPitch=THREE.MathUtils.smoothstep(releaseAge,.12,.68)*clamp(.17-player.velocity.y*.011,-.08,.46);
       } else if (visualState === 'dive') {
         rootPitch = actual === 'braceDrop' ? 0.35 : 0;
       } else if (visualState === 'wall_climb') {
