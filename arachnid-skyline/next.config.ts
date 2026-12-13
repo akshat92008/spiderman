@@ -19,9 +19,17 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  output: 'standalone',
+  // Limit build peak RSS on the Vercel Hobby runner. Keep full type checking.
+  productionBrowserSourceMaps: false,
+  experimental: {
+    webpackMemoryOptimizations: true,
+    webpackBuildWorker: true,
+    cpus: 1,
+  },
+  // Vercel already packages routes; standalone copying is only needed off Vercel.
+  ...(process.env.VERCEL ? {} : {output: 'standalone' as const}),
   transpilePackages: ['motion'],
-  webpack: (config, {dev}) => {
+  ...(process.env.DISABLE_HMR === 'true' && process.env.NODE_ENV !== 'production' ? {webpack: ((config, {dev}) => {
     // HMR is disabled in AI Studio via DISABLE_HMR env var.
     // Do not modify—file watching is disabled to prevent flickering during agent edits.
     if (dev && process.env.DISABLE_HMR === 'true') {
@@ -30,7 +38,7 @@ const nextConfig: NextConfig = {
       };
     }
     return config;
-  },
+  }) as NonNullable<NextConfig['webpack']>} : {}),
 };
 
 export default nextConfig;
