@@ -1196,7 +1196,7 @@ export async function loadSpiderManSuitModel(
       const ownKeys=Object.keys(nativeClips);
       // A suit-specific attack must also take precedence over shared combo overrides.
       const ownCombat:Record<string,string>={nativeComboA:'crossPunch',nativeComboB:'hookPunch',nativeComboC:'roundhouseKick',nativeSkill04A:'kick',nativeSkill01A:'punch2'};
-      for(const [slot,key] of Object.entries(ownCombat))if(nativeClips[key])nativeClips[slot]=nativeClips[key];
+      for(const [slot,key] of Object.entries(ownCombat))if(nativeClips[key]){const alias=nativeClips[key].clone();alias.name=slot;nativeClips[slot]=alias;}
       for(const [key,clip] of Object.entries(sharedClips))if(!nativeClips[key])nativeClips[key]=clip;
       if(typeof document!=='undefined')document.documentElement.dataset.dec13OwnMotion=ownKeys.join(',');
       if(!nativeClips.stand)throw Error('New suit cannot bind to its own idle, native Iron Spider or legacy full-body idle');
