@@ -174,6 +174,8 @@ function stripRootHorizontalMotion(clip: THREE.AnimationClip): THREE.AnimationCl
   return cloned;
 }
 
+const dedicatedSpiderTraversal=new WeakSet<THREE.AnimationClip>();
+
 export interface SpiderManAssetBundle {
   model: THREE.Group;
   clips: Record<string, THREE.AnimationClip>;
@@ -241,7 +243,8 @@ export async function loadSpiderManAssets(
   const priorities=new Map<string,number>(clips.stand?[['stand',3]]:[]);
   const publishClip=(key:string,clip:THREE.AnimationClip,priority:number)=>{
     if((priorities.get(key)??-1)>=priority)return;
-    priorities.set(key,priority);clips[key]=clip;onClipLoaded?.(key,clip);
+    priorities.set(key,priority);if(priority===3)dedicatedSpiderTraversal.add(clip);
+    clips[key]=clip;onClipLoaded?.(key,clip);
   };
   void sharedIronSpiderClips(model).then(mapped=>{
     for(const [key,clip] of Object.entries(mapped)){
@@ -792,7 +795,7 @@ async function loadNativeIronSpiderSuit(castShadows:boolean):Promise<SpiderSuitM
    }
    model.name='Infinity War Iron Spider · native animated model';
    document.documentElement.dataset.ironSpiderNativeClips=Object.keys(nativeClips).join(',');
-   return {suitId:'iron_arachnid',mechanicalArms,model,materials,leftHandBone,rightHandBone,spineBone,nativeClips};
+   return {suitId:'iron_arachnid',mechanicalArms,model,materials,leftHandBone,rightHandBone,spineBone,nativeClips,nativeAuthoredKeys:new Set(Object.keys(nativeClips))};
  }catch(error){releaseUploadedModel(scene);throw error;}
 }
 // Match only explicit armor motion names; never label a melee/idle clip as flight.
@@ -1066,6 +1069,11 @@ export async function loadEmpireStateModel(castShadows: boolean): Promise<THREE.
   return model;
 }
 
+// Dedicated user traversal may replace a shared donor, but never a suit's own authored clip.
+export function shouldUseSharedSpiderClip(bundle:SpiderSuitModelBundle,key:string,clip:THREE.AnimationClip):boolean {
+  return !bundle.nativeClips?.[key] || (dedicatedSpiderTraversal.has(clip) && !bundle.nativeAuthoredKeys?.has(key));
+}
+
 export interface SpiderSuitModelBundle {
   suitId: SuitId;
   model: THREE.Group;
@@ -1075,6 +1083,7 @@ export interface SpiderSuitModelBundle {
   spineBone: THREE.Object3D | null;
   mechanicalArms?: THREE.SkinnedMesh;
   nativeClips?: Record<string,THREE.AnimationClip>;
+  nativeAuthoredKeys?: ReadonlySet<string>;
 }
 
 const SUIT_FBX_SPECS: Partial<
@@ -1184,6 +1193,7 @@ export async function loadSpiderManSuitModel(
         ['nativeWebShot',/^(?:.*[@|:])?(?:web[ _-]?(?:shot|shoot)|skill03-01)$/i],
         ['nativeWebPull',/^(?:.*[@|:])?(?:web[ _-]?pull|skill03-02)$/i],
         ['nativeFinisher',/^(?:.*[@|:])?finisher$/i],
+        ['nativeAirAttack',/^(?:.*[@|:])?(?:air[ _-]?attack|aerial[ _-]?(?:attack|kick|punch))$/i],
         ['importedSwingB',/^(?:.*[@|:])?swing[ _-]?(?:alternate|right)$/i],
         ['importedSlide',/^(?:.*[@|:])?slide(?:[ _-]?loop)?$/i],
         ['importedVault',/^(?:.*[@|:])?(?:vault|ledge[ _-]?vault)$/i]
@@ -1199,13 +1209,14 @@ export async function loadSpiderManSuitModel(
       // A suit-specific attack must also take precedence over shared combo overrides.
       const ownCombat:Record<string,string>={nativeComboA:'crossPunch',nativeComboB:'hookPunch',nativeComboC:'roundhouseKick',nativeSkill04A:'kick',nativeSkill01A:'punch2'};
       for(const [slot,key] of Object.entries(ownCombat))if(nativeClips[key]){const alias=nativeClips[key].clone();alias.name=slot;nativeClips[slot]=alias;}
+      const nativeAuthoredKeys=new Set(Object.keys(nativeClips));
       for(const [key,clip] of Object.entries(sharedClips))if(!nativeClips[key])nativeClips[key]=clip;
       if(typeof document!=='undefined')document.documentElement.dataset.dec13OwnMotion=ownKeys.join(',');
       if(!nativeClips.stand)throw Error('New suit cannot bind to its own idle, native Iron Spider or legacy full-body idle');
       const materials:THREE.MeshStandardMaterial[]=[];let leftHandBone:THREE.Object3D|null=null,rightHandBone:THREE.Object3D|null=null,spineBone:THREE.Object3D|null=null;
       candidate.traverse(o=>{if(o instanceof THREE.Bone){const k=importedBoneKey(o.name);if(k==='lefthand')leftHandBone=o;if(k==='righthand')rightHandBone=o;if(k==='spine2'||(!spineBone&&k==='spine1'))spineBone=o;}if(o instanceof THREE.Mesh){o.castShadow=castShadows;o.receiveShadow=true;o.frustumCulled=false;for(const mat of Array.isArray(o.material)?o.material:[o.material])if(mat instanceof THREE.MeshStandardMaterial){mat.emissiveIntensity=Math.min(.3,mat.emissiveIntensity);materials.push(mat);}}});
       const model=normalizeCharacterModel(candidate,1.84,Math.PI);model.name='Dec13 '+uploadedId;document.documentElement.dataset.dec13Suit=uploadedId+':ready';delete document.documentElement.dataset.dec13SuitError;document.documentElement.dataset.dec13SuitClips=Object.keys(nativeClips).join(',');
-      return {suitId,model,materials,leftHandBone,rightHandBone,spineBone,nativeClips};
+      return {suitId,model,materials,leftHandBone,rightHandBone,spineBone,nativeClips,nativeAuthoredKeys};
     }catch(error){if(candidate)releaseUploadedModel(candidate);document.documentElement.dataset.dec13Suit=uploadedId+':rejected';document.documentElement.dataset.dec13SuitError=String(error);console.warn('New suit not compatible; retaining existing hero',error);throw error;}
   }
   const spec = SUIT_FBX_SPECS[suitId];

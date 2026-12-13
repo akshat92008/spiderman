@@ -17,6 +17,7 @@ import {
   loadSpiderManAssets,
   loadSpiderManSuitModel,
   retargetClipToRig,
+  shouldUseSharedSpiderClip,
   meshCount,
   type BossModelBundle,
   type SpiderManAssetBundle,
@@ -753,7 +754,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         for(const [key,clip] of Object.entries(bundle.nativeClips??{}))actions[key]=mixer.clipAction(clip);
         if (spiderAsset) {
           for (const [clipName, clip] of Object.entries(spiderAsset.clips)) {
-            if(actions[clipName])continue;
+            if(actions[clipName]&&!shouldUseSharedSpiderClip(bundle,clipName,clip))continue;
             const mapped = retargetClipToRig(clip, bundle.model);
             if (mapped) actions[clipName] = mixer.clipAction(mapped);
           }
@@ -880,7 +881,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       spiderActions[name] = spiderMixer.clipAction(clip);
     }
     for (const rig of Object.values(suitRigs)) {
-      if (rig && !rig.bundle.nativeClips?.[name]) {
+      if (rig && shouldUseSharedSpiderClip(rig.bundle,name,clip)) {
         const mapped = retargetClipToRig(clip, rig.bundle.model);
         if (mapped) {
           const old=rig.actions[name];if(old){old.stop();rig.mixer.uncacheAction(old.getClip());if(rig.currentClip===name)rig.currentClip='';}
