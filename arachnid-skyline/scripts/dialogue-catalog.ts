@@ -2,7 +2,7 @@ import {readFile,writeFile,stat} from 'node:fs/promises';
 import {STORY_COMMS} from '../lib/game/gadgetsAndStory';
 import {CAMPAIGN_OPERATIONS,operationCompletion,operationContact,operationHeroReply} from '../lib/game/campaignOperations';
 import {bossPhaseLine,chapterBridgeLine,EPILOGUE_LINES,radioLineDuration} from '../lib/game/storyRadio';
-import {BOSS_INTRO_SPECS} from '../lib/engine/cinematicCutscene';
+import {BOSS_INTRO_SPECS,bossIntroDialogue} from '../lib/engine/cinematicCutscene';
 import {NARRATIVE_SIDE_MISSIONS,sideStoryLines} from '../lib/game/sideActivities';
 import type {CommsMessage,BossKind} from '../lib/game/types';
 const lines=new Map<string,CommsMessage>();
@@ -23,8 +23,7 @@ for(const chapter of [1,2,3,4,5,6] as const){
  add({id:'operation_'+chapter+'_4_handoff',...operationContact(chapter),text:'The target is confirmed. Proceed to the main encounter.',duration:5});
 }
 for(const kind of Object.keys(BOSS_INTRO_SPECS) as BossKind[]){
- const spec=BOSS_INTRO_SPECS[kind];
- add({id:'intro_'+kind,speaker:spec.title,role:spec.alias,portrait:kind,text:spec.quote,duration:radioLineDuration(spec.quote)});
+ bossIntroDialogue(kind).forEach(add);
  add(bossPhaseLine(kind,2));
  if(kind==='venom'||kind==='doom'||kind==='lizard')add(bossPhaseLine(kind,3));
 }

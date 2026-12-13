@@ -1366,7 +1366,7 @@ export class GameEngine {
     this.elapsed += dt;
     if(this.highQuality&&this.screen==='playing'&&!this.interior&&Math.floor(this.elapsed*this.shadowHz)!==Math.floor((this.elapsed-dt)*this.shadowHz))this.renderer.shadowMap.needsUpdate=true;
     const intro=this.cinematic.getHudState();
-    const dialogue=this.screen==='playing'?(intro&&intro.progress>.25&&intro.progress<.97?{id:'intro_'+intro.kind,speaker:intro.title,role:intro.alias,portrait:intro.kind as import('../game/types').CommsMessage['portrait'],text:intro.quote,duration:4.6}:!intro?this.combatWorld.activeComms:null):null;
+    const dialogue=this.screen==='playing'?(intro?intro.dialogue??null:this.combatWorld.activeComms):null;
     this.audio.syncDialogue(dialogue);
     this.audio.updateMix(dt,Boolean(dialogue),this.cinematic.isActive());
 

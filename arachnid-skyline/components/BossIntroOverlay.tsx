@@ -115,13 +115,15 @@ export default function BossIntroOverlay({ intro, onSkip }: BossIntroOverlayProp
 
       {/* Bottom 2.35:1 Cinema Widescreen Letterbox Bar with Villain Voice Subtitle */}
       <div className="w-full min-h-[10vh] bg-black border-t border-white/10 flex items-center justify-center px-3 sm:px-6 py-2 gap-3">
-        <CharacterPortrait portrait={intro.kind} size={44} />
-        <p className="font-sans text-xs md:text-base font-medium text-slate-100 max-w-3xl leading-snug">
-          <span className={`font-display font-bold uppercase tracking-wider mr-2 ${style.text}`}>
-            {intro.title}:
-          </span>
-          {intro.quote}
-        </p>
+        {intro.dialogue&&<>
+          <CharacterPortrait portrait={intro.dialogue.portrait} size={44} />
+          <p className="font-sans text-xs md:text-base font-medium text-slate-100 max-w-3xl leading-snug">
+            <span className={`font-display font-bold uppercase tracking-wider mr-2 ${intro.dialogue.portrait===intro.kind?style.text:'text-sky-200'}`}>
+              {intro.dialogue.speaker}:
+            </span>
+            {intro.dialogue.text}
+          </p>
+        </>}
       </div>
     </div>
   );

@@ -19,7 +19,7 @@ test('reinforcements extend later combat without changing checkpoint indexes',()
  }
 });
 
-import {BossCinematicDirector} from '../engine/cinematicCutscene';
+import {BossCinematicDirector,bossIntroDialogue} from '../engine/cinematicCutscene';
 import {createBossState,createInitialCombatWorld,stepCombatAndAI} from './combat';
 import {createInitialPlayerState} from './physics';
 import {generateCityLayout} from './cityData';
@@ -46,4 +46,15 @@ test('terminal combat states cannot award further simulation time or mutate enco
  world.outcome='defeat';const elapsed=world.elapsedSec,hp=world.boss.hp;
  stepCombatAndAI(player,world,{} as InputState,city,.1,[]);
  assert.equal(world.elapsedSec,elapsed);assert.equal(world.boss.hp,hp);
+});
+
+test('every cinematic plays the villain line and the appropriate hero response',()=>{
+ for(const kind of ['shocker','lizard','vulture','rhino','venom','hulk','doom'] as const){
+  const boss=createBossState(kind,{x:15,y:0,z:20}),player=createInitialPlayerState({x:23,y:0,z:24},0),director=new BossCinematicDirector();
+  boss.active=true;director.start(kind,boss);const heard=new Set<string>();
+  for(let i=0;i<2000&&director.isActive();i++){
+   director.update(1/60,boss,player);const line=director.getHudState()?.dialogue;if(line)heard.add(line.id);
+  }
+  assert.deepEqual([...heard],bossIntroDialogue(kind).map(l=>l.id));
+ }
 });

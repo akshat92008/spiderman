@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { BossKind, BossState, CinematicIntroState, PlayerState, Vec3 } from '../game/types';
+import type { BossKind, BossState, CinematicIntroState, CommsMessage, PlayerState, Vec3 } from '../game/types';
 import {radioLineDuration} from '../game/storyRadio';
 
 interface BossIntroSpec {
@@ -68,6 +68,23 @@ export const BOSS_INTRO_SPECS: Record<BossKind, BossIntroSpec> = {
   },
 };
 
+const HERO_REPLIES:Record<BossKind,string>={
+ shocker:'Those gauntlets are going offline before anyone else gets hurt.',
+ lizard:'Connors, I know you are still in there. Let me help you.',
+ vulture:'You can keep the wings, Toomes. The stolen tech is coming with me.',
+ rhino:'The park is full of people, Aleksei. This ends here.',
+ venom:'Eddie, listen to me. We can stop this before it spreads.',
+ hulk:'Banner, hang on. I am shutting down the control signal.',
+ doom:'You used Banner and put this city in danger. No more.'
+};
+export function bossIntroDialogue(kind:BossKind):[CommsMessage,CommsMessage]{
+ const spec=BOSS_INTRO_SPECS[kind],reply=HERO_REPLIES[kind];
+ const armor=kind==='hulk'||kind==='doom';
+ return [
+  {id:'intro_'+kind,speaker:spec.title,role:spec.alias,portrait:kind,text:spec.quote,duration:radioLineDuration(spec.quote)},
+  {id:'intro_'+kind+'_reply',speaker:armor?'TONY STARK':'SPIDER-MAN',role:armor?'HULKBUSTER':'PETER PARKER',portrait:armor?'tony':'hero',text:reply,duration:radioLineDuration(reply)}
+ ];
+}
 export interface BossCutsceneFrameResult {
   active: boolean;
   cameraPos: THREE.Vector3;
@@ -107,7 +124,8 @@ export class BossCinematicDirector {
     this.kind = kind;
     this.timer = 0;
     this.waitTimer = 0;
-    this.duration = typeof window!=='undefined'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches?Math.max(3,radioLineDuration(spec.quote)):Math.max(spec.duration + 2.8, radioLineDuration(spec.quote) + 2.4);
+    const lines=bossIntroDialogue(kind);
+    this.duration=Math.max(spec.duration+2.8,(lines[0].duration+lines[1].duration+1.0)/(1-spec.impactProgress));
     this.impactFired = false;
     this.anchorPos = { x: boss.position.x, y: groundY, z: boss.position.z };
 
@@ -139,8 +157,11 @@ export class BossCinematicDirector {
   public getHudState(): CinematicIntroState | null {
     if (!this.active) return null;
     const spec = BOSS_INTRO_SPECS[this.kind];
+    const lines=bossIntroDialogue(this.kind),sinceImpact=this.timer-this.duration*spec.impactProgress;
+    const dialogue=sinceImpact<0?null:sinceImpact<lines[0].duration?lines[0]:sinceImpact<lines[0].duration+lines[1].duration?lines[1]:null;
     return {
       active: true,
+      dialogue,
       kind: this.kind,
       title: spec.title,
       alias: spec.alias,
@@ -176,6 +197,8 @@ export class BossCinematicDirector {
       this.waitTimer += dt;
     }
     const t = Math.min(1, this.timer / this.duration);
+    boss.actionTimer=this.timer;
+    boss.animTime+=dt;
 
     let impactJustTriggered = false;
     const bx = this.anchorPos.x;

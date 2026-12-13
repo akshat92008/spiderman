@@ -465,6 +465,7 @@ export interface CinematicIntroState {
   alias: string;
   subtitle: string;
   quote: string;
+  dialogue?: CommsMessage | null;
   progress: number; // 0..1
   accent: 'emerald' | 'amber' | 'violet' | 'doom';
 }
