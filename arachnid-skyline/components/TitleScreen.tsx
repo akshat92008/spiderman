@@ -175,13 +175,10 @@ export default function TitleScreen({
         {formatKeyCode(bindings.sprint)} Boost · Left-Click Attack · {formatKeyCode(bindings.webAttack)} Gadget · Tab Wheel · V Suit Power · U Armory · N City Map
       </div>
       <style jsx>{`
-        .title-backdrop{animation:title-backdrop 1.45s cubic-bezier(.2,.7,.2,1) both}
-        .title-logo{animation:title-arrival .85s .12s cubic-bezier(.2,.75,.2,1) both}
-        .title-actions{animation:title-arrival .75s .29s cubic-bezier(.2,.75,.2,1) both}
-        .title-utilities,.title-footer{animation:title-arrival .65s .45s cubic-bezier(.2,.75,.2,1) both}
-        @keyframes title-backdrop{from{opacity:0;transform:scale(1.02)}to{opacity:1;transform:scale(1)}}
-        @keyframes title-arrival{from{opacity:0;transform:translate3d(-10px,0,0)}to{opacity:1;transform:translate3d(0,0,0)}}
-        @media(prefers-reduced-motion:reduce){.title-logo,.title-actions,.title-utilities,.title-footer,.title-backdrop{animation:none}}
+        .title-backdrop{animation:menu-fade .8s ease both}
+        .title-arrival{animation:menu-fade .7s .12s ease both}
+        @keyframes menu-fade{from{opacity:0}to{opacity:1}}
+        @media(prefers-reduced-motion:reduce){.title-arrival,.title-backdrop{animation:none}}
       `}</style>
     </div>
   );
