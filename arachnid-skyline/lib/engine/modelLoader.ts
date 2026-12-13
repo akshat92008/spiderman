@@ -793,10 +793,51 @@ async function loadNativeIronSpiderSuit(castShadows:boolean):Promise<SpiderSuitM
    return {suitId:'iron_arachnid',mechanicalArms,model,materials,leftHandBone,rightHandBone,spineBone,nativeClips};
  }catch(error){releaseUploadedModel(scene);throw error;}
 }
-let ironMotionDonors:Promise<Map<string,ReturnType<typeof prepareRetargetSource>>>|undefined;
+// Match only explicit armor motion names; never label a melee/idle clip as flight.
+const ARMOR_MOTIONS:Record<string,RegExp>={
+ idle:/^(?:idle|idle_c|standing[ _-]?idle|fight[ _-]?idle)(?:[ _-]?loop)?$/i,
+ transform:/^(?:.*tosuit|transform(?:ation)?|suit[ _-]?up)$/i,
+ walk:/^walk(?:[ _-]?(?:fwd|forward|loop|c))*$/i,
+ run:/^(?:run|sprint)(?:[ _-]?(?:fwd|forward|loop|c))*$/i,
+ jump:/^jump(?:[ _-]?(?:start|takeoff))?$/i,
+ fall:/^(?:fall|jump[ _-]?(?:falling|loop))$/i,
+ land:/^(?:land(?:ing)?|jump[ _-]?land)$/i,
+ flight:/^(?:fly|flight|flying)(?:[ _-]?(?:forward|fwd|loop))?$/i,
+ hover:/^(?:hover|(?:fly|flight|flying)[ _-]?idle)(?:[ _-]?loop)?$/i,
+ takeoff:/^(?:take[ _-]?off|fly[ _-]?start|flight[ _-]?start)$/i,
+ punch:/^(?:punch[ _-]?1?|atk[ _-]?01|attack[ _-]?01|melee)$/i,
+ punch2:/^(?:punch[ _-]?2|atk[ _-]?02|attack[ _-]?02)$/i,
+ heavy:/^(?:heavy[ _-]?attack|smash(?:ing)?|ground[ _-]?slam)$/i,
+ cast:/^(?:repulsor(?:[ _-]?(?:shot|fire|attack))?|fire[ _-]?repulsor|cast)$/i,
+ area:/^(?:area|unibeam|chest[ _-]?beam)$/i,
+ dodge:/^(?:dodge|roll|evade|dash)$/i,
+ hit:/^(?:hit|hit[ _-]?react|stagger|stun)$/i,
+ defeat:/^(?:die|death|defeat|knockout)$/i,
+ block:/^(?:block|shield|guard)$/i,
+};
+type ArmorDonor={source:string;convert:ReturnType<typeof prepareRetargetSource>};
+let ironMotionDonors:Promise<Map<string,ArmorDonor[]>>|undefined;
 async function ironDonors(){
- return ironMotionDonors??=(async()=>{const out=new Map<string,ReturnType<typeof prepareRetargetSource>>();let scene:THREE.Group|undefined;
- try{const loaded=await loadDec13Model('fortnite-iron-man');scene=loaded.scene;for(const clip of loaded.animations){const key=/idle/i.test(clip.name)?'idle':/ToSuit/i.test(clip.name)?'transform':null;if(key&&!out.has(key)&&clip.duration>0)out.set(key,prepareRetargetSource(clip,scene));}}catch(error){console.warn('Iron Man donor unavailable',error);}finally{if(scene)releaseUploadedModel(scene);}return out;})();
+ return ironMotionDonors??=(async()=>{
+  const out=new Map<string,ArmorDonor[]>();
+  for(const id of ['iron-man-native','iron-man','fortnite-iron-man']){
+   let scene:THREE.Group|undefined;
+   try{
+    const loaded=await loadDec13Model(id);scene=loaded.scene;
+    for(const clip of loaded.animations){
+     if(!Number.isFinite(clip.duration)||clip.duration<=0)continue;
+     const suffix=clip.name.split(/[@|:]/).at(-1)??clip.name;
+     const key=Object.entries(ARMOR_MOTIONS).find(([,pattern])=>pattern.test(suffix))?.[0];
+     if(!key)continue;
+     const candidates=out.get(key)??[];
+     candidates.push({source:id+':'+clip.name,convert:prepareRetargetSource(clip,scene)});
+     out.set(key,candidates);
+    }
+   }catch(error){console.warn('Iron Man donor unavailable: '+id,error);}
+   finally{if(scene)releaseUploadedModel(scene);}
+  }
+  return out;
+ })();
 }
 async function rigStaticArmor(surface:THREE.Group,height:number,castShadows:boolean,name:string,maxRms:number):Promise<BossModelBundle>{
  let donor:THREE.Group|undefined;
@@ -806,9 +847,13 @@ async function rigStaticArmor(surface:THREE.Group,height:number,castShadows:bool
   cacheImportedTargetPose(donor);
   const clips:Record<string,THREE.AnimationClip>={};
   const idle=retargetUploadedClip(donor.animations[0],donor,donor,true);if(idle){idle.name='idle';clips.idle=idle;}
-  // The uploaded Fortnite file really contains idle and transformation, not flight.
-  for(const [key,fn] of await ironDonors()){const clip=fn(donor);if(clip){clip.name=key;clips[key]=clip;}}
+  // Use the first compatible original armor motion, then fill only missing slots.
+  const nativeSources:Record<string,string>={};
+  for(const [key,candidates] of await ironDonors()){
+    for(const candidate of candidates){const clip=candidate.convert(donor);if(!clip)continue;clip.name=key;clips[key]=clip;nativeSources[key]=candidate.source;break;}
+  }
   await addPolishClips(donor,clips,{walk:'walk',run:'run',jump:'jump',land:'land',punch:'melee',heavy:'melee',cast:'cast',area:'area',hit:'hit',defeat:'defeat',block:'block'});
+  if(typeof document!=='undefined')document.documentElement.dataset.armorOriginalSources=JSON.stringify(nativeSources);
   if(!clips.idle||!clips.walk||!clips.punch)throw Error('Armor has incomplete locomotion/combat donor');
   const model=normalizeCharacterModel(donor,height,Math.PI),armor=normalizeCharacterModel(surface,height,Math.PI);
   const parts=transferArmorSurfaces(model,armor,maxRms);const materials=standardizeHeavyMaterials(model,castShadows);model.name=name;
@@ -1114,16 +1159,46 @@ export async function loadSpiderManSuitModel(
       const stats=uploadedModelStats(candidate);
       if(!stats.skins||!stats.meshes||stats.triangles>220000)throw Error('New suit exceeds mesh budget or has no skinned mesh');
       cacheImportedTargetPose(candidate);
-      const nativeClips=await sharedIronSpiderClips(candidate);
-      if(!nativeClips.stand){
+      // Preserve authored, same-model motion first; shared Iron Spider only fills missing slots.
+      const nativeClips:Record<string,THREE.AnimationClip>={};
+      const sharedClips=await sharedIronSpiderClips(candidate);
+      if(!sharedClips.stand){
         // A missing legacy asset must not prevent a suit with an authored idle from loading.
         try{
           const stand=await loadFbxAsync('/models/spiderman/animations/stand.fbx');
-          try{if(stand.animations[0]){const mapped=retargetUploadedClip(stand.animations[0],stand,candidate,true);if(mapped)nativeClips.stand=mapped;}}finally{releaseUploadedModel(stand);}
+          try{if(stand.animations[0]){const mapped=retargetUploadedClip(stand.animations[0],stand,candidate,true);if(mapped)sharedClips.stand=mapped;}}finally{releaseUploadedModel(stand);}
         }catch(error){console.warn('Legacy suit idle unavailable',error);}
       }
       const rules:[string,RegExp][]=[['stand',/^(?:.*[@_:])?(?:idle|stand)(?:_loop)?$/i],['walk',/^(?:.*[@_:])?walk(?:_forward|_loop)?$/i],['run',/^(?:.*[@_:])?run(?:_forward|_loop)?$/i],['sprint',/^(?:.*[@_:])?sprint(?:_forward|_loop)?$/i],['importedJump',/jump[_ -]?(?:start|takeoff)$/i],['importedAir',/jump[_ -]?(?:idle|loop|air)(?:_loop)?$/i],['importedLand',/jump[_ -]?land$/i],['dec13LowCrawl',/low[_ -]?crawl$/i],['importedSwingA',/web[_ -]?swing(?:ing)?(?:_loop)?$/i]];
-      for(const [key,pattern] of rules){const source=loaded.animations.find(clip=>pattern.test(clip.name));if(!source)continue;const converted=retargetUploadedClip(source,candidate,candidate,true);if(converted){converted.name=key;nativeClips[key]=converted;}}
+      rules.push(
+        ['punch1',/^(?:.*[@|:])?(?:atk[ _-]?01|punch[ _-]?1?|attack[ _-]?01)$/i],
+        ['crossPunch',/^(?:.*[@|:])?(?:atk[ _-]?02|cross[ _-]?punch|attack[ _-]?02)$/i],
+        ['hookPunch',/^(?:.*[@|:])?hook[ _-]?punch$/i],
+        ['roundhouseKick',/^(?:.*[@|:])?roundhouse[ _-]?kick$/i],
+        ['kick',/^(?:.*[@|:])?kick$/i],
+        ['punch2',/^(?:.*[@|:])?(?:uppercut|punch[ _-]?2)$/i],
+        ['importedRoll',/^(?:.*[@|:])?(?:roll|dodge|dash|evade)$/i],
+        ['importedHit',/^(?:.*[@|:])?(?:hit|hit[ _-]?react|stagger)$/i],
+        ['nativeWebShot',/^(?:.*[@|:])?(?:web[ _-]?(?:shot|shoot)|skill03-01)$/i],
+        ['nativeWebPull',/^(?:.*[@|:])?(?:web[ _-]?pull|skill03-02)$/i],
+        ['nativeFinisher',/^(?:.*[@|:])?finisher$/i],
+        ['importedSwingB',/^(?:.*[@|:])?swing[ _-]?(?:alternate|right)$/i],
+        ['importedSlide',/^(?:.*[@|:])?slide(?:[ _-]?loop)?$/i],
+        ['importedVault',/^(?:.*[@|:])?(?:vault|ledge[ _-]?vault)$/i]
+      );
+      for(const [key,pattern] of rules){
+        for(const source of loaded.animations.filter(clip=>pattern.test(clip.name))){
+          const converted=retargetUploadedClip(source,candidate,candidate,true);
+          if(!converted)continue;
+          converted.name=key;nativeClips[key]=converted;break;
+        }
+      }
+      const ownKeys=Object.keys(nativeClips);
+      // A suit-specific attack must also take precedence over shared combo overrides.
+      const ownCombat:Record<string,string>={nativeComboA:'crossPunch',nativeComboB:'hookPunch',nativeComboC:'roundhouseKick',nativeSkill04A:'kick',nativeSkill01A:'punch2'};
+      for(const [slot,key] of Object.entries(ownCombat))if(nativeClips[key])nativeClips[slot]=nativeClips[key];
+      for(const [key,clip] of Object.entries(sharedClips))if(!nativeClips[key])nativeClips[key]=clip;
+      if(typeof document!=='undefined')document.documentElement.dataset.dec13OwnMotion=ownKeys.join(',');
       if(!nativeClips.stand)throw Error('New suit cannot bind to its own idle, native Iron Spider or legacy full-body idle');
       const materials:THREE.MeshStandardMaterial[]=[];let leftHandBone:THREE.Object3D|null=null,rightHandBone:THREE.Object3D|null=null,spineBone:THREE.Object3D|null=null;
       candidate.traverse(o=>{if(o instanceof THREE.Bone){const k=importedBoneKey(o.name);if(k==='lefthand')leftHandBone=o;if(k==='righthand')rightHandBone=o;if(k==='spine2'||(!spineBone&&k==='spine1'))spineBone=o;}if(o instanceof THREE.Mesh){o.castShadow=castShadows;o.receiveShadow=true;o.frustumCulled=false;for(const mat of Array.isArray(o.material)?o.material:[o.material])if(mat instanceof THREE.MeshStandardMaterial){mat.emissiveIntensity=Math.min(.3,mat.emissiveIntensity);materials.push(mat);}}});
