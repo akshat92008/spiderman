@@ -235,13 +235,17 @@ export async function loadSpiderManAssets(
   const model = normalizeCharacterModel(baseFbx, 1.84, Math.PI);
 
   cacheImportedTargetPose(model);
-  // Higher priority clips are allowed to arrive before the legacy FBX stream.
-  const preferredIronClips = new Set<string>();
+  // Explicit donor priorities, independent of asynchronous download order.
+  // Uploaded traversal beats unrelated dash/hit aliases; native Iron Spider
+  // combat beats old generic punches. Legacy sources fill only real gaps.
+  const priorities=new Map<string,number>(clips.stand?[['stand',3]]:[]);
+  const publishClip=(key:string,clip:THREE.AnimationClip,priority:number)=>{
+    if((priorities.get(key)??-1)>=priority)return;
+    priorities.set(key,priority);clips[key]=clip;onClipLoaded?.(key,clip);
+  };
   void sharedIronSpiderClips(model).then(mapped=>{
     for(const [key,clip] of Object.entries(mapped)){
-      preferredIronClips.add(key);
-      clips[key]=clip;
-      onClipLoaded?.(key,clip);
+      publishClip(key,clip,2);
     }
     if(typeof document!=='undefined')document.documentElement.dataset.sharedIronSpiderBase=Object.keys(mapped).join(',')||'incompatible';
   }).catch(error=>console.warn('Shared Iron Spider motion unavailable',error));
@@ -276,12 +280,10 @@ export async function loadSpiderManAssets(
         if (animObj.animations && animObj.animations.length > 0) {
           const original=animObj.animations[0];
           const mapped=retargetUploadedClip(original,animObj,model,true);
-          // Directional donors use a separate character rig: never bind unmatched source tracks.
-          if(!mapped&&['runBack','runLeft','runRight'].includes(name)){releaseUploadedModel(animObj);continue;}
-          const cleaned = mapped??stripRootHorizontalMotion(original);
-          cleaned.name=name;
-          if(!preferredIronClips.has(name)){clips[name] = cleaned;
-          onClipLoaded?.(name, cleaned);}
+          // A rejected retarget must not silently play unbound source tracks.
+          // All remaining legacy actions must pass the same full-body gate.
+          if(mapped){mapped.name=name;publishClip(name,mapped,1);}
+          else console.warn('Rejected incompatible legacy Spider-Man clip: '+name);
         }
         releaseUploadedModel(animObj);
       } catch {
@@ -290,9 +292,9 @@ export async function loadSpiderManAssets(
     }
   })();
 
-  void streamUploadedTraversal(model, (name, clip) => { if(!preferredIronClips.has(name)){clips[name] = clip; onClipLoaded?.(name, clip);} });
-  void (async()=>{let donor:THREE.Group|undefined;try{donor=await loadFbxAsync('/models/spiderman/animations/dec13-low-crawl.fbx');const source=donor.animations[0];const mapped=source&&retargetUploadedClip(source,donor,model,true);if(mapped){mapped.name='dec13LowCrawl';clips.dec13LowCrawl=mapped;onClipLoaded?.('dec13LowCrawl',mapped);document.documentElement.dataset.dec13Crawl='ready';}else document.documentElement.dataset.dec13Crawl='incompatible';}catch{document.documentElement.dataset.dec13Crawl='error';}finally{if(donor)releaseUploadedModel(donor);}})();
-  void (async()=>{for(const [key,donor] of Object.entries({walk:'walk',sprint:'sprint',importedHit:'hit',importedJump:'jump',importedLand:'land'})){const clip=await polishClip(donor,model);if(clip&&!clips[key]){clips[key]=clip;onClipLoaded?.(key,clip);}}})();
+  void streamUploadedTraversal(model,(name,clip)=>publishClip(name,clip,3));
+  void (async()=>{let donor:THREE.Group|undefined;try{donor=await loadFbxAsync('/models/spiderman/animations/dec13-low-crawl.fbx');const source=donor.animations[0];const mapped=source&&retargetUploadedClip(source,donor,model,true);if(mapped){mapped.name='dec13LowCrawl';publishClip('dec13LowCrawl',mapped,3);document.documentElement.dataset.dec13Crawl='ready';}else document.documentElement.dataset.dec13Crawl='incompatible';}catch{document.documentElement.dataset.dec13Crawl='error';}finally{if(donor)releaseUploadedModel(donor);}})();
+  void (async()=>{for(const [key,donor] of Object.entries({walk:'walk',sprint:'sprint',importedHit:'hit',importedJump:'jump',importedLand:'land'})){const clip=await polishClip(donor,model);if(clip){clip.name=key;publishClip(key,clip,0);}}})();
   return {
     model,
     clips,
@@ -710,11 +712,11 @@ function loadSharedIronSpiderDonors(){
           const k=importedBoneKey(t.name.slice(0,-11));
           return /^(hips|spine[12]?|neck|head|(?:left|right)(?:shoulder|arm|forearm|hand|upleg|leg|foot|toebase|hand(?:thumb|index|middle|ring|pinky)[123]))$/.test(k);
         });
-        // The inspected native idle omits constant pelvis and spine tracks.
-        // Restore only these known static channels from the source rest pose.
-        if(key==='stand'){
+        // The inspected GLB omits constant pelvis/spine rotation channels in
+        // idle, dialog_idle and skill07-03. Restore only these verified omissions.
+        if(name==='idle'||name==='dialog_idle'||name==='skill07-03'){
           const tracked=new Set(body.tracks.map(t=>importedBoneKey(t.name.slice(0,-11))));
-          for(const boneKey of ['hips','spine']){
+          for(const boneKey of name==='skill07-03'?['hips']:['hips','spine']){
             if(tracked.has(boneKey))continue;
             const bones:THREE.Bone[]=[];
             scene.traverse(o=>{if(o instanceof THREE.Bone&&importedBoneKey(o.name)===boneKey)bones.push(o);});
