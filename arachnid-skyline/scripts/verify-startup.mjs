@@ -2,6 +2,24 @@ import {chromium} from 'playwright';
 const base=process.env.GAME_URL||'http://127.0.0.1:3100';
 const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
 try {
+  // Exercise the real first-launch flow, not just the diagnostic bypass.
+  const normal=await browser.newPage({viewport:{width:960,height:540}});
+  const startupErrors=[];normal.on('pageerror',error=>startupErrors.push(String(error)));
+  try{
+    await normal.goto(base+'/',{waitUntil:'domcontentloaded',timeout:30000});
+    await normal.getByTestId('fan-disclaimer').waitFor({state:'visible',timeout:15000});
+    if(await normal.getByTestId('game-canvas').count())throw Error('Game engine mounted before fan notice acceptance');
+    await normal.getByTestId('fan-disclaimer-continue').click();
+    await normal.getByTestId('studio-intro').waitFor({state:'visible',timeout:10000});
+    if(await normal.getByTestId('studio-intro').locator('video').count())throw Error('Old branded logo video still mounted');
+    await normal.getByRole('button',{name:'Skip intro'}).click();
+    await normal.getByTestId('title-credits').waitFor({state:'visible',timeout:30000});
+    await normal.waitForFunction(()=>document.querySelector('[data-testid="title-music"]')?.getAttribute('aria-pressed')==='true',undefined,{timeout:15000});
+    await normal.getByTestId('title-credits').click();
+    await normal.getByTestId('game-credits').waitFor({state:'visible',timeout:10000});
+    if(startupErrors.length)throw Error(startupErrors.join('\n'));
+    console.log('STARTUP VERIFIED: fan notice, native logo animation, title music and credits');
+  }finally{await normal.close();}
   for(const [label,path] of [['title','/?skipstudio=1'],['free roam','/?autostart=1&mode=freeswing'],['legacy','/?map=legacy&autostart=1&chapter=1']]){
     const page=await browser.newPage({viewport:{width:960,height:540},deviceScaleFactor:1});
     const errors=[];
