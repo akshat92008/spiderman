@@ -922,15 +922,16 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   const attackClockOwned=new WeakSet<THREE.AnimationAction>();
   const oneShots=new Set(['jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
   const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string,attack:boolean)=>{
-    const fallback:Record<string,string[]>={importedSwingA:['importedSwingB','hanging','swingStart'],importedSwingB:['importedSwingA','hanging','swingStart'],importedRoll:['strafeLeft'],importedSwingLand:['importedLand','jumpDown'],importedVault:['jumpUp'],importedJump:['jumpUp'],importedAir:['braceDrop'],importedLand:['jumpDown'],importedSlide:['jumpDown'],importedHit:['stand'],importedHook:['hookPunch'],wallCrawl:['importedLowCrawl','braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],sprint:['run','walk'],run:['stand']};
+    const fallback:Record<string,string[]>={importedSwingA:['importedSwingB','hanging','swingStart'],importedSwingB:['importedSwingA','hanging','swingStart'],importedRoll:['strafeLeft'],importedSwingLand:['importedLand','jumpDown'],importedVault:['jumpUp'],importedJump:['jumpUp'],importedAir:['braceDrop'],importedLand:['jumpDown'],importedSlide:['jumpDown'],importedHit:['stand'],importedHook:['hookPunch'],hookPunch:['importedHook','crossPunch'],wallCrawl:['importedLowCrawl','braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],sprint:['run','walk'],run:['stand']};
     return [key,...(fallback[key]??[]),...(attack?['punch1']:[]),'stand',...Object.keys(actions)].find(k=>!!actions[k])??'stand';
   };
+  const spiderFadeDuration=(key:string)=>oneShots.has(key)?0.10:/^(walk|run|sprint|stand)$/.test(key)?0.20:0.16;
   const startSpiderAction=(action:THREE.AnimationAction,key:string,speed:number,previous?:THREE.AnimationAction)=>{
     attackClockOwned.delete(action);action.reset();action.setLoop(oneShots.has(key)?THREE.LoopOnce:THREE.LoopRepeat,oneShots.has(key)?1:Infinity);
     action.clampWhenFinished=oneShots.has(key);action.setEffectiveWeight(1).setEffectiveTimeScale(speed);
     if(previous&&previous!==action){
       if(!oneShots.has(key)&&/^(walk|run|sprint)$/.test(key)&&/walk|run|sprint/i.test(previous.getClip().name))action.time=(previous.time/Math.max(.001,previous.getClip().duration)%1)*action.getClip().duration;
-      action.fadeIn(.12);
+      action.fadeIn(spiderFadeDuration(key));
     }
     action.play();
   };
@@ -982,7 +983,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       case 'melee_2':
         return { key: 'crossPunch', speed: 1.45 };
       case 'melee_3':
-        return { key: 'importedHook', speed: 1.45 };
+        return { key: 'hookPunch', speed: 1.25 };
       case 'melee_4':
         return { key: 'roundhouseKick', speed: 1.38 };
       case 'heavy_attack':
@@ -1045,7 +1046,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       action.paused=true;
       action.time=attackClipProgress(player.attackState)*action.getClip().duration;
     }else{
-      if(attackClockOwned.has(action)){attackClockOwned.delete(action);action.paused=false;action.time=0;}
+      if(attackClockOwned.has(action)){attackClockOwned.delete(action);action.paused=false;}
       action.setEffectiveTimeScale(speed);
     }
   };
@@ -1569,7 +1570,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
           const prev = activeSuitRig.actions[activeSuitRig.currentClip];
           const next = activeSuitRig.actions[chosenKey];
           startSpiderAction(next,chosenKey,target.speed,prev);
-          if (prev&&prev!==next) prev.fadeOut(0.12);
+          if (prev&&prev!==next) prev.fadeOut(spiderFadeDuration(chosenKey));
           activeSuitRig.currentClip = chosenKey;
         } else if (activeSuitRig.actions[chosenKey]) {
           activeSuitRig.actions[chosenKey].setEffectiveTimeScale(target.speed);
@@ -1596,7 +1597,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
           const prev = spiderActions[currentClipKey];
           const next = spiderActions[chosenKey];
           startSpiderAction(next,chosenKey,target.speed,prev);
-          if (prev&&prev!==next) prev.fadeOut(0.12);
+          if (prev&&prev!==next) prev.fadeOut(spiderFadeDuration(chosenKey));
           currentClipKey = chosenKey;
         } else if (spiderActions[chosenKey]) {
           spiderActions[chosenKey].setEffectiveTimeScale(target.speed);
@@ -1618,15 +1619,16 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       }
 
       // Expressive body banking & combat twist for real FBX Spider-Man
-      bodyPivot.scale.set(player.squashScale.x, player.squashScale.y, player.squashScale.z);
-      let rootPitch = pose.bodyPitch;
-      let rootRoll = pose.bodyRoll;
+      bodyPivot.scale.setScalar(1);
+      // Authored clips already contain body motion; avoid doubling fallback flips.
+      let rootPitch = 0;
+      let rootRoll = clamp(player.roll * 0.25, -0.15, 0.15);
       const rootYaw = 0;
       if (player.animState === 'swing_left' || player.animState === 'swing_right') {
         rootPitch = clamp(-player.velocity.y * 0.025, -0.5, 0.55);
         rootRoll = clamp(player.roll, -0.45, 0.45);
       } else if (player.animState === 'dive') {
-        rootPitch = 1.05;
+        rootPitch = actual === 'braceDrop' ? 0.35 : 0;
       } else if (player.animState === 'wall_climb') {
         rootPitch = -0.22;rootRoll=0;
       } else if (player.animState === 'wall_run_vertical') {
