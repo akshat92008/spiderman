@@ -505,7 +505,7 @@ export default function GameHUD({
       {/* TOP-RIGHT: Compact Utility Bar (Armory [U], Mute [M], Restart [R], Pause [Esc]) */}
       <div className="fixed top-4 right-4 sm:top-5 sm:right-6 flex flex-col items-end gap-2.5">
         <div className="flex items-center gap-2 pointer-events-auto">
-          <button type="button" onClick={onOpenMissions} aria-label="Open missions" title="Side missions and campaign objectives" className="h-9 px-3 rounded-md bg-slate-950/65 hover:bg-slate-800 text-xs font-semibold text-white">Missions</button>
+          <button type="button" data-testid="open-missions" onClick={onOpenMissions} aria-label="Open missions" title="Side missions and campaign objectives" className="h-9 px-3 rounded-md bg-slate-950/65 hover:bg-slate-800 text-xs font-semibold text-white">Missions</button>
           <button
             type="button"
             tabIndex={-1}

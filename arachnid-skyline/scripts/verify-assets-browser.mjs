@@ -73,6 +73,12 @@ try {
     const evidence=await page.evaluate(()=>({suit:document.documentElement.dataset.heroMountedSuit,source:document.documentElement.dataset.heroMountedSource,nativeClips:document.documentElement.dataset.heroMountedNativeClips?.split(',')??[]}));
     if(suit==='iron_arachnid'&&!['stand','walk','nativeWebShot','nativeWebPull','nativeComboA','nativeComboB','nativeComboC'].every(k=>evidence.nativeClips.includes(k)))throw Error('Native Iron Spider clip bindings missing: '+JSON.stringify(evidence));
     console.log('Verified suit mount:', JSON.stringify(evidence));
+    // Capture the actual mounted hero in gameplay, not only the wardrobe overlay.
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-testid="game-canvas"]', { timeout: 30000 });
+    await page.screenshot({ path: 'asset-verification/suit-view-' + suit + '.png', timeout: 60000 });
+    await page.keyboard.press('KeyU');
+    await page.waitForSelector('[data-testid="equip-suit-' + suit + '"]', { timeout: 30000 });
     await page.screenshot({ path: 'asset-verification/suit-' + suit + '.png', timeout: 60000 });
   }
   // Validate actual browser decoding, not just the presence of files or HTTP 200 responses.
@@ -139,6 +145,9 @@ try {
   await page.waitForFunction(()=>{const raw=document.documentElement.dataset.nycVisualDetail;if(!raw)return false;const v=JSON.parse(raw);return v.facades===6&&v.storefronts===2&&v.lamps>0&&v.leafClusters>0&&v.roofDetails>0;},undefined,{timeout:90000});
   await page.waitForFunction(()=>Number(document.documentElement.dataset.nycGroundScans)===9&&Number(document.documentElement.dataset.nycFacadeScans)===6,undefined,{timeout:120000});
   console.log('NYC PHOTOGRAPHIC MATERIALS VERIFIED',await page.evaluate(()=>({ground:document.documentElement.dataset.nycGroundScans,facades:document.documentElement.dataset.nycFacadeScans})));
+  // The mission journal is a pause-modal tab. Open it through the real HUD action
+  // before asserting that its conditional controls are present.
+  await page.getByTestId('open-missions').click({timeout:60000});
   const missionSelect=page.getByTestId('side-mission-select');await missionSelect.waitFor({timeout:60000});
   await missionSelect.selectOption('story_shocker_2');if(!(await page.getByTestId('side-accept').isDisabled()))throw Error('Side story prerequisite not enforced');
   await missionSelect.selectOption('story_shocker_1');if(await page.getByTestId('side-accept').isDisabled())throw Error('First story mission locked unexpectedly');
