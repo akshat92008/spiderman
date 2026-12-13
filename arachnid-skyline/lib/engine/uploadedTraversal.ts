@@ -2,8 +2,13 @@ import * as THREE from 'three';
 
 // Rest-relative retargeting for the optional user-supplied animation library.
 // Existing hero meshes, materials, physics and root translation stay authoritative.
-type Rest = { name:string; local:THREE.Quaternion; world:THREE.Quaternion; position?:THREE.Vector3; up?:THREE.Vector3; height?:number };
+type Rest = { point?:THREE.Vector3; name:string; local:THREE.Quaternion; world:THREE.Quaternion; position?:THREE.Vector3; up?:THREE.Vector3; height?:number };
 type Rig = Map<string,Rest>;
+const spiderTargets=new WeakSet<Rig>();
+export function markSpiderRig(root:THREE.Object3D){
+  cacheImportedTargetPose(root);
+  spiderTargets.add(targetCache.get(root)!);
+}
 const targetCache=new WeakMap<THREE.Object3D,Rig>();
 const imported=new WeakMap<THREE.AnimationClip,{clip:THREE.AnimationClip; source:Rig; pelvis:boolean}>();
 const CORE=['hips','spine','head',...['left','right'].flatMap(s=>['arm','forearm','hand','upleg','leg','foot'].map(p=>s+p))];
@@ -51,7 +56,7 @@ function snapshot(root:THREE.Object3D,donor=false):Rig {
        o.position.lengthSq()<1e-10 && Math.abs(Math.abs(o.quaternion.w)-1)<1e-6 &&
        Math.max(Math.abs(o.scale.x-1),Math.abs(o.scale.y-1),Math.abs(o.scale.z-1))<1e-6)return;
     if(rig.has(key)){duplicates.add(key);return;}
-    rig.set(key,{name:o.name,local:o.quaternion.clone().normalize(),world:basis.clone().multiply(o.getWorldQuaternion(new THREE.Quaternion())).normalize()});
+    rig.set(key,{point:o.getWorldPosition(new THREE.Vector3()).applyQuaternion(basis),name:o.name,local:o.quaternion.clone().normalize(),world:basis.clone().multiply(o.getWorldQuaternion(new THREE.Quaternion())).normalize()});
   });
   for(const key of duplicates)rig.delete(key);
   const h=rig.get('hips');
@@ -68,16 +73,48 @@ export function inspectBipedRig(root:THREE.Object3D):{complete:boolean;missing:s
   const rig=snapshot(root),missing=CORE.filter(key=>!rig.has(key));
   return {complete:missing.length===0,missing};
 }
+// Match the donor's upper and lower limb directions in a shared reference
+// frame. Cancel the parent's adjustment at the next joint to preserve the
+// authored wrist and ankle rotations instead of adding the bend twice.
+function limbFrames(source:Rig,target:Rig){
+  const adjustments=new Map<string,THREE.Quaternion>();
+  const parents=new Map<string,string>();
+  if(spiderTargets.has(target)&&source!==target){
+    for(const side of ['left','right']){
+      for(const chain of [['arm','forearm','hand'],['upleg','leg','foot']]){
+        for(let i=0;i<2;i++){
+          const a=side+chain[i],b=side+chain[i+1];
+          const from=target.get(a)?.point,to=target.get(b)?.point;
+          const start=source.get(a)?.point,end=source.get(b)?.point;
+          if(!from||!to||!start||!end)continue;
+          const dest=to.clone().sub(from),src=end.clone().sub(start);
+          if(dest.lengthSq()<1e-12||src.lengthSq()<1e-12)continue;
+          dest.normalize();src.normalize();
+          if(dest.dot(src)<.3)continue;
+          adjustments.set(a,new THREE.Quaternion().setFromUnitVectors(dest,src));
+          parents.set(b,a);
+        }
+      }
+    }
+  }
+  return {adjustments,parents};
+}
 function convert(clip:THREE.AnimationClip,source:Rig,target:Rig,pelvis=false):THREE.AnimationClip|null {
   if(!Number.isFinite(clip.duration)||clip.duration<=0||!CORE.every(k=>source.has(k)&&target.has(k)))return null;
   const tracks:THREE.KeyframeTrack[]=[],used=new Set<string>();
+  const {adjustments,parents}=limbFrames(source,target);
   for(const t of clip.tracks){
     if(!t.name.endsWith('.quaternion')||t.getValueSize()!==4||t.times.length<1)continue;
     const key=importedBoneKey(t.name.slice(0,-11)),s=source.get(key),d=target.get(key);
     if(!s||!d||used.has(key))continue;
     const values=new Float32Array(t.values.length),q=new THREE.Quaternion(),previous=new THREE.Quaternion();
-    const left=d.local.clone().multiply(d.world.clone().invert()).multiply(s.world).multiply(s.local.clone().invert());
-    const right=s.world.clone().invert().multiply(d.world);
+    const left=d.local.clone().multiply(d.world.clone().invert());
+    const parent=adjustments.get(parents.get(key)??'');
+    if(parent)left.multiply(parent.clone().invert());
+    left.multiply(s.world).multiply(s.local.clone().invert());
+    const right=s.world.clone().invert(),axis=adjustments.get(key);
+    if(axis)right.multiply(axis);
+    right.multiply(d.world);
     let valid=true;
     for(let i=0;i<t.times.length;i++){
       if(!Number.isFinite(t.times[i])||(i&&t.times[i]<=t.times[i-1])){valid=false;break;}
@@ -110,6 +147,30 @@ function convert(clip:THREE.AnimationClip,source:Rig,target:Rig,pelvis=false):TH
   }
   const result=new THREE.AnimationClip(clip.name,clip.duration,tracks);
   imported.set(result,{clip,source,pelvis});return result;
+}
+// Reflect the Mixamo source before conversion, so Biped and other targets
+// do not need symmetric local joint axes or matching exporter bone names.
+export function mirrorSwingSource(clip:THREE.AnimationClip,root:THREE.Object3D,target:THREE.Object3D){
+  const source=snapshot(root,true),mirrored:Rig=new Map();
+  const swap=(key:string)=>key.replace(/^(left|right)/,side=>side==='left'?'right':'left');
+  const reflect=(q:THREE.Quaternion)=>new THREE.Quaternion(q.x,-q.y,-q.z,q.w);
+  for(const [key,bone] of source){
+    const other=source.get(swap(key));
+    if(!other)continue;
+    const point=bone.point?.clone();if(point)point.x*=-1;
+    mirrored.set(swap(key),{...bone,name:other.name,point,local:reflect(bone.local),world:reflect(bone.world)});
+  }
+  const tracks:THREE.KeyframeTrack[]=[];
+  for(const t of clip.tracks){
+    if(!t.name.endsWith('.quaternion')||t.getValueSize()!==4)continue;
+    const bone=mirrored.get(swap(importedBoneKey(t.name.slice(0,-11))));
+    if(!bone)continue;
+    const copy=t.clone();copy.name=bone.name+'.quaternion';
+    for(let i=0;i<copy.values.length;i+=4){copy.values[i+1]*=-1;copy.values[i+2]*=-1;}
+    tracks.push(copy);
+  }
+  cacheImportedTargetPose(target);
+  return convert(new THREE.AnimationClip('leftGrip',clip.duration,tracks),mirrored,targetCache.get(target)!,true);
 }
 export function retargetUploadedClip(clip:THREE.AnimationClip,sourceRoot:THREE.Object3D,target:THREE.Object3D,pelvis=false):THREE.AnimationClip|null {
   cacheImportedTargetPose(target);return convert(clip,snapshot(sourceRoot,true),targetCache.get(target)!,pelvis);
