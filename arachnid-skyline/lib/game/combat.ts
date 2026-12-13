@@ -904,7 +904,7 @@ export function stepCombatAndAI(
     if(world.campaignProgress&&world.campaignProgress.chapter!==world.mission.chapter)stepCampaignOperations(world,player,city,dt,events,createEnemy,grantXp,input);
   }
   city.pursuitVehicle=world.campaignProgress?.stage==='active'?world.campaignProgress.pursuit?.position:undefined;
-  if(city.mapKind==='manhattan-preview')city.streetThreats=world.enemies.filter(e=>e.hp>0&&e.aiState!=='ko'&&distanceXZ(e.position,player.position)<100).map(e=>e.position);
+  if(city.mapKind==='manhattan-preview')city.streetThreats=world.enemies.filter(e=>e.hp>0&&e.aiState!=='ko'&&distanceXZ(e.position,player.position)<100).map(e=>e.position).concat(world.boss.active&&world.boss.hp>0?[world.boss.position]:[]);
 
   // --- 7. STEP ACTIVE SUPERVILLAIN BOSS (VOLT STRIKER / IRON MANTIS) ---
   if (world.boss.active && world.boss.action !== 'defeated') {

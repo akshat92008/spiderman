@@ -10,6 +10,10 @@ const templates: ReadonlyArray<{title:string;subtitle:string;enemies:EnemyArchet
   {title:'CIVILIANS UNDER THREAT',subtitle:'Neutralize the attackers and secure the street',enemies:['enforcer','marksman','thug'],civilians:3},
   {title:'MERCENARY INTERCEPT',subtitle:'Stop the heavily armed squad',enemies:['marksman','marksman','enforcer','brute'],civilians:1},
   {title:'ILLEGAL WEAPONS DEAL',subtitle:'Break up the syndicate exchange',enemies:['thug','enforcer','acrobat','marksman','brute'],civilians:1},
+  {title:'MARKET EXTORTION',subtitle:'Protect shopkeepers and disperse the intimidation crew',enemies:['thug','enforcer','acrobat'],civilians:3},
+  {title:'GETAWAY CREW',subtitle:'Stop the gang before they escape with stolen property',enemies:['acrobat','thug','marksman'],civilians:1},
+  {title:'EMERGENCY RESPONDER AMBUSH',subtitle:'Clear the armed crew blocking access to civilians',enemies:['marksman','enforcer','thug','brute'],civilians:3},
+  {title:'NIGHT STREET SHAKE-DOWN',subtitle:'Intervene to protect the threatened pedestrians',enemies:['thug','thug','enforcer'],civilians:2},
 ];
 export const PATROL_VARIANT_COUNT=templates.length;
 export const distanceXZ=(a:Vec3,b:Vec3)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -21,7 +25,8 @@ export function streetIsClear(city:CityLayout,x:number,z:number,r=.65,buildings=
 export interface PatrolPlan {crime:CrimeEvent; spawns:{archetype:EnemyArchetype;position:Vec3}[]}
 export function planStreetPatrol(city:CityLayout,player:Vec3,sequence:number,occupied:Vec3[]):PatrolPlan|null{
   const streets=city.activeStreets??[];
-  const template=templates[((sequence%templates.length)+templates.length)%templates.length];
+  const ordered=city.streetWeather==='night'?[9,5,1,4,0,2,3,6,7,8]:city.streetWeather==='rain'?[8,1,7,3,0,4,2,5,6,9]:templates.map((_,i)=>i);
+  const template=templates[ordered[((sequence%ordered.length)+ordered.length)%ordered.length]];
   // Different alerts use different nearby streets; never place actors on unloaded land or in geometry.
   const candidates=streets.filter(s=>s.length>=24).map(s=>({s,p:{...streetPoint(s,.5,0),y:0}}))
     .filter(({p})=>distanceXZ(p,player)>=55&&distanceXZ(p,player)<=210&&occupied.every(o=>distanceXZ(o,p)>65))

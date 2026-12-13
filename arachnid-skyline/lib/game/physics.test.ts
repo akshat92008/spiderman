@@ -573,3 +573,19 @@ test('authored VFX sequences use supplied artwork for each playable hero and bos
 });
 
 test('Spider-Man generated effect layers stay visible and distinguish web contact from punches',()=>{const position={x:0,y:0,z:0};const hit=artworkLayers({type:'melee_hit',source:'spiderman',position});const web=artworkLayers({type:'melee_hit',source:'spiderman',position,label:'WEBBED!'});assert.equal(hit[0].frames[0],'generated_impact');assert.ok(hit[0].size>=1.4&&hit[0].duration>=.25);assert.equal(web[0].frames[0],'generated_web_splat');assert.equal(artworkLayers({type:'web_shot',position,source:'spiderman'})[0].frames[0],'generated_web_bolt');});
+
+import {cityActivity,crowdReaction,crowdSpeed,type CrowdReaction} from './cityImmersion';
+test('street citizens react to nearby danger, retain flight state, and ignore rooftop activity',()=>{
+ const idle:CrowdReaction={mood:'walk',remaining:0,cooldown:0,direction:1};
+ const input={dt:.05,phase:.2,police:false,heroDistance:50,heroHeight:0,heroSpeed:0,threatDistance:8,threatAlong:3,threatHeight:0,atEnd:false};
+ const panic=crowdReaction(idle,input);assert.equal(panic.mood,'flee');assert.equal(panic.direction,-1);
+ assert.equal(crowdReaction(panic,{...input,threatDistance:50}).mood,'flee');
+ assert.equal(crowdReaction(idle,{...input,threatHeight:20}).mood,'walk');
+ assert.equal(crowdReaction(idle,{...input,police:true}).mood,'police');
+ assert.equal(crowdReaction(idle,{...input,threatDistance:50,heroDistance:5}).mood,'observe');
+ assert.equal(crowdReaction(idle,{...input,threatDistance:50,heroDistance:2,heroSpeed:8}).mood,'yield');
+ assert.equal(crowdReaction(idle,{...input,threatDistance:50,atEnd:true}).direction,-1);
+ assert.ok(crowdSpeed('flee',1.2,'sunset')>crowdSpeed('walk',1.2,'sunset'));
+ assert.ok(cityActivity('rain',true).driveSpeed<cityActivity('sunset',true).driveSpeed);
+ assert.ok(cityActivity('night',true).pedestrians<cityActivity('sunset',true).pedestrians);
+});

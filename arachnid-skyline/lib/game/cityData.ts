@@ -8,6 +8,7 @@ export interface CityLayout {
   interiorKind?:import('./interiorLayout').InteriorKind;
   activeStreets?: import('./streetSegments').StreetSegment[];
   streetThreats?: Vec3[];
+  streetWeather?: import('./types').WeatherMode;
   pursuitVehicle?:Vec3;
   trafficVehicles?:{x:number;z:number}[];
   buildings: BuildingAABB[];
