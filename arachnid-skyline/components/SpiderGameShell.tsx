@@ -133,6 +133,10 @@ export default function SpiderGameShell() {
     engineRef.current?.pauseGame();
   }, []);
 
+  const handleOpenMissions = useCallback(() => {
+    setPauseInitialTab('missions');
+    engineRef.current?.pauseGame();
+  }, []);
   const handleOpenArmory = useCallback(() => {
     setPauseInitialTab('suits');
     engineRef.current?.pauseGame();
@@ -278,7 +282,7 @@ export default function SpiderGameShell() {
           buildings={buildings}
           bindings={bindings}
           onPause={handlePause}
-          onSideActivity={(action,id)=>engineRef.current?.controlSideActivity(action,id)}
+          onOpenMissions={handleOpenMissions}
           onOpenArmory={handleOpenArmory}
           onOpenWheel={handleOpenWheel}
           onRestart={handleRestart}
@@ -304,6 +308,7 @@ export default function SpiderGameShell() {
           hud={hud}
           bindings={bindings}
           initialTab={pauseInitialTab}
+          onSideActivity={(action,id)=>engineRef.current?.controlSideActivity(action,id)}
           onResume={handleResume}
           onRestart={handleRestart}
           onTitle={handleTitle}
