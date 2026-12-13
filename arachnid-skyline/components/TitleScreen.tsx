@@ -1,10 +1,9 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
-import { Compass, Play, SlidersHorizontal } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Compass, Play, SlidersHorizontal, Info, Volume2, VolumeX } from 'lucide-react';
 import type { GameMode, KeyBindings } from '@/lib/game/types';
 import { formatKeyCode,loadSaveData } from '@/lib/game/storage';
-import {loadAudioSettings,audioChannelGain} from '@/lib/game/audioSettings';
 
 interface TitleScreenProps {
   bestScore: number;
@@ -12,6 +11,9 @@ interface TitleScreenProps {
   bindings: KeyBindings;
   onStart: (mode: GameMode,resume?:boolean) => void;
   onOpenControls: () => void;
+  onOpenCredits: () => void;
+  musicOn: boolean;
+  onToggleMusic: () => void;
 }
 
 export default function TitleScreen({
@@ -19,24 +21,10 @@ export default function TitleScreen({
   legacyMap=false,
   bindings,
   onStart,
-  onOpenControls,
+  onOpenControls,onOpenCredits,musicOn,onToggleMusic,
 }: TitleScreenProps) {
-  const menuAudio = useRef<HTMLAudioElement | null>(null);
-  const [musicOn, setMusicOn] = useState(false);
   const [checkpoint,setCheckpoint]=useState<ReturnType<typeof loadSaveData>['campaignCheckpoint']>(null);
   useEffect(()=>{setCheckpoint(loadSaveData().campaignCheckpoint);},[]);
-  useEffect(() => {
-    const el = new Audio('/audio/music_menu.mp3');
-    el.loop = true; el.volume = .23*audioChannelGain(loadAudioSettings(),'music'); el.preload = 'none'; menuAudio.current = el;
-    return () => { el.pause(); menuAudio.current = null; };
-  }, []);
-  const toggleMusic = () => {
-    const el = menuAudio.current;
-    if (!el) return;
-    el.volume=.23*audioChannelGain(loadAudioSettings(),'music');
-    if (el.paused) el.play().then(() => setMusicOn(true)).catch(() => setMusicOn(false));
-    else { el.pause(); setMusicOn(false); }
-  };
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if((e.target as HTMLElement)?.closest?.('input,select,textarea,button,[contenteditable=true]')||document.querySelector('[aria-modal="true"]'))return;
@@ -50,7 +38,7 @@ export default function TitleScreen({
   }, [onStart]);
 
   return (
-    <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-8 md:p-14">
+    <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between overflow-y-auto p-5 sm:p-8 md:p-14">
       <div className="fixed inset-0 bg-black" aria-hidden="true" style={{ backgroundImage: 'url(/images/menu_background.jpg)', backgroundSize: 'cover', backgroundPosition: 'center' }} />
       {/* Subtle left-side contrast scrim so typography stays crisp over golden-hour skyline */}
       <div
@@ -130,7 +118,7 @@ export default function TitleScreen({
         </div>
 
         <div className="flex flex-col gap-3 max-w-[300px]">
-          {!legacyMap&&checkpoint&&<button type="button" data-testid="continue-campaign" onClick={()=>onStart('campaign',true)} className="px-5 py-3 bg-slate-100 hover:bg-white text-slate-950 text-left font-semibold uppercase">Continue campaign <span className="block text-xs normal-case font-normal">Chapter {checkpoint.chapter} · {checkpoint.encounter==='doom'?'Doctor Doom':checkpoint.index===4?'Main encounter':`Operation ${checkpoint.index+1}`}</span></button>}
+          {!legacyMap&&checkpoint&&<button type="button" data-testid="continue-campaign" onClick={()=>onStart('campaign',true)} className="px-5 py-3 bg-slate-100 hover:bg-white text-slate-950 text-left font-semibold uppercase">Continue campaign <span className="block text-xs normal-case font-normal">Chapter {checkpoint.chapter} · {checkpoint.encounter==='doom'?'Doctor Doom':checkpoint.index>=5?'Main encounter':`Operation ${checkpoint.index+1}`}</span></button>}
           <button
             type="button"
             data-start="true"
@@ -169,7 +157,11 @@ export default function TitleScreen({
           </button>
         </div>
 
-        <button type="button" onClick={toggleMusic} aria-pressed={musicOn} className="mt-4 text-sm text-slate-200 pointer-events-auto focus-visible:outline-white">{musicOn ? 'Mute menu music' : 'Play menu music'}</button>
+        <div className="mt-3 flex flex-wrap gap-3 items-center text-sm text-slate-200 pointer-events-auto">
+          <button type="button" data-testid="title-credits" onClick={onOpenCredits} className="flex items-center gap-2 px-3 py-2 border border-slate-600/80 bg-slate-950/75 hover:bg-slate-800"><Info className="w-4 h-4" aria-hidden="true"/>Credits</button>
+          <button type="button" data-testid="title-music" onClick={onToggleMusic} aria-pressed={musicOn} className="flex items-center gap-2 px-3 py-2 border border-slate-600/80 bg-slate-950/75 hover:bg-slate-800">{musicOn?<Volume2 className="w-4 h-4"/>:<VolumeX className="w-4 h-4"/>}{musicOn?'Mute music':'Play music'}</button>
+        </div>
+        <p className="mt-3 text-[11px] text-slate-300">Unofficial, non-commercial fan project · Not affiliated with Marvel or Sony.</p>
         {bestScore > 0 && (
           <div className="mt-5 text-xs font-mono-tabular text-slate-300 tracking-wide hud-stroke">
             Best Score {bestScore.toLocaleString()}

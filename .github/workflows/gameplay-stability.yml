@@ -1,7 +1,7 @@
 name: Gameplay stability checks
 on:
   push:
-    branches: [fix/runtime-stability-dec12, pre-mobile-campaign-polish]
+    branches: [main, fix/runtime-stability-dec12, pre-mobile-campaign-polish]
   workflow_dispatch:
 permissions:
   contents: read

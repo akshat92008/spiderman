@@ -20,6 +20,8 @@ import { DEFAULT_KEY_BINDINGS } from '@/lib/game/types';
 import { SUIT_CATALOG } from '@/lib/game/gadgetsAndStory';
 import { loadKeyBindings, loadSaveData } from '@/lib/game/storage';
 import TitleScreen from './TitleScreen';
+import { FanNotice, StudioIntro } from './StartupPresentation';
+import { useTitleMusic } from './useTitleMusic';
 import GameHUD from './GameHUD';
 import GadgetWheel from './GadgetWheel';
 import PauseModal, { type PauseTab } from './PauseModal';
@@ -40,12 +42,22 @@ export default function SpiderGameShell() {
   const engineRef = useRef<GameEngine | null>(null);
 
   const [screen, setScreen] = useState<GameScreenState>('title');
-  const [introPending,setIntroPending]=useState(true);
-  const finishStudioIntro=useCallback(()=>setIntroPending(false),[]);
+  const [startup,setStartup]=useState<'loading'|'disclaimer'|'studio'|'ready'>('loading');
+  const introPending=startup!=='ready';
+  const menuMusic=useTitleMusic(startup==='ready'&&screen==='title');
+  const finishStudioIntro=useCallback(()=>setStartup('ready'),[]);
+  const acceptNotice=useCallback(()=>{
+    menuMusic.prime();
+    try{sessionStorage.setItem('fz-fan-notice-v1','1');}catch{}
+    setStartup(window.matchMedia('(prefers-reduced-motion: reduce)').matches?'ready':'studio');
+  },[menuMusic.prime]);
   useEffect(()=>{
     const params=new URLSearchParams(window.location.search);
-    if(params.get('autostart')==='1'||params.get('skipstudio')==='1'||window.matchMedia('(prefers-reduced-motion: reduce)').matches)finishStudioIntro();
-  },[finishStudioIntro]);
+    // Explicit development/test and internal mission deep links retain their existing fast path.
+    if(params.get('autostart')==='1'||params.get('skipstudio')==='1'){setStartup('ready');return;}
+    let accepted=false;try{accepted=sessionStorage.getItem('fz-fan-notice-v1')==='1';}catch{}
+    setStartup(accepted?(window.matchMedia('(prefers-reduced-motion: reduce)').matches?'ready':'studio'):'disclaimer');
+  },[]);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [buildings, setBuildings] = useState<BuildingAABB[]>([]);
   const [manhattanPreview, setManhattanPreview] = useState(false);
@@ -54,6 +66,7 @@ export default function SpiderGameShell() {
   const [bestScore, setBestScore] = useState<number>(0);
   const [summary, setSummary] = useState<RunSummary | null>(null);
   const [titleControlsOpen, setTitleControlsOpen] = useState(false);
+  const [titleTab,setTitleTab]=useState<PauseTab>('suits');
   const [pauseInitialTab, setPauseInitialTab] = useState<PauseTab>('menu');
 
   useEffect(() => {
@@ -117,11 +130,12 @@ export default function SpiderGameShell() {
   }, [introPending]);
 
   const handleStart = useCallback((mode: GameMode,resume=false) => {
+    menuMusic.stop();
     setTitleControlsOpen(false);
     setPauseInitialTab('menu');
     setSummary(null);
     engineRef.current?.startGame(mode,resume);
-  }, []);
+  }, [menuMusic.stop]);
 
   const handleResume = useCallback(() => {
     setPauseInitialTab('menu');
@@ -217,7 +231,9 @@ export default function SpiderGameShell() {
       {/* Dedicated Isolated WebGL Canvas Mount */}
       <div ref={mountRef} className="fixed inset-0 w-full h-full" />
       <PerformanceCapture/>
-      {introPending&&<StudioIntro onComplete={finishStudioIntro}/>}
+      {startup==='loading'&&<div className="fixed inset-0 z-[200] bg-black"/>}
+      {startup==='disclaimer'&&<FanNotice onContinue={acceptNotice}/>}
+      {startup==='studio'&&<StudioIntro onComplete={finishStudioIntro}/>}
 
       {(screen === 'playing' || screen === 'title') && visibleAssetIssues.length>0 && (
         <div data-testid="asset-status" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[90] max-w-[90vw] rounded-md border border-slate-500/80 bg-slate-950/95 px-4 py-2 text-xs text-white shadow-xl pointer-events-none">
@@ -242,7 +258,10 @@ export default function SpiderGameShell() {
           bindings={bindings}
           legacyMap={!manhattanPreview}
           onStart={handleStart}
-          onOpenControls={() => setTitleControlsOpen(true)}
+          onOpenControls={() => {setTitleTab('suits');setTitleControlsOpen(true);}}
+          onOpenCredits={() => {setTitleTab('credits');setTitleControlsOpen(true);}}
+          musicOn={menuMusic.playing}
+          onToggleMusic={menuMusic.toggle}
         />
       )}
 
@@ -252,7 +271,7 @@ export default function SpiderGameShell() {
           mode="campaign"
           hud={hud}
           bindings={bindings}
-          initialTab="suits"
+          initialTab={titleTab}
           isFromTitle
           onResume={() => setTitleControlsOpen(false)}
           onRestart={() => {}}
@@ -267,7 +286,7 @@ export default function SpiderGameShell() {
           onUploadModel={async () => {}}
           onClearModel={() => {}}
           onUpdateBindings={handleUpdateBindings}
-          onAudioSettings={next=>engineRef.current?.setAudioSettings(next)}
+          onAudioSettings={next=>{engineRef.current?.setAudioSettings(next);menuMusic.applySettings(next);}}
         />
       )}
 
@@ -337,23 +356,3 @@ export default function SpiderGameShell() {
   );
 }
 
-function StudioIntro({onComplete}: {onComplete: () => void}) {
-  const video = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    const node = video.current;
-    const timer = window.setTimeout(onComplete, 15000);
-    const skip = (event: KeyboardEvent) => {
-      if (event.code === 'Escape' || event.code === 'Enter' || event.code === 'Space') {
-        event.preventDefault();
-        onComplete();
-      }
-    };
-    window.addEventListener('keydown', skip);
-    if (node) void node.play().catch(onComplete);
-    return () => { window.clearTimeout(timer); window.removeEventListener('keydown', skip); node?.pause(); };
-  }, [onComplete]);
-  return <div className="fixed inset-0 z-[200] bg-black flex items-center justify-center" aria-label="FZ Studios introduction">
-    <video ref={video} src="/video/studio_logo.mp4" autoPlay muted playsInline preload="auto" onEnded={onComplete} onError={onComplete} className="w-full h-full object-contain" />
-    <button type="button" onClick={onComplete} className="absolute bottom-6 right-6 px-4 py-2 text-sm text-white bg-black/70 border border-white/40 rounded focus-visible:outline-white">Skip intro</button>
-  </div>;
-}

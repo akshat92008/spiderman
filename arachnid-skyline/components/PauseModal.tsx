@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { CreditsPanel } from './StartupPresentation';
 import {
   BookOpen,
   Box,
@@ -37,7 +38,7 @@ import {
 
 import {loadAudioSettings,saveAudioSettings,DEFAULT_AUDIO_SETTINGS,type AudioSettings} from '@/lib/game/audioSettings';
 
-export type PauseTab = 'menu' | 'story' | 'missions' | 'suits' | 'model' | 'controls' | 'audio';
+export type PauseTab = 'menu' | 'story' | 'missions' | 'suits' | 'model' | 'controls' | 'audio' | 'credits';
 
 interface PauseModalProps {
   mode: GameMode;
@@ -169,10 +170,11 @@ export default function PauseModal({
           </div>
 
           {isFromTitle && (
-            <div className="flex gap-2 mb-3">
+            <div className="flex flex-wrap gap-2 mb-3">
               <button type="button" onClick={() => setTab('suits')} className="px-4 py-2 border border-sky-500 text-sky-200">Suit Wardrobe</button>
               <button type="button" onClick={() => setTab('audio')} className="px-4 py-2 border border-slate-600 text-slate-200">Audio</button>
               <button type="button" onClick={() => setTab('controls')} className="px-4 py-2 border border-slate-600 text-slate-200">Controls</button>
+              <button type="button" data-testid="armory-tab-credits" onClick={() => setTab('credits')} className="px-4 py-2 border border-slate-600 text-slate-200">Credits</button>
             </div>
           )}
           {!isFromTitle && (
@@ -186,6 +188,7 @@ export default function PauseModal({
                   { id: 'model', label: '3D Model' },
                   { id: 'controls', label: 'Controls' },
                   { id: 'audio', label: 'Audio' },
+                  { id: 'credits', label: 'Credits' },
                 ] as { id: PauseTab; label: string }[]
               ).map((t) => (
                 <button
@@ -206,6 +209,7 @@ export default function PauseModal({
 
         {/* Modal Body */}
         <div className="p-6 overflow-y-auto">
+          {tab==='credits'&&<CreditsPanel/>}
           {tab === 'menu' && !isFromTitle && (
             <div className="flex flex-col gap-4">
               <button
