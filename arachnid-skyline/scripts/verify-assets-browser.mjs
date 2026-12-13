@@ -61,13 +61,21 @@ try {
   for (const removed of ['meshy_classic','meshy_variant_1','meshy_variant_2']) {
     if (await page.getByTestId('equip-suit-' + removed).count()) throw new Error('Removed suit is still selectable: ' + removed);
   }
-  for (const suit of ['advanced_suit','stealth_noir','iron_arachnid','velocity_mk2','advanced_scarlet']) {
+  const suits=['advanced_suit','stealth_noir','iron_arachnid','brand_new_day','official_spider','advanced_scarlet'];
+  // Conversion publishes this asset independently; record absence explicitly.
+  const friendly=await fetch(base+'/models/dec13/friendly-neighborhood-game/model.glb',{method:'HEAD'});
+  if(friendly.ok)suits.splice(suits.length-1,0,'friendly_neighborhood');
+  else console.warn('FRIENDLY NEIGHBORHOOD NOT VERIFIED: converted GLB not yet published, HTTP '+friendly.status);
+  const expected={advanced_suit:'UV/PBR skin transfer',stealth_noir:'UV/PBR skin transfer',iron_arachnid:'Infinity War Iron Spider',brand_new_day:'Dec13 brand-new-day',official_spider:'Dec13 spider-man-official',friendly_neighborhood:'Dec13 friendly-neighborhood-game',advanced_scarlet:'original Stark FBX rig'};
+  for (const suit of suits) {
     await page.getByTestId('equip-suit-' + suit).click({ timeout: 30000 });
-    await page.waitForFunction(id => {
-      const el = document.documentElement;
-      return el.getAttribute('data-asset-hero') === 'ready' && (el.getAttribute('data-asset-hero-detail') || '').includes(id + (id === 'advanced_scarlet' || id === 'velocity_mk2' ? ' · original Stark FBX rig' : ' · UV/PBR skin transfer'));
-    }, suit, { timeout: 120000 });
-    console.log('Verified suit mount:', suit);
+    await page.waitForFunction(({id,source}) => {
+      const d=document.documentElement.dataset;
+      return d.assetHero==='ready'&&d.heroMountedSuit===id&&d.heroMountedSource?.includes(source);
+    }, {id:suit,source:expected[suit]}, { timeout: 120000 });
+    const evidence=await page.evaluate(()=>({suit:document.documentElement.dataset.heroMountedSuit,source:document.documentElement.dataset.heroMountedSource,nativeClips:document.documentElement.dataset.heroMountedNativeClips?.split(',')??[]}));
+    if(suit==='iron_arachnid'&&!['stand','walk','nativeWebShot','nativeWebPull','nativeComboA','nativeComboB','nativeComboC'].every(k=>evidence.nativeClips.includes(k)))throw Error('Native Iron Spider clip bindings missing: '+JSON.stringify(evidence));
+    console.log('Verified suit mount:', JSON.stringify(evidence));
     await page.screenshot({ path: 'asset-verification/suit-' + suit + '.png', timeout: 60000 });
   }
   // Validate actual browser decoding, not just the presence of files or HTTP 200 responses.

@@ -715,8 +715,19 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       (isBuster && Boolean(hulkbusterAsset));
     // Never represent the player as the block-shaped procedural rig while a real Spider-Man asset loads.
     proceduralRoot.visible = !hasLoadedActiveMesh && !isSpider;
-    if (isSpider && activeSuitRig) reportAsset('hero', 'ready', activeSuitRig.bundle.model.name + ' · ' + meshCount(activeSuitRig.bundle.model) + ' meshes');
+    const diagnostic=document.documentElement.dataset;
+    delete diagnostic.heroMountedSuit;
+    delete diagnostic.heroMountedSource;
+    delete diagnostic.heroMountedNativeClips;
+    if (isSpider && !customModelGroup && activeSuitRig) {
+      diagnostic.heroMountedSuit=activeSuitId;
+      diagnostic.heroMountedSource=activeSuitRig.bundle.model.name;
+      diagnostic.heroMountedNativeClips=Object.keys(activeSuitRig.bundle.nativeClips??{}).join(',');
+      reportAsset('hero', 'ready', activeSuitRig.bundle.model.name + ' · ' + meshCount(activeSuitRig.bundle.model) + ' meshes');
+    }
     if (isSpider && !customModelGroup && spiderAsset && (activeSuitId === 'advanced_scarlet' || activeSuitId === 'velocity_mk2')) {
+      diagnostic.heroMountedSuit=activeSuitId;
+      diagnostic.heroMountedSource='original Stark FBX rig';
       reportAsset('hero', 'ready', activeSuitId + ' · original Stark FBX rig · ' + meshCount(spiderAsset.model) + ' meshes');
     }
     ironArmsGroup.visible = false;
