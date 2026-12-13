@@ -100,11 +100,19 @@ export function createCityDetailKit(){
       for(let k=0;k<3;k++)signalLenses.push({x:x+Math.sin(yaw)*.153,y:y+4.51-k*.27,z:z+Math.cos(yaw)*.153,sx:.19,sy:.19,sz:.032,yaw,color:[0x7c2727,0x8c6827,0x315b3e][k]});
       bases.push({x,y:y+.075,z,sx:.29,sy:.15,sz:.29});
     }
-    for(const b of buildings){
-      if(vents.length>=65)break;
+    // Favor broad roofs a player can traverse. Keep equipment in the existing
+    // instance batches and leave the central landing area clear.
+    const rooftops=[...buildings].sort((a,b)=>Math.min(b.width,b.depth)-Math.min(a.width,a.depth));
+    for(const b of rooftops){
+      if(vents.length>=(high?150:90))break;
       if(b.width<9||b.depth<9||b.maxY-b.minY<10||!b.footprint||!footprintContains(b.x,b.z,b.footprint))continue;
       if(![[1,1],[-1,-1],[1,-1],[-1,1]].every(([dx,dz])=>footprintContains(b.x+dx,b.z+dz,b.footprint!)))continue;
-      vents.push({x:b.x,y:b.maxY+.19,z:b.z,sx:1.65,sy:.38,sz:1.2});
+      const vx=b.x-Math.min(5,b.width*.23),vz=b.z+Math.min(4,b.depth*.21);
+      if([[1,1],[-1,-1],[1,-1],[-1,1]].every(([dx,dz])=>footprintContains(vx+dx,vz+dz,b.footprint!))){
+        vents.push({x:vx,y:b.maxY+.22,z:vz,sx:1.65,sy:.44,sz:1.2});
+        vents.push({x:vx,y:b.maxY+.49,z:vz,sx:1.83,sy:.10,sz:1.36,color:0x969f9e});
+        shade.push({x:vx,y:b.maxY+.025,z:vz,sx:1.5,sy:1.12,sz:1});
+      }
       // Traditional rooftop tanks on a subset of broad masonry buildings.
       if(b.style!=='glass_tower'&&b.width>=14&&b.depth>=14&&b.maxY-b.minY>22&&tanks.length<(high?14:8)&&b.id.split('').reduce((n,c)=>n+c.charCodeAt(0),0)%5===0){
         const x=b.x-3,z=b.z-2,y=b.maxY;
@@ -114,11 +122,16 @@ export function createCityDetailKit(){
           for(const dx of [-.8,.8])for(const dz of [-.8,.8])supports.push({x:x+dx,y:y+.65,z:z+dz,sx:.14,sy:1.3,sz:.14});
         }
       }
-      if(b.width>=18&&b.depth>=18&&roofUnits.length<(high?40:20)){
-        const x=b.x+3,z=b.z+2;
+      if(b.width>=18&&b.depth>=18&&roofUnits.length<(high?180:95)){
+        const x=b.x+Math.min(7,b.width*.26),z=b.z+1;
         if([[1,1],[-1,-1],[1,-1],[-1,1]].every(([dx,dz])=>footprintContains(x+dx*1.6,z+dz*1.2,b.footprint!))){
           roofUnits.push({x,y:b.maxY+.65,z,sx:2.8,sy:1.3,sz:2});
-          for(const side of [-1,1])roofUnits.push({x:x+side*.7,y:b.maxY+1.34,z,sx:.8,sy:.08,sz:.8,color:0x3e4242});
+          shade.push({x:x-.35,y:b.maxY+.024,z:z-.26,sx:2.6,sy:1.85,sz:1});
+          roofUnits.push({x,y:b.maxY+1.32,z,sx:2.94,sy:.08,sz:2.12,color:0xd1d8d6});
+          for(const side of [-1,1]){
+            roofUnits.push({x:x+side*.7,y:b.maxY+1.38,z,sx:.94,sy:.06,sz:.94,color:0x363d44});
+            for(let i=0;i<3;i++)roofUnits.push({x,y:b.maxY+.51+i*.21,z:z+side*1.015,sx:2.36,sy:.10,sz:.06,color:0x41494a});
+          }
         }
       }
     }

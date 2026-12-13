@@ -1,3 +1,4 @@
+import {civilianMotion} from './civilianMotion';
 import {armorTakes,buildArmorMotion} from './armorMotion';
 import {unpackMotion,type TraversalData} from './packedTraversal';
 import * as THREE from 'three';
@@ -10,7 +11,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { SuitId } from '../game/types';
 import {DEC13_MODELS,uploadUrl} from './dec13Assets';
 import { transferTexturedSurface,transferArmorSurfaces } from './suitSkinTransfer';
-import { cacheImportedTargetPose, isUploadedClip, retargetUploadedToSuit, retargetUploadedClip, prepareRetargetSource, importedBoneKey, UPLOADED_FBX, UPLOADED_UAL2 } from './uploadedTraversal';
+import { inheritTraversalPose, cacheBipedTraversalPose, cacheImportedTargetPose, isUploadedClip, retargetUploadedToSuit, retargetUploadedClip, prepareRetargetSource, importedBoneKey, UPLOADED_FBX, UPLOADED_UAL2 } from './uploadedTraversal';
 import { BRAND_NEW_DAY_DIR, parseBrandNewDay, nativeHeavyClips, standardizeHeavyMaterials } from './heavyHeroAssets';
 import { resolveHeavyClip } from '../game/heavyHeroMotion';
 import { NYC_GLB_OFFSET_X, NYC_GLB_OFFSET_Z } from '../game/nycBuildingsData';
@@ -832,8 +833,9 @@ async function loadNativeIronSpiderSuit(castShadows:boolean):Promise<SpiderSuitM
    const mechanicalArms=accessory instanceof THREE.SkinnedMesh?accessory:undefined;
    const parent=mechanicalArms?.parent;
    mechanicalArms?.removeFromParent();
-   cacheImportedTargetPose(scene);
+   cacheBipedTraversalPose(scene);
    const model=normalizeCharacterModel(scene,1.84,Math.PI);
+   inheritTraversalPose(scene,model);
    if(mechanicalArms&&parent){
      const geo=mechanicalArms.geometry;
      geo.scale(-.0425,-.0425,-.0425).translate(0,0,.033);
@@ -1509,9 +1511,6 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
   ];
   const out: NpcTemplateItem[] = [];
   const reports:{id:string;status:string;triangles?:number}[]=[];
-  const alternateIdle=loadFbxAsync('/models/npcs/animations/social-idle.fbx').then(f=>{const donor=f.animations[0]?prepareRetargetSource(f.animations[0],f):null;f.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();for(const mat of Array.isArray(o.material)?o.material:[o.material])mat.dispose();}if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});return donor;}).catch(()=>null);
-  const restDonors=new Map<string,Promise<ReturnType<typeof prepareRetargetSource>|null>>();
-  const restDonor=(name:string)=>{let job=restDonors.get(name);if(!job){job=loadFbxAsync('/models/npcs/animations/'+name+'.fbx').then(f=>{const result=f.animations[0]?prepareRetargetSource(f.animations[0],f):null;releaseUploadedModel(f);return result;}).catch(()=>null);restDonors.set(name,job);}return job;};
   for (const s of specs) {
     try {
       const { scene, animations } = await loadGltfAsync(s.url);
@@ -1519,29 +1518,25 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
       if(s.upload&&(!stats.skins||stats.triangles>65000||!stats.meshes)){reports.push({id:s.upload,status:stats.skins?'geometry-budget':'unrigged',triangles:stats.triangles});releaseUploadedModel(scene);continue;}
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
+          if(s.upload)for(const material of Array.isArray(obj.material)?obj.material:[obj.material]){
+            if(material instanceof THREE.MeshStandardMaterial){
+              material.metalness=Math.min(material.metalness,.05);
+              material.roughness=Math.max(material.roughness,.72);
+            }
+          }
           obj.castShadow = castShadows;
           obj.receiveShadow = true;
           obj.frustumCulled = !(obj as THREE.SkinnedMesh).isSkinnedMesh;
         }
       });
-      let walk=animations.find(forwardNpcWalk);
-      let idle=animations.find(idleNpcMotion);
-      cacheImportedTargetPose(scene);
-      // Every civilian, including legacy models, gets rest-relative full-body
-      // retargeting rather than copying source local quaternions by name.
-      if(!walk)walk=(await restDonor('walk'))?.(scene)??undefined;
-      if(!idle)idle=(await restDonor('idle'))?.(scene)??undefined;
-      if(!walk||!idle){reports.push({id:s.upload??s.url,status:'incompatible-animation-rig',triangles:stats.triangles});releaseUploadedModel(scene);continue;}
-      const run=animations.find(c=>validNpcMotion(c)&&/run|sprint|jog/i.test(c.name)&&!/back|strafe|left|right|turn|start|stop|end|transition/i.test(c.name))??await polishClip('run',scene);
-      const hit=animations.find(c=>/hit|stagger|flinch/i.test(c.name)&&c.duration>0)??await polishClip('hit',scene);
-      const social=(s.upload==='talking-man'?animations.find(c=>validNpcMotion(c)&&/talk/i.test(c.name)):undefined)??(await alternateIdle)?.(scene)??idle;
+      const group=normalizeCharacterModel(scene,1.78,0);
+      const actions=civilianMotion(group);
+      const clips=animations.map(c=>inPlaceNpcClip(c,scene));
+      actions.walkClip=clips.find(forwardNpcWalk)??actions.walkClip;
+      actions.idleClip=clips.find(idleNpcMotion)??actions.idleClip;
+      actions.runClip=clips.find(c=>validNpcMotion(c)&&/^(run|sprint|jog)$/i.test(c.name))??actions.runClip;
       reports.push({id:s.upload??s.url,status:'animated',triangles:stats.triangles});
-      const clean=(clip:THREE.AnimationClip)=>inPlaceNpcClip(clip,scene);
-      const clips=animations.map(clean),walkClip=clean(walk),idleClip=clean(idle),runClip=run?clean(run):undefined,hitClip=hit?clean(hit):undefined,socialClip=social===idle?idleClip:clean(social);
-      out.push({
-        kind:s.kind,group:normalizeCharacterModel(scene,1.78,Math.PI),
-        clips,walkClip,idleClip,runClip,hitClip,socialClip
-      });
+      out.push({kind:s.kind,group,clips,...actions});
     } catch(error) {
       if(s.upload)reports.push({id:s.upload,status:'load-error'});
     }
@@ -1557,11 +1552,8 @@ export async function loadMissionCivilian(castShadows:boolean):Promise<NpcTempla
  const {scene,animations}=await loadGltfAsync('/models/npcs/citizen_1.glb');
  if(!meshCount(scene))throw Error('Mission citizen mesh is empty');
  scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=castShadows;o.receiveShadow=true;o.frustumCulled=!(o instanceof THREE.SkinnedMesh);}});
- const clips=animations.map(stripRootHorizontalMotion);
- const run=clips.find(c=>/run|sprint|jog/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name))??await polishClip('run',scene);
- return {kind:'citizen',group:normalizeCharacterModel(scene,1.78,Math.PI),clips,runClip:run?stripRootHorizontalMotion(run):undefined,
-  walkClip:clips.find(c=>/walk|locomotion/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name)&&c.duration>0),
-  idleClip:clips.find(c=>/idle|stand/i.test(c.name)&&c.duration>0)};
+ const group=normalizeCharacterModel(scene,1.78,0);
+ return {kind:'citizen',group,clips:animations,...civilianMotion(group)};
 }
 
 // CC0 Warehouse Essentials: exact supplied GLBs, normalized only for world scale.

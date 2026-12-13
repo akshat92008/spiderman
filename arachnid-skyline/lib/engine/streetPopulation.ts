@@ -51,7 +51,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       const make=(g:THREE.Group,arr:Slot[],count:number,i:number,walkClip?:THREE.AnimationClip,idleClip?:THREE.AnimationClip,police=false,runClip?:THREE.AnimationClip,hitClip?:THREE.AnimationClip,socialClip?:THREE.AnimationClip)=>{
         const node=new THREE.Group(),clone=SkeletonUtils.clone(g);
         node.add(clone);
-        const shadow=new THREE.Mesh(shadowGeometry,shadowMaterial);shadow.rotation.x=-Math.PI/2;shadow.position.y=-.025;shadow.scale.set(arr===cars?3.2:1.05,arr===cars?5.6:1.05,1);node.add(shadow);
+        const shadow=new THREE.Mesh(shadowGeometry,shadowMaterial);shadow.rotation.x=-Math.PI/2;shadow.position.y=arr===cars?.012:.035;shadow.scale.set(arr===cars?3.2:1.05,arr===cars?5.6:1.05,1);node.add(shadow);
         node.visible=false;group.add(node);
         const slot:Slot={police,node,segment:null,offset:0,phase:(i+.5)/count,speed:1.05+(i%5)*.11};
         if(arr===cars){clone.updateMatrixWorld(true);slot.lampSize=new THREE.Box3().setFromObject(clone).getSize(new THREE.Vector3());}
@@ -306,7 +306,8 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
             if(next===slot.walk)next.setEffectiveTimeScale(pedestrianCadence(slot.motionSpeed,1.25));
             else if(next===slot.run)next.setEffectiveTimeScale(pedestrianCadence(slot.motionSpeed,3.2));
             else next.setEffectiveTimeScale(1);
-            next.fadeIn(.22).play();
+            if(previous)next.fadeIn(.22);
+            next.play();
           }
           slot.playing=next;
         }

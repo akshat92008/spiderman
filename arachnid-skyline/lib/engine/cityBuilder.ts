@@ -945,6 +945,7 @@ export function buildCityScene(
   // --- 11. REAL 3D NYC MANHATTAN CITY + 100% REAL 3D VEHICLES & RIGGED NYPD / CITIZEN NPCs ---
   const realCarMap = new Map<number, { mesh: THREE.Object3D; sirenRed?: THREE.Mesh; sirenBlue?: THREE.Mesh }>();
   const realPedMap = new Map<number, THREE.Object3D>();
+  const walkMixers=new Map<number,THREE.AnimationMixer>();
   const realAssetsGroup = new THREE.Group();
   outerRoot.add(realAssetsGroup);
   let disposed = false;
@@ -1052,6 +1053,13 @@ export function buildCityScene(
       holder.add(clone);
       realAssetsGroup.add(holder);
       realPedMap.set(pedIdx, holder);
+      if(tpl.walkClip){
+        const mixer=new THREE.AnimationMixer(clone);
+        const action=mixer.clipAction(tpl.walkClip);
+        action.time=peds[pedIdx].phase/(Math.PI*2)*tpl.walkClip.duration;
+        action.setEffectiveTimeScale(peds[pedIdx].speed/1.25).play();
+        walkMixers.set(pedIdx,mixer);
+      }
     });
     // Keep inexpensive distant pedestrian silhouettes.
   });
@@ -1212,9 +1220,9 @@ export function buildCityScene(
       const nearPed = !!realPed && distanceSq(p.x, p.z) < (realPed.visible ? 50 : 40) ** 2;
       if (realPed) realPed.visible = nearPed;
       if (realPed && nearPed) {
-        realPed.position.set(p.x, 0.16 + bob, p.z);
+        realPed.position.set(p.x, 0.16, p.z);
         realPed.rotation.y = p.dir > 0 ? 0 : Math.PI;
-        realPed.rotation.z = Math.sin(elapsed * 5.2 + p.phase) * 0.04;
+        walkMixers.get(i)?.update(dt);
         tmpMat4.makeScale(0, 0, 0);
         pedInst.setMatrixAt(i, tmpMat4);
         continue;
@@ -1242,6 +1250,9 @@ export function buildCityScene(
     dispose: () => {
       disposed = true;
       landmarks.dispose();
+      walkMixers.forEach(m=>m.stopAllAction());
+      for(const ped of realPedMap.values())ped.traverse(o=>{if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});
+      walkMixers.clear();
       disposeProp(warehouseDressing);
       roadTexEW.dispose();
       geometries.forEach((g) => g.dispose());

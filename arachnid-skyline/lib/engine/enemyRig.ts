@@ -1045,8 +1045,8 @@ export function createActorsVisualManager(
     if(moving)g.rotation.y=dampAngle(g.rotation.y,Math.atan2(dx,dz),12,dt);
     g.position.set(p.x,p.y,p.z);entry.last={...p};entry.marker.material=savedFlags[i]?civSafeMat:civMarkerMat;
     const action=moving?(speed>2.6?entry.run??entry.walk:entry.walk)??entry.idle:entry.idle??entry.walk;
-    if(action!==entry.playing){entry.playing?.fadeOut(.16);action?.reset().fadeIn(.16).play();entry.playing=action;}
-    if(entry.walk)entry.walk.setEffectiveTimeScale(clamp(speed/1.5,.65,1.7));
+    if(action!==entry.playing){action?.reset();if(entry.playing){entry.playing.fadeOut(.16);action?.fadeIn(.16);}action?.play();entry.playing=action;}
+    if(entry.walk)entry.walk.setEffectiveTimeScale(clamp(speed/1.25,.65,1.7));
     if(entry.run)entry.run.setEffectiveTimeScale(clamp(speed/3.2,.65,1.5));
     entry.mixer?.update(dt);
     if(entry.model){

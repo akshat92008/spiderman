@@ -18,3 +18,17 @@ The last two rows show Mark VII and Hulkbuster during suit-up, launch, hover, fo
 4. Equip each armor while stationary. Move during suit-up to check interruption. Launch, hover, accelerate, fire and land. Check the inner edges of the gauntlets and the exhaust attachment during banking.
 
 These are sampled poses. Manual inspection of continuous transitions and device frame timing is still needed. Mesh weight transfer is approximate, especially on the oversized armor. The original rigs remain separate and use a shared motion reference at runtime.
+
+## Civilian and traversal checks
+
+[Initial civilian poses](crowd-before.png) · [Revised civilian poses](crowd.png) · [Traversal poses](traverse.png)
+
+The civilian rows show the police officer, two residents, fire captain, businessman, talking man and female officer. Columns show idle, two walk samples, two run samples and a social gesture. Front and side cameras show limb alignment. The front camera was reversed for the second sheet to match the corrected travel direction. The fire captain uses native locomotion. Other pedestrians use joint tracks baked at template load. The tests read the shipped GLB hierarchies and sample the generated cycles at 24 points.
+
+The traversal rows follow the same suit order as the combat check. Columns show forward run, airborne jump, left and right swings, a web shot, a web pull, a running dodge, a landing and a side view of wall climbing. These controlled samples exercise the mixer and contact solver. They do not measure the entire swing, foot sliding through a full run or controller latency.
+
+The street and rooftop captures use the production build with the software renderer. Reproduce the rooftop view with `/?autostart=1&mode=freeswing&view=roof&suit=friendly_neighborhood`. Compare frame timings on a hardware GPU after asset streaming settles.
+
+[Street camera](street.png) · [Roof camera](roof.png)
+
+The production captures use a headless browser at 854 × 480. External fonts were unavailable in this environment. The scenes were captured during streaming, so crowd and vehicle counts are not representative of a settled scene. These images are for visual inspection only.

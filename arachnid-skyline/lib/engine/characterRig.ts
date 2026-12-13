@@ -968,6 +968,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   let slideExitUntil=-Infinity;
   const attackClockOwned=new WeakSet<THREE.AnimationAction>();
   let rollingDodge=false;
+  let crawlWeight=0;
   const oneShots=new Set(['runningRoll','nativeWebShot','nativeWebPull','nativeFinisher','nativeComboA','nativeComboB','nativeComboC','nativeSkill01A','nativeSkill01B','nativeSkill04A','nativeSkill07B','nativeAirAttack','jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
   const gaitClips=new Set(['walk','run','sprint',...Object.keys(DIRECTIONAL_SPEEDS)]);
   const groundLocomotionStates=new Set(['idle','walk','run','sprint']);
@@ -975,12 +976,44 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     const fallback:Record<string,string[]>={nativeAirAttack:['roundhouseKick','kick','punch1'],nativeWebShot:['swingStart'],nativeWebPull:['swingStart'],nativeIdle02:['stand'],nativeIdle03:['stand'],nativeIdle04:['stand'],importedSwingA:['importedSwingB','hanging','swingStart'],importedSwingB:['importedSwingA','hanging','swingStart'],importedRoll:['run','walk'],importedSwingLand:['importedLand','jumpDown'],importedVault:['jumpUp'],importedJump:['jumpUp'],importedAir:['braceDrop'],importedLand:['jumpDown'],importedSlide:['jumpDown'],importedHit:['stand'],importedHook:['hookPunch'],hookPunch:['importedHook','crossPunch'],wallCrawl:['importedLowCrawl','braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],sprint:['run','walk'],run:['walk','stand']};
     return [key,...(fallback[key]??[]),...(attack?['punch1']:[]),'stand'].find(k=>!!actions[k])??'stand';
   };
+  // Grounded web skills contain cinematic leaps. Use the hand and arm
+  // performance over the current gait while gameplay owns displacement.
+  const webLayers=new WeakMap<THREE.AnimationAction,THREE.AnimationAction>();
+  const webLayer=(base:THREE.AnimationAction)=>{
+    const existing=webLayers.get(base);
+    if(existing)return existing;
+    const source=base.getClip();
+    const tracks=source.tracks.filter(t=>t.name.endsWith('.quaternion')&&
+      /^(left|right)(arm|forearm|hand)/.test(importedBoneKey(t.name.slice(0,-11))));
+    const action=base.getMixer().clipAction(new THREE.AnimationClip(source.name+'Arms',source.duration,tracks));
+    webLayers.set(base,action);
+    return action;
+  };
   // Normalize all live action weights; synchronize adjacent gaits to one step phase.
   const driveSpiderActions=(actions:Record<string,THREE.AnimationAction>,previousKey:string,key:string,speed:number,player:PlayerState,dt:number,restarted:boolean)=>{
+    const web=(key==='nativeWebShot'||key==='nativeWebPull')&&!player.attackState.active;
+    if(web){
+      const layer=webLayer(actions[key]);
+      if(actions.webArms!==layer)actions.webArms?.stop();
+      actions.webArms=layer;
+    }
     const locomotion=player.grounded&&groundLocomotionStates.has(player.animState)&&!player.attackState.active&&key!=='importedSlideExit'&&key!=='nativeWebShot'&&key!=='nativeWebPull'&&key!=='nativeFinisher'&&!key.startsWith('nativeIdle');
     const v=Math.hypot(player.velocity.x,player.velocity.z);
-    const gait=locomotion?directionalGaitWeights(player.velocity.x,player.velocity.z,player.yaw,Object.keys(actions)):{};
+    const gait=web&&!player.grounded?{[actions.importedAir?'importedAir':'stand']:1}:locomotion||web?directionalGaitWeights(player.velocity.x,player.velocity.z,player.yaw,Object.keys(actions)):{};
     const desired:Record<string,number>=Object.keys(gait).length?gait:{[key]:1};
+    const layer=actions.webArms;
+    if(layer){
+      if(web&&(!layer.isScheduled()||previousKey!==key||restarted)){
+        layer.reset().setLoop(THREE.LoopOnce,1);
+        layer.clampWhenFinished=true;
+        layer.setEffectiveWeight(0).play();
+      }
+      if(layer.isScheduled()){
+        const weight=damp(layer.getEffectiveWeight(),web?1:0,23,dt);
+        if(!web&&weight<.002)layer.stop();
+        else layer.setEffectiveWeight(weight).setEffectiveTimeScale(web?speed:1);
+      }
+    }
     const active=Object.entries(actions).filter(([,a])=>a.isScheduled());
     const leader=active.filter(([k])=>gaitClips.has(k)).sort((a,b)=>b[1].getEffectiveWeight()-a[1].getEffectiveWeight())[0]?.[1];
     const phase=leader?((leader.time/Math.max(.001,leader.getClip().duration))%1+1)%1:0;
@@ -997,10 +1030,10 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         attackClockOwned.delete(action);action.reset();
         action.setLoop(oneShots.has(k)?THREE.LoopOnce:THREE.LoopRepeat,oneShots.has(k)?1:Infinity);
         action.clampWhenFinished=oneShots.has(k);action.setEffectiveWeight(weight);
-        if(locomotion&&gaitClips.has(k))action.time=phase*action.getClip().duration;
+        if((locomotion||web)&&gaitClips.has(k))action.time=phase*action.getClip().duration;
         action.play();
       }
-      if(locomotion&&gaitClips.has(k)&&phaseRate>0){
+      if((locomotion||web)&&gaitClips.has(k)&&phaseRate>0){
         action.time=phase*action.getClip().duration;
         action.setEffectiveTimeScale(phaseRate*action.getClip().duration);
       }else action.setEffectiveTimeScale(k===key?speed:1);
@@ -1008,14 +1041,14 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     const weighted:{action:THREE.AnimationAction;weight:number;target:number}[]=[];
     let total=0;
     for(const [k,action] of Object.entries(actions)){
-      if(!action.isScheduled())continue;
+      if(action===layer||!action.isScheduled())continue;
       const target=desired[k]??0;
       const weight=damp(action.getEffectiveWeight(),target,player.attackState.active?42:oneShots.has(key)?24:15,Math.max(0,dt));
       if(target===0&&weight<.002){action.stop();attackClockOwned.delete(action);continue;}
       weighted.push({action,weight,target});total+=weight;
     }
     for(const x of weighted)x.action.setEffectiveWeight(total>1e-6?x.weight/total:x.target);
-    if(!locomotion&&actions[key])syncActionClock(actions[key],player,speed);
+    if(!web&&!locomotion&&actions[key])syncActionClock(actions[key],player,speed);
     document.documentElement.dataset.heroAnimationWeights=weighted.map(x=>x.action.getClip().name+':'+x.action.getEffectiveWeight().toFixed(3)).join(',');
     document.documentElement.dataset.heroAnimationBlend=Object.entries(desired).filter(([,w])=>w>.01).map(([k,w])=>k+':'+w.toFixed(2)).join(',');
   };
@@ -1161,6 +1194,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     if(webGesture){webGesture.remaining-=dt;if(webGesture.remaining<=0)webGesture=null;}
     root.position.set(player.position.x, player.position.y, player.position.z);
     root.rotation.y = player.yaw;
+    bodyPivot.position.set(0,0,0);
 
     if (customMixer) {
       customMixer.update(dt);
@@ -1754,7 +1788,10 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       } else if (visualState === 'dive') {
         rootPitch = actual === 'braceDrop' ? 0.35 : 0;
       } else if (visualState === 'wall_climb') {
-        rootPitch = -0.22;rootRoll=0;
+        // The uploaded crawl is prone on flat ground. Rotate its support
+        // plane onto the facade before solving the four surface contacts.
+        rootPitch = actual==='wallCrawl'?-.14:Math.PI/2;
+        rootRoll=0;
       } else if (visualState === 'wall_run_vertical') {
         rootPitch = -0.35;
       } else if (visualState === 'wall_run_left') {
@@ -1765,11 +1802,31 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       bodyPivot.rotation.set(damp(bodyPivot.rotation.x,rootPitch,16,dt),rootYaw,damp(bodyPivot.rotation.z,rootRoll,16,dt));
       const model=activeSuitRig?.bundle.model??spiderAsset?.model;
       const crawlAction=available[actual];
+      crawlWeight=damp(crawlWeight,visualState==='wall_climb'&&actual!=='wallCrawl'?1:0,24,dt);
+      if(crawlWeight>.001){
+        const pivot=bodyPivot.rotation.x*crawlWeight;
+        bodyPivot.position.set(0,.94*(1-Math.cos(pivot)),-.94*Math.sin(pivot));
+      }
       if(model){
         if(!player.attackState.active&&player.wall.active&&visualState==='wall_climb'&&crawlAction&&(actual==='wallCrawl'||actual==='importedLowCrawl'||actual==='dec13LowCrawl')&&player.animTime>.12)applyCrawlContacts(model,player,crawlAction.time/Math.max(.01,crawlAction.getClip().duration));
         else resetCrawlContacts(model);
         applyGroundContacts(model,player,dt);
-        applySwingHandContact(model,player);
+        if((actual==='nativeWebShot'||actual==='nativeWebPull')&&!player.attackState.active&&available.webArms){
+          const action=available.webArms;
+          const phase=action.time/Math.max(.01,action.getClip().duration);
+          const weight=action.getEffectiveWeight()*clamp(phase*7,0,1)*clamp((1-phase)*4,0,1);
+          for(const arm of contactRig(model).chains){
+            if(arm.clearance>.08)continue;
+            const right=importedBoneKey(arm.tip.name)==='righthand';
+            if(!right&&actual==='nativeWebShot')continue;
+            const shoulder=arm.upper.getWorldPosition(new THREE.Vector3());
+            const elbow=arm.lower.getWorldPosition(new THREE.Vector3());
+            const length=shoulder.distanceTo(elbow)+elbow.distanceTo(arm.tip.getWorldPosition(new THREE.Vector3()));
+            const distance=actual==='nativeWebPull'?.96-.5*THREE.MathUtils.smoothstep(phase,.27,.8):.96;
+            const goal=new THREE.Vector3(right?.08:-.08,.04,-distance).multiplyScalar(length).applyQuaternion(root.quaternion).add(shoulder);
+            blendContact(arm,goal,new THREE.Vector3(0,-1,0),weight);
+          }
+        }else applySwingHandContact(model,player);
         document.documentElement.dataset.heroFootLocks=String([...(groundLocks.get(model)?.values()??[])].filter(l=>l.anchor&&l.weight>.1).length);
         document.documentElement.dataset.heroSwingHand=player.swing.active?player.swing.hand:'none';
       }

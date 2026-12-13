@@ -24,7 +24,7 @@ export function createFacadeGeometry(){
   };
   function attach(parent:THREE.Group,buildings:BuildingAABB[],streets:StreetSegment[],ground:(x:number,z:number)=>number,high:boolean){
     const masonry:Part[]=[],frames:Part[]=[],awnings:Part[]=[],roofTrim:Part[]=[],fireEscape:Part[]=[];
-    const roofLimit=high?240:96,escapeLimit=high?150:48;
+    const roofLimit=high?480:256,escapeLimit=high?150:48;
     const limit=high?360:120;
     // Spread the bounded detail budget throughout the tile instead of exhausting it on the first building group.
     const ordered=[...buildings].sort((a,b)=>architectureHash(a.id)-architectureHash(b.id));
@@ -41,7 +41,10 @@ export function createFacadeGeometry(){
         const n=edgeNormal(ax,az,bx,bz,b.footprint);
         const x=(ax+bx)/2,z=(az+bz)/2,yaw=-Math.atan2(dz,dx);
         if(roofTrim.length<roofLimit&&len>=5&&b.maxY-b.minY>10){
-          roofTrim.push({x:x+n.x*.035,y:b.maxY-.18,z:z+n.z*.035,w:len,h:.36,d:glass?.12:.25,yaw,color:trim});
+          roofTrim.push({x:x+n.x*.035,y:b.maxY-.07,z:z+n.z*.035,w:len,h:.54,d:glass?.23:.34,yaw,color:trim});
+          if(len>8&&roofTrim.length<roofLimit){
+            roofTrim.push({x:x+n.x*.035,y:b.maxY+.22,z:z+n.z*.035,w:len+.08,h:.055,d:glass?.29:.42,yaw,color:glass?0x475765:0x726961});
+          }
           if(!glass&&roofTrim.length<roofLimit)roofTrim.push({x:x+n.x*.08,y:b.maxY-.65,z:z+n.z*.08,w:len,h:.18,d:.24,yaw,color:brick?0x74665c:0xaaa093});
         }
         if(!streetFacing(ax,az,bx,bz,n,streets))continue;

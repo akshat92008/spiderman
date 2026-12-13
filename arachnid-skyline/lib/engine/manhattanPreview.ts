@@ -112,7 +112,18 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const roadMat=scanMaterial('asphalt-worn',0xb3b3b3,.48,true);
   const stripeMat=new THREE.MeshStandardMaterial({color:0xd3c9a5,roughness:.9,side:THREE.DoubleSide});
   const parkMat=new THREE.MeshStandardMaterial({color:0xe0dfc5,map:normalized(textures.parkGrass),roughness:1,side:THREE.DoubleSide,vertexColors:true});
-  const roofMat=scanMaterial('roof-gravel',0xb8b9b1,.55);
+  const roofMat=scanMaterial('roof-gravel',0x858986,.67);
+  roofMat.envMapIntensity=.50;
+  roofMat.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      vec2 roofGrid=vMapUv*vec2(1.5,.45);
+      vec2 joint=abs(fract(roofGrid+.5)-.5)/max(fwidth(roofGrid),vec2(.001));
+      float seam=1.-smoothstep(.1,.8,min(joint.x,joint.y));
+      float fade=1.-smoothstep(38.,120.,length(vViewPosition));
+      float roofPatch=fract(dot(floor(roofGrid),vec2(.231,.437)));
+      diffuseColor.rgb*=1.+fade*(.12*(roofPatch-.5)-.22*seam);
+    `);
+  };
   const architecture=createArchitecturalMaterials(castShadows);
   const facades=architecture.facades;
   const detailKit=createCityDetailKit();
@@ -303,12 +314,21 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       if(!b.footprint||b.maxY-b.minY<5)continue;
       for(const ring of b.footprint)for(let i=0;i<ring.length;i+=2){
         const j=(i+2)%ring.length,ax=ring[i],az=ring[i+1],bx=ring[j],bz=ring[j+1],len=Math.hypot(bx-ax,bz-az);if(len<1)continue;
-        const n=edgeNormal(ax,az,bx,bz,b.footprint);const width=Math.min(2.2,.7+(b.maxY-b.minY)*.022);
+        const n=edgeNormal(ax,az,bx,bz,b.footprint);const width=Math.min(3.4,1+(b.maxY-b.minY)*.03);
+        // A low sun casts long shadows across the street. Extend shade
+        // only on the sheltered side when hardware shadows are unavailable.
+        const lee=Math.max(0,-.84*n.x-.54*n.z);
+        const reach=castShadows?0:lee*Math.min(13,(b.maxY-b.minY)*.48);
         for(let k=0;k<len;k+=5){const t=k/len,u=Math.min(1,(k+5)/len),x=ax+(bx-ax)*t,z=az+(bz-az)*t,X=ax+(bx-ax)*u,Z=az+(bz-az)*u;
           if(!land(x+n.x*width,z+n.z*width)||!land(X+n.x*width,Z+n.z*width)||b.minY>ground((x+X)/2,(z+Z)/2)+1.4)continue;
           const v=(x:number,z:number)=>[x,ground(x,z)+.126,z];
           const a=v(x,z),d=v(X,Z),q=v(x+n.x*width,z+n.z*width),e=v(X+n.x*width,Z+n.z*width);
           contactPositions.push(...a,...d,...e,...a,...e,...q);contactAlpha.push(1,1,0,1,0,0);
+          if(reach>width&&land(X-.84*reach,Z-.54*reach)){
+            const far=v(X-.84*reach,Z-.54*reach),start=v(x-.84*reach,z-.54*reach);
+            contactPositions.push(...a,...d,...far,...a,...far,...start);
+            contactAlpha.push(.86,.86,0,.86,0,0);
+          }
         }
       }
     }

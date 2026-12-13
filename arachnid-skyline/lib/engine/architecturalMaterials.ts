@@ -81,6 +81,26 @@ export function createArchitecturalMaterials(highQuality=true){
         }
       }
       if(shop){
+        // Recessed displays, shelves and pools of warm interior light.
+        ctx.fillStyle='rgba(10,19,27,.42)';ctx.fillRect(wx+2,wy+2,ww-4,wh-4);
+        for(let shelf=0;shelf<3;shelf++){
+          const sy=wy+wh*(.5+shelf*.16);
+          ctx.fillStyle='#303537';ctx.fillRect(wx+5,sy,ww*.56,5);
+          for(let item=0;item<5;item++){
+            const h=13+((item+row+col*3+shelf*2)%4)*6;
+            ctx.fillStyle=['#90725a','#735a46','#6c7775','#bca383'][(item+shelf+col)%4];
+            ctx.fillRect(wx+5+item*ww*.106,sy-h,ww*.078,h);
+          }
+        }
+        for(const u of [.22,.76]){
+          const sx=wx+ww*u;
+          ctx.fillStyle='#292e30';ctx.fillRect(sx,wy,1,40);
+          ctx.fillStyle='#eed9ac';ctx.fillRect(sx-8,wy+40,16,5);
+          e.fillStyle='#ffdb9d';e.fillRect(sx-8,wy+40,16,5);
+          const light=ctx.createLinearGradient(sx,wy+45,sx,wy+wh*.8);
+          light.addColorStop(0,'rgba(255,207,143,.32)');light.addColorStop(1,'rgba(255,207,143,0)');
+          ctx.fillStyle=light;ctx.fillRect(sx-16,wy+45,32,wh*.6);
+        }
         masonry.ctx.clearRect(x+4,15,cw-8,45);
         const signs=index===2?['BOOKS','CAFE','FLORIST','BAKERY']:['MARKET','DELI','REPAIR','DINER'];ctx.fillStyle=['#394b46','#6b493c','#465061','#59554c'][(index+col)%4];ctx.fillRect(x+4,15,cw-8,45);
         ctx.font='bold 15px Arial';ctx.textAlign='center';ctx.fillStyle='#ddd8cb';ctx.fillText(signs[(index+col)%4],x+cw/2,43);
@@ -92,6 +112,36 @@ export function createArchitecturalMaterials(highQuality=true){
     }
     const maps=[texture(c,true),texture(bump,false),texture(rough,false),texture(em,true)];textures.push(...maps);
     const m=new THREE.MeshStandardMaterial({map:maps[0],bumpMap:maps[1],bumpScale:isGlass?.018:.20,roughnessMap:maps[2],roughness:1,metalness:isGlass?.34:.02,envMapIntensity:isGlass?1.28:.42,vertexColors:true,emissiveMap:maps[3],emissive:0xffddb1,emissiveIntensity:0,side:THREE.DoubleSide});
+    // The roughness atlas already distinguishes glass from masonry.
+    // Project a second plane behind each window in facade coordinates.
+    // The sill, side walls and back wall separate as the camera moves.
+    m.customProgramCacheKey=()=>shop?'shop-depth-v1':'window-depth-v1';
+    m.onBeforeCompile=shader=>{
+      shader.uniforms.windowGrid={value:new THREE.Vector2(cols,rows)};
+      shader.fragmentShader='uniform vec2 windowGrid;\n'+shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        float glazing=1.-smoothstep(.42,.52,roughnessFactor);
+        float nearPane=1.-smoothstep(38.,145.,length(vViewPosition));
+        if(glazing*nearPane>.01){
+          vec3 viewRay=normalize(vViewPosition);
+          vec3 vertical=normalize(mat3(viewMatrix)*vec3(0.,1.,0.));
+          vec3 across=normalize(cross(vertical,nonPerturbedNormal));
+          vec2 uvRoom=vMapUv*windowGrid;
+          vec2 offset=vec2(dot(viewRay,across),dot(viewRay,vertical))/
+            max(.32,abs(dot(viewRay,nonPerturbedNormal)));
+          vec2 back=fract(uvRoom)-.5-offset*vec2(.22,.16);
+          float side=smoothstep(.29,.34,abs(back.x));
+          float floorPane=1.-smoothstep(-.36,-.29,back.y);
+          float ceiling=smoothstep(.29,.34,back.y);
+          float variety=fract(dot(floor(uvRoom),vec2(.73,.39)));
+          vec3 room=vec3(.75,.81,.88)+variety*.26;
+          room*=1.-.38*side-.23*floorPane;
+          room+=vec3(.17,.15,.12)*ceiling;
+          float facing=clamp(abs(dot(viewRay,nonPerturbedNormal)),0.,1.);
+          diffuseColor.rgb*=mix(vec3(1.),room,glazing*nearPane*facing);
+          diffuseColor.rgb+=vec3(.065,.09,.115)*(1.-facing)*glazing*nearPane;
+        }`);
+    };
     materials.push(m);
     if(!isGlass){
       const scanName=p.style==='brick'?(index===4?'brick-red':'brick-brown'):'limestone',img=new Image();

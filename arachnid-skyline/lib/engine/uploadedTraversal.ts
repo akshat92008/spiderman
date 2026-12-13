@@ -160,3 +160,33 @@ export const UPLOADED_UAL2:Readonly<Record<string,string>>={
   Slide_Start:'importedSlideStart', Slide_Loop:'importedSlide', Slide_Exit:'importedSlideExit',
   Melee_Hook:'importedHook', Melee_Hook_Rec:'importedHookRecovery'
 };
+
+// Native actions keep the exported pose. For incoming motion measure limb
+// axes in bind space, relative to the live animated parent of the pelvis.
+export function inheritTraversalPose(scene:THREE.Group,wrapper:THREE.Group){
+  const pose=targetCache.get(scene);
+  if(pose)targetCache.set(wrapper,pose);
+}
+export function cacheBipedTraversalPose(scene:THREE.Group){
+  const skins:THREE.SkinnedMesh[]=[];
+  scene.traverse(o=>{if(o instanceof THREE.SkinnedMesh)skins.push(o);});
+  const skeleton=skins.find(s=>s.skeleton.bones.some(b=>importedBoneKey(b.name)==='hips'))?.skeleton;
+  if(!skeleton)return;
+  const initial=snapshot(scene),saved=skeleton.bones.map(b=>[b,b.position.clone(),b.quaternion.clone(),b.scale.clone()] as const);
+  const hip=skeleton.bones.find(b=>importedBoneKey(b.name)==='hips')!;
+  const parent=hip.parent!.getWorldQuaternion(new THREE.Quaternion());
+  const root=scene.getWorldQuaternion(new THREE.Quaternion());
+  try{
+    skeleton.pose();
+    const bind=snapshot(scene),pelvis=bind.get('hips'),live=initial.get('hips');
+    if(!pelvis||!live)return;
+    pelvis.local=parent.invert().multiply(root).multiply(pelvis.world).normalize();
+    pelvis.position=live.position;
+    pelvis.up=live.up;
+    pelvis.height=live.height;
+    targetCache.set(scene,bind);
+  }finally{
+    for(const [b,p,q,s] of saved){b.position.copy(p);b.quaternion.copy(q);b.scale.copy(s);}
+    scene.updateMatrixWorld(true);
+  }
+}

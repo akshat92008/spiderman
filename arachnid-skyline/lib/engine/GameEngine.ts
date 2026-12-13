@@ -110,7 +110,7 @@ interface WeatherPreset {
 const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
   sunset: {
     bg: 0xc9a384,
-    fogColor: 0xa9b5be,
+    fogColor: 0xa7acb5,
     fogDensity: 0.00082,
     topColor: 0x528bbd,
     midColor: 0x9fc5de,
@@ -118,12 +118,12 @@ const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
     sunDir: [0.55, 0.42, 0.35],
     hemiSky: 0xb8d1e5,
     hemiGround: 0x77726b,
-    hemiIntensity: 0.78,
-    sunColor: 0xffe8d0,
+    hemiIntensity: 0.70,
+    sunColor: 0xffdab2,
     sunIntensity: 2.35,
     rimColor: 0xb7cce0,
     rimIntensity: 0.2,
-    exposure: 1.04,
+    exposure: 0.95,
     bloomStrength: 0.16,
   },
   night: {
