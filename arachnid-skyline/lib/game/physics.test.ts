@@ -602,3 +602,15 @@ test('traffic cannot advance into a queued car and braking lights reflect actual
  assert.equal(trafficLampState(6,6,'rain',false,0).head,true);
  assert.equal(trafficLampState(6,6,'sunset',false,0).tail,false);
 });
+
+import {socialPauseEligible,roadsideIncidentEligible,responseCruise} from './cityImmersion';
+test('ambient street pauses and breakdown response stay bounded and avoid active combat',()=>{
+ assert.equal(socialPauseEligible(1.8,30,'sunset',0),true);
+ assert.equal(socialPauseEligible(1.8,30,'rain',0),false);
+ assert.equal(socialPauseEligible(1.8,15,'sunset',0),false);
+ assert.equal(roadsideIncidentEligible(50,5,30,false),true);
+ assert.equal(roadsideIncidentEligible(5,5,30,false),false);
+ assert.equal(roadsideIncidentEligible(50,5,30,true),false);
+ assert.equal(responseCruise(8,6),0);
+ assert.ok(responseCruise(20,6)>0&&responseCruise(20,6)<=7.2);
+});

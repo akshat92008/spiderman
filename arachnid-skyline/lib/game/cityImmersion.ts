@@ -31,3 +31,14 @@ export function crowdReaction(previous:CrowdReaction,input:CrowdInputs):CrowdRea
 export function crowdSpeed(mood:CrowdMood,base:number,weather:'sunset'|'night'|'rain'){
  return mood==='flee'?Math.max(2.8,base*2.35):mood==='walk'?base*cityActivity(weather,true).walkSpeed:mood==='yield'?base*.18:0;
 }
+
+/** Ambient activities deliberately have bounded lifetimes and never alter mission state. */
+export function socialPauseEligible(distance:number,threatDistance:number,weather:'sunset'|'night'|'rain',cooldown:number){
+ return weather!=='rain'&&cooldown<=0&&distance>=1.15&&distance<=2.8&&threatDistance>23;
+}
+export function roadsideIncidentEligible(distance:number,speed:number,remainingRoute:number,nearbyThreat:boolean){
+ return distance>22&&distance<100&&speed>2&&remainingRoute>12&&!nearbyThreat;
+}
+export function responseCruise(distance:number,cruise:number){
+ return distance<12?0:Math.min(cruise*1.2,Math.sqrt(Math.max(0,(distance-12)*3)));
+}

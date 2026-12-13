@@ -1074,6 +1074,7 @@ export interface NpcTemplateItem {
   idleClip?: THREE.AnimationClip;
   runClip?: THREE.AnimationClip;
   hitClip?: THREE.AnimationClip;
+  socialClip?: THREE.AnimationClip;
 }
 
 export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplateItem[]> {
@@ -1084,6 +1085,7 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
     { kind: 'citizen', url: '/models/npcs/fire-captain.glb' },
   ];
   const out: NpcTemplateItem[] = [];
+  const alternateIdle=loadFbxAsync('/models/npcs/animations/social-idle.fbx').then(f=>{const donor=f.animations[0]?prepareRetargetSource(f.animations[0],f):null;f.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();for(const mat of Array.isArray(o.material)?o.material:[o.material])mat.dispose();}if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});return donor;}).catch(()=>null);
   const sharedClips=new Map<string,Promise<THREE.AnimationClip|undefined>>();
   const shared=(name:string)=>{
     let job=sharedClips.get(name);
@@ -1113,13 +1115,15 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
       if(!idle){const clip=await shared('idle');if(clip)idle=retargetClipToRig(clip,scene)??undefined;}
       const run=animations.find(c=>/run|sprint|jog/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name)&&c.duration>0)??await polishClip('run',scene);
       const hit=animations.find(c=>/hit|stagger|flinch/i.test(c.name)&&c.duration>0)??await polishClip('hit',scene);
+      cacheImportedTargetPose(scene);const social=(await alternateIdle)?.(scene)??idle;
       out.push({
         kind:s.kind,group:normalizeCharacterModel(scene,1.78,Math.PI),
         clips:animations.map(stripRootHorizontalMotion),
         walkClip:walk?stripRootHorizontalMotion(walk):undefined,
         idleClip:idle?stripRootHorizontalMotion(idle):undefined,
         runClip:run?stripRootHorizontalMotion(run):undefined,
-        hitClip:hit?stripRootHorizontalMotion(hit):undefined
+        hitClip:hit?stripRootHorizontalMotion(hit):undefined,
+        socialClip:social?stripRootHorizontalMotion(social):undefined
       });
     } catch {
       // Non-fatal fallback
