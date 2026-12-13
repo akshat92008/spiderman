@@ -101,3 +101,11 @@ export function crossingTrafficSpeed(self:MovingTrafficPoint,desired:number,othe
   }
   return target;
 }
+
+/** Use braking distance and a hard gap cap, including stopped traffic. */
+export function safeTrafficAdvance(speed:number,dt:number,gap:number,minimumGap=4.8){
+ return Math.max(0,Math.min(Math.max(0,speed)*Math.max(0,dt),Math.max(0,gap-minimumGap)));
+}
+export function trafficLampState(speed:number,target:number,weather:'sunset'|'night'|'rain',emergency:boolean,elapsed:number){
+ return {head:weather!=='sunset',tail:weather!=='sunset'||speed<.6||target<speed-.4,brake:speed<.6||target<speed-.4,emergency:emergency?Math.floor(elapsed*4)%2: -1};
+}

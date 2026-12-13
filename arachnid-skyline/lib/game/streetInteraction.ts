@@ -1,7 +1,7 @@
 import type {Vec3} from './types';
 export type StreetAction='hit'|'pull';
 export interface StreetActionResult{position:Vec3;kind:'civilian'|'vehicle';released?:boolean}
-export interface StreetInteraction{act(action:StreetAction,origin:Vec3,forward:Vec3,range:number):StreetActionResult|null;release():void}
+export interface StreetInteraction{act(action:StreetAction,origin:Vec3,forward:Vec3,range:number):StreetActionResult|null;release():void;hasTether():boolean}
 export interface StreetTarget{position:Vec3;kind:'civilian'|'vehicle'}
 export function chooseStreetTarget<T extends StreetTarget>(targets:readonly T[],origin:Vec3,forward:Vec3,range:number,visible:(t:T)=>boolean):T|undefined{
  let best:T|undefined,score=Infinity;

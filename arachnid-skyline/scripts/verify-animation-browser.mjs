@@ -36,9 +36,9 @@ try{
        const before=Number((await snapshot()).nycRenderedFrames??0);
        await page.waitForFunction(n=>Number(document.documentElement.dataset.nycRenderedFrames)>n,before,{timeout:45000});
        const d=await snapshot();
-       report.spiderSamples.push({name,state:d.heroMotionState,clip:d.heroAnimation,feet:d.heroFootLocks,hand:d.heroSwingHand,rate:d.heroAnimationRate,blend:d.heroAnimationBlend,weights:d.heroAnimationWeights,position:d.nycPosition});
+       report.spiderSamples.push({name,state:d.heroMotionState,clip:d.heroAnimation,feet:d.heroFootLocks,chains:d.heroGroundChains,hand:d.heroSwingHand,rate:d.heroAnimationRate,blend:d.heroAnimationBlend,weights:d.heroAnimationWeights,position:d.nycPosition});
        if(d.heroMotionState)observed.add(d.heroMotionState);
-       if(wanted.includes(d.heroMotionState)){reached=true;break;}
+       if(wanted.includes(d.heroMotionState)){reached=true;if(!['run','sprint'].includes(name)||Number(d.heroFootLocks)>0)break;}
      }
      await page.screenshot({path:out+'/spider-'+name+'.png',timeout:60000});
    }catch(e){report.issues.push(name+': '+String(e));}

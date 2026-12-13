@@ -6,14 +6,18 @@ import {footprintOverlaps} from '../game/buildingFootprints';
 import {streetPoint,type StreetSegment} from '../game/streetSegments';
 import {loadVehicleTemplates,loadNpcTemplates} from './modelLoader';
 import {createStreetObstacleIndex,laneIsClear} from '../game/streetPopulationLayout';
-import {trafficRoute,sampleTrafficRoute,trafficRouteClear,trafficTargetSpeed,crossingTrafficSpeed,extendTrafficRoute,type TrafficRoute} from '../game/trafficRoutes';
+import {trafficRoute,sampleTrafficRoute,trafficRouteClear,trafficTargetSpeed,crossingTrafficSpeed,extendTrafficRoute,safeTrafficAdvance,trafficLampState,type TrafficRoute} from '../game/trafficRoutes';
 import {cityActivity,crowdReaction,crowdSpeed,mayRecycleTraffic,type CrowdReaction} from '../game/cityImmersion';
 import {approachKey,buildStreetGraph,trafficGreen,crossingWindow,type StreetGraph} from '../game/streetGraph';
 import {chooseStreetTarget,moveStreetObject,type StreetActionResult,type StreetInteraction} from '../game/streetInteraction';
-interface Slot {police:boolean;node:THREE.Group; segment:StreetSegment|null; offset:number; phase:number; mixer?:THREE.AnimationMixer; walk?:THREE.AnimationAction; run?:THREE.AnimationAction; idle?:THREE.AnimationAction; playing?:THREE.AnimationAction; speed:number; drive?:TrafficRoute; driveDistance?:number; driveSpeed?:number; walkTime?:number; yieldFactor?:number; nextExtension?:number;crossTarget?:number;crossAt?:number;crossCooldown?:number;animationDebt?:number;progress?:number;reaction?:CrowdReaction;motionSpeed?:number;watchX?:number;watchZ?:number;hit?:THREE.AnimationAction;disturbed?:{position:Vec3;home:Vec3;until:number;mode:'hit'|'pull'|'recover';push?:Vec3};lastPose?:number}
+interface Slot {police:boolean;node:THREE.Group; segment:StreetSegment|null; offset:number; phase:number; mixer?:THREE.AnimationMixer; walk?:THREE.AnimationAction; run?:THREE.AnimationAction; idle?:THREE.AnimationAction; playing?:THREE.AnimationAction; speed:number; drive?:TrafficRoute; driveDistance?:number; driveSpeed?:number; walkTime?:number; yieldFactor?:number; nextExtension?:number;crossTarget?:number;crossAt?:number;crossCooldown?:number;animationDebt?:number;progress?:number;reaction?:CrowdReaction;motionSpeed?:number;watchX?:number;watchZ?:number;hit?:THREE.AnimationAction;disturbed?:{position:Vec3;home:Vec3;until:number;mode:'hit'|'pull'|'recover';push?:Vec3};lastPose?:number;lampSize?:THREE.Vector3;braking?:boolean;responding?:boolean;targetSpeed?:number}
 export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQuality:boolean){
   const group=new THREE.Group();group.name='Supplied geographic street population';root.add(group);
   const cars:Slot[]=[],peds:Slot[]=[];const templates:THREE.Group[]=[];
+  // One instanced light mesh for the whole fleet: no expensive dynamic point lights.
+  const lampGeo=new THREE.SphereGeometry(1,6,4),lampMat=new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false});
+  const lamps=new THREE.InstancedMesh(lampGeo,lampMat,40*6);lamps.count=0;lamps.frustumCulled=false;lamps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);group.add(lamps);
+  const lampPosition=new THREE.Vector3(),lampScale=new THREE.Vector3(),lampRotation=new THREE.Quaternion(),lampMatrix=new THREE.Matrix4(),lampColor=new THREE.Color();
   let graph:StreetGraph=new Map(),roadById=new Map<string,StreetSegment>();
   const shadowCanvas=document.createElement('canvas');shadowCanvas.width=64;shadowCanvas.height=64;
   const ctx=shadowCanvas.getContext('2d')!;const shade=ctx.createRadialGradient(32,32,4,32,32,31);shade.addColorStop(0,'rgba(10,15,18,.49)');shade.addColorStop(.55,'rgba(10,15,18,.23)');shade.addColorStop(1,'rgba(10,15,18,0)');ctx.fillStyle=shade;ctx.fillRect(0,0,64,64);
@@ -47,6 +51,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         const shadow=new THREE.Mesh(shadowGeometry,shadowMaterial);shadow.rotation.x=-Math.PI/2;shadow.position.y=-.025;shadow.scale.set(arr===cars?3.2:1.05,arr===cars?5.6:1.05,1);node.add(shadow);
         node.visible=false;group.add(node);
         const slot:Slot={police,node,segment:null,offset:0,phase:(i+.5)/count,speed:1.05+(i%5)*.11};
+        if(arr===cars){clone.updateMatrixWorld(true);slot.lampSize=new THREE.Box3().setFromObject(clone).getSize(new THREE.Vector3());}
         if(walkClip||idleClip||runClip||hitClip){
           slot.mixer=new THREE.AnimationMixer(clone);
           if(walkClip)slot.walk=slot.mixer.clipAction(walkClip);
@@ -86,7 +91,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
     return !cars.some(other=>other!==slot&&other.node.visible&&Math.hypot(other.node.position.x-x,other.node.position.z-z)<(cars.includes(slot)?3.2:1.5));
   }
   const interaction:StreetInteraction={
-    release:releaseTether,
+    release:releaseTether,hasTether:()=>!!tether,
     act(action,origin,forward,range):StreetActionResult|null{
       if(!ready||disposed)return null;
       if(action==='pull'&&tether){const result:StreetActionResult={position:{...tether.node.position},kind:cars.includes(tether)?'vehicle':'civilian',released:true};releaseTether();return result;}
@@ -131,7 +136,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
     if(active.mode==='recover'&&Math.hypot(next.x-active.home.x,next.z-active.home.z)<.2){
       slot.disturbed=undefined;
       if(ped)slot.reaction={mood:'flee',remaining:2.4,cooldown:5,direction:slot.reaction?.direction??1};
-    }else if(active.mode==='recover'&&elapsed>active.until&&Math.hypot(next.x-pos.x,next.z-pos.z)>65){slot.disturbed=undefined;slot.segment=null;slot.drive=undefined;slot.node.visible=false;lastRefresh=-Infinity;}
+    }else if(active.mode==='recover'&&elapsed>active.until&&Math.hypot(next.x-pos.x,next.z-pos.z)>45){slot.disturbed=undefined;slot.segment=null;slot.drive=undefined;slot.node.visible=false;lastRefresh=-Infinity;}
     return true;
   }
   function refresh(elapsed:number,pos:Vec3,segments:StreetSegment[]){
@@ -155,7 +160,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         if(slot.segment)continue;
         let chosen=false;
         // First fill distinct sidewalk lanes, then add a second walker on long/wide avenues.
-        for(const pass of [0,1]){
+        for(const pass of [0,1,2]){
           if(chosen)break;
           for(const {s} of list){
             if(!slot.police&&slot.phase>=cityActivity(climate(),s.width>=11).pedestrians)continue;
@@ -275,7 +280,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       }
       return visible;
     }
-    const positions=cars.filter(s=>s.drive).map(s=>({slot:s,x:s.node.position.x,z:s.node.position.z,yaw:s.node.rotation.y,speed:s.driveSpeed??0,priority:s.phase}));
+    const positions=cars.filter(s=>s.drive&&s.node.visible).map(s=>({slot:s,x:s.node.position.x,z:s.node.position.z,yaw:s.node.rotation.y,speed:s.driveSpeed??0,priority:s.phase}));
     city.trafficVehicles=cars.filter(slot=>slot.node.visible).map(slot=>({x:slot.node.position.x,z:slot.node.position.z}));
     let vehicles=0;
     for(const slot of cars){
@@ -303,8 +308,14 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       for(const ped of peds){if(ped.crossTarget===undefined||!ped.node.visible)continue;const dx=ped.node.position.x-here.x,dz=ped.node.position.z-here.z,forward=dx*vx+dz*vz;if(forward>0&&forward<15&&Math.abs(dx*vz-dz*vx)<4)signalSpeed=Math.min(signalSpeed,Math.sqrt(Math.max(0,(forward-5)*4)));}
       const target=Math.min(signalSpeed,crossing,danger?(slot.police?0:1.4):cruise,trafficTargetSpeed(here.x,here.z,here.yaw,cruise,blockers),Math.sqrt(Math.max(0,(route.length-distance)*4)));
       const speed=slot.driveSpeed??0;
-      slot.driveSpeed=Math.max(0,speed+Math.max(-dt*5,Math.min(dt*2,target-speed)));
-      slot.driveDistance=Math.min(route.length,distance+slot.driveSpeed*dt);
+      slot.targetSpeed=target;slot.responding=danger&&slot.police;
+      slot.driveSpeed=Math.max(0,speed+Math.max(-dt*6,Math.min(dt*2,target-speed)));
+      let gap=Infinity;
+      for(const other of blockers){const dx=other.x-here.x,dz=other.z-here.z,along=dx*vx+dz*vz;if(along>0&&Math.abs(dx*vz-dz*vx)<2.3)gap=Math.min(gap,along);}
+      const advance=safeTrafficAdvance(slot.driveSpeed,dt,gap);
+      if(dt>0&&advance<slot.driveSpeed*dt)slot.driveSpeed=advance/dt;
+      slot.driveDistance=Math.min(route.length,distance+advance);
+      slot.braking=slot.driveSpeed<speed-.05||target<.6;
       const p=sampleTrafficRoute(route,slot.driveDistance),look=sampleTrafficRoute(route,slot.driveDistance+1.7);
       slot.node.position.set(p.x,city.groundHeightAt!(p.x,p.z)+.075,p.z);
       const yaw=Math.hypot(look.x-p.x,look.z-p.z)>.05?Math.atan2(look.x-p.x,look.z-p.z):p.yaw;
@@ -314,10 +325,19 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       if(slot.node.visible)vehicles++;
     }
     const pedestrians=place(peds);
+    let lightCount=0,stopped=0;
+    const putLamp=(slot:Slot,x:number,y:number,z:number,color:number,size:number)=>{if(lightCount>=lamps.instanceMatrix.count)return;lampPosition.set(x,y,z);lampRotation.setFromAxisAngle(up,slot.node.rotation.y);lampPosition.applyQuaternion(lampRotation).add(slot.node.position);lampScale.set(size,size*.7,size*.55);lampMatrix.compose(lampPosition,lampRotation,lampScale);lamps.setMatrixAt(lightCount,lampMatrix);lamps.setColorAt(lightCount++,lampColor.setHex(color));};
+    for(const slot of cars){if(!slot.node.visible||!slot.lampSize)continue;const dim=slot.lampSize,weather=climate(),state=trafficLampState(slot.driveSpeed??0,slot.targetSpeed??0,weather,!!slot.responding,elapsed);if((slot.driveSpeed??0)<.4)stopped++;if(Math.hypot(slot.node.position.x-pos.x,slot.node.position.z-pos.z)>100)continue;
+      const x=dim.x*.34,y=Math.max(.3,dim.y*.34),z=dim.z*.49;
+      for(const side of [-1,1]){if(state.head)putLamp(slot,x*side,y,z,0xfff2cf,.13);if(state.tail||slot.disturbed)putLamp(slot,x*side,y,-z,state.brake?0xff2519:0x9e231c,state.brake?.16:.10);}
+      if(state.emergency>=0)putLamp(slot,state.emergency===0?-.36:.36,dim.y+.03,0,state.emergency===0?0xff3636:0x398aff,.17);
+    }lamps.count=lightCount;lamps.instanceMatrix.needsUpdate=true;if(lamps.instanceColor)lamps.instanceColor.needsUpdate=true;
     city.trafficVehicles=cars.filter(slot=>slot.node.visible).map(slot=>({x:slot.node.position.x,z:slot.node.position.z}));
     if(tether?.disturbed&&tether.node.visible){const wrist=city.streetWrist??{x:pos.x,y:pos.y+1.25,z:pos.z};cableFrom.set(wrist.x,wrist.y,wrist.z);cableTo.copy(tether.node.position);cableTo.y+=cars.includes(tether)?.65:1.12;cableDir.subVectors(cableTo,cableFrom);const len=cableDir.length();cable.visible=len>.05;if(len>.05){cable.position.copy(cableFrom).addScaledVector(cableDir,.5);cable.quaternion.setFromUnitVectors(up,cableDir.normalize());cable.scale.set(1,len,1);}}else cable.visible=false;
     if(elapsed-lastDiagnostics>.5){
       document.documentElement.dataset.nycVehicles=String(vehicles);
+      document.documentElement.dataset.nycVehicleLights=String(lightCount);
+      document.documentElement.dataset.nycStoppedTraffic=String(stopped);
       document.documentElement.dataset.nycAmbientHits=String(streetHits);
       document.documentElement.dataset.nycAmbientPulls=String(streetPulls);
       document.documentElement.dataset.nycAmbientTether=tether?(cars.includes(tether)?'vehicle':'civilian'):'none';
@@ -332,5 +352,5 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       document.documentElement.dataset.nycPoliceResponse=String(policeResponding);
       lastDiagnostics=elapsed;
     }
-  },dispose(){disposed=true;releaseTether();if(city.streetInteraction===interaction)city.streetInteraction=undefined;group.remove(cable);cableGeo.dispose();cableMat.dispose();for(const s of peds){s.mixer?.stopAllAction();if(s.mixer)s.mixer.uncacheRoot(s.mixer.getRoot());}templates.forEach(t=>group.add(t));release(group);shadowGeometry.dispose();shadowMaterial.dispose();shadowTexture.dispose();root.remove(group);}};
+  },dispose(){disposed=true;releaseTether();if(city.streetInteraction===interaction)city.streetInteraction=undefined;group.remove(cable,lamps);cableGeo.dispose();cableMat.dispose();lamps.dispose();lampGeo.dispose();lampMat.dispose();for(const s of peds){s.mixer?.stopAllAction();if(s.mixer)s.mixer.uncacheRoot(s.mixer.getRoot());}templates.forEach(t=>group.add(t));release(group);shadowGeometry.dispose();shadowMaterial.dispose();shadowTexture.dispose();root.remove(group);}};
 }

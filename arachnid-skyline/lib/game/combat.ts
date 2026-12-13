@@ -1534,6 +1534,7 @@ function handleWebAttackOrPull(
     return;
   }
 
+  if(world.activeGadget==='web_shooter'&&input.sprintHeld&&city.streetInteraction?.hasTether()){city.streetInteraction.release();return;}
   // 1. Check if an interactive environmental crate is aimed directly at (or Shift+Q near crate) -> Web Pull & Throw!
   const directEnemyVeryClose =
     directTarget !== null &&

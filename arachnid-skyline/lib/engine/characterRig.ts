@@ -28,7 +28,7 @@ import {
 function createWallCrawlClip(model:THREE.Object3D):THREE.AnimationClip|null {
   model.updateMatrixWorld(true);
   const bones=new Map<string,THREE.Bone>();
-  model.traverse(o=>{if((o as THREE.Bone).isBone)bones.set(o.name.split(':').pop()!.replace(/^mixamorig\d*/i,'').replace(/[^a-z0-9]/gi,'').toLowerCase(),o as THREE.Bone);});
+  model.traverse(o=>{const add=(b:THREE.Object3D)=>{if((b as THREE.Bone).isBone)bones.set(importedBoneKey(b.name),b as THREE.Bone);};add(o);if(o instanceof THREE.SkinnedMesh)o.skeleton.bones.forEach(add);});
   const times=[0,.25,.5,.75,1];
   const tracks:THREE.KeyframeTrack[]=[];
   const orientation=model.getWorldQuaternion(new THREE.Quaternion());
@@ -71,7 +71,7 @@ const crawlContacts=new WeakMap<THREE.Object3D,CrawlContacts>();
 function contactRig(model:THREE.Object3D):CrawlContacts{
   const cached=crawlContacts.get(model);if(cached)return cached;
   const bones=new Map<string,THREE.Bone>();
-  model.traverse(o=>{if((o as THREE.Bone).isBone)bones.set(o.name.split(':').pop()!.replace(/^mixamorig\d*/i,'').replace(/[^a-z0-9]/gi,'').toLowerCase(),o as THREE.Bone);});
+  model.traverse(o=>{const add=(b:THREE.Object3D)=>{if((b as THREE.Bone).isBone)bones.set(importedBoneKey(b.name),b as THREE.Bone);};add(o);if(o instanceof THREE.SkinnedMesh)o.skeleton.bones.forEach(add);});
   const chains:CrawlChain[]=[];
   for(const side of ['left','right'] as const){
     for(const [u,l,t,off,clearance] of [['arm','forearm','hand',0,.045],['upleg','leg','foot',.5,.105]] as const){
@@ -149,6 +149,7 @@ function applyGroundContacts(model:THREE.Object3D,player:PlayerState,dt:number){
   if(!player.grounded||player.wall.active||player.attackState.active||Math.abs(player.position.y-player.groundY)>.18){groundLocks.delete(model);return;}
   model.updateWorldMatrix(true,true);
   const legs=contactRig(model).chains.filter(c=>c.clearance>.08);
+  document.documentElement.dataset.heroGroundChains=String(legs.length);
   let calibration=footRestClearance.get(model);if(!calibration){calibration=new Map();footRestClearance.set(model,calibration);}
   if(player.animState==='idle'){
     // The actual ankle pivot can be higher than the shoe sole; calibrate in a
@@ -164,10 +165,10 @@ function applyGroundContacts(model:THREE.Object3D,player:PlayerState,dt:number){
     const tip=chain.tip.getWorldPosition(new THREE.Vector3()),base=chain.upper.getWorldPosition(new THREE.Vector3()),mid=chain.lower.getWorldPosition(new THREE.Vector3());
     const reach=base.distanceTo(mid)+mid.distanceTo(tip);
     const y=player.groundY+(calibration.get(chain.tip)??chain.clearance);
-    const low=tip.y-y<(lock.anchor ? .12 : .07)&&tip.y-y>-.24;
+    const low=tip.y-y<(lock.anchor ? .16 : .11)&&tip.y-y>-.35;
     if(lock.anchor&&(lock.anchor.distanceTo(base)>reach*.98||Math.hypot(lock.anchor.x-tip.x,lock.anchor.z-tip.z)>.40||Math.abs(lock.anchor.y-y)>.15))lock.anchor=null;
     if(!low)lock.anchor=null;
-    else if(!lock.anchor&&Math.abs(tip.y-y)<.20)lock.anchor=new THREE.Vector3(tip.x,y,tip.z);
+    else if(!lock.anchor&&Math.abs(tip.y-y)<.30)lock.anchor=new THREE.Vector3(tip.x,y,tip.z);
     lock.weight=damp(lock.weight,lock.anchor?1:0,22,dt);
     if(lock.anchor&&lock.weight>.01)blendContact(chain,lock.anchor,upVector,lock.weight*.9);
   }
