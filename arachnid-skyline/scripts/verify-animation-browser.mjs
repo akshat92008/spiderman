@@ -36,7 +36,7 @@ try{
        const before=Number((await snapshot()).nycRenderedFrames??0);
        await page.waitForFunction(n=>Number(document.documentElement.dataset.nycRenderedFrames)>n,before,{timeout:45000});
        const d=await snapshot();
-       report.spiderSamples.push({name,state:d.heroMotionState,clip:d.heroAnimation,feet:d.heroFootLocks,hand:d.heroSwingHand,rate:d.heroAnimationRate,position:d.nycPosition});
+       report.spiderSamples.push({name,state:d.heroMotionState,clip:d.heroAnimation,feet:d.heroFootLocks,hand:d.heroSwingHand,rate:d.heroAnimationRate,blend:d.heroAnimationBlend,weights:d.heroAnimationWeights,position:d.nycPosition});
        if(d.heroMotionState)observed.add(d.heroMotionState);
        if(wanted.includes(d.heroMotionState)){reached=true;break;}
      }

@@ -8,7 +8,7 @@ import type { ProceduralTextureSet } from './textures';
 import { getSuitMeta } from '../game/gadgetsAndStory';
 import { clamp, damp } from '../game/math';
 import { attackClipProgress } from '../game/presentation';
-import { gaitBlendWeights, GAIT_SPEEDS, type GaitKey } from '../game/spiderGait';
+import { directionalGaitWeights, GAIT_SPEEDS, DIRECTIONAL_SPEEDS, swingCadence, type GaitKey } from '../game/spiderGait';
 import { reportAsset } from './assetStatus';
 import {
   loadHulkHeroModel,
@@ -927,16 +927,17 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   let slideExitUntil=-Infinity;
   const attackClockOwned=new WeakSet<THREE.AnimationAction>();
   const oneShots=new Set(['jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
-  const gaitClips=new Set(['walk','run','sprint']);
+  const gaitClips=new Set(['walk','run','sprint',...Object.keys(DIRECTIONAL_SPEEDS)]);
+  const groundLocomotionStates=new Set(['idle','walk','run','sprint']);
   const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string,attack:boolean)=>{
     const fallback:Record<string,string[]>={importedSwingA:['importedSwingB','hanging','swingStart'],importedSwingB:['importedSwingA','hanging','swingStart'],importedRoll:['strafeLeft'],importedSwingLand:['importedLand','jumpDown'],importedVault:['jumpUp'],importedJump:['jumpUp'],importedAir:['braceDrop'],importedLand:['jumpDown'],importedSlide:['jumpDown'],importedHit:['stand'],importedHook:['hookPunch'],hookPunch:['importedHook','crossPunch'],wallCrawl:['importedLowCrawl','braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],sprint:['run','walk'],run:['stand']};
     return [key,...(fallback[key]??[]),...(attack?['punch1']:[]),'stand',...Object.keys(actions)].find(k=>!!actions[k])??'stand';
   };
   // Normalize all live action weights; synchronize adjacent gaits to one step phase.
   const driveSpiderActions=(actions:Record<string,THREE.AnimationAction>,previousKey:string,key:string,speed:number,player:PlayerState,dt:number,restarted:boolean)=>{
-    const locomotion=player.grounded&&gaitClips.has(player.animState)&&!player.attackState.active;
+    const locomotion=player.grounded&&groundLocomotionStates.has(player.animState)&&!player.attackState.active&&key!=='importedSlideExit';
     const v=Math.hypot(player.velocity.x,player.velocity.z);
-    const gait=locomotion?gaitBlendWeights(v,Object.keys(actions)):{};
+    const gait=locomotion?directionalGaitWeights(player.velocity.x,player.velocity.z,player.yaw,Object.keys(actions)):{};
     const desired:Record<string,number>=Object.keys(gait).length?gait:{[key]:1};
     const active=Object.entries(actions).filter(([,a])=>a.isScheduled());
     const leader=active.filter(([k])=>gaitClips.has(k)).sort((a,b)=>b[1].getEffectiveWeight()-a[1].getEffectiveWeight())[0]?.[1];
@@ -944,7 +945,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     let phaseRate=0,gaitTotal=0;
     for(const [k,w] of Object.entries(desired)){
       if(!gaitClips.has(k)||!actions[k]||w<=0)continue;
-      phaseRate+=w*clamp(v/GAIT_SPEEDS[k as GaitKey],.25,2.4)/Math.max(.001,actions[k].getClip().duration);gaitTotal+=w;
+      phaseRate+=w*clamp(v/(DIRECTIONAL_SPEEDS[k]??GAIT_SPEEDS[k as GaitKey]),.25,2.4)/Math.max(.001,actions[k].getClip().duration);gaitTotal+=w;
     }
     if(gaitTotal>0)phaseRate/=gaitTotal;
     for(const [k,w] of Object.entries(desired)){
@@ -973,6 +974,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     }
     for(const x of weighted)x.action.setEffectiveWeight(total>1e-6?x.weight/total:x.target);
     if(!locomotion&&actions[key])syncActionClock(actions[key],player,speed);
+    document.documentElement.dataset.heroAnimationWeights=weighted.map(x=>x.action.getClip().name+':'+x.action.getEffectiveWeight().toFixed(3)).join(',');
     document.documentElement.dataset.heroAnimationBlend=Object.entries(desired).filter(([,w])=>w>.01).map(([k,w])=>k+':'+w.toFixed(2)).join(',');
   };
   const selectClipForState = (state: AnimationState): { key: string; speed: number } => {
@@ -1602,7 +1604,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       }
       if(player.swing.active&&(player.animState==='swing_left'||player.animState==='swing_right')){
         if(player.swing.swingTime<.12&&available.swingStart){target.key='swingStart';target.speed=clamp(available.swingStart.getClip().duration/.12,1,3);}
-        else target.speed=clamp(.75+speedXZ/65+Math.abs(player.velocity.y)*.008,.75,1.6);
+        else target.speed=swingCadence(player.velocity.x,player.velocity.y,player.velocity.z,player.swing.ropeLength);
       }
       if(player.animState==='wall_climb'&&available.importedLowCrawl)target.key='importedLowCrawl';
       // Use distinct authored transitions when the supplied pack is present.
@@ -1664,8 +1666,11 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       let rootRoll = clamp(player.roll * 0.25, -0.15, 0.15);
       const rootYaw = 0;
       if (player.animState === 'swing_left' || player.animState === 'swing_right') {
-        rootPitch = clamp(-player.velocity.y * 0.025, -0.5, 0.55);
-        rootRoll = clamp(player.roll, -0.45, 0.45);
+        const ropeDir=new THREE.Vector3(player.swing.anchor.x-player.position.x,player.swing.anchor.y-player.position.y,player.swing.anchor.z-player.position.z).normalize();
+        const forward=-Math.sin(player.yaw)*ropeDir.x-Math.cos(player.yaw)*ropeDir.z;
+        const side=Math.cos(player.yaw)*ropeDir.x-Math.sin(player.yaw)*ropeDir.z;
+        rootPitch=clamp(-forward*.42-player.velocity.y*.009,-.42,.42);
+        rootRoll=clamp(side*.35+player.roll*.25,-.40,.40);
       } else if (player.animState === 'dive') {
         rootPitch = actual === 'braceDrop' ? 0.35 : 0;
       } else if (player.animState === 'wall_climb') {

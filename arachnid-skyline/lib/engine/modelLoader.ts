@@ -229,6 +229,9 @@ export async function loadSpiderManAssets(
     ['braceDrop', '/models/spiderman/animations/braceDrop.fbx'],
     ['strafeLeft', '/models/spiderman/animations/strafeLeft.fbx'],
     ['strafeRight', '/models/spiderman/animations/starfeRight.fbx'],
+    ['runBack', '/models/spiderman/animations/runBack.fbx'],
+    ['runLeft', '/models/spiderman/animations/runLeft.fbx'],
+    ['runRight', '/models/spiderman/animations/runRight.fbx'],
     ['fightIdle', '/models/spiderman/animations/fightIdle.fbx'],
     ['punch1', '/models/spiderman/animations/punch1.fbx'],
     ['crossPunch', '/models/spiderman/animations/crossPunch.fbx'],
@@ -244,7 +247,10 @@ export async function loadSpiderManAssets(
         const animObj = await loadFbxAsync(url);
         if (animObj.animations && animObj.animations.length > 0) {
           const original=animObj.animations[0];
-          const cleaned = retargetUploadedClip(original,animObj,model,true)??stripRootHorizontalMotion(original);
+          const mapped=retargetUploadedClip(original,animObj,model,true);
+          // Directional donors use a separate character rig: never bind unmatched source tracks.
+          if(!mapped&&['runBack','runLeft','runRight'].includes(name))continue;
+          const cleaned = mapped??stripRootHorizontalMotion(original);
           cleaned.name=name;
           clips[name] = cleaned;
           onClipLoaded?.(name, cleaned);
