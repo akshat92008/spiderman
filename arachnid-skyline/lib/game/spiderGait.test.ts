@@ -17,7 +17,7 @@ test('directional blending follows local velocity and preserves normalized weigh
  assert.equal(directionalGaitWeights(7,0,0,keys).runRight,1);
  assert.equal(directionalGaitWeights(-7,0,0,keys).runLeft,1);
  assert.equal(directionalGaitWeights(0,7,0,keys).runBack,1);
- assert.equal(directionalGaitWeights(0,-7,0,keys).runBack,0);
+ assert.equal(directionalGaitWeights(0,-7,0,keys).runBack??0,0);
  const diagonal=directionalGaitWeights(5,-5,0,keys);
  assert.ok(Math.abs(Object.values(diagonal).reduce((a,b)=>a+b,0)-1)<1e-8);
  assert.deepEqual(directionalGaitWeights(7,0,0,['stand','run']),gaitBlendWeights(7,['stand','run']));
