@@ -1,6 +1,5 @@
 'use client';
-import {useCallback,useEffect,useState} from 'react';
-import StudioIdent3D,{STUDIO_DURATION} from './StudioIdent3D';
+import {useEffect,useState} from 'react';
 export const FAN_NOTICE='Spider-Man: Sinister Rising is an unofficial, non-commercial fan project created by FZED Studios. It is not affiliated with, endorsed by, or sponsored by Marvel, Disney, Sony, Insomniac Games, or other rights holders. Spider-Man and related characters, names, trademarks and intellectual property belong to their respective owners. Third-party assets remain the property of their respective creators and rights holders. This project does not claim ownership of those properties or grant permission to redistribute them.';
 const LOGO='/images/fzed-studios-logo.svg';
 function loadLogo(){return new Promise<boolean>(resolve=>{const i=new Image();i.onload=()=>resolve(true);i.onerror=()=>resolve(false);i.src=LOGO;});}
@@ -17,37 +16,47 @@ export function FanNotice({onContinue}:{onContinue:()=>void}){
   </div>
  </div>;
 }
+const STUDIO_DURATION=4400;
 export function StudioIntro({onComplete}:{onComplete:()=>void}){
- const [mode,setMode]=useState<'loading'|'3d'|'fallback'>('loading');
- const ready=useCallback(()=>setMode(m=>m==='loading'?'3d':m),[]);
- const failed=useCallback(()=>setMode('fallback'),[]);
+ const [ready,setReady]=useState(false);
  useEffect(()=>{
-  const timeout=window.setTimeout(()=>setMode(m=>m==='loading'?'fallback':m),2500);
+  let live=true;
+  const timeout=window.setTimeout(()=>{if(live)setReady(true);},650);
+  void loadLogo().then(()=>{if(live)setReady(true);});
   const skip=(e:KeyboardEvent)=>{if(['Escape','Enter','Space'].includes(e.code)){e.preventDefault();onComplete();}};
   window.addEventListener('keydown',skip);
-  return()=>{clearTimeout(timeout);window.removeEventListener('keydown',skip);};
+  return()=>{live=false;clearTimeout(timeout);window.removeEventListener('keydown',skip);};
  },[onComplete]);
- useEffect(()=>{if(mode==='loading')return;const timer=window.setTimeout(onComplete,mode==='3d'?STUDIO_DURATION:4200);return()=>clearTimeout(timer);},[mode,onComplete]);
- return <div className="fixed inset-0 z-[200] bg-[#050608] overflow-hidden flex items-center justify-center" data-testid="studio-intro" data-intro-mode={mode} aria-label="FZED Studios introduction">
-  <div aria-hidden="true" className="studio-atmosphere absolute inset-0 pointer-events-none"/>
-  <div className={'studio-content relative w-[min(86vw,820px)] '+(mode==='3d'?'studio-live':mode==='fallback'?'studio-safe':'')}>
-   <div className="relative aspect-[16/7]">
-    {mode!=='fallback'&&<div className={'absolute inset-0 '+(mode==='3d'?'opacity-100':'opacity-0')}><StudioIdent3D onReady={ready} onError={failed}/></div>}
-    {mode==='fallback'&&<div className="absolute inset-0 flex items-center justify-center"><img src={LOGO} alt="FZED Studios" width={906} height={300} className="w-[84%] h-auto" data-testid="original-fzed-logo" draggable={false}/></div>}
+ useEffect(()=>{
+  if(!ready)return;
+  const timer=window.setTimeout(onComplete,STUDIO_DURATION);
+  return()=>clearTimeout(timer);
+ },[ready,onComplete]);
+ return <div className="fixed inset-0 z-[200] bg-[#050506] overflow-hidden flex items-center justify-center" data-testid="studio-intro" data-intro-mode="refined" aria-label="FZED Studios introduction">
+  {ready&&<div className="studio-lockup relative flex flex-col items-center w-[min(75vw,600px)]">
+   <div className="studio-mark w-full">
+    <img src={LOGO} alt="FZED Studios" width={906} height={300} className="block w-full h-auto" data-testid="original-fzed-logo" decoding="async" draggable={false}/>
    </div>
-   {mode!=='loading'&&<p className="studio-caption text-center mt-1 text-[10px] sm:text-[11px] tracking-[.45em] pl-[.45em] uppercase font-medium text-[#a0a5ae]">Presents</p>}
-  </div>
+   <div className="studio-byline mt-8 sm:mt-10 flex items-center justify-center gap-4">
+    <span aria-hidden="true" className="studio-line studio-left block w-6 sm:w-10 h-px bg-[#67676c]"/>
+    <p className="studio-presents text-[10px] sm:text-[11px] tracking-[.38em] pl-[.38em] uppercase text-[#c1c1c5] font-medium">Presents</p>
+    <span aria-hidden="true" className="studio-line studio-right block w-6 sm:w-10 h-px bg-[#67676c]"/>
+   </div>
+  </div>}
   <button type="button" onClick={onComplete} className="absolute bottom-6 right-6 px-3 py-2 text-[11px] text-neutral-500 hover:text-white focus-visible:outline-white transition-colors">Skip intro</button>
   <style jsx>{`
-   .studio-atmosphere{background:radial-gradient(ellipse at 50% 42%,#15191f 0%,#090b0e 31%,transparent 68%)}
-   .studio-live{animation:studio-live 5.6s linear both}
-   .studio-safe{animation:studio-safe 4.2s ease both}
-   .studio-caption{animation:caption-in 1.1s 2.3s ease both}
-   .studio-safe .studio-caption{animation-delay:.8s}
-   @keyframes studio-live{0%{opacity:0}8%,83%{opacity:1}100%{opacity:0}}
-   @keyframes studio-safe{0%{opacity:0}25%,81%{opacity:1}100%{opacity:0}}
-   @keyframes caption-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
-   @media(prefers-reduced-motion:reduce){.studio-live,.studio-safe,.studio-caption{animation:none}}
+   /* Restrained studio ident: one original logo, one reveal, one exit.
+      Only opacity and transforms; no WebGL, masks, flashes or filters. */
+   .studio-lockup{animation:lockup-out 4.4s linear both}
+   .studio-mark{animation:mark-in 1.45s cubic-bezier(.18,.72,.24,1) both}
+   .studio-presents{animation:caption-in .65s 1.22s cubic-bezier(.22,.61,.36,1) both}
+   .studio-line{animation:line-in .65s 1.4s cubic-bezier(.22,.61,.36,1) both}
+   .studio-left{transform-origin:right}.studio-right{transform-origin:left}
+   @keyframes mark-in{0%{opacity:0;transform:translate3d(0,12px,0) scale(.97)}38%{opacity:.88}100%{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+   @keyframes caption-in{from{opacity:0;transform:translate3d(0,4px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+   @keyframes line-in{from{opacity:0;transform:scaleX(0)}to{opacity:1;transform:scaleX(1)}}
+   @keyframes lockup-out{0%,80%{opacity:1}100%{opacity:0}}
+   @media(prefers-reduced-motion:reduce){.studio-lockup,.studio-mark,.studio-presents,.studio-line{animation:none;opacity:1;transform:none}}
   `}</style>
  </div>;
 }
