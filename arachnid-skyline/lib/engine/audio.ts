@@ -188,11 +188,15 @@ export class ProceduralAudio {
     const cues=MUSIC_CUES[track];let index=0;
     const el=new Audio('/audio/music_'+cues[0]+'.mp3');
     el.preload='none';el.volume=0;el.loop=cues.length===1;
-    el.addEventListener('ended',()=>{
+    let failures=0;
+    const advance=()=>{
       if(this.musicElements[track]!==el)return;
       index=(index+1)%cues.length;el.src='/audio/music_'+cues[index]+'.mp3';
       if(this.activeTrack===track&&!this.muted)el.play().catch(()=>{});
-    });
+    };
+    el.addEventListener('ended',()=>{failures=0;advance();});
+    el.addEventListener('playing',()=>{failures=0;document.documentElement.dataset.musicFile=cues[index];});
+    el.addEventListener('error',()=>{if(this.activeTrack===track&&++failures<cues.length)advance();});
     this.musicElements[track]=el;return el;
   }
   private syncMusicPlayback():void{

@@ -187,7 +187,8 @@ function applySwingHandContact(model:THREE.Object3D,player:PlayerState){
   const goal=shoulder.clone().addScaledVector(dir.normalize(),reach*.88);
   // Guide the wrist toward the web direction rather than stretching to the remote anchor.
   goal.lerp(hand,.28);
-  blendContact(arm,goal,upVector,.65);
+  // Preserve the authored hanging pose and use a restrained wrist correction.
+  blendContact(arm,goal,upVector,.32);
 }
 
 export interface HeroRig {
@@ -1692,19 +1693,26 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         const variants=['stand','nativeIdle02','nativeIdle03','nativeIdle04'].filter(key=>!!available[key]);
         if(variants.length>1)target.key=variants[Math.floor(player.animTime/6)%variants.length];
       }
-      // A jump takeoff is a short one-shot, not a pose to hold until the apex.
-      if(visualState==='jump'||visualState==='double_jump'){
-        if(player.animTime>=.24 && available.importedAir) target.key='importedAir';
-        else if(available.importedJump) target.speed=clamp(available.importedJump.getClip().duration/.24,0.7,2.8);
-        else if(available.jumpUp) target.speed=clamp(available.jumpUp.getClip().duration/.24,0.7,2.8);
+      // Prefer the original Stark FBX traversal performance; leave all combat mappings intact.
+      if(!player.attackState.active&&player.hitReactTimer<=0&&(visualState==='jump'||visualState==='double_jump'||visualState==='flip')){
+        const takeoff=available.jumpUp?'jumpUp':'importedJump';
+        const action=available[takeoff];
+        const duration=action?clamp(action.getClip().duration,.28,.60):.32;
+        if(player.animTime<duration&&action){target.key=takeoff;target.speed=clamp(action.getClip().duration/duration,.75,1.8);}
+        else {target.key=available.braceDrop?'braceDrop':available.importedAir?'importedAir':takeoff;target.speed=1;}
       }
+      if(!player.attackState.active&&visualState==='fall'&&available.braceDrop){target.key='braceDrop';target.speed=1;}
+      if(!player.attackState.active&&visualState==='land_hard'&&available.jumpDown)target.key='jumpDown';
       if(visualState==='land_hard'){
         const land=available[target.key]??available.jumpDown;
         if(land)target.speed=clamp(land.getClip().duration/(speedXZ>5?.22:.42),.7,2.8);
       }
-      if(player.swing.active&&(visualState==='swing_left'||visualState==='swing_right')){
-        if(player.swing.swingTime<.12&&available.swingStart){target.key='swingStart';target.speed=clamp(available.swingStart.getClip().duration/.12,1,3);}
-        else target.speed=swingCadence(player.velocity.x,player.velocity.y,player.velocity.z,player.swing.ropeLength);
+      if(!player.attackState.active&&player.swing.active&&(visualState==='swing_left'||visualState==='swing_right')){
+        const start=available.swingStart;
+        const intro=start?clamp(start.getClip().duration,.22,.50):0;
+        if(start&&player.swing.swingTime<intro){target.key='swingStart';target.speed=clamp(start.getClip().duration/intro,.8,1.8);}
+        else if(available.hanging){target.key='hanging';target.speed=clamp(swingCadence(player.velocity.x,player.velocity.y,player.velocity.z,player.swing.ropeLength),.75,1.25);}
+        else target.speed=clamp(swingCadence(player.velocity.x,player.velocity.y,player.velocity.z,player.swing.ropeLength),.75,1.35);
       }
       if(visualState==='wall_climb'){if(available.dec13LowCrawl)target.key='dec13LowCrawl';else if(available.importedLowCrawl)target.key='importedLowCrawl';}
       // Use distinct authored transitions when the supplied pack is present.

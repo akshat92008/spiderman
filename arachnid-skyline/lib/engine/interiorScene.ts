@@ -58,6 +58,8 @@ export function buildInteriorScene(kind:InteriorKind,high:boolean):CitySceneHand
  box(INTERIOR_EXIT.x,1.6,29.72,2.7,3.2,.24,dark);
  for(const x of [-1.42,1.42])box(x,1.6,29.54,.10,3.2,.08,exitMat);
  box(0,3.24,29.54,2.94,.12,.08,exitMat);
+ const exitRing=mesh(new THREE.RingGeometry(1.9,2.15,48),exitMat,INTERIOR_EXIT.x,.025,INTERIOR_EXIT.z);exitRing.rotation.x=-Math.PI/2;exitRing.castShadow=false;
+ const exitLight=new THREE.PointLight(0x65d7aa,32,9,2);exitLight.position.set(0,3.3,28);root.add(exitLight);
  const sign=document.createElement('canvas');sign.width=256;sign.height=64;const ctx=sign.getContext('2d');if(ctx){ctx.fillStyle='#114735';ctx.fillRect(0,0,256,64);ctx.fillStyle='#e6fff1';ctx.font='bold 36px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('EXIT · O',128,32);const tex=new THREE.CanvasTexture(sign);tex.colorSpace=THREE.SRGBColorSpace;owned.add(tex);const sm=new THREE.MeshBasicMaterial({map:tex});mats.add(sm);mesh(new THREE.PlaneGeometry(2.2,.55),sm,0,3.65,29.48).rotation.y=Math.PI;}
  // Distinct mission evidence prop located within the clear central aisle.
  const evidenceZ=kind==='warehouse'?-24:kind==='laboratory'?-16:kind==='sewer'?-25:-19;

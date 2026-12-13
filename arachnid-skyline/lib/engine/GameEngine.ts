@@ -646,7 +646,9 @@ export class GameEngine {
     this.combatMusicHold=combatMusicUntil(w.elapsedSec,this.combatMusicHold,threat);
     const boss=w.boss.active&&w.boss.action!=='defeated'?w.boss:null;
     // Operation context remains optional so this patch also works with the classic campaign.
-    const objective=w.mission.operation?.kind;
+    // Exterior travel should not be scored as stealth for the entire city.
+    const nearObjective=!!w.mission.waypoint&&horizDistVec3(p.position,w.mission.waypoint)<65;
+    const objective=this.interior||nearObjective?w.mission.operation?.kind:undefined;
     const cue=chooseMusicCue({playing:this.screen==='playing',boss:boss?.kind??null,bossPhase:boss?.phase??0,bossMaxPhases:boss?.maxPhases??1,cinematic:this.cinematic.isActive(),threat:threat||w.elapsedSec<this.combatMusicHold,weather:this.weatherMode,swinging:p.swing.active,objective});
     const next=stabilizeMusicCue(this.musicCue,cue,this.elapsed-this.musicCueSince);
     if(next!==this.musicCue){this.musicCue=next;this.musicCueSince=this.elapsed;}
@@ -1055,10 +1057,18 @@ export class GameEngine {
     else if(this.sideRun){clearSideEnemies(this.combatWorld,this.sideRun);clearSideStoryRadio(this.combatWorld);this.sideRun=null;}
     this.emitHud();
   }
+  public exitInterior():void{
+    if(!this.interior||(this.screen!=='playing'&&this.screen!=='paused'))return;
+    this.clearInputs();
+    if(this.campaignExterior){this.leaveCampaignInterior(false,true);if(this.screen==='paused')this.resumeGame();}
+    else {this.saveGameNow();window.location.assign('/?autostart=1&mode=freeswing&map=manhattan');}
+  }
   private onKeyDown = (e: KeyboardEvent) => {
     if (this.contextLost || (e.target as HTMLElement)?.closest?.('input,select,textarea,[contenteditable=true],[data-rebind=true]')) return;
 
     const code = e.code;
+    if(this.interior&&code==='KeyO'&&(this.screen==='playing'||this.screen==='paused')){e.preventDefault();if(!e.repeat)this.exitInterior();return;}
+    if(this.screen==='playing'&&!e.repeat)this.audio.unlock();
     // Menu controls retain native keyboard accessibility; Escape still closes the pause menu.
     if(code!=='Escape'&&((e.target as HTMLElement)?.closest?.('input,select,textarea,[contenteditable=true]')||this.screen!=='playing'&&(e.target as HTMLElement)?.closest?.('button')))return;
     if (
@@ -1090,12 +1100,6 @@ export class GameEngine {
     }
 
     if (this.screen === 'playing') {
-      if(this.interior&&code==='KeyO'){
-        e.preventDefault();this.clearInputs();
-        if(this.campaignExterior)this.leaveCampaignInterior(false,true);
-        else window.location.assign('/?autostart=1&mode=freeswing&map=manhattan');
-        return;
-      }
       if(this.epilogueElapsed>=0){if(code==='Space'||code==='Enter'){this.finishRun('victory');}return;}
       // Allow instant skipping of PlayStation Boss Entrance Cutscene with Space or Enter!
       if (this.cinematic.isActive() && (code === 'Space' || code === 'Enter')) {
@@ -1442,7 +1446,7 @@ export class GameEngine {
       finishCampaignOperation(saved.world,saved.world.campaignProgress,this.player,this._events,grantXp);
       this.persistCampaignCheckpoint();
     }
-    if(retreat){this.interiorReentryAt=this.elapsed+12;this.combatWorld.banner={title:'RETURNED TO MANHATTAN',subtitle:'Mission not completed · return to the objective to retry',accent:'cyan',timer:4};}
+    if(retreat){this.interiorReentryAt=Infinity;this.combatWorld.banner={title:'RETURNED TO MANHATTAN',subtitle:'Move away from the objective, then return to retry',accent:'cyan',timer:4};}
     this.skyDome.visible=true;this.sunLight.castShadow=this.highQuality;this.applyWeatherPreset(this.weatherMode,false);
     this.clearInputs();const pos=this.player.position;this.camYaw=this.city.spawnYaw;this.camPitch=.2;this.camPos.set(pos.x,pos.y+3.4,pos.z+8);this.camLook.set(pos.x,pos.y+1.8,pos.z-4);this.camera.position.copy(this.camPos);this.camera.lookAt(this.camLook);
     document.documentElement.dataset.campaignInterior=complete?'complete':'exterior';this.syncVisuals(0);this.emitHud();
@@ -1598,11 +1602,10 @@ export class GameEngine {
 
       stepCombatAndAI(this.player, this.combatWorld, input, this.city, simDt, this._events);
       const progress=this.combatWorld.campaignProgress;
+      if(!this.interior&&this.interiorReentryAt===Infinity&&(!progress?.site||horizDistVec3(this.player.position,progress.site)>12))this.interiorReentryAt=0;
       if(!this.interior&&this.elapsed>=this.interiorReentryAt&&this.mode==='campaign'&&this.combatWorld.outcome==='none'&&progress&&!progress.finished&&progress.stage==='active'&&progress.site){const kind=campaignInteriorFor(progress.chapter,progress.index);if(kind&&Math.hypot(this.player.position.x-progress.site.x,this.player.position.z-progress.site.z)<8){this.enterCampaignInterior(kind,progress.site);return;}}
       if(this.interior&&input.scanHeld&&atInteriorExit(this.player.position)){
-        if(this.campaignExterior)this.leaveCampaignInterior(false,true);
-        else window.location.assign('/?autostart=1&mode=freeswing&map=manhattan');
-        return;
+        this.exitInterior();return;
       }
       if(this.interior&&this.interiorEncounter&&!this.interiorCleared&&this.combatWorld.outcome==='none'){
         const w=this.combatWorld,op=INTERIOR_OBJECTIVES[this.interior],remaining=w.enemies.filter(e=>e.hp>0&&e.aiState!=='ko').length;

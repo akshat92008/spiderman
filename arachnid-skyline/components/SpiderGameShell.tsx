@@ -76,7 +76,7 @@ export default function SpiderGameShell() {
   useEffect(() => {
     if (introPending || !mountRef.current) return;
     const engine = new GameEngine(mountRef.current, {
-      onHudUpdate: (snap) => {callbacksRef.current.onHudUpdate(snap);const current=engineRef.current?.getCityLayout().buildings;if(current)setBuildings(previous=>previous===current?previous:current);},
+      onHudUpdate: (snap) => {callbacksRef.current.onHudUpdate(snap);const layout=engineRef.current?.getCityLayout();if(layout){setBuildings(previous=>previous===layout.buildings?previous:layout.buildings);setInteriorMode(Boolean(layout.interiorKind));}},
       onScreenChange: (next, sum) => callbacksRef.current.onScreenChange(next, sum),
       onOpenArmory: () => callbacksRef.current.onOpenArmory(),
     });
@@ -229,7 +229,7 @@ export default function SpiderGameShell() {
 
       {manhattanPreview && (
         <div className="fixed bottom-2 left-2 z-[100] bg-slate-950/90 text-white text-[11px] px-2 py-1 rounded">
-          {interiorMode&&<><a className="underline" href="/?autostart=1&mode=freeswing">Return to Manhattan</a> · </>}
+
           NYC · <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · <a className="underline" href="https://github.com/alexandriax/nycroam" target="_blank" rel="noreferrer">NYC Roam</a> · <a className="underline" href="/?map=legacy">Original campaign</a>
           {' · '}<a className="underline" href="/?autostart=1&mode=freeswing&interior=warehouse&encounter=1">Warehouse</a>{' · '}<a className="underline" href="/?autostart=1&mode=freeswing&interior=laboratory&encounter=1">Lab</a>{' · '}<a className="underline" href="/?autostart=1&mode=freeswing&interior=sewer&encounter=1">Sewer</a>{' · '}<a className="underline" href="/?autostart=1&mode=freeswing&interior=hideout&encounter=1">Hideout</a>
         </div>
@@ -291,6 +291,8 @@ export default function SpiderGameShell() {
           onSelectHero={handleSelectHero}
         />
       )}
+
+      {interiorMode&&(screen==='playing'||screen==='paused')&&<div className="fixed left-1/2 top-24 -translate-x-1/2 z-[110] flex flex-col items-center gap-1 pointer-events-none"><button type="button" data-testid="interior-exit" onClick={()=>engineRef.current?.exitInterior()} className="pointer-events-auto rounded border border-emerald-400 bg-slate-950/95 px-4 py-2 text-xs font-bold text-emerald-200 shadow-lg hover:bg-emerald-950">RETURN TO MANHATTAN [O]</button><span className="rounded bg-slate-950/80 px-2 py-1 text-[10px] text-white">Or hold X at the green exit door</span></div>}
 
       {/* Slow-Motion Radial Spider-Gadget Wheel */}
       {screen === 'playing' && hud && hud.gadgetWheelOpen && !hud.cinematicIntro?.active && (
