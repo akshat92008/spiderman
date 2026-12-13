@@ -1,2 +1,7 @@
 models/environments/empire_state_building_new_york_city_ny_usa.glb filter=lfs diff=lfs merge=lfs -text
 models/environments/nyc-blocks-zips/*.zip filter=lfs diff=lfs merge=lfs -text
+models/characters/renderpeople_free_rigged_people_FBX/rp_carla_rigged_001_FBX.zip filter=lfs diff=lfs merge=lfs -text
+models/characters/renderpeople_free_rigged_people_FBX/rp_claudia_rigged_002_FBX.zip filter=lfs diff=lfs merge=lfs -text
+models/characters/spider-man_brand_new_day__spider-man.glb filter=lfs diff=lfs merge=lfs -text
+models/characters/renderpeople_free_animated_people_FBX/rp_nathan_animated_003_walking_FBX.zip filter=lfs diff=lfs merge=lfs -text
+models/characters/renderpeople_free_animated_people_FBX/rp_manuel_animated_001_dancing_FBX.zip filter=lfs diff=lfs merge=lfs -text
