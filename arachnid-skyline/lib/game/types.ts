@@ -21,7 +21,9 @@ export type SuitId =
   | 'stealth_noir'
   | 'iron_arachnid'
   | 'velocity_mk2'
-  | 'advanced_suit';
+  | 'advanced_suit'
+  | 'brand_new_day'
+  | 'official_spider';
 
 export type SkillId =
   | 'velocity_webs'

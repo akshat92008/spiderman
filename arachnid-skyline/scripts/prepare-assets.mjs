@@ -55,3 +55,5 @@ await import('./prepare-hulk-motion-donor.mjs');
 await import('./prepare-manhattan.mjs');
 
 await import('./prepare-detail-assets.mjs');
+
+await import('./prepare-dec13-suit.mjs');

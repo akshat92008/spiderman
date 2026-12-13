@@ -285,6 +285,7 @@ export async function loadSpiderManAssets(
   })();
 
   void streamUploadedTraversal(model, (name, clip) => { clips[name] = clip; onClipLoaded?.(name, clip); });
+  void (async()=>{let donor:THREE.Group|undefined;try{donor=await loadFbxAsync('/models/spiderman/animations/dec13-low-crawl.fbx');const source=donor.animations[0];const mapped=source&&retargetUploadedClip(source,donor,model,true);if(mapped){mapped.name='dec13LowCrawl';clips.dec13LowCrawl=mapped;onClipLoaded?.('dec13LowCrawl',mapped);document.documentElement.dataset.dec13Crawl='ready';}else document.documentElement.dataset.dec13Crawl='incompatible';}catch{document.documentElement.dataset.dec13Crawl='error';}finally{if(donor)releaseUploadedModel(donor);}})();
   void (async()=>{for(const [key,donor] of Object.entries({walk:'walk',sprint:'sprint',importedHit:'hit',importedJump:'jump',importedLand:'land'})){const clip=await polishClip(donor,model);if(clip&&!clips[key]){clips[key]=clip;onClipLoaded?.(key,clip);}}})();
   return {
     model,
@@ -844,6 +845,7 @@ export interface SpiderSuitModelBundle {
   leftHandBone: THREE.Object3D | null;
   rightHandBone: THREE.Object3D | null;
   spineBone: THREE.Object3D | null;
+  nativeClips?: Record<string,THREE.AnimationClip>;
 }
 
 const SUIT_FBX_SPECS: Partial<
@@ -902,6 +904,27 @@ export async function loadSpiderManSuitModel(
   suitId: SuitId,
   castShadows: boolean
 ): Promise<SpiderSuitModelBundle | null> {
+  const uploadedId=suitId==='brand_new_day'?'brand-new-day':suitId==='official_spider'?'spider-man-official':null;
+  if(uploadedId){
+    let candidate:THREE.Group|undefined;
+    try{
+      const loaded=await loadDec13Model(uploadedId);candidate=loaded.scene;
+      const stats=uploadedModelStats(candidate);
+      if(!stats.skins||!stats.meshes||stats.triangles>220000)throw Error('New suit exceeds mesh budget or has no skinned mesh');
+      cacheImportedTargetPose(candidate);
+      const stand=await loadFbxAsync('/models/spiderman/animations/stand.fbx');
+      let mappedStand:THREE.AnimationClip|null=null;
+      try{if(stand.animations[0])mappedStand=retargetUploadedClip(stand.animations[0],stand,candidate,true);}finally{releaseUploadedModel(stand);}
+      if(!mappedStand)throw Error('New suit cannot bind to full-body Spider-Man animation');
+      const nativeClips:Record<string,THREE.AnimationClip>={stand:mappedStand};
+      const rules:[string,RegExp][]=[['stand',/^(?:.*[@_:])?(?:idle|stand)(?:_loop)?$/i],['walk',/^(?:.*[@_:])?walk(?:_forward|_loop)?$/i],['run',/^(?:.*[@_:])?run(?:_forward|_loop)?$/i],['sprint',/^(?:.*[@_:])?sprint(?:_forward|_loop)?$/i],['importedJump',/jump[_ -]?(?:start|takeoff)$/i],['importedAir',/jump[_ -]?(?:idle|loop|air)(?:_loop)?$/i],['importedLand',/jump[_ -]?land$/i],['dec13LowCrawl',/low[_ -]?crawl$/i],['importedSwingA',/web[_ -]?swing(?:ing)?(?:_loop)?$/i]];
+      for(const [key,pattern] of rules){const source=loaded.animations.find(clip=>pattern.test(clip.name));if(!source)continue;const converted=retargetUploadedClip(source,candidate,candidate,true);if(converted){converted.name=key;nativeClips[key]=converted;}}
+      const materials:THREE.MeshStandardMaterial[]=[];let leftHandBone:THREE.Object3D|null=null,rightHandBone:THREE.Object3D|null=null,spineBone:THREE.Object3D|null=null;
+      candidate.traverse(o=>{if(o instanceof THREE.Bone){const k=importedBoneKey(o.name);if(k==='lefthand')leftHandBone=o;if(k==='righthand')rightHandBone=o;if(k==='spine2'||(!spineBone&&k==='spine1'))spineBone=o;}if(o instanceof THREE.Mesh){o.castShadow=castShadows;o.receiveShadow=true;o.frustumCulled=false;for(const mat of Array.isArray(o.material)?o.material:[o.material])if(mat instanceof THREE.MeshStandardMaterial){mat.emissiveIntensity=Math.min(.3,mat.emissiveIntensity);materials.push(mat);}}});
+      const model=normalizeCharacterModel(candidate,1.84,Math.PI);model.name='Dec13 '+uploadedId;document.documentElement.dataset.dec13Suit=uploadedId+':ready';document.documentElement.dataset.dec13SuitClips=Object.keys(nativeClips).join(',');
+      return {suitId,model,materials,leftHandBone,rightHandBone,spineBone,nativeClips};
+    }catch(error){if(candidate)releaseUploadedModel(candidate);document.documentElement.dataset.dec13Suit=uploadedId+':rejected';console.warn('New suit not compatible; retaining existing hero',error);return null;}
+  }
   const spec = SUIT_FBX_SPECS[suitId];
   if (!spec) return null;
   if(suitId==='iron_arachnid'){

@@ -584,7 +584,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   const applySuitToSpiderMesh = (suitId: SuitId) => {
     if (!spiderAsset) return;
     for (const mat of spiderAsset.materials) {
-      if (suitId === 'advanced_scarlet' || suitId === 'advanced_suit') {
+      if (['advanced_scarlet','advanced_suit','brand_new_day','official_spider'].includes(suitId)) {
         // Authentic Stark Enhanced Spider-Man texture
         mat.map = spiderAsset.diffuseMap;
         mat.color.setHex(0xffffff);
@@ -733,8 +733,10 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         cacheImportedTargetPose(bundle.model);
         const mixer = new THREE.AnimationMixer(bundle.model);
         const actions: Record<string, THREE.AnimationAction> = {};
+        for(const [key,clip] of Object.entries(bundle.nativeClips??{}))actions[key]=mixer.clipAction(clip);
         if (spiderAsset) {
           for (const [clipName, clip] of Object.entries(spiderAsset.clips)) {
+            if(actions[clipName])continue;
             const mapped = retargetClipToRig(clip, bundle.model);
             if (mapped) actions[clipName] = mixer.clipAction(mapped);
           }
@@ -833,7 +835,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       spiderActions[name] = spiderMixer.clipAction(clip);
     }
     for (const rig of Object.values(suitRigs)) {
-      if (rig) {
+      if (rig && !rig.bundle.nativeClips?.[name]) {
         const mapped = retargetClipToRig(clip, rig.bundle.model);
         if (mapped) {
           const old=rig.actions[name];if(old){old.stop();rig.mixer.uncacheAction(old.getClip());if(rig.currentClip===name)rig.currentClip='';}
@@ -1607,7 +1609,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         if(player.swing.swingTime<.12&&available.swingStart){target.key='swingStart';target.speed=clamp(available.swingStart.getClip().duration/.12,1,3);}
         else target.speed=swingCadence(player.velocity.x,player.velocity.y,player.velocity.z,player.swing.ropeLength);
       }
-      if(player.animState==='wall_climb'&&available.importedLowCrawl)target.key='importedLowCrawl';
+      if(player.animState==='wall_climb'){if(available.dec13LowCrawl)target.key='dec13LowCrawl';else if(available.importedLowCrawl)target.key='importedLowCrawl';}
       // Use distinct authored transitions when the supplied pack is present.
       if(player.animState==='slide'&&available.importedSlideStart&&player.animTime<available.importedSlideStart.getClip().duration*.85)target.key='importedSlideStart';
       if(previousSpiderState==='slide'&&player.animState==='idle'&&available.importedSlideExit)slideExitUntil=elapsed+available.importedSlideExit.getClip().duration;
@@ -1687,7 +1689,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       const model=activeSuitRig?.bundle.model??spiderAsset?.model;
       const crawlAction=available[actual];
       if(model){
-        if(player.wall.active&&player.animState==='wall_climb'&&crawlAction&&(actual==='wallCrawl'||actual==='importedLowCrawl')&&player.animTime>.12)applyCrawlContacts(model,player,crawlAction.time/Math.max(.01,crawlAction.getClip().duration));
+        if(player.wall.active&&player.animState==='wall_climb'&&crawlAction&&(actual==='wallCrawl'||actual==='importedLowCrawl'||actual==='dec13LowCrawl')&&player.animTime>.12)applyCrawlContacts(model,player,crawlAction.time/Math.max(.01,crawlAction.getClip().duration));
         else resetCrawlContacts(model);
         applyGroundContacts(model,player,dt);
         applySwingHandContact(model,player);

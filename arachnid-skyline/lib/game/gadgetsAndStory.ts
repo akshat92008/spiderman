@@ -231,6 +231,9 @@ SUIT_CATALOG.push({
   tagline: 'Separate supplied Advanced Suit model with its original PBR textures.',
 });
 
+SUIT_CATALOG.push({ ...SUIT_CATALOG[0], id:'brand_new_day', name:'Brand New Day Suit', tagline:'Uploaded Brand New Day model. Uses Web Blossom.', emissiveIntensity:0 });
+SUIT_CATALOG.push({ ...SUIT_CATALOG[0], id:'official_spider', name:'Official Spider-Man Suit', tagline:'Uploaded SpiderManOfficial model. Uses Web Blossom.', emissiveIntensity:0 });
+
 export interface SkillMetadata {
   id: SkillId;
   name: string;
