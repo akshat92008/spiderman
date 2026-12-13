@@ -27,8 +27,14 @@ jobs:
           lfs: false
       - name: Hydrate only Friendly Neighborhood source
         run: git lfs pull --include="models/characters/friendly-neighborhood-spider-man/**" --exclude=""
-      - name: Install Blender
-        run: sudo apt-get update && sudo apt-get install -y blender python3-numpy
+      - name: Install official Blender 4.5 LTS distribution
+        run: |
+          set -euo pipefail
+          base=https://download.blender.org/release/Blender4.5
+          name=blender-4.5.3-linux-x64
+          curl --fail --location --retry 3 "$base/$name.tar.xz" -o "$RUNNER_TEMP/$name.tar.xz"
+          tar -xJf "$RUNNER_TEMP/$name.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
       - name: Verify Blender FBX Python dependencies
         run: blender --background --python-exit-code 1 --python-expr "import numpy; print(numpy.__version__)"
       - name: Convert, check skinning, textures and asset budget
