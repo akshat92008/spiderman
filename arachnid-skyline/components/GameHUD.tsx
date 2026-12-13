@@ -32,7 +32,7 @@ interface GameHUDProps {
   buildings: BuildingAABB[];
   bindings: KeyBindings;
   onPause: () => void;
-  onSideActivity?: (action:'next'|'accept'|'select',id?:string)=>void;
+  onOpenMissions: () => void;
   onOpenArmory: () => void;
   onOpenWheel: () => void;
   onRestart: () => void;
@@ -116,7 +116,7 @@ export default function GameHUD({
   buildings,
   bindings,
   onPause,
-  onSideActivity,
+  onOpenMissions,
   onOpenArmory,
   onOpenWheel,
   onRestart,
@@ -124,6 +124,12 @@ export default function GameHUD({
   onSelectHero,
 }: GameHUDProps) {
   const [ghostHp, setGhostHp] = useState(hud.hp);
+  const commsKey=hud.comms?hud.comms.speaker+'|'+hud.comms.text:'';
+  const bannerKey=hud.banner?hud.banner.title+'|'+hud.banner.subtitle:'';
+  const [showComms,setShowComms]=useState(false);
+  const [showBanner,setShowBanner]=useState(false);
+  useEffect(()=>{setShowComms(!!commsKey);if(!commsKey)return;const timer=window.setTimeout(()=>setShowComms(false),5500);return()=>window.clearTimeout(timer);},[commsKey]);
+  useEffect(()=>{setShowBanner(!!bannerKey);if(!bannerKey)return;const timer=window.setTimeout(()=>setShowBanner(false),2800);return()=>window.clearTimeout(timer);},[bannerKey]);
 
   useEffect(() => {
     const delay = hud.hp >= ghostHp ? 0 : 340;
@@ -169,9 +175,9 @@ export default function GameHUD({
       )}
 
       {/* TOP-LEFT: Vitality + Focus + Suit Power + Score/Level/Combo */}
-      <div className="fixed top-4 left-4 sm:top-5 sm:left-6 flex flex-col gap-1.5 w-[216px] sm:w-[246px]">
+      <div className="fixed top-4 left-4 sm:top-5 sm:left-6 flex flex-col gap-1.5 w-[172px] sm:w-[195px]">
         <div
-          className="px-3.5 py-2.5 bg-[#0b101b]/90 border border-slate-700/80"
+          className="px-3.5 py-2.5 bg-slate-950/65 border border-slate-700/80"
           style={{ clipPath: 'polygon(0 0, 100% 0, 96% 100%, 0 100%)' }}
         >
           {/* Vitality Bar */}
@@ -251,7 +257,7 @@ export default function GameHUD({
 
         {/* Score, Level & Active Combat Combo Readout */}
         <div className="flex items-end gap-4">
-          <div className="bg-[#0b101b]/82 border border-slate-700/70 px-3 py-1.5">
+          <div className="bg-slate-950/55 border border-slate-700/70 px-3 py-1.5">
             <div className="flex items-center gap-2 text-[10px] font-semibold tracking-widest uppercase text-slate-300">
               <span>Score</span>
               <span className="text-sky-300 font-mono-tabular">LVL {hud.level}</span>
@@ -282,7 +288,7 @@ export default function GameHUD({
         {/* Playable Hero Roster Switch Dock ([H] Key or Click) */}
         <div
           data-testid="hero-switch-dock"
-          className="pointer-events-auto flex items-center gap-1.5 p-1.5 bg-[#0b101b]/90 border border-slate-700/80 w-fit"
+          className="pointer-events-auto flex items-center gap-1 p-1 rounded-md bg-slate-950/55 w-fit"
         >
           {HERO_CATALOG.map((hero) => {
             const active = hud.activeHero === hero.id;
@@ -311,7 +317,7 @@ export default function GameHUD({
                   referrerPolicy="no-referrer"
                   className="w-8 h-8 object-cover shrink-0"
                 />
-                <div className="text-left leading-tight">
+                <div className="sr-only">
                   <div className="font-display text-[11px] font-extrabold uppercase tracking-wider">
                     {hero.name}
                   </div>
@@ -448,8 +454,8 @@ export default function GameHUD({
               </span>
             </div>
           </div>
-        ) : (
-          <div className="px-4 py-2 bg-[#0b101b]/86 border border-slate-700/75 text-center max-w-full">
+        ) : hud.mode==='campaign' ? (
+          <div className="px-3 py-1.5 rounded-md bg-slate-950/55 text-center max-w-full">
             <div className="flex items-center justify-center gap-2">
               <span className="text-[10px] font-mono-tabular font-bold tracking-widest uppercase text-red-400">
                 {hud.mission.chapterCode}
@@ -467,18 +473,6 @@ export default function GameHUD({
               {hud.mission.operation.alert!==undefined&&<div className="mt-1 text-[11px] text-amber-200">Detection · {Math.round(hud.mission.operation.alert*100)}%<div className="h-1 bg-slate-700"><div className="h-full bg-amber-400" style={{width:Math.min(100,hud.mission.operation.alert*100)+'%'}}/></div></div>}
               {hud.mission.operation.remaining!==undefined&&<div className="mt-1 font-mono text-amber-200">{Math.ceil(hud.mission.operation.remaining)}s · Signal lifetime</div>}
             </div>}
-            {hud.sideActivity&&<div data-testid="side-activity" className="mt-3 border-t border-slate-600 pt-2 text-left">
-              <div className="flex justify-between gap-3 text-[10px] uppercase tracking-wider text-sky-300"><span>{hud.sideActivity.category==='story'?'Story missions':'Replay challenges'} · {hud.sideActivity.selected}/{hud.sideActivity.total}</span><span>{hud.sideActivity.completed}/{hud.sideActivity.total} {hud.sideActivity.category==='story'?'completed':'mastered'}</span></div>
-              <select aria-label="Select city mission" data-testid="side-mission-select" className="w-full my-1 bg-slate-950 border border-slate-600 text-xs text-white pointer-events-auto p-1" value={hud.sideActivity.selectedId} disabled={hud.sideActivity.stage==='active'||hud.sideActivity.stage==='travel'} onChange={e=>{onSideActivity?.('select',e.target.value);e.currentTarget.blur();}}>{hud.sideActivity.catalog.map(a=><option key={a.id} value={a.id}>{a.arc?a.arc+' · ':''}{a.title}{a.locked?' · Locked':a.done?' · Complete':''}</option>)}</select>
-              <div className="text-sm font-bold text-white">{hud.sideActivity.title}</div>
-              {hud.sideActivity.arc&&<div className="text-[11px] text-sky-300">{hud.sideActivity.arc}{hud.sideActivity.interior?' · '+hud.sideActivity.interior.toUpperCase():''}</div>}
-              {hud.sideActivity.brief&&hud.sideActivity.stage!=='completed'&&<div className="text-[11px] text-slate-300">{hud.sideActivity.brief}</div>}
-              <div className="text-xs text-slate-200">{hud.sideActivity.objective}</div>
-              {hud.sideActivity.stage==='active'&&hud.sideActivity.limit>0&&<div className="mt-1 text-xs font-mono-tabular text-amber-200">{Math.max(0,Math.ceil(hud.sideActivity.limit-hud.sideActivity.elapsed))}s remaining</div>}
-              <div className="mt-1 h-1 bg-slate-700"><div className="h-full bg-sky-400" style={{width:`${hud.sideActivity.progress*100}%`}}/></div>
-              <div className="mt-1 text-[10px] text-slate-400">{hud.sideActivity.best?'Best '+hud.sideActivity.best.medal.toUpperCase()+' · '+hud.sideActivity.best.bestSeconds.toFixed(1)+'s':''}</div>
-              <div className="mt-2 flex gap-2 pointer-events-auto"><button type="button" data-testid="side-next" onClick={()=>onSideActivity?.('next')} className="border border-slate-600 px-2 py-1 text-[11px] text-white hover:bg-slate-700">Next (])</button><button type="button" data-testid="side-accept" disabled={hud.sideActivity.locked||hud.sideActivity.storyDone} onClick={()=>onSideActivity?.('accept')} className="border border-sky-700 bg-sky-950 px-2 py-1 text-[11px] text-white hover:bg-sky-800">{hud.sideActivity.storyDone?'Completed':hud.sideActivity.locked?'Locked':hud.sideActivity.stage==='travel'||hud.sideActivity.stage==='active'?'Cancel':hud.sideActivity.stage==='completed'||hud.sideActivity.stage==='failed'?'Replay':hud.sideActivity.interior?'Enter interior':'Accept'} [K]</button></div>
-            </div>}
             {hud.activeCrime && !hud.mission.operation &&
               (hud.mission.stage === 'stop_crimes' || hud.mission.stage === 'harbor_siege' || hud.mode==='freeswing') && (
                 <div className="text-[11px] font-mono-tabular text-amber-300 mt-0.5">
@@ -487,10 +481,10 @@ export default function GameHUD({
                 </div>
               )}
           </div>
-        )}
+        ) : null}
 
         {/* Transient Event / Chapter / Level-Up Banner */}
-        {hud.banner && (
+        {showBanner && hud.banner && (
           <div
             className={`px-5 py-2 border text-center ${
               hud.banner.accent === 'gold'
@@ -511,6 +505,7 @@ export default function GameHUD({
       {/* TOP-RIGHT: Compact Utility Bar (Armory [U], Mute [M], Restart [R], Pause [Esc]) */}
       <div className="fixed top-4 right-4 sm:top-5 sm:right-6 flex flex-col items-end gap-2.5">
         <div className="flex items-center gap-2 pointer-events-auto">
+          <button type="button" onClick={onOpenMissions} aria-label="Open missions" title="Side missions and campaign objectives" className="h-9 px-3 rounded-md bg-slate-950/65 hover:bg-slate-800 text-xs font-semibold text-white">Missions</button>
           <button
             type="button"
             tabIndex={-1}
@@ -520,7 +515,7 @@ export default function GameHUD({
               e.currentTarget.blur();
               onOpenArmory();
             }}
-            className="h-10 px-3 flex items-center gap-1.5 bg-[#0b101b]/90 hover:bg-[#1e293b] border border-sky-500/60 text-sky-200 hover:text-white text-xs font-display font-bold uppercase tracking-wider transition-colors cursor-pointer"
+            className="h-10 px-3 flex items-center gap-1.5 bg-slate-950/65 hover:bg-[#1e293b] border border-sky-500/60 text-sky-200 hover:text-white text-xs font-display font-bold uppercase tracking-wider transition-colors cursor-pointer"
           >
             <Shield className="w-4 h-4 text-sky-400" />
             <span className="inline">Switch Suit [U]</span>
@@ -570,7 +565,7 @@ export default function GameHUD({
         </div>
 
         {/* IN-WORLD STORY COMMS RADIO CALL BOX */}
-        {hud.comms && (
+        {showComms && hud.comms && (
           <div
             data-testid="story-comms"
             className="w-[300px] sm:w-[330px] p-2.5 bg-[#090f1c]/94 border-l-2 border-l-sky-400 border border-slate-700/85 flex items-start gap-2.5"
@@ -590,7 +585,7 @@ export default function GameHUD({
                 {hud.comms.role}
               </div>
               <p className="mt-1 text-xs leading-snug text-slate-100">{hud.comms.text}</p>
-              <div className="mt-1 text-[10px] text-slate-400">B · toggle local spoken dialogue</div>
+ 
             </div>
           </div>
         )}
@@ -646,7 +641,7 @@ export default function GameHUD({
 
       {/* BOTTOM-LEFT: Real-Geometry Midtown Harbor Radar Minimap */}
       <div className="fixed bottom-5 left-4 sm:bottom-7 sm:left-6 hidden sm:block">
-        <div className="p-1.5 bg-[#0b101b]/90 border border-slate-700/80">
+        <div className="p-1.5 bg-slate-950/65 border border-slate-700/80">
           <svg
             width={radarSize}
             height={radarSize}
@@ -749,7 +744,7 @@ export default function GameHUD({
             {hud.traversalLabel}
           </span>
           <span
-            className="font-display text-5xl font-extrabold leading-none text-white font-mono-tabular"
+            className="font-display text-3xl font-bold leading-none text-white font-mono-tabular"
             data-testid="hud-speed"
           >
             {hud.speedMph}
@@ -760,7 +755,7 @@ export default function GameHUD({
         </div>
 
         {/* Compact Live Hero Ability + Traversal Strip */}
-        <div className="flex items-center gap-2 px-3 py-2 bg-[#0b101b]/90 border border-slate-700/80 text-xs pointer-events-auto">
+        <div className="flex items-center gap-2 px-3 py-2 bg-slate-950/65 border border-slate-700/80 text-xs pointer-events-auto">
           {hud.activeHero === 'spiderman' ? (
             <>
               <div className="flex flex-col items-center min-w-[52px]">
