@@ -41,3 +41,15 @@ test('traversal one-shots use bounded gameplay timing',()=>{
  assert.equal(traversalPhase(1,0),0);assert.equal(swingIntroSeconds(3),.32);
  assert.equal(landingSeconds(6),.22);assert.equal(landingSeconds(0),.42);
 });
+
+import {groundJumpSample,GROUND_JUMP_SOURCE} from './spiderGait';
+test('full jump samples the authored ascent, apex, descent, contact and recovery',()=>{
+ const p=GROUND_JUMP_SOURCE;
+ assert.equal(groundJumpSample(14.8,14.8,0,null,.42),p.start);
+ assert.equal(groundJumpSample(14.8,0,3.6,null,.42),p.apex);
+ const descending=groundJumpSample(14.8,-8,2.5,null,.42);
+ assert.ok(descending>p.apex&&descending<p.contact);
+ assert.equal(groundJumpSample(14.8,-14.8,0,null,.42),p.contact);
+ assert.equal(groundJumpSample(14.8,0,0,0,.42),p.contact);
+ assert.ok(groundJumpSample(14.8,0,0,.42,.42)>p.end-.003);
+});

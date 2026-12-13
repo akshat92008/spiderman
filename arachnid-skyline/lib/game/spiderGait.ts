@@ -52,3 +52,22 @@ export function swingLoopKey(hand:'left'|'right',available:readonly string[]):st
  return [matching,'hanging','braceDrop','swingStart','stand'].find(k=>available.includes(k))??'stand';
 }
 export function swingIntroSeconds(clipDuration:number):number{return Number.isFinite(clipDuration)&&clipDuration>0?Math.max(.18,Math.min(.32,clipDuration)):0;}
+
+// Authored Standing Jump.fbx: measured pelvis curve (seconds). The source
+// clip contains preparation, ascent, apex, descent, impact, and recovery.
+export const FULL_GROUND_JUMP='groundJumpFull';
+export const GROUND_JUMP_SOURCE={start:.48,apex:.90,contact:1.27,end:2.3666667} as const;
+/** Map gameplay to the measured motion, with no extra world displacement. */
+export function groundJumpSample(launchSpeed:number,vy:number,height:number,landingTime:number|null,landingDuration:number):number{
+ const p=GROUND_JUMP_SOURCE;
+ if(landingTime!==null)return p.contact+(p.end-p.contact)*traversalPhase(landingTime,landingDuration);
+ if(!Number.isFinite(vy)||!Number.isFinite(height))return p.start;
+ if(vy>=0){
+  const ascent=1-Math.min(1,vy/Math.max(1,launchSpeed));
+  return p.start+(p.apex-p.start)*ascent;
+ }
+ // Distance to the current support surface predicts impact velocity even
+ // when the player releases jump early or lands on a higher platform.
+ const impactSpeed=Math.sqrt(vy*vy+60*Math.max(0,height));
+ return p.apex+(p.contact-p.apex)*Math.min(1,-vy/Math.max(.001,impactSpeed));
+}

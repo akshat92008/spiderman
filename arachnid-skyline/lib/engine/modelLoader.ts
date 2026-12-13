@@ -287,6 +287,19 @@ export async function loadSpiderManAssets(
     }
   })();
 
+  // A complete authored standing-jump performance. The legacy jumpUp and
+  // jumpDown FBXs contain only two keys (one frame interval), so never use
+  // them when this complete, validated source is available.
+  void (async()=>{let donor:THREE.Group|undefined;try{
+    donor=await loadFbxAsync('/models/spiderman/user-traversal/standing-jump-full.fbx');
+    const source=donor.animations[0];
+    if(!source||source.duration<2||!source.tracks.some(t=>t.times.length>=30))throw Error('Full jump donor has no continuous motion');
+    const mapped=retargetUploadedClip(source,donor,model,true);
+    if(!mapped)throw Error('Full jump donor incompatible with base skeleton');
+    mapped.name='groundJumpFull';publishClip('groundJumpFull',mapped,3);
+    document.documentElement.dataset.fullGroundJump='ready';
+  }catch(error){document.documentElement.dataset.fullGroundJump='fallback';console.warn('Full ground jump unavailable',error);}
+  finally{if(donor)releaseUploadedModel(donor);}})();
   void streamUploadedTraversal(model,(name,clip)=>publishClip(name,clip,3));
   void (async()=>{let donor:THREE.Group|undefined;try{donor=await loadFbxAsync('/models/spiderman/animations/dec13-low-crawl.fbx');const source=donor.animations[0];const mapped=source&&retargetUploadedClip(source,donor,model,true);if(mapped){mapped.name='dec13LowCrawl';publishClip('dec13LowCrawl',mapped,3);document.documentElement.dataset.dec13Crawl='ready';}else document.documentElement.dataset.dec13Crawl='incompatible';}catch{document.documentElement.dataset.dec13Crawl='error';}finally{if(donor)releaseUploadedModel(donor);}})();
   void (async()=>{for(const [key,donor] of Object.entries({walk:'walk',sprint:'sprint',importedHit:'hit',importedJump:'jump',importedLand:'land'})){const clip=await polishClip(donor,model);if(clip){clip.name=key;publishClip(key,clip,0);}}})();
