@@ -1024,7 +1024,7 @@ export class GameEngine {
   };
 
   public controlSideActivity(action:'next'|'accept'|'select',id?:string):void{
-    if(this.screen!=='playing'||this.mode!=='freeswing'||this.cinematic.isActive()||!this.mapWorldInitialized)return;
+    if((this.screen!=='playing'&&this.screen!=='paused')||this.mode!=='freeswing'||this.cinematic.isActive()||!this.mapWorldInitialized)return;
     if(this.interior){if(action==='accept'&&this.sideRun?.stage==='failed'&&canStartSideActivity(this.sideRun.activity,this.sideRecords,this.campaignCompleted))this.sideRun=startSideActivity(this.sideRun.activity);this.emitHud();return;}
     const running=this.sideRun&&(this.sideRun.stage==='active'||this.sideRun.stage==='travel');
     if(action==='select'){const i=CITY_ACTIVITIES.findIndex(a=>a.id===id);if(i<0||running)return;this.sideSelected=i;this.sideRun=null;clearSideStoryRadio(this.combatWorld);}
