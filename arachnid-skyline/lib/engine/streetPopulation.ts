@@ -42,7 +42,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
   function start(){
     if(started)return;started=true;
     Promise.allSettled([loadVehicleTemplates(false),loadNpcTemplates(false)]).then(([v,n])=>{
-      const vehicles=v.status==='fulfilled'?v.value:{templates:[],taxiTemplate:null,policeTemplate:null};
+      const vehicles=v.status==='fulfilled'?v.value:{templates:[],taxiTemplate:null,policeTemplate:null,ambulanceTemplate:null};
       const npcs=n.status==='fulfilled'?n.value:[];
       const source=[...vehicles.templates,...npcs.map(n=>n.group)];
       if(disposed){const tmp=new THREE.Group();source.forEach(g=>tmp.add(g));release(tmp);return;}
@@ -64,11 +64,11 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         }
         arr.push(slot);
       };
-      const civilian=vehicles.templates.filter(g=>g!==vehicles.taxiTemplate&&g!==vehicles.policeTemplate);
+      const civilian=vehicles.templates.filter(g=>g!==vehicles.taxiTemplate&&g!==vehicles.policeTemplate&&g!==vehicles.ambulanceTemplate);
       const fleet=civilian.length?civilian:vehicles.templates;
       document.documentElement.dataset.nycVehicleTemplates=String(vehicles.templates.length);
       if(fleet.length)for(let i=0,count=highQuality?40:24;i<count;i++){
-        const tpl=(i%5===0?vehicles.taxiTemplate:i%11===0?vehicles.policeTemplate:null)??fleet[i%fleet.length];make(tpl,cars,count,i,undefined,undefined,tpl===vehicles.policeTemplate);
+        const tpl=(i%13===0?vehicles.ambulanceTemplate:i%5===0?vehicles.taxiTemplate:i%11===0?vehicles.policeTemplate:null)??fleet[i%fleet.length];make(tpl,cars,count,i,undefined,undefined,tpl===vehicles.policeTemplate||tpl===vehicles.ambulanceTemplate);
       }
       const walkers=npcs.filter(n=>n.walkClip);
       const population=walkers.length?walkers:npcs;

@@ -6,8 +6,9 @@ import { reportAsset } from './assetStatus';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { SuitId } from '../game/types';
+import {DEC13_MODELS,uploadUrl} from './dec13Assets';
 import { transferTexturedSurface } from './suitSkinTransfer';
-import { cacheImportedTargetPose, isUploadedClip, retargetUploadedToSuit, retargetUploadedClip, prepareRetargetSource, UPLOADED_FBX, UPLOADED_UAL2 } from './uploadedTraversal';
+import { cacheImportedTargetPose, isUploadedClip, retargetUploadedToSuit, retargetUploadedClip, prepareRetargetSource, importedBoneKey, UPLOADED_FBX, UPLOADED_UAL2 } from './uploadedTraversal';
 import { BRAND_NEW_DAY_DIR, parseBrandNewDay, nativeHeavyClips, standardizeHeavyMaterials } from './heavyHeroAssets';
 import { resolveHeavyClip } from '../game/heavyHeroMotion';
 import { NYC_GLB_OFFSET_X, NYC_GLB_OFFSET_Z } from '../game/nycBuildingsData';
@@ -69,6 +70,23 @@ export async function loadGltfAsync(url: string): Promise<{ scene: THREE.Group; 
   return { scene: gltf.scene, animations: gltf.animations || [] };
 }
 
+
+/** Uploaded sources use a dedicated texture resolver; original FBX loading stays untouched. */
+export async function loadDec13Model(id:string):Promise<{scene:THREE.Group;animations:THREE.AnimationClip[]}>{
+ const spec=DEC13_MODELS.find(s=>s.id===id&&s.status==='staged'),url=uploadUrl(id);
+ if(!spec||!url)throw Error('Upload is not staged: '+id);
+ if(spec.format==='glb')return loadGltfAsync(url);
+ const base=url.slice(0,url.lastIndexOf('/')+1),manager=new THREE.LoadingManager();
+ const names=new Map(spec.textures.map(n=>[n.toLowerCase(),n]));
+ manager.setURLModifier(raw=>{if(raw.startsWith('blob:')||raw.startsWith('data:'))return raw;let name=raw.replace(/\\/g,'/').split('/').pop()??'';try{name=decodeURIComponent(name);}catch{}const match=names.get(name.toLowerCase());return match?base+'textures/'+encodeURIComponent(match):TRANSPARENT_PIXEL;});
+ const scene=new FBXLoader(manager).parse(await modelBytes(url,'fbx'),base);
+ return {scene,animations:scene.animations??[]};
+}
+export function uploadedModelStats(scene:THREE.Object3D){
+ let meshes=0,skins=0,triangles=0;scene.traverse(o=>{if(o instanceof THREE.Mesh){meshes++;triangles+=Math.floor((o.geometry.index?.count??o.geometry.attributes.position?.count??0)/3);if(o instanceof THREE.SkinnedMesh)skins++;}});return {meshes,skins,triangles};
+}
+function releaseUploadedModel(scene:THREE.Object3D){const geos=new Set<THREE.BufferGeometry>(),mats=new Set<THREE.Material>(),textures=new Set<THREE.Texture>(),skins=new Set<THREE.Skeleton>();scene.traverse(o=>{if(o instanceof THREE.SkinnedMesh)skins.add(o.skeleton);if(o instanceof THREE.Mesh){geos.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){mats.add(m);for(const v of Object.values(m))if(v instanceof THREE.Texture)textures.add(v);}}});skins.forEach(x=>x.dispose());geos.forEach(x=>x.dispose());mats.forEach(x=>x.dispose());textures.forEach(x=>x.dispose());}
+
 async function loadVerifiedTexture(url: string, isColor: boolean): Promise<THREE.Texture> {
   const texture = await texLoader.loadAsync(url);
   texture.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -84,7 +102,7 @@ export function meshCount(root: THREE.Object3D): number {
 
 export function retargetClipToRig(clip: THREE.AnimationClip, root: THREE.Object3D): THREE.AnimationClip | null {
   if (isUploadedClip(clip)) return retargetUploadedToSuit(clip, root);
-  const normalize = (name: string) => name.split(':').pop()!.replace(/^mixamorig\d*/i, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+  const normalize = importedBoneKey;
   const bones = new Map<string, string>();
   root.traverse(obj => { if ((obj as THREE.Bone).isBone) bones.set(normalize(obj.name), obj.name); });
   const tracks: THREE.KeyframeTrack[] = [];
@@ -886,6 +904,12 @@ export async function loadSpiderManSuitModel(
 ): Promise<SpiderSuitModelBundle | null> {
   const spec = SUIT_FBX_SPECS[suitId];
   if (!spec) return null;
+  if(suitId==='iron_arachnid'){
+    let candidate:THREE.Group|undefined;
+    try{const loaded=await loadDec13Model('iron-spider');candidate=loaded.scene;const stats=uploadedModelStats(candidate);cacheImportedTargetPose(candidate);const walkFile=await loadFbxAsync('/models/npcs/animations/walk.fbx');const donor=walkFile.animations[0]?prepareRetargetSource(walkFile.animations[0],walkFile):null;releaseUploadedModel(walkFile);if(!stats.skins||stats.triangles>140000||!donor?.(candidate))throw Error('New Iron Spider requires compatible full-body rig');
+      const materials:THREE.MeshStandardMaterial[]=[];let leftHandBone:THREE.Object3D|null=null,rightHandBone:THREE.Object3D|null=null,spineBone:THREE.Object3D|null=null;candidate.traverse(o=>{if(o instanceof THREE.Bone){const k=importedBoneKey(o.name);if(k==='lefthand')leftHandBone=o;if(k==='righthand')rightHandBone=o;if(k==='spine2')spineBone=o;}if(o instanceof THREE.Mesh){o.castShadow=castShadows;o.receiveShadow=true;o.frustumCulled=false;for(const mat of Array.isArray(o.material)?o.material:[o.material])if(mat instanceof THREE.MeshStandardMaterial)materials.push(mat);}});const model=normalizeCharacterModel(candidate,1.84,Math.PI);model.name='Dec13 Iron Spider';return {suitId,model,materials,leftHandBone,rightHandBone,spineBone};
+    }catch(error){if(candidate)releaseUploadedModel(candidate);console.warn('Keeping original Iron Spider rig',error);}
+  }
 
   const [fbx, originalSurface] = await Promise.all([loadFbxAsync(spec.fbx), loadFbxAsync(spec.surface)]);
   if (!meshCount(fbx) || !meshCount(originalSurface)) throw new Error('Suit donor or surface is empty: ' + suitId);
@@ -936,6 +960,7 @@ export interface VehicleTemplateSet {
   templates: THREE.Group[];
   taxiTemplate: THREE.Group | null;
   policeTemplate: THREE.Group | null;
+  ambulanceTemplate?: THREE.Group | null;
 }
 
 function normalizeVehicleMesh(raw: THREE.Object3D, targetLength: number): THREE.Group {
@@ -1063,7 +1088,9 @@ export async function loadVehicleTemplates(castShadows: boolean): Promise<Vehicl
       // Non-fatal fallback
     }
   }
-  return { templates, taxiTemplate, policeTemplate };
+  let ambulanceTemplate:THREE.Group|null=null;
+  for(const id of ['police-cruiser','ambulance']){try{const {scene}=await loadDec13Model(id);const stats=uploadedModelStats(scene);if(!stats.meshes||stats.triangles>180000){releaseUploadedModel(scene);continue;}scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=false;o.receiveShadow=true;}});const model=normalizeVehicleMesh(scene,id==='ambulance'?5.7:4.95);model.name='Dec13 '+id;templates.push(model);if(id==='police-cruiser')policeTemplate=model;else ambulanceTemplate=model;}catch(error){console.warn('New vehicle unavailable:',id,error);}}
+  return { templates, taxiTemplate, policeTemplate, ambulanceTemplate };
 }
 
 export interface NpcTemplateItem {
@@ -1078,15 +1105,19 @@ export interface NpcTemplateItem {
 }
 
 export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplateItem[]> {
-  const specs: { kind: 'police' | 'citizen'; url: string }[] = [
+  const specs: { kind: 'police' | 'citizen'; url: string; upload?:string }[] = [
     { kind: 'police', url: '/models/npcs/police_officer.glb' },
     { kind: 'citizen', url: '/models/npcs/citizen_1.glb' },
     { kind: 'citizen', url: '/models/npcs/citizen_2.glb' },
     { kind: 'citizen', url: '/models/npcs/fire-captain.glb' },
+    ...DEC13_MODELS.filter(x=>x.status==='staged'&&(x.role==='citizen'||x.role==='police')&&x.bytes<=65e6).map(x=>({kind:x.role as 'citizen'|'police',url:uploadUrl(x.id)!,upload:x.id})),
   ];
   const out: NpcTemplateItem[] = [];
+  const reports:{id:string;status:string;triangles?:number}[]=[];
   const alternateIdle=loadFbxAsync('/models/npcs/animations/social-idle.fbx').then(f=>{const donor=f.animations[0]?prepareRetargetSource(f.animations[0],f):null;f.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();for(const mat of Array.isArray(o.material)?o.material:[o.material])mat.dispose();}if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});return donor;}).catch(()=>null);
   const sharedClips=new Map<string,Promise<THREE.AnimationClip|undefined>>();
+  const restDonors=new Map<string,Promise<ReturnType<typeof prepareRetargetSource>|null>>();
+  const restDonor=(name:string)=>{let job=restDonors.get(name);if(!job){job=loadFbxAsync('/models/npcs/animations/'+name+'.fbx').then(f=>{const result=f.animations[0]?prepareRetargetSource(f.animations[0],f):null;releaseUploadedModel(f);return result;}).catch(()=>null);restDonors.set(name,job);}return job;};
   const shared=(name:string)=>{
     let job=sharedClips.get(name);
     if(!job){
@@ -1101,7 +1132,9 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
   };
   for (const s of specs) {
     try {
-      const { scene, animations } = await loadGltfAsync(s.url);
+      const { scene, animations } = s.upload?await loadDec13Model(s.upload):await loadGltfAsync(s.url);
+      const stats=uploadedModelStats(scene);
+      if(s.upload&&(!stats.skins||stats.triangles>65000||!stats.meshes)){reports.push({id:s.upload,status:stats.skins?'geometry-budget':'unrigged',triangles:stats.triangles});releaseUploadedModel(scene);continue;}
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
           obj.castShadow = castShadows;
@@ -1111,11 +1144,13 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
       });
       let walk=animations.find(c=>/walk|locomotion/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name)&&c.duration>0);
       let idle=animations.find(c=>/idle|stand/i.test(c.name)&&c.duration>0);
-      if(!walk){const clip=await shared('walk');if(clip)walk=retargetClipToRig(clip,scene)??undefined;}
-      if(!idle){const clip=await shared('idle');if(clip)idle=retargetClipToRig(clip,scene)??undefined;}
+      cacheImportedTargetPose(scene);
+      if(s.upload){if(!walk)walk=(await restDonor('walk'))?.(scene)??undefined;if(!idle)idle=(await restDonor('idle'))?.(scene)??undefined;if(!walk||!idle){reports.push({id:s.upload,status:'incompatible-animation-rig',triangles:stats.triangles});releaseUploadedModel(scene);continue;}}
+      else {if(!walk){const clip=await shared('walk');if(clip)walk=retargetClipToRig(clip,scene)??undefined;}if(!idle){const clip=await shared('idle');if(clip)idle=retargetClipToRig(clip,scene)??undefined;}}
       const run=animations.find(c=>/run|sprint|jog/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name)&&c.duration>0)??await polishClip('run',scene);
       const hit=animations.find(c=>/hit|stagger|flinch/i.test(c.name)&&c.duration>0)??await polishClip('hit',scene);
-      cacheImportedTargetPose(scene);const social=(await alternateIdle)?.(scene)??idle;
+      cacheImportedTargetPose(scene);const social=(s.upload==='talking-man'?animations.find(c=>/talk/i.test(c.name))??animations[0]:undefined)??(await alternateIdle)?.(scene)??idle;
+      if(s.upload)reports.push({id:s.upload,status:'animated',triangles:stats.triangles});
       out.push({
         kind:s.kind,group:normalizeCharacterModel(scene,1.78,Math.PI),
         clips:animations.map(stripRootHorizontalMotion),
@@ -1125,10 +1160,11 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
         hitClip:hit?stripRootHorizontalMotion(hit):undefined,
         socialClip:social?stripRootHorizontalMotion(social):undefined
       });
-    } catch {
-      // Non-fatal fallback
+    } catch(error) {
+      if(s.upload)reports.push({id:s.upload,status:'load-error'});
     }
   }
+  document.documentElement.dataset.nycDec13NpcReport=JSON.stringify(reports);
   return out;
 }
 
