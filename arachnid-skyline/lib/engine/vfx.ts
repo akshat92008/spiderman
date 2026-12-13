@@ -87,7 +87,7 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
   zipWebRight.frustumCulled = false;
 
   // Web attachment impact splat at building anchor
-  const anchorTexture=new THREE.TextureLoader().load('/vfx/generated/generated_web_splat.webp');
+  const anchorTexture=new THREE.TextureLoader().load('/vfx/generated/generated_web_splat.webp',undefined,undefined,()=>{new THREE.TextureLoader().load('/vfx/kenney/magic_03.png',t=>{anchorTexture.image=t.image;anchorTexture.needsUpdate=true;t.dispose();});});
   anchorTexture.colorSpace=THREE.SRGBColorSpace;
   const anchorSplat=new THREE.Sprite(tm(new THREE.SpriteMaterial({map:anchorTexture,transparent:true,depthWrite:false,opacity:.9})));
   anchorSplat.scale.set(.65,.65,1);
@@ -204,7 +204,10 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
   const trailGeo=tg(new THREE.PlaneGeometry(1,1));artwork.applyTrailUV(trailGeo);
   const trailInst=new THREE.InstancedMesh(trailGeo,tm(new THREE.MeshBasicMaterial({map:artwork.atlas,color:0xffffff,transparent:true,opacity:.72,depthWrite:false,side:THREE.DoubleSide})),MAX_PROJ);
   trailInst.frustumCulled=false;trailInst.count=0;trailInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  root.add(projInst,trailInst);
+  const webGeo=tg(new THREE.PlaneGeometry(1,1));artwork.applyTrailUV(webGeo,'generated_web_bolt',true);
+  const webInst=new THREE.InstancedMesh(webGeo,tm(new THREE.MeshBasicMaterial({map:artwork.atlas,transparent:true,opacity:.96,depthWrite:false,side:THREE.DoubleSide,toneMapped:false})),MAX_PROJ);
+  webInst.frustumCulled=false;webInst.count=0;webInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  root.add(projInst,trailInst,webInst);
 
   // --- 4. ZERO-GC POOLED PARTICLE RING BUFFER (THREE.InstancedMesh) ---
   const partInst = new THREE.InstancedMesh(
@@ -439,20 +442,24 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
   const updateProjectiles = (projectiles: Projectile[]) => {
     const count = Math.min(projectiles.length, MAX_PROJ);
     _quat.identity();
+    let physicalCount=0,webCount=0;
     for (let i = 0; i < count; i++) {
       const p = projectiles[i];
       _a.set(p.position.x, p.position.y, p.position.z);
       const fx=projectileFx(p),speed=Math.hypot(p.velocity.x,p.velocity.y,p.velocity.z);
       _dir.set(p.velocity.x,p.velocity.y,p.velocity.z);if(speed>.001)_quat.setFromUnitVectors(_up,_dir.normalize());else{_dir.set(0,1,0);_quat.identity();}
       _scale.set(fx.width*2,Math.min(fx.length,.35+speed*.016),fx.width*2);
-      _mat4.compose(_a,_quat,_scale);projInst.setMatrixAt(i,_mat4);
-      _color.setHex(fx.color);projInst.setColorAt(i,_color);
-      _a.addScaledVector(_dir,-fx.length*.65);
+      const isWeb=!p.fromEnemy&&['web','impact_web','electric_web','web_bomb'].includes(p.type)&&artwork.isReady();
+      if(!isWeb){_mat4.compose(_a,_quat,_scale);projInst.setMatrixAt(physicalCount,_mat4);_color.setHex(fx.color);projInst.setColorAt(physicalCount,_color);}
+      if(!isWeb)_a.addScaledVector(_dir,-fx.length*.65);
       _trailRight.crossVectors(_dir,_cameraForward);
       if(_trailRight.lengthSq()>.0001){_trailRight.normalize();_trailNormal.crossVectors(_trailRight,_dir).normalize();_trailBasis.makeBasis(_trailRight,_dir,_trailNormal);_quat.setFromRotationMatrix(_trailBasis);}
-      _scale.set(fx.width*3.6,fx.length*1.7,1);_mat4.compose(_a,_quat,_scale);trailInst.setMatrixAt(i,_mat4);trailInst.setColorAt(i,_color);
+      if(isWeb){
+        _scale.set(p.type==='web_bomb'?.7:.48,p.type==='impact_web'?1.8:1.2,1);_mat4.compose(_a,_quat,_scale);webInst.setMatrixAt(webCount++,_mat4);
+      }else{_scale.set(fx.width*3.6,fx.length*1.7,1);_mat4.compose(_a,_quat,_scale);trailInst.setMatrixAt(physicalCount,_mat4);trailInst.setColorAt(physicalCount,_color);physicalCount++;}
     }
-    projInst.count = count;trailInst.count=artwork.isReady()?count:0;
+    projInst.count=physicalCount;trailInst.count=artwork.isReady()?physicalCount:0;webInst.count=webCount;
+    webInst.instanceMatrix.needsUpdate=true;document.documentElement.dataset.webProjectileVisuals=String(webCount);
     trailInst.instanceMatrix.needsUpdate=true;if(trailInst.instanceColor)trailInst.instanceColor.needsUpdate=true;
     projInst.instanceMatrix.needsUpdate = true;
     if (projInst.instanceColor) projInst.instanceColor.needsUpdate = true;
@@ -507,7 +514,7 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
     dispose: () => {
       pursuitDisposed=true;if(pursuitModel)disposePursuit(pursuitModel);
       puzzleTextures.forEach(t=>t.dispose());anchorTexture.dispose();
-      decals.dispose();artwork.dispose();dustTexture.dispose();partInst.dispose();projInst.dispose();trailInst.dispose();
+      decals.dispose();artwork.dispose();dustTexture.dispose();partInst.dispose();projInst.dispose();trailInst.dispose();webInst.dispose();
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
     },

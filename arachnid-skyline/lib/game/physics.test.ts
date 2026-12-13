@@ -571,3 +571,5 @@ test('authored VFX sequences use supplied artwork for each playable hero and bos
  assert.equal(artworkFrameIndex(1,4),3);assert.equal(artworkFrameIndex(-1,4),0);
  assert.equal(artworkLayers({type:'boss_slam',source:'rhino',radius:8,position:pos})[0].size,16);
 });
+
+test('Spider-Man generated effect layers stay visible and distinguish web contact from punches',()=>{const position={x:0,y:0,z:0};const hit=artworkLayers({type:'melee_hit',source:'spiderman',position});const web=artworkLayers({type:'melee_hit',source:'spiderman',position,label:'WEBBED!'});assert.equal(hit[0].frames[0],'generated_impact');assert.ok(hit[0].size>=1.4&&hit[0].duration>=.25);assert.equal(web[0].frames[0],'generated_web_splat');assert.equal(artworkLayers({type:'web_shot',position,source:'spiderman'})[0].frames[0],'generated_web_bolt');});

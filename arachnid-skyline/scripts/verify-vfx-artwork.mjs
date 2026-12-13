@@ -13,6 +13,7 @@ const server=createServer(async(req,res)=>{
   if(path==='/favicon.ico'){res.writeHead(204);res.end();return;}
   if(path==='/preview.js'){res.setHeader('Content-Type','text/javascript');res.end(await readFile(join(temp,'preview.js')));return;}
   if(/^\/vfx\/kenney\/[a-z_0-9]+\.png$/.test(path)){res.setHeader('Content-Type','image/png');res.end(await readFile('public'+path));return;}
+  if(/^\/vfx\/generated\/[a-z_0-9]+\.webp$/.test(path)){res.setHeader('Content-Type','image/webp');res.end(await readFile('public'+path));return;}
   res.writeHead(404);res.end();
  }catch{res.writeHead(500);res.end();}
 });
@@ -24,13 +25,14 @@ try{
  const errors=[];page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
  await page.goto('http://127.0.0.1:'+port,{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>document.documentElement.dataset.vfxArtwork==='ready',undefined,{timeout:30000});
- if(await page.locator('html').getAttribute('data-vfx-artwork-frames')!=='32')throw Error('Missing source artwork');
+ const artworkStatus=await page.evaluate(()=>({...document.documentElement.dataset}));
+ if(artworkStatus.vfxArtworkFrames!=='35'||artworkStatus.vfxArtworkGenerated!=='3'||artworkStatus.vfxArtworkFallbacks)throw Error('Missing source artwork: '+JSON.stringify(artworkStatus));
  const cases=[
  ['spiderman','melee_hit','Spider-Man · melee impact'],['hulkbuster','repulsor_blast','Hulkbuster · repulsor'],
  ['vulture','boss_beam','Vulture · feather barrage'],['rhino','boss_slam','Rhino · seismic impact'],
  ['venom','boss_claw','Venom · symbiote slash'],['hulk','hulk_clap','Hulk · gamma thunderclap'],
  ['doom','doom_blast','Doom · arcane blast'],['spiderman','electric_arc','Spider-Man · electric web'],
- ['spiderman','web_bomb_detonate','Spider-Man · web bomb']
+ ['spiderman','web_bomb_detonate','Spider-Man · web bomb'],['spiderman','web_shot','Spider-Man · web projectile flash'],['spiderman','finisher','Spider-Man · finisher']
  ];
  const report=[];
  for(const [source,type,label] of cases){

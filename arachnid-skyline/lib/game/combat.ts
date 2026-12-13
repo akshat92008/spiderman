@@ -1690,7 +1690,8 @@ function handleWebAttackOrPull(
 
   events.push({
     type: projType === 'electric_web' ? 'electric_arc' : 'web_shot',
-    position: { ...player.position },
+    position: { x:player.position.x+shootDir.x*.6, y:player.position.y+1.35, z:player.position.z+shootDir.z*.6 },
+    direction:shootDir,projectileKind:projType,
     intensity: projType === 'web' ? 0.7 : 1.1,
   });
 }
@@ -2270,7 +2271,7 @@ function stepProjectiles(
                 e.webbedTimer=8;e.velocity=vec3();
                 applyDamageToEnemy(e,e.hp+10,player,world,true,events);
                 e.koTimer=8;
-                events.push({type:'web_shot',position:pin.point,direction:pin.normal,intensity:1.15,label:'WALL PIN!'});
+                events.push({type:'projectile_impact',position:pin.point,direction:pin.normal,projectileKind:p.type,surface:'wall',intensity:1.15,label:'WALL PIN!'});
               }
             } else {
               e.staggerTimer = 0.55;

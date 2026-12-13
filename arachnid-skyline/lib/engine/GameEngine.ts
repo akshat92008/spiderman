@@ -111,19 +111,19 @@ const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
   sunset: {
     bg: 0xc9a384,
     fogColor: 0xa9b5be,
-    fogDensity: 0.00125,
+    fogDensity: 0.00105,
     topColor: 0x477caa,
     midColor: 0x91b8d5,
     horizonColor: 0xe1cbb2,
     sunDir: [0.55, 0.42, 0.35],
     hemiSky: 0xb8d1e5,
     hemiGround: 0x77726b,
-    hemiIntensity: 0.77,
+    hemiIntensity: 0.64,
     sunColor: 0xffdfbb,
-    sunIntensity: 2.25,
+    sunIntensity: 2.65,
     rimColor: 0xb7cce0,
     rimIntensity: 0.2,
-    exposure: 1.02,
+    exposure: 0.98,
     bloomStrength: 0.34,
   },
   night: {
@@ -501,12 +501,12 @@ export class GameEngine {
     this.rimLight.intensity = p.rimIntensity;
     this.renderer.toneMappingExposure = p.exposure;
     this.scene.environment=!this.interior&&mode==='sunset'&&this.photographicEnvironment?this.photographicEnvironment.texture:this.outdoorReflections.get(mode);
-    this.scene.environmentIntensity=mode==='night'?.45:mode==='rain'?.78:1.0;
+    this.scene.environmentIntensity=mode==='night'?.48:mode==='rain'?.9:.92;
     skyMat.uniforms.sunStrength.value=mode==='sunset'?1:mode==='rain'?.08:0;
     skyMat.uniforms.cloudCover.value=mode==='rain'?.76:mode==='night'?.24:.36;
     skyMat.uniforms.cloudTint.value.setHex(mode==='rain'?0x647586:mode==='night'?0x142039:0xe9d7c3);
 
-    if(this.interior){this.skyDome.visible=false;this.scene.background=new THREE.Color(0x161e24);this.scene.fog=new THREE.FogExp2(0x161e24,.009);this.hemiLight.color.setHex(0xc4d0d9);this.hemiLight.groundColor.setHex(0x6d695e);this.hemiLight.intensity=.75;this.sunLight.intensity=.25;this.sunLight.castShadow=false;this.rimLight.intensity=.12;this.scene.environmentIntensity=.32;this.renderer.toneMappingExposure=1.13;}
+    if(this.interior){this.skyDome.visible=false;this.scene.background=new THREE.Color(0x161e24);this.scene.fog=new THREE.FogExp2(0x161e24,.009);this.hemiLight.color.setHex(0xc4d0d9);this.hemiLight.groundColor.setHex(0x6d695e);this.hemiLight.intensity=.54;this.sunLight.intensity=.22;this.sunLight.castShadow=false;this.rimLight.intensity=.24;this.scene.environmentIntensity=.48;this.renderer.toneMappingExposure=1.06;}
     this.cityScene.setWeatherMode(mode);
     if(this.weatherStart)this.updateWeatherBlend(0);
 
@@ -1619,7 +1619,8 @@ export class GameEngine {
       const groundY=this.city.groundHeightAt?.(ev.position.x,ev.position.z)??0;
       // Avoid projecting horizontal marks across rooftops or steep terrain.
       const ground=Math.abs(ev.position.y-groundY)<.75?{x:ev.position.x,y:groundY,z:ev.position.z}:null;
-      this.vfx.spawnFromEvent({...ev,source,direction:ev.direction??{x:Math.sin(this.player.yaw)*-1,y:0,z:Math.cos(this.player.yaw)*-1}},ground);
+      const fxPosition=ev.type==='web_shot'&&ev.projectileKind&&source==='spiderman'?this.heroRig.getWristWorldPosition('right',this._rightWrist):ev.position;
+      this.vfx.spawnFromEvent({...ev,position:{x:fxPosition.x,y:fxPosition.y,z:fxPosition.z},source,direction:ev.direction??{x:Math.sin(this.player.yaw)*-1,y:0,z:Math.cos(this.player.yaw)*-1}},ground);
       this.handleAudioEvent(ev);
     }
     if(this.mode==='campaign'&&this.combatWorld.mission.chapter!==this.radioChapter){

@@ -41,6 +41,7 @@ try {
   state = await page.evaluate(() => Object.fromEntries(['city', 'hero', 'gangster', 'empire', 'armed-enemy'].map(k => [k, { status: document.documentElement.getAttribute('data-asset-' + k), detail: document.documentElement.getAttribute('data-asset-' + k + '-detail') }])));
   await page.waitForFunction(() => document.documentElement.getAttribute('data-asset-warehouse') === 'ready',undefined,{ timeout: 90000 });
   await page.waitForFunction(() => ['tactical','quilted','brawler'].every(k=>['ready','error'].includes(document.documentElement.getAttribute('data-asset-'+k)||'')),undefined,{timeout:180000});
+  await page.waitForFunction(()=>document.documentElement.dataset.vfxArtwork==='ready'&&document.documentElement.dataset.vfxArtworkGenerated==='3',undefined,{timeout:90000});
   const variants=await page.evaluate(()=>Object.fromEntries(['tactical','quilted','brawler'].map(k=>[k,{status:document.documentElement.getAttribute('data-asset-'+k),mounted:document.documentElement.getAttribute('data-asset-'+k+'-mounted')}])));
   console.log('NEW ENEMY VARIANTS',JSON.stringify(variants));
   if(Object.values(variants).some(v=>v.status!=='ready'||v.mounted!=='true'))throw new Error('New enemy mesh/animation transfer not verified');
@@ -48,6 +49,8 @@ try {
   await page.waitForFunction(()=>Number(document.documentElement.dataset.missionCivilianModels)>0,undefined,{timeout:120000});
   await page.screenshot({ path: 'asset-verification/gameplay.png', timeout: 60000 });
   console.log('SUPPLIED MISSION CIVILIAN MESH MOUNTED');
+  await page.waitForFunction(()=>document.documentElement.getAttribute('data-asset-armed-enemy')==='ready',undefined,{timeout:90000});
+  state=await page.evaluate(()=>Object.fromEntries(['city','hero','gangster','empire','armed-enemy'].map(k=>[k,{status:document.documentElement.getAttribute('data-asset-'+k),detail:document.documentElement.getAttribute('data-asset-'+k+'-detail')}])));
   console.log('ACTUAL ASSET STATUS', JSON.stringify(state));
   if (state.city.status !== 'ready' || !/(original|optimized)/i.test(state.city.detail || '') || state.hero.status !== 'ready' || !state.hero.detail?.includes('advanced_scarlet · original Stark FBX rig') || state.gangster.status !== 'ready' || state['armed-enemy'].status !== 'ready') throw new Error('Required original city, original Stark hero or armed enemy failed to mount');
   if (state.empire.status !== 'ready') throw new Error('Original Empire State Building failed to mount; inspect the LFS retrieval log');
@@ -110,6 +113,12 @@ try {
   await waitForHealthyNYCFrame();
   await page.waitForFunction(()=>{const n=Number(document.documentElement.dataset.nycPatrolAlerts);return n>0&&n<=3;},undefined,{timeout:60000});
   console.log('PHASE 3 DYNAMIC STREET ALERTS',await page.locator('html').getAttribute('data-nyc-patrol-alerts'));
+  await page.waitForFunction(()=>document.documentElement.dataset.vfxArtwork==='ready'&&document.documentElement.dataset.vfxArtworkGenerated==='3',undefined,{timeout:90000});
+  await page.keyboard.press('Digit1');
+  await page.keyboard.press('KeyQ');
+  await page.waitForFunction(()=>document.documentElement.dataset.vfxArtworkLastFrames?.includes('generated_web_bolt')||Number(document.documentElement.dataset.webProjectileVisuals)>0,undefined,{timeout:15000});
+  await page.screenshot({path:'asset-verification/gameplay-generated-web.png',timeout:60000});
+  console.log('LIVE GAMEPLAY GENERATED WEB VFX',await page.evaluate(()=>({frames:document.documentElement.dataset.vfxArtworkLastFrames,projectiles:document.documentElement.dataset.webProjectileVisuals})));
   await page.keyboard.press('Escape');
   await page.getByTestId('armory-tab-audio').click({timeout:60000});
   await page.getByTestId('audio-settings').waitFor({timeout:60000});

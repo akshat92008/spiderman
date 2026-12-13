@@ -16,6 +16,7 @@ import type { ProceduralTextureSet } from './textures';
 import { reportAsset } from './assetStatus';
 import { dampAngle, clamp } from '../game/math';
 import {actorWithinBudget} from '../game/renderBudget';
+import {importedBoneKey} from './uploadedTraversal';
 import {
   loadBruteTemplate,
   loadMissionCivilian,
@@ -232,17 +233,23 @@ export function createActorsVisualManager(
     if(variant&&newTemplates[variant])document.documentElement.setAttribute('data-asset-'+variant+'-mounted','true');
     if (entry.archetype === 'marksman') {
       let right: THREE.Object3D | undefined, left: THREE.Object3D | undefined;
-      inst.group.traverse(o => {
-        if (!(o as THREE.Bone).isBone) return;
-        const n = o.name.toLowerCase().replace(/[^a-z0-9]/g,'');
-        if (n.endsWith('righthand')||n.endsWith('handr')||n.endsWith('rhand')) right = o;
-        if (n.endsWith('lefthand')||n.endsWith('handl')||n.endsWith('lhand')) left = o;
-      });
+      const identify=(o:THREE.Object3D)=>{
+        if(!(o as THREE.Bone).isBone)return;
+        const n=importedBoneKey(o.name),raw=o.name.toLowerCase().replace(/[^a-z0-9]/g,'');
+        if(n==='righthand'||raw.endsWith('rhand')||raw.endsWith('handr')||raw.endsWith('rightwrist'))right??=o;
+        if(n==='lefthand'||raw.endsWith('lhand')||raw.endsWith('handl')||raw.endsWith('leftwrist'))left??=o;
+      };
+      inst.group.traverse(o=>{identify(o);if(o instanceof THREE.SkinnedMesh)o.skeleton.bones.forEach(identify);});
       if (right) {
-        entry.rifle = createRifle();
+        if(!entry.rifle)entry.rifle=createRifle();
         entry.rifleHands = [right, left];
         entry.modelRoot.add(entry.rifle);
         if (typeof document !== 'undefined') document.documentElement.setAttribute('data-asset-armed-enemy', 'ready');
+      }else{
+        // Keep a visible carried prop when a donor skeleton exposes no hand socket.
+        if(!entry.rifle)entry.rifle=createRifle();entry.modelRoot.add(entry.rifle);
+        entry.rifleHands=undefined;entry.rifle.position.set(.28,1.16,-.28);entry.rifle.rotation.set(.1,Math.PI,0);
+        document.documentElement.dataset.assetArmedEnemyFallback='missing hand socket';
       }
     }
     if (tpl.clips && Object.keys(tpl.clips).length) {
@@ -367,6 +374,7 @@ export function createActorsVisualManager(
       rightArm,
       hpBarFill,
     };
+    if(e.archetype==='marksman'){entry.rifle=createRifle();entry.modelRoot.add(entry.rifle);entry.rifle.position.set(.28,1.12,-.22);entry.rifle.rotation.y=Math.PI;}
     attachRealMeshToEnemy(entry);
     return entry;
   };
@@ -932,8 +940,8 @@ export function createActorsVisualManager(
         entry.rightArm.rotation.x = e.aiState === 'windup' ? -2.1 : -moveBob;
       }
 
-      if (entry.rifle && entry.rifleHands) {
-        entry.rifle.visible = e.aiState !== 'ko' && e.aiState !== 'webbed';
+      if(entry.rifle)entry.rifle.visible=e.aiState!=='ko'&&e.aiState!=='webbed';
+      if (entry.rifle && entry.rifleHands && entry.rifle.visible) {
         entry.modelRoot.updateWorldMatrix(true, false);
         entry.rifleHands[0].getWorldPosition(handA);
         const support=entry.rifleHands[1];
@@ -948,7 +956,7 @@ export function createActorsVisualManager(
       }
 
       // Hit flash on both real 3D FBX materials & fallback
-      const flash = Math.min(.12,e.hitFlashTimer*1.4);
+      const flash = Math.min(.32,e.hitFlashTimer*2.4);
       entry.bodyMat.emissive.setRGB(flash, flash * 0.8, flash * 0.8);
       for (const mm of entry.modelMaterials) {
         mm.emissive.setRGB(flash, flash * 0.45, flash * 0.45);
@@ -975,6 +983,7 @@ export function createActorsVisualManager(
         entry.mixer?.stopAllAction();
         if(entry.mixer)entry.mixer.uncacheRoot(entry.mixer.getRoot());
         entry.modelMaterials.forEach(m => m.dispose());
+        const skeletons=new Set<THREE.Skeleton>();entry.modelRoot.traverse(o=>{if(o instanceof THREE.SkinnedMesh)skeletons.add(o.skeleton);});skeletons.forEach(s=>s.dispose());
         root.remove(entry.group);
         enemyMap.delete(id);
       }

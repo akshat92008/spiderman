@@ -43,12 +43,12 @@ export function createArchitecturalMaterials(highQuality=true){
       const wx=x+inset,wy=y+top,ww=cw-inset*2,wh=ch-top-bottom;
       ctx.fillStyle=rgb(p.frame,-24);ctx.fillRect(wx-2,wy-2,ww+4,wh+4);
       b.fillStyle='#666';b.fillRect(wx-2,wy-2,ww+4,wh+4);
-      const g=ctx.createLinearGradient(wx,wy,wx+ww,wy+wh);const d=(rand()-.5)*38;
-      g.addColorStop(0,rgb(p.glass,d+35));g.addColorStop(.55,rgb(p.glass,d));g.addColorStop(1,rgb(p.glass,d-24));
+      const g=ctx.createLinearGradient(wx,wy,wx+ww,wy+wh);const d=(rand()-.5)*48;
+      g.addColorStop(0,rgb(p.glass,d+48));g.addColorStop(.36,rgb(p.glass,d+12));g.addColorStop(.72,rgb(p.glass,d-12));g.addColorStop(1,rgb(p.glass,d-32));
       ctx.fillStyle=g;ctx.fillRect(wx,wy,ww,wh);
       if(isGlass){
         const reflection=ctx.createLinearGradient(wx,wy,wx+ww,wy+wh);
-        reflection.addColorStop(0,'rgba(200,220,231,.22)');reflection.addColorStop(.38,'rgba(165,192,207,.05)');reflection.addColorStop(.4,'rgba(24,36,48,.12)');reflection.addColorStop(1,'rgba(15,26,35,.22)');
+        reflection.addColorStop(0,'rgba(211,228,239,.35)');reflection.addColorStop(.38,'rgba(165,192,207,.09)');reflection.addColorStop(.4,'rgba(24,36,48,.16)');reflection.addColorStop(1,'rgba(15,26,35,.28)');
         ctx.fillStyle=reflection;ctx.fillRect(wx,wy,ww,wh);
       }
       masonry.ctx.clearRect(wx-3,wy-3,ww+6,wh+7);r.fillStyle=isGlass?'#3c3c3c':'#666';r.fillRect(wx,wy,ww,wh);b.fillStyle='#777';b.fillRect(wx,wy,ww,wh);
@@ -60,6 +60,9 @@ export function createArchitecturalMaterials(highQuality=true){
       }
       ctx.fillStyle=rgb(p.frame,-29);if(index!==1||shop)ctx.fillRect(wx+ww/2-1,wy,2,wh);if(index!==5||shop)ctx.fillRect(wx,wy+wh*.63,ww,1.5);
       ctx.fillStyle=rgb(p.frame,12);ctx.fillRect(wx-3,wy+wh,ww+6,shop?5:3);
+      // Baked sill shadows and frame highlights give depth without extra facade meshes.
+      ctx.fillStyle='rgba(13,20,26,.22)';ctx.fillRect(wx-2,wy+wh+3,ww+4,3);
+      ctx.fillStyle='rgba(232,239,242,.17)';ctx.fillRect(wx,wy,ww,1);ctx.fillRect(wx,wy,1,wh);
       b.fillStyle='#b9b9b9';b.fillRect(wx-3,wy+wh,ww+6,3);
       // Interior silhouettes and selective illumination instead of uniform glowing panes.
       if(rand()<(shop?.68:.24)){
@@ -88,7 +91,7 @@ export function createArchitecturalMaterials(highQuality=true){
       }
     }
     const maps=[texture(c,true),texture(bump,false),texture(rough,false),texture(em,true)];textures.push(...maps);
-    const m=new THREE.MeshStandardMaterial({map:maps[0],bumpMap:maps[1],bumpScale:isGlass?.025:.18,roughnessMap:maps[2],roughness:1,metalness:isGlass?.22:.02,envMapIntensity:isGlass?1.1:.4,vertexColors:true,emissiveMap:maps[3],emissive:0xffddb1,emissiveIntensity:0,side:THREE.DoubleSide});
+    const m=new THREE.MeshStandardMaterial({map:maps[0],bumpMap:maps[1],bumpScale:isGlass?.018:.20,roughnessMap:maps[2],roughness:1,metalness:isGlass?.34:.02,envMapIntensity:isGlass?1.28:.42,vertexColors:true,emissiveMap:maps[3],emissive:0xffddb1,emissiveIntensity:0,side:THREE.DoubleSide});
     materials.push(m);
     if(!isGlass){
       const scanName=p.style==='brick'?(index===4?'brick-red':'brick-brown'):'limestone',img=new Image();
