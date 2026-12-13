@@ -164,7 +164,7 @@ export const SUIT_CATALOG: SuitMetadata[] = [
     secondaryHex: 0x142748,
     trimHex: 0xf1f5f9,
     emissiveHex: 0xeef6ff,
-    emissiveIntensity: 0.85,
+    emissiveIntensity: 0.12,
     metalness: 0.22,
     roughness: 0.38,
     hasIronArms: false,
@@ -181,7 +181,7 @@ export const SUIT_CATALOG: SuitMetadata[] = [
     secondaryHex: 0x0b0f17,
     trimHex: 0x38bdf8,
     emissiveHex: 0xe2e8f0,
-    emissiveIntensity: 1.85,
+    emissiveIntensity: 0.12,
     metalness: 0.45,
     roughness: 0.2,
     hasIronArms: false,
@@ -198,28 +198,11 @@ export const SUIT_CATALOG: SuitMetadata[] = [
     secondaryHex: 0x1e293b,
     trimHex: 0xf59e0b,
     emissiveHex: 0x38bdf8,
-    emissiveIntensity: 1.75,
+    emissiveIntensity: 0.15,
     metalness: 0.82,
     roughness: 0.2,
     hasIronArms: true,
     swatchCss: 'linear-gradient(135deg, #991b1b 0%, #f59e0b 65%, #38bdf8 100%)',
-  },
-  {
-    id: 'velocity_mk2',
-    name: 'Velocity Suit',
-    tagline: 'Aerodynamic electric-cobalt kinetic armor built for 100+ MPH Midtown traversal.',
-    powerName: 'Bio-Surge',
-    powerDesc: 'Instantly refills all gadget cells, boosts swing velocity +30%, and heals 35 Vitality.',
-    unlockLevel: 3,
-    primaryHex: 0x2563eb,
-    secondaryHex: 0xcbd5e1,
-    trimHex: 0x22d3ee,
-    emissiveHex: 0x22d3ee,
-    emissiveIntensity: 1.65,
-    metalness: 0.65,
-    roughness: 0.24,
-    hasIronArms: false,
-    swatchCss: 'linear-gradient(135deg, #1d4ed8 0%, #e2e8f0 65%, #22d3ee 100%)',
   },
 ];
 
@@ -233,6 +216,7 @@ SUIT_CATALOG.push({
 
 SUIT_CATALOG.push({ ...SUIT_CATALOG[0], id:'brand_new_day', name:'Brand New Day Suit', tagline:'Uploaded Brand New Day model. Uses Web Blossom.', emissiveIntensity:0 });
 SUIT_CATALOG.push({ ...SUIT_CATALOG[0], id:'official_spider', name:'Official Spider-Man Suit', tagline:'Uploaded SpiderManOfficial model. Uses Web Blossom.', emissiveIntensity:0 });
+SUIT_CATALOG.push({ ...SUIT_CATALOG[0], id:'friendly_neighborhood', name:'Friendly Neighborhood Suit', tagline:'Original supplied suit with optimized textures; requires converted rig to pass validation.', emissiveIntensity:0 });
 
 export interface SkillMetadata {
   id: SkillId;
