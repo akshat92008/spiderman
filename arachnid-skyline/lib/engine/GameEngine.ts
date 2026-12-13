@@ -1619,6 +1619,7 @@ export class GameEngine {
       const groundY=this.city.groundHeightAt?.(ev.position.x,ev.position.z)??0;
       // Avoid projecting horizontal marks across rooftops or steep terrain.
       const ground=Math.abs(ev.position.y-groundY)<.75?{x:ev.position.x,y:groundY,z:ev.position.z}:null;
+      if(this.player.activeHero==='spiderman'&&source==='spiderman'){if(ev.type==='web_shot'&&ev.projectileKind)this.heroRig.triggerWebGesture('shot');else if(ev.type==='web_pull')this.heroRig.triggerWebGesture('pull');}
       const fxPosition=ev.type==='web_shot'&&ev.projectileKind&&source==='spiderman'?this.heroRig.getWristWorldPosition('right',this._rightWrist):ev.position;
       this.vfx.spawnFromEvent({...ev,position:{x:fxPosition.x,y:fxPosition.y,z:fxPosition.z},source,direction:ev.direction??{x:Math.sin(this.player.yaw)*-1,y:0,z:Math.cos(this.player.yaw)*-1}},ground);
       this.handleAudioEvent(ev);

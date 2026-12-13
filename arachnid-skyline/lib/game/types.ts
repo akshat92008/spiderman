@@ -322,6 +322,7 @@ export type EnemyAIState =
 
 export interface EnemyState {
   id: string;
+  visualModel?: 'punisher'|'abomination';
   archetype: EnemyArchetype;
   position: Vec3;
   velocity: Vec3;

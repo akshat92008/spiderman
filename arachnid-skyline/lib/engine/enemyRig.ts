@@ -36,6 +36,7 @@ import {
 export interface EnemyMeshEntry {
   id: string;
   archetype: EnemyArchetype;
+  visualModel?:EnemyState['visualModel'];
   group: THREE.Group;
   proceduralGroup: THREE.Group;
   modelRoot: THREE.Group;
@@ -166,8 +167,8 @@ export function createActorsVisualManager(
   // --- Async Real 3D Enemy Templates (Gangster 2255 + Containment Suit Brute) ---
   let gangsterTemplate: EnemyTemplateAsset | null = null;
   let bruteTemplate: EnemyTemplateAsset | null = null;
-  const newTemplates: Partial<Record<'tactical'|'quilted'|'brawler',EnemyTemplateAsset>>={};
-  const newState:Record<'tactical'|'quilted'|'brawler','idle'|'loading'|'ready'|'error'>={tactical:'idle',quilted:'idle',brawler:'idle'};
+  const newTemplates: Partial<Record<'tactical'|'quilted'|'brawler'|'punisher'|'abomination',EnemyTemplateAsset>>={};
+  const newState:Record<'tactical'|'quilted'|'brawler'|'punisher'|'abomination','idle'|'loading'|'ready'|'error'>={tactical:'idle',quilted:'idle',brawler:'idle',punisher:'idle',abomination:'idle'};
 
   const enemyMap = new Map<string, EnemyMeshEntry>();
 
@@ -204,7 +205,7 @@ export function createActorsVisualManager(
 
   const attachRealMeshToEnemy = (entry: EnemyMeshEntry) => {
     if (entry.modelAttached) return;
-    const variant=entry.archetype==='marksman'?'tactical':entry.archetype==='enforcer'?'quilted':entry.archetype==='brute'?'brawler':null;
+    const variant=entry.visualModel??(entry.archetype==='marksman'?'tactical':entry.archetype==='enforcer'?'quilted':entry.archetype==='brute'?'brawler':null);
     // Load expensive Meshy UV transfers only when this archetype first appears.
     if(variant&&newState[variant]==='idle'){
       newState[variant]='loading';
@@ -361,6 +362,7 @@ export function createActorsVisualManager(
     const entry: EnemyMeshEntry = {
       id: e.id,
       archetype: e.archetype,
+      visualModel:e.visualModel,
       group,
       proceduralGroup,
       modelRoot,

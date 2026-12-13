@@ -7,7 +7,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { SuitId } from '../game/types';
 import {DEC13_MODELS,uploadUrl} from './dec13Assets';
-import { transferTexturedSurface } from './suitSkinTransfer';
+import { transferTexturedSurface,transferArmorSurfaces } from './suitSkinTransfer';
 import { cacheImportedTargetPose, isUploadedClip, retargetUploadedToSuit, retargetUploadedClip, prepareRetargetSource, importedBoneKey, UPLOADED_FBX, UPLOADED_UAL2 } from './uploadedTraversal';
 import { BRAND_NEW_DAY_DIR, parseBrandNewDay, nativeHeavyClips, standardizeHeavyMaterials } from './heavyHeroAssets';
 import { resolveHeavyClip } from '../game/heavyHeroMotion';
@@ -666,6 +666,88 @@ export async function loadHulkHeroModel(castShadows: boolean): Promise<BossModel
 /**
  * Playable Hulkbuster Mark 44 Veronica Heavy Armor (real PBR textured 3D FBX + procedural thruster rig).
  */
+
+/** Map the supplied Iron Spider's actual native animations, retaining mechanical and web bones. */
+const IRON_SPIDER_NATIVE:Record<string,string>={stand:'idle',walk:'walk',punch1:'atk-01',crossPunch:'atk-02',importedRoll:'dash',importedHit:'hit',nativeWebShot:'skill03-01',nativeWebPull:'skill03-02',nativeFinisher:'skill05'};
+function ironSpiderNativeClips(scene:THREE.Group,animations:THREE.AnimationClip[]){
+ const out:Record<string,THREE.AnimationClip>={};
+ for(const source of animations){
+   const suffix=source.name.split('@').at(-1)??source.name;
+   if(source.duration<=0||!Number.isFinite(source.duration)||/_cam$/.test(suffix))continue;
+   const clip=source.clone();
+   clip.tracks=clip.tracks.filter(t=>{const name=t.name.slice(0,t.name.lastIndexOf('.')),bone=scene.getObjectByName(name);if(!(bone instanceof THREE.Bone))return false;
+     if(t.name.endsWith('.position')&&(/^(?:_?rootJoint|hero_spiderman01_S05|Bip001)(?:_0\d+)?$/i.test(name)||importedBoneKey(name)==='hips')){
+       for(let i=0;i<t.values.length;i+=3){t.values[i]=t.values[0];t.values[i+2]=t.values[2];if(importedBoneKey(name)!=='hips')t.values[i+1]=t.values[1];}
+     }return true;});
+   if(clip.tracks.length>=15)out[suffix]=clip;
+ }
+ return out;
+}
+async function loadNativeIronSpiderSuit(castShadows:boolean):Promise<SpiderSuitModelBundle>{
+ const {scene,animations}=await loadDec13Model('iron-spider');try{
+   const stats=uploadedModelStats(scene),raw=ironSpiderNativeClips(scene,animations);if(!stats.skins||!raw.idle||!raw.walk||!raw['atk-01']||!raw['skill03-01'])throw Error('Incomplete native Iron Spider rig');
+   const nativeClips:Record<string,THREE.AnimationClip>={};
+   for(const [key,name] of Object.entries(IRON_SPIDER_NATIVE))if(raw[name]){const clip=raw[name].clone();clip.name=key;nativeClips[key]=clip;}
+   // Native skin and original web/arm geometry stay intact. Physics supplies motion.
+   const materials=standardizeHeavyMaterials(scene,castShadows);
+   let leftHandBone:THREE.Object3D|null=null,rightHandBone:THREE.Object3D|null=null,spineBone:THREE.Object3D|null=null;
+   scene.traverse(o=>{if(o instanceof THREE.Bone){const k=importedBoneKey(o.name);if(k==='lefthand')leftHandBone=o;if(k==='righthand')rightHandBone=o;if(k==='spine1'||k==='spine2')spineBone=o;}});
+   cacheImportedTargetPose(scene);const model=normalizeCharacterModel(scene,1.84,Math.PI);model.name='Infinity War Iron Spider · native animated model';
+   document.documentElement.dataset.ironSpiderNativeClips=Object.keys(nativeClips).join(',');
+   return {suitId:'iron_arachnid',model,materials,leftHandBone,rightHandBone,spineBone,nativeClips};
+ }catch(error){releaseUploadedModel(scene);throw error;}
+}
+let ironMotionDonors:Promise<Map<string,ReturnType<typeof prepareRetargetSource>>>|undefined;
+async function ironDonors(){
+ return ironMotionDonors??=(async()=>{const out=new Map<string,ReturnType<typeof prepareRetargetSource>>();let scene:THREE.Group|undefined;
+ try{const loaded=await loadDec13Model('fortnite-iron-man');scene=loaded.scene;for(const clip of loaded.animations){const key=/idle/i.test(clip.name)?'idle':/ToSuit/i.test(clip.name)?'transform':null;if(key&&!out.has(key)&&clip.duration>0)out.set(key,prepareRetargetSource(clip,scene));}}catch(error){console.warn('Iron Man donor unavailable',error);}finally{if(scene)releaseUploadedModel(scene);}return out;})();
+}
+async function rigStaticArmor(surface:THREE.Group,height:number,castShadows:boolean,name:string,maxRms:number):Promise<BossModelBundle>{
+ let donor:THREE.Group|undefined;
+ try{
+  donor=await loadFbxAsync('/models/spiderman/animations/stand.fbx');
+  if(!donor.animations[0])throw Error('Missing humanoid rig idle');
+  cacheImportedTargetPose(donor);
+  const clips:Record<string,THREE.AnimationClip>={};
+  const idle=retargetUploadedClip(donor.animations[0],donor,donor,true);if(idle){idle.name='idle';clips.idle=idle;}
+  // The uploaded Fortnite file really contains idle and transformation, not flight.
+  for(const [key,fn] of await ironDonors()){const clip=fn(donor);if(clip){clip.name=key;clips[key]=clip;}}
+  await addPolishClips(donor,clips,{walk:'walk',run:'run',jump:'jump',land:'land',punch:'melee',heavy:'melee',cast:'cast',area:'area',hit:'hit',defeat:'defeat',block:'block'});
+  if(!clips.idle||!clips.walk||!clips.punch)throw Error('Armor has incomplete locomotion/combat donor');
+  const model=normalizeCharacterModel(donor,height,Math.PI),armor=normalizeCharacterModel(surface,height,Math.PI);
+  const parts=transferArmorSurfaces(model,armor,maxRms);const materials=standardizeHeavyMaterials(model,castShadows);model.name=name;
+  document.documentElement.dataset.armorRigParts=String(parts.length);document.documentElement.dataset.armorRigClips=Object.keys(clips).join(',');
+  return {model,mixer:new THREE.AnimationMixer(model),clips,materials};
+ }catch(error){if(donor)releaseUploadedModel(donor);throw error;}
+}
+export async function loadIronManArmorModel(castShadows:boolean):Promise<BossModelBundle>{
+ const {scene}=await loadDec13Model('iron-man-mark7');
+ try{return await rigStaticArmor(scene,2.05,castShadows,'Iron Man Mark VII · transferred humanoid rig',.28);}
+ catch(error){releaseUploadedModel(scene);throw error;}
+}
+const ABOMINATION_BONES:Record<string,string>={bonearmature:'hips',bone001armature:'spine',bone002armature:'spine1',bone003armature:'neck',bone004armature:'head',bone005armature:'leftshoulder',bone006armature:'leftarm',bone007armature:'leftforearm',bone008armature:'lefthand',bone031armature:'rightshoulder',bone032armature:'rightarm',bone033armature:'rightforearm',bone034armature:'righthand',bone028armature:'leftupleg',bone029armature:'leftleg',bone030armature:'leftfoot',bone054armature:'rightupleg',bone055armature:'rightleg',bone056armature:'rightfoot'};
+export async function loadDec13OpponentBundle(id:'punisher'|'abomination',castShadows:boolean):Promise<BossModelBundle>{
+ const {scene}=await loadDec13Model(id);
+ try{
+  if(id==='abomination')scene.traverse(o=>{if(o instanceof THREE.Bone){const name=ABOMINATION_BONES[o.name.toLowerCase().replace(/[^a-z0-9]/g,'')];if(name)o.name=name;}});
+  cacheImportedTargetPose(scene);
+  const clips:Record<string,THREE.AnimationClip>={};
+  const idle=await loadFbxAsync('/models/npcs/animations/idle.fbx');
+  try{if(idle.animations[0]){const c=retargetUploadedClip(idle.animations[0],idle,scene);if(c){c.name='idle';clips.idle=c;}}}finally{releaseUploadedModel(idle);}
+  await addPolishClips(scene,clips,{walk:'walk',run:'run',hit:'hit',ko:'defeat',melee:'melee',aim:id==='punisher'?'aim':'melee',cover:'cover',coverWalk:'coverWalk'});
+  if(!clips.idle||!clips.walk||!clips.aim||!clips.melee)throw Error('Opponent rig incompatible: '+id);
+  const materials=standardizeHeavyMaterials(scene,castShadows);const model=normalizeCharacterModel(scene,id==='abomination'?2.38:1.88,Math.PI);model.name=id==='abomination'?'Abomination':'Punisher';
+  return {model,mixer:new THREE.AnimationMixer(model),clips,materials};
+ }catch(error){releaseUploadedModel(scene);throw error;}
+}
+export async function loadDec13NativePreview(id:'iron-spider'|'iron-man-native'|'fortnite-iron-man',castShadows:boolean):Promise<BossModelBundle>{
+ const {scene,animations}=await loadDec13Model(id);
+ const clips=id==='iron-spider'?ironSpiderNativeClips(scene,animations):nativeHeavyClips(animations,scene);
+ const materials=standardizeHeavyMaterials(scene,castShadows);
+ const model=normalizeCharacterModel(scene,1.84,Math.PI);model.name=id+' · native source';
+ return {model,mixer:Object.keys(clips).length?new THREE.AnimationMixer(model):null,clips,materials};
+}
+
 export async function loadHulkbusterHeroModel(castShadows: boolean): Promise<BossModelBundle> {
   // Optional native animated replacement. Keep the known original armor if no
   // verified replacement has been installed.
@@ -709,6 +791,7 @@ export async function loadHulkbusterHeroModel(castShadows: boolean): Promise<Bos
     }
   });
 
+  if(!fbx.animations.length){try{const rigged=await rigStaticArmor(fbx,2.95,castShadows,'Hulkbuster Mark 44 · transferred humanoid rig',.58);document.documentElement.dataset.hulkbusterSource='transferred-rig';document.documentElement.dataset.hulkbusterNativeClips=Object.keys(rigged.clips).join(',');return rigged;}catch(error){console.warn('Hulkbuster transfer rejected; retaining original armor',error);}}
   const model = normalizeCharacterModel(fbx, 2.95, Math.PI);
   const clips=nativeHeavyClips(fbx.animations);
   if(typeof document!=='undefined')document.documentElement.dataset.hulkbusterSource=Object.keys(clips).length?'native-fbx':'static-fbx';
@@ -927,12 +1010,7 @@ export async function loadSpiderManSuitModel(
   }
   const spec = SUIT_FBX_SPECS[suitId];
   if (!spec) return null;
-  if(suitId==='iron_arachnid'){
-    let candidate:THREE.Group|undefined;
-    try{const loaded=await loadDec13Model('iron-spider');candidate=loaded.scene;const stats=uploadedModelStats(candidate);cacheImportedTargetPose(candidate);const walkFile=await loadFbxAsync('/models/npcs/animations/walk.fbx');const donor=walkFile.animations[0]?prepareRetargetSource(walkFile.animations[0],walkFile):null;releaseUploadedModel(walkFile);if(!stats.skins||stats.triangles>140000||!donor?.(candidate))throw Error('New Iron Spider requires compatible full-body rig');
-      const materials:THREE.MeshStandardMaterial[]=[];let leftHandBone:THREE.Object3D|null=null,rightHandBone:THREE.Object3D|null=null,spineBone:THREE.Object3D|null=null;candidate.traverse(o=>{if(o instanceof THREE.Bone){const k=importedBoneKey(o.name);if(k==='lefthand')leftHandBone=o;if(k==='righthand')rightHandBone=o;if(k==='spine2')spineBone=o;}if(o instanceof THREE.Mesh){o.castShadow=castShadows;o.receiveShadow=true;o.frustumCulled=false;for(const mat of Array.isArray(o.material)?o.material:[o.material])if(mat instanceof THREE.MeshStandardMaterial)materials.push(mat);}});const model=normalizeCharacterModel(candidate,1.84,Math.PI);model.name='Dec13 Iron Spider';return {suitId,model,materials,leftHandBone,rightHandBone,spineBone};
-    }catch(error){if(candidate)releaseUploadedModel(candidate);console.warn('Keeping original Iron Spider rig',error);}
-  }
+  if(suitId==='iron_arachnid'){try{return await loadNativeIronSpiderSuit(castShadows);}catch(error){console.warn('Keeping original Iron Spider rig',error);}}
 
   const [fbx, originalSurface] = await Promise.all([loadFbxAsync(spec.fbx), loadFbxAsync(spec.surface)]);
   if (!meshCount(fbx) || !meshCount(originalSurface)) throw new Error('Suit donor or surface is empty: ' + suitId);
@@ -1221,7 +1299,8 @@ export async function loadWarehouseProp(name: string, height: number): Promise<T
 }
 
 // Same-character donors for tactical/quilted. Brawler has no matching rig in the source tree; use a guarded humanoid transfer.
-export async function loadMeshyEnemyTemplate(kind:'tactical'|'quilted'|'brawler',castShadows:boolean):Promise<EnemyTemplateAsset>{
+export async function loadMeshyEnemyTemplate(kind:'tactical'|'quilted'|'brawler'|'punisher'|'abomination',castShadows:boolean):Promise<EnemyTemplateAsset>{
+  if(kind==='punisher'||kind==='abomination'){const bundle=await loadDec13OpponentBundle(kind,castShadows);return {template:bundle.model,clips:bundle.clips,cloneInstance:()=>{const group=SkeletonUtils.clone(bundle.model) as THREE.Group;const materials:THREE.MeshStandardMaterial[]=[];group.traverse(o=>{if(o instanceof THREE.Mesh){const clone=(mat:THREE.Material)=>{const next=mat.clone();if(next instanceof THREE.MeshStandardMaterial)materials.push(next);return next;};o.material=Array.isArray(o.material)?o.material.map(clone):clone(o.material);}});return {group,materials};}};}
   const base='/models/enemies/'+kind+'/';
   const donorPath=kind==='brawler'?'/models/enemies/tactical/rig.fbx':base+'rig.fbx';
   const [donor,surface]=await Promise.all([loadFbxAsync(donorPath),loadFbxAsync(base+'surface.fbx')]);

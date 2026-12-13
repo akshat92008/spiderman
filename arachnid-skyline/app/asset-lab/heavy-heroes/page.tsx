@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {loadHulkHeroModel,loadHulkbusterHeroModel,meshCount,type BossModelBundle} from '@/lib/engine/modelLoader';
+import {loadHulkHeroModel,loadHulkbusterHeroModel,loadIronManArmorModel,loadDec13NativePreview,loadDec13OpponentBundle,meshCount,type BossModelBundle} from '@/lib/engine/modelLoader';
 
 function disposeBundle(bundle:BossModelBundle){
  bundle.mixer?.stopAllAction();if(bundle.mixer)bundle.mixer.uncacheRoot(bundle.mixer.getRoot());
@@ -15,9 +15,10 @@ function disposeBundle(bundle:BossModelBundle){
  });
  skins.forEach(s=>s.dispose());geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());
 }
+type LabCharacter='hulk'|'hulkbuster'|'mark7'|'iron-spider'|'iron-man-native'|'fortnite-iron-man'|'punisher'|'abomination';
 export default function HeavyHeroLab(){
  const host=useRef<HTMLDivElement>(null),bundleRef=useRef<BossModelBundle|null>(null),actionRef=useRef<THREE.AnimationAction|null>(null);
- const [hero,setHero]=useState<'hulk'|'hulkbuster'>('hulk');
+ const [hero,setHero]=useState<LabCharacter>('hulk');
  const [clips,setClips]=useState<string[]>([]),[selected,setSelected]=useState(''),[status,setStatus]=useState('Loading native model…');
  const [playing,setPlaying]=useState(true),[speed,setSpeed]=useState(1);
  const playingRef=useRef(true),speedRef=useRef(1);
@@ -47,7 +48,7 @@ export default function HeavyHeroLab(){
      controls.update();renderer.render(scene,camera);raf=requestAnimationFrame(tick);
    };
    raf=requestAnimationFrame(tick);
-   const load=hero==='hulk'?loadHulkHeroModel(false):loadHulkbusterHeroModel(false);
+   const load=hero==='hulk'?loadHulkHeroModel(false):hero==='hulkbuster'?loadHulkbusterHeroModel(false):hero==='mark7'?loadIronManArmorModel(false):hero==='punisher'||hero==='abomination'?loadDec13OpponentBundle(hero,false):loadDec13NativePreview(hero,false);
    load.then(b=>{
      if(disposed){disposeBundle(b);return;}
      owned=b;bundleRef.current=b;scene.add(b.model);
@@ -74,8 +75,8 @@ export default function HeavyHeroLab(){
      <h1 className="text-xl font-semibold">Heavy hero animation lab</h1>
      <p className="text-sm text-slate-300">{status}</p>
      <label className="block text-sm">Character
-       <select value={hero} onChange={e=>setHero(e.target.value as 'hulk'|'hulkbuster')} className="block w-full bg-slate-800 p-2 mt-1">
-         <option value="hulk">Hulk</option><option value="hulkbuster">Hulkbuster</option>
+       <select value={hero} onChange={e=>setHero(e.target.value as LabCharacter)} className="block w-full bg-slate-800 p-2 mt-1">
+         <option value="hulk">Hulk</option><option value="hulkbuster">Hulkbuster</option><option value="mark7">Iron Man Mark VII · shared rig</option><option value="iron-spider">Iron Spider · native clips</option><option value="iron-man-native">Iron Man · helmet animation source</option><option value="fortnite-iron-man">Iron Man Fortnite · native source</option><option value="punisher">Punisher</option><option value="abomination">Abomination</option>
        </select>
      </label>
      <label className="block text-sm">Native clip
@@ -87,6 +88,7 @@ export default function HeavyHeroLab(){
      <label className="block text-sm">Playback speed {speed.toFixed(2)}×
        <input className="block w-full" type="range" min=".25" max="2" step=".25" value={speed} onChange={e=>setSpeed(Number(e.target.value))}/>
      </label>
+     {hero==='mark7'&&<a className="block border border-sky-600 p-2 text-sm text-sky-200" href="/?autostart=1&mode=freeswing&map=manhattan&hero=hulkbuster&armor=mark7">Try Mark VII with shared Hulkbuster gameplay</a>}
      <p className="text-xs text-slate-400">Orbit with mouse, scroll to zoom. Preview all native clips, including unassigned skills. A preview is not a gameplay binding.</p>
    </div>
  </main>;

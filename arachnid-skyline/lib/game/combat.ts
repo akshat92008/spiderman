@@ -110,12 +110,14 @@ export function createEnemy(
   id: string,
   archetype: EnemyArchetype,
   pos: Vec3,
-  crimeId: string
+  crimeId: string,
+  visualModel?:EnemyState['visualModel']
 ): EnemyState {
   const spec = ARCHETYPE_SPECS[archetype];
   return {
     id,
     archetype,
+    visualModel,
     position: { ...pos },
     velocity: vec3(),
     yaw: 0,
@@ -2698,7 +2700,7 @@ function stepCrimesAndMission(
       world.streetPatrol={sequence:plans.length,completed:0,retryAt:0};
       world.crimes=plans.map(p=>p.crime);
       world.projectiles=[];
-      world.enemies=[...world.enemies.filter(e=>e.crimeId.startsWith('side_')),...plans.flatMap(p=>p.spawns.map((s,i)=>createEnemy(p.crime.id+'_'+i,s.archetype,s.position,p.crime.id)))];
+      world.enemies=[...world.enemies.filter(e=>e.crimeId.startsWith('side_')),...plans.flatMap(p=>p.spawns.map((s,i)=>createEnemy(p.crime.id+'_'+i,s.archetype,s.position,p.crime.id,s.visualModel)))];
     }
   }
   let clearedCount = 0;
@@ -2749,7 +2751,7 @@ function stepCrimesAndMission(
             patrol.sequence++;
             if(old)world.enemies=world.enemies.filter(e=>e.crimeId!==old.id);
             world.crimes[slot]=plan.crime;
-            world.enemies.push(...plan.spawns.map((s,i)=>createEnemy(plan.crime.id+'_'+i,s.archetype,s.position,plan.crime.id)));
+            world.enemies.push(...plan.spawns.map((s,i)=>createEnemy(plan.crime.id+'_'+i,s.archetype,s.position,plan.crime.id,s.visualModel)));
             world.banner={title:'NEW STREET ALERT',subtitle:plan.crime.title,accent:'cyan',timer:3.5};
           }
         }

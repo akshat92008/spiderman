@@ -8,7 +8,10 @@ const targetCache=new WeakMap<THREE.Object3D,Rig>();
 const imported=new WeakMap<THREE.AnimationClip,{clip:THREE.AnimationClip; source:Rig; pelvis:boolean}>();
 const CORE=['hips','spine','head',...['left','right'].flatMap(s=>['arm','forearm','hand','upleg','leg','foot'].map(p=>s+p))];
 export function importedBoneKey(name:string):string {
-  const raw=name.split(/::|:|\|/).pop()!.replace(/^mixamorig\d*/i,'').replace(/^bip0*1[ _]*/i,'');
+  let original=name.split(/::|:|\|/).pop()!;
+  // Sketchfab GLBs append exporter indices to Biped/UE bone names. Preserve semantic digits, e.g. spine_01.
+  if(/^bip0*1[ _]/i.test(original)||/^(?:pelvis|root|head|neck(?:_\d+)?|spine_\d+|(?:clavicle|upperarm|lowerarm|hand|thigh|calf|foot|ball)_[lr])_0\d+$/i.test(original))original=original.replace(/_0\d+$/,'');
+  const raw=original.replace(/^mixamorig\d*/i,'').replace(/^bip0*1[ _]*/i,'');
   const n=raw.replace(/[^a-z0-9]/gi,'').toLowerCase();
   const aliases:Record<string,string>={pelvis:'hips',spine01:'spine',spine02:'spine1',spine03:'spine2',neck01:'neck',chest:'spine1'};
   if(aliases[n])return aliases[n];

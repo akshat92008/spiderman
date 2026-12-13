@@ -292,4 +292,5 @@ export const DEC13_MODELS:UploadedModel[]=[
   }
 ];
 DEC13_MODELS.push({id:'brand-new-day',role:'suit',path:'models/characters/spider-man_brand_new_day__spider-man.glb',format:'glb',bytes:55695132,status:'staged',textures:[]});
+DEC13_MODELS.push({id:'iron-man-native',role:'hero',path:'models/characters/iron-man/source/iron man.fbx',format:'fbx',bytes:26820652,status:'staged',textures:[]});
 export const uploadUrl=(id:string)=>{const s=DEC13_MODELS.find(a=>a.id===id&&a.status==='staged');return s?'/models/dec13/'+s.id+'/model.'+s.format:null;};

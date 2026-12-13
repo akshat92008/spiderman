@@ -698,7 +698,7 @@ test('phase 3: street encounter planner uses safe, elevated and distinct road si
   assert.notEqual(first.crime.location.x,second.crime.location.x);
   assert.equal(first.spawns.length,first.crime.totalEnemies);
   assert.ok(first.spawns.every(e=>e.position.y===14));
-  assert.equal(PATROL_VARIANT_COUNT,10);
+  assert.equal(PATROL_VARIANT_COUNT,12);
   city.landAt=()=>false;assert.equal(planStreetPatrol(city,origin,0,[]),null);
 });
 

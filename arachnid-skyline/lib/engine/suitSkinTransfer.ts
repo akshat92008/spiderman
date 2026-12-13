@@ -106,3 +106,32 @@ export function transferTexturedSurface(donor: THREE.Group, textured: THREE.Grou
   textured.traverse(o=>{if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose();});
   return skin;
 }
+
+/** Transfer a complete static armor, preserving ALL its meshes and material groups.
+ * Candidate is admitted only when its normalized surface is close to the donor.
+ */
+export function transferArmorSurfaces(donor:THREE.Group,armor:THREE.Group,maxRmsDistance:number):THREE.SkinnedMesh[]{
+ donor.updateMatrixWorld(true);armor.updateMatrixWorld(true);
+ const source:THREE.SkinnedMesh[]=[];const surfaces:THREE.Mesh[]=[];
+ donor.traverse(o=>{if(o instanceof THREE.SkinnedMesh&&o.geometry.getAttribute('skinIndex')&&o.geometry.getAttribute('skinWeight'))source.push(o);});
+ armor.traverse(o=>{if(o instanceof THREE.Mesh&&o.geometry.getAttribute('position'))surfaces.push(o);});
+ source.sort((a,b)=>b.geometry.attributes.position.count-a.geometry.attributes.position.count);
+ const skin=source[0];if(!skin||!skin.parent||!surfaces.length)throw Error('Armor transfer: missing skinned donor or mesh');
+ const dp=skin.geometry.attributes.position,di=skin.geometry.attributes.skinIndex,dw=skin.geometry.attributes.skinWeight,p=new THREE.Vector3(),axis=new THREE.Vector3(0,1,0),samples:Sample[]=[],seen=new Set<string>();
+ for(let i=0;i<dp.count;i++){p.fromBufferAttribute(dp,i).applyMatrix4(skin.matrixWorld);const key=[p.x,p.y,p.z].map(v=>Math.round(v*10000)).join(',');if(seen.has(key))continue;seen.add(key);samples.push({p:[p.x,p.y,p.z],i});}
+ const kd=build(samples);if(!kd)throw Error('Armor transfer: empty donor');
+ let best=Infinity,angle=0;
+ for(const rotation of [0,Math.PI/2,Math.PI,-Math.PI/2]){let sum=0,n=0;for(const mesh of surfaces){const pos=mesh.geometry.attributes.position;for(let i=0;i<pos.count;i+=Math.max(1,Math.floor(pos.count/180))){p.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld).applyAxisAngle(axis,rotation);sum+=nearest(kd,p).distance;n++;}}const rms=Math.sqrt(sum/Math.max(1,n));if(rms<best){best=rms;angle=rotation;}}
+ if(!Number.isFinite(best)||best>maxRmsDistance)throw Error('Armor donor mismatch: '+best.toFixed(3)+' m RMS');
+ const inverse=skin.matrixWorld.clone().invert(),built:THREE.SkinnedMesh[]=[];
+ try{
+ for(const mesh of surfaces){const geo=mesh.geometry.clone();geo.applyMatrix4(mesh.matrixWorld);geo.rotateY(angle);const pos=geo.attributes.position,indices=new Uint16Array(pos.count*4),weights=new Float32Array(pos.count*4);
+ for(let i=0;i<pos.count;i++){p.fromBufferAttribute(pos,i);const j=nearest(kd,p).index;indices.set([di.getX(j),di.getY(j),di.getZ(j),di.getW(j)],i*4);const w=[dw.getX(j),dw.getY(j),dw.getZ(j),dw.getW(j)],sum=w.reduce((a,b)=>a+b,0);weights.set(sum>0?w.map(x=>x/sum):[1,0,0,0],i*4);}
+ geo.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(indices,4));geo.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));geo.applyMatrix4(inverse);geo.computeBoundingSphere();
+ const part=new THREE.SkinnedMesh(geo,mesh.material);part.name='Rigged armor '+mesh.name;part.position.copy(skin.position);part.quaternion.copy(skin.quaternion);part.scale.copy(skin.scale);part.bindMode=skin.bindMode;part.bind(skin.skeleton,skin.bindMatrix);part.frustumCulled=false;part.castShadow=mesh.castShadow;part.receiveShadow=true;built.push(part);
+ }
+ }catch(error){built.forEach(m=>m.geometry.dispose());throw error;}
+ donor.traverse(o=>{if(o instanceof THREE.Mesh)o.visible=false;});for(const part of built)skin.parent!.add(part);
+ surfaces.forEach(m=>m.geometry.dispose());donor.updateMatrixWorld(true);
+ return built;
+}

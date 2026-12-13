@@ -13,6 +13,7 @@ import { reportAsset } from './assetStatus';
 import {
   loadHulkHeroModel,
   loadHulkbusterHeroModel,
+  loadIronManArmorModel,
   loadSpiderManAssets,
   loadSpiderManSuitModel,
   retargetClipToRig,
@@ -195,6 +196,7 @@ export interface HeroRig {
   rightWristMarker: THREE.Object3D;
   setHero: (heroId: PlayableHeroId) => void;
   setSuit: (suitId: SuitId) => void;
+  triggerWebGesture: (kind:'shot'|'pull') => void;
   loadCustomModel: (url: string, name: string) => Promise<void>;
   clearCustomModel: () => void;
   getCustomModelName: () => string | null;
@@ -791,7 +793,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         });
     } else if (heroId === 'hulkbuster' && !hulkbusterAsset && !hulkbusterLoading) {
       hulkbusterLoading = true;
-      loadHulkbusterHeroModel(castShadows)
+      (typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('armor')==='mark7'?loadIronManArmorModel(castShadows).catch(()=>loadHulkbusterHeroModel(castShadows)):loadHulkbusterHeroModel(castShadows))
         .then((bundle) => {
           if (disposed) return;
           hulkbusterAsset = bundle;
@@ -924,12 +926,14 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     if (spiderAsset) spiderAsset.model.visible = false;
   };
 
+  let webGesture:{key:'nativeWebShot'|'nativeWebPull';remaining:number}|null=null,webGestureRestart=false;
+  const triggerWebGesture=(kind:'shot'|'pull')=>{webGesture={key:kind==='shot'?'nativeWebShot':'nativeWebPull',remaining:kind==='shot'?.38:.55};webGestureRestart=true;};
   let lastSwingAt=-Infinity;
   let previousSpiderState:AnimationState='idle';
   let previousSpiderTime=-1;
   let slideExitUntil=-Infinity;
   const attackClockOwned=new WeakSet<THREE.AnimationAction>();
-  const oneShots=new Set(['jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
+  const oneShots=new Set(['nativeWebShot','nativeWebPull','nativeFinisher','jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
   const gaitClips=new Set(['walk','run','sprint',...Object.keys(DIRECTIONAL_SPEEDS)]);
   const groundLocomotionStates=new Set(['idle','walk','run','sprint']);
   const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string,attack:boolean)=>{
@@ -938,7 +942,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   };
   // Normalize all live action weights; synchronize adjacent gaits to one step phase.
   const driveSpiderActions=(actions:Record<string,THREE.AnimationAction>,previousKey:string,key:string,speed:number,player:PlayerState,dt:number,restarted:boolean)=>{
-    const locomotion=player.grounded&&groundLocomotionStates.has(player.animState)&&!player.attackState.active&&key!=='importedSlideExit';
+    const locomotion=player.grounded&&groundLocomotionStates.has(player.animState)&&!player.attackState.active&&key!=='importedSlideExit'&&key!=='nativeWebShot'&&key!=='nativeWebPull'&&key!=='nativeFinisher';
     const v=Math.hypot(player.velocity.x,player.velocity.z);
     const gait=locomotion?directionalGaitWeights(player.velocity.x,player.velocity.z,player.yaw,Object.keys(actions)):{};
     const desired:Record<string,number>=Object.keys(gait).length?gait:{[key]:1};
@@ -1117,6 +1121,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   };
 
   const update = (player: PlayerState, dt: number, elapsed: number, suitPowerActive = false) => {
+    if(webGesture){webGesture.remaining-=dt;if(webGesture.remaining<=0)webGesture=null;}
     root.position.set(player.position.x, player.position.y, player.position.z);
     root.rotation.y = player.yaw;
 
@@ -1614,10 +1619,14 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       if(player.animState==='slide'&&available.importedSlideStart&&player.animTime<available.importedSlideStart.getClip().duration*.85)target.key='importedSlideStart';
       if(previousSpiderState==='slide'&&player.animState==='idle'&&available.importedSlideExit)slideExitUntil=elapsed+available.importedSlideExit.getClip().duration;
       if(player.animState==='idle'&&elapsed<slideExitUntil&&available.importedSlideExit)target.key='importedSlideExit';
-      const stateRestarted=previousSpiderState!==player.animState||player.animTime+.035<previousSpiderTime;
+      if(player.animState==='finisher'&&available.nativeFinisher)target.key='nativeFinisher';
+      const useGesture=!!webGesture&&!!available[webGesture.key]&&!player.attackState.active&&!player.swing.active&&!player.wall.active&&player.hitReactTimer<=0;
+      if(useGesture&&webGesture){target.key=webGesture.key;target.speed=clamp(available[target.key].getClip().duration/(target.key==='nativeWebShot'?.38:.55),.8,6);}
+      const stateRestarted=previousSpiderState!==player.animState||player.animTime+.035<previousSpiderTime||(useGesture&&webGestureRestart);
+      if(useGesture)webGestureRestart=false;
       previousSpiderState=player.animState;previousSpiderTime=player.animTime;
       const actual=chooseClip(available,target.key,player.attackState.active);
-      if(player.grounded&&['walk','run','sprint'].includes(player.animState)){
+      if(!useGesture&&player.grounded&&['walk','run','sprint'].includes(player.animState)){
         const speed=Math.hypot(player.velocity.x,player.velocity.z),nominal=actual==='walk'?3.5:actual==='sprint'?12:8;
         target.speed=clamp(speed/nominal,.25,2.2);
       }
@@ -1764,6 +1773,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     rightWristMarker: rightArm.wristMarker,
     setHero,
     setSuit,
+    triggerWebGesture,
     loadCustomModel,
     clearCustomModel,
     getCustomModelName: () =>
