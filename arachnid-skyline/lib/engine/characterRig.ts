@@ -826,12 +826,17 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   loadSpiderManAssets(castShadows, (name, clip) => {
     if (disposed) return;
     if (spiderMixer) {
+      const old=spiderActions[name];
+      if(old){old.stop();spiderMixer.uncacheAction(old.getClip());if(currentClipKey===name)currentClipKey='';}
       spiderActions[name] = spiderMixer.clipAction(clip);
     }
     for (const rig of Object.values(suitRigs)) {
       if (rig) {
         const mapped = retargetClipToRig(clip, rig.bundle.model);
-        if (mapped) rig.actions[name] = rig.mixer.clipAction(mapped);
+        if (mapped) {
+          const old=rig.actions[name];if(old){old.stop();rig.mixer.uncacheAction(old.getClip());if(rig.currentClip===name)rig.currentClip='';}
+          rig.actions[name] = rig.mixer.clipAction(mapped);
+        }
       }
     }
   })
@@ -1562,8 +1567,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         if(land)target.speed=clamp(land.getClip().duration/(speedXZ>5?.22:.42),.7,2.8);
       }
       if(player.swing.active&&(player.animState==='swing_left'||player.animState==='swing_right')){
-        if(player.animTime<.12&&available.swingStart){target.key='swingStart';target.speed=clamp(available.swingStart.getClip().duration/.12,1,3);}
-        else target.speed=clamp(.8+speedXZ/70,.8,1.5);
+        if(player.swing.swingTime<.12&&available.swingStart){target.key='swingStart';target.speed=clamp(available.swingStart.getClip().duration/.12,1,3);}
+        else target.speed=clamp(.75+speedXZ/65+Math.abs(player.velocity.y)*.008,.75,1.6);
       }
       if(player.animState==='wall_climb'&&available.importedLowCrawl)target.key='importedLowCrawl';
       // Use distinct authored transitions when the supplied pack is present.

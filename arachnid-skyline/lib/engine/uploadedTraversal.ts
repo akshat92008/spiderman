@@ -2,10 +2,10 @@ import * as THREE from 'three';
 
 // Rest-relative retargeting for the optional user-supplied animation library.
 // Existing hero meshes, materials, physics and root translation stay authoritative.
-type Rest = { name:string; local:THREE.Quaternion; world:THREE.Quaternion };
+type Rest = { name:string; local:THREE.Quaternion; world:THREE.Quaternion; position?:THREE.Vector3; up?:THREE.Vector3; height?:number };
 type Rig = Map<string,Rest>;
 const targetCache=new WeakMap<THREE.Object3D,Rig>();
-const imported=new WeakMap<THREE.AnimationClip,{clip:THREE.AnimationClip; source:Rig}>();
+const imported=new WeakMap<THREE.AnimationClip,{clip:THREE.AnimationClip; source:Rig; pelvis:boolean}>();
 const CORE=['hips','spine','head',...['left','right'].flatMap(s=>['arm','forearm','hand','upleg','leg','foot'].map(p=>s+p))];
 export function importedBoneKey(name:string):string {
   const raw=name.split(/::|:|\|/).pop()!.replace(/^mixamorig\d*/i,'').replace(/^bip0*1[ _]*/i,'');
@@ -36,12 +36,19 @@ function snapshot(root:THREE.Object3D):Rig {
     rig.set(key,{name:o.name,local:o.quaternion.clone().normalize(),world:inverse.clone().multiply(o.getWorldQuaternion(new THREE.Quaternion())).normalize()});
   });
   for(const key of duplicates)rig.delete(key);
+  const h=rig.get('hips');
+  if(h&&anchor){
+    const center=anchor.worldToLocal(hips!.getWorldPosition(new THREE.Vector3()));
+    let top=0,bottom=0;const up=new THREE.Vector3(0,1,0).applyQuaternion(inverse);
+    root.traverse(o=>{if(!(o as THREE.Bone).isBone)return;const key=importedBoneKey(o.name);if(key==='head'||key==='leftfoot'||key==='rightfoot'){const y=anchor.worldToLocal(o.getWorldPosition(new THREE.Vector3())).sub(center).dot(up);top=Math.max(top,y);bottom=Math.min(bottom,y);}});
+    h.position=hips!.position.clone();h.up=up;h.height=top-bottom;
+  }
   return rig;
 }
 export function cacheImportedTargetPose(root:THREE.Object3D):void {if(!targetCache.has(root))targetCache.set(root,snapshot(root));}
-function convert(clip:THREE.AnimationClip,source:Rig,target:Rig):THREE.AnimationClip|null {
+function convert(clip:THREE.AnimationClip,source:Rig,target:Rig,pelvis=false):THREE.AnimationClip|null {
   if(!Number.isFinite(clip.duration)||clip.duration<=0||!CORE.every(k=>source.has(k)&&target.has(k)))return null;
-  const tracks:THREE.QuaternionKeyframeTrack[]=[],used=new Set<string>();
+  const tracks:THREE.KeyframeTrack[]=[],used=new Set<string>();
   for(const t of clip.tracks){
     if(!t.name.endsWith('.quaternion')||t.getValueSize()!==4||t.times.length<1)continue;
     const key=importedBoneKey(t.name.slice(0,-11)),s=source.get(key),d=target.get(key);
@@ -63,11 +70,27 @@ function convert(clip:THREE.AnimationClip,source:Rig,target:Rig):THREE.Animation
   }
   // Partial arm-only or malformed animations must never replace existing actions.
   if(!CORE.every(k=>used.has(k)))return null;
+  // Preserve only bounded vertical pelvis expression, never world locomotion.
+  // Normalize in each skeleton parent's units, including cm-to-m donor changes.
+  const sh=source.get('hips')!,dh=target.get('hips')!;
+  const pos=pelvis&&clip.tracks.find(t=>t.name.endsWith('.position')&&importedBoneKey(t.name.slice(0,-9))==='hips'&&t.getValueSize()===3);
+  if(pos&&pos.times.length>1&&sh.up&&dh.up&&dh.position&&(sh.height??0)>1e-5&&(dh.height??0)>1e-5){
+    const a=new THREE.Vector3().fromArray(pos.values,0),values:number[]=[];
+    const ratio=dh.height!/sh.height!,limit=dh.height!*.12;
+    for(let i=0;i<pos.times.length;i++){
+      const dy=new THREE.Vector3().fromArray(pos.values,i*3).sub(a).dot(sh.up)*ratio;
+      const offset=Number.isFinite(dy)?THREE.MathUtils.clamp(dy,-limit,limit):0;
+      values.push(...dh.position.clone().addScaledVector(dh.up,offset).toArray());
+    }
+    tracks.push(new THREE.VectorKeyframeTrack(dh.name+'.position',Array.from(pos.times),values));
+  }else if(pelvis&&dh.position){
+    tracks.push(new THREE.VectorKeyframeTrack(dh.name+'.position',[0,clip.duration],[...dh.position.toArray(),...dh.position.toArray()]));
+  }
   const result=new THREE.AnimationClip(clip.name,clip.duration,tracks);
-  imported.set(result,{clip,source});return result;
+  imported.set(result,{clip,source,pelvis});return result;
 }
-export function retargetUploadedClip(clip:THREE.AnimationClip,sourceRoot:THREE.Object3D,target:THREE.Object3D):THREE.AnimationClip|null {
-  cacheImportedTargetPose(target);return convert(clip,snapshot(sourceRoot),targetCache.get(target)!);
+export function retargetUploadedClip(clip:THREE.AnimationClip,sourceRoot:THREE.Object3D,target:THREE.Object3D,pelvis=false):THREE.AnimationClip|null {
+  cacheImportedTargetPose(target);return convert(clip,snapshot(sourceRoot),targetCache.get(target)!,pelvis);
 }
 // Some imported villains have independent duplicate bone names per skinned mesh.
 // Use unique UUID bindings only for a non-cloned boss instance, and require all
@@ -111,7 +134,7 @@ export function prepareRetargetSource(clip:THREE.AnimationClip,root:THREE.Object
 export function isUploadedClip(clip:THREE.AnimationClip):boolean{return imported.has(clip);}
 export function retargetUploadedToSuit(clip:THREE.AnimationClip,target:THREE.Object3D):THREE.AnimationClip|null {
   const data=imported.get(clip);if(!data)return null;
-  cacheImportedTargetPose(target);return convert(data.clip,data.source,targetCache.get(target)!);
+  cacheImportedTargetPose(target);return convert(data.clip,data.source,targetCache.get(target)!,data.pelvis);
 }
 
 export const UPLOADED_FBX:readonly [string,string][]=[

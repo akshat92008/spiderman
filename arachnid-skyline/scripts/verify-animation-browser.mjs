@@ -36,7 +36,7 @@ try{
        const before=Number((await snapshot()).nycRenderedFrames??0);
        await page.waitForFunction(n=>Number(document.documentElement.dataset.nycRenderedFrames)>n,before,{timeout:45000});
        const d=await snapshot();
-       report.spiderSamples.push({name,state:d.heroMotionState,clip:d.heroAnimation,feet:d.heroFootLocks,hand:d.heroSwingHand,position:d.nycPosition});
+       report.spiderSamples.push({name,state:d.heroMotionState,clip:d.heroAnimation,feet:d.heroFootLocks,hand:d.heroSwingHand,rate:d.heroAnimationRate,position:d.nycPosition});
        if(d.heroMotionState)observed.add(d.heroMotionState);
        if(wanted.includes(d.heroMotionState)){reached=true;break;}
      }
@@ -48,7 +48,7 @@ try{
  const idle=await capture('idle',[],['idle'],3);
  const run=await capture('run',['KeyW'],['run','sprint'],16);
  const sprint=await capture('sprint',['KeyW','ShiftLeft'],['sprint'],18);
- const jump=await capture('jump',['Space'],['jump','double_jump','swing_release'],10);
+ const jump=await capture('jump',['Space'],['jump','double_jump'],10);
  const swing=await capture('swing',['KeyW','KeyC'],['swing_left','swing_right'],20);
  const release=swing?await capture('release',[],['swing_release','fall','jump'],10):false;
  report.gates={idle,run,sprint,jump,swing,release,footContact:report.spiderSamples.some(s=>Number(s.feet)>0),observed:[...observed]};

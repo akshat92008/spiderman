@@ -50,3 +50,12 @@ test('Biped and fire captain bone aliases resolve without weakening core complet
   assert.equal(importedBoneKey('upperleg_l'),'leftupleg');
   assert.equal(importedBoneKey('lowerleg_r'),'rightleg');
 });
+
+test('optional hero pelvis motion preserves bounded height without horizontal drift',()=>{
+ const a=rig(other),b=rig(names);
+ a.bones[2].position.y=100;a.bones[8].position.y=-100;a.bones[14].position.y=-100;
+ b.bones[2].position.y=1;b.bones[8].position.y=-1;b.bones[14].position.y=-1;
+ const result=retargetUploadedClip(motion(a.bones),a.root,b.root,true);assert.ok(result);
+ const track=result.tracks.find(t=>t.name==='Hips.position');assert.ok(track);
+ assert.ok(Math.abs(track.values[4]-.1)<.001);assert.equal(track.values[3],0);assert.equal(track.values[5],0);
+});

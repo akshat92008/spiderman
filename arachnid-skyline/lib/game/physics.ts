@@ -552,6 +552,7 @@ export function releaseSwing(
 
   player.swing.active = false;
   player.swing.tension = 0;
+  if(player.activeHero==='spiderman'){player.animState='swing_release';player.animTime=0;}
   player.doubleJumpAvailable = true;
   player.squashScale = { x: 0.86, y: 1.18, z: 0.86 };
 
@@ -1423,6 +1424,8 @@ function updateAnimationState(player: PlayerState, input: InputState, _dt: numbe
       next = 'dive';
     } else if (player.trickTimer > 0) {
       next = 'flip';
+    } else if (player.activeHero === 'spiderman' && player.animState === 'swing_release' && player.animTime < .25) {
+      next = 'swing_release';
     } else if (player.activeHero === 'spiderman' && player.animState === 'jump' && player.animTime < .24 && player.velocity.y > 0) {
       next = 'jump';
     } else if (player.velocity.y > 9 && horizLenVec3(player.velocity) > 16 && (player.activeHero !== 'spiderman' || player.animState === 'swing_release' || player.animState === 'swing_left' || player.animState === 'swing_right')) {

@@ -244,7 +244,7 @@ export async function loadSpiderManAssets(
         const animObj = await loadFbxAsync(url);
         if (animObj.animations && animObj.animations.length > 0) {
           const original=animObj.animations[0];
-          const cleaned = retargetUploadedClip(original,animObj,model)??stripRootHorizontalMotion(original);
+          const cleaned = retargetUploadedClip(original,animObj,model,true)??stripRootHorizontalMotion(original);
           cleaned.name=name;
           clips[name] = cleaned;
           onClipLoaded?.(name, cleaned);
@@ -283,7 +283,7 @@ async function streamUploadedTraversal(target: THREE.Group, publish: (name:strin
     geometries.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());maps.forEach(t=>t.dispose());skeletons.forEach(s=>s.dispose());
   }
   function register(name:string,clip:THREE.AnimationClip|undefined,root:THREE.Object3D){
-    const converted=clip&&retargetUploadedClip(clip,root,target);
+    const converted=clip&&retargetUploadedClip(clip,root,target,true);
     if(converted){converted.name=name;publish(name,converted);accepted.push(name);}else rejected.push(name);
     emit();
   }
