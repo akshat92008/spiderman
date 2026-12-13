@@ -15,9 +15,16 @@ try {
     await normal.getByTestId('original-fzed-logo').waitFor({state:'visible'});
     if(await normal.getByTestId('original-fzed-logo').getAttribute('alt')!=='FZED Studios')throw Error('Wrong studio branding');
     if(await normal.getByTestId('original-fzed-logo').getAttribute('src')!=='/images/fzed-studios-logo.svg')throw Error('Heavy animated logo asset reintroduced');
-    if(await normal.getByTestId('studio-intro').getAttribute('data-intro-mode')!=='minimal')throw Error('Wrong studio ident style');
+    if(await normal.getByTestId('studio-intro').getAttribute('data-intro-mode')!=='cinematic')throw Error('Wrong studio ident style');
     if(await normal.getByTestId('studio-intro').locator('img').count()!==1)throw Error('Studio ident must use one original logo');
-    await normal.waitForFunction(()=>{const el=document.querySelector('[data-testid="original-fzed-logo"]');return el instanceof HTMLImageElement&&el.complete&&el.naturalWidth>0&&Number(getComputedStyle(el).opacity)>.98;},undefined,{timeout:4000});
+    await normal.waitForFunction(()=>{const el=document.querySelector('[data-testid="original-fzed-logo"]');return el instanceof HTMLImageElement&&el.complete&&el.naturalWidth>0;},undefined,{timeout:4000});
+    // Require actual continuous motion, not just opacity changes.
+    await normal.waitForFunction(()=>{const el=document.querySelector('.studio-mark');return el&&Number(getComputedStyle(el).opacity)>.25;},undefined,{timeout:4000});
+    const readMotion=()=>normal.locator('.studio-mark').evaluate(el=>getComputedStyle(el).transform);
+    const firstMotion=await readMotion();
+    await normal.waitForTimeout(220);
+    if(await readMotion()===firstMotion)throw Error('Studio camera reveal is static');
+    await normal.waitForFunction(()=>{const el=document.querySelector('[data-testid="studio-light-sweep"]');return el&&Number(getComputedStyle(el).opacity)>.4;},undefined,{timeout:3500});
     if(await normal.getByTestId('game-canvas').count())throw Error('Game engine mounted during studio animation');
     await normal.getByRole('button',{name:'Skip intro'}).click();
     await normal.getByTestId('title-credits').waitFor({state:'visible',timeout:30000});

@@ -26,23 +26,45 @@ export function StudioIntro({onComplete}:{onComplete:()=>void}){
   window.addEventListener('keydown',skip);
   return()=>{live=false;clearTimeout(fallback);window.removeEventListener('keydown',skip);};
  },[onComplete]);
- useEffect(()=>{if(!ready)return;const timer=window.setTimeout(onComplete,4600);return()=>clearTimeout(timer);},[ready,onComplete]);
- return <div className="fixed inset-0 z-[200] bg-[#050506] overflow-hidden flex items-center justify-center" data-testid="studio-intro" data-intro-mode="minimal" aria-label="FZED Studios introduction">
-  {ready&&<div className="studio-ident relative flex flex-col items-center w-[min(72vw,560px)]">
-   <img src={LOGO} alt="FZED Studios" width={906} height={300} className="studio-logo w-full h-auto" data-testid="original-fzed-logo" decoding="async" draggable={false}/>
-   <p className="studio-caption mt-9 sm:mt-12 text-[10px] sm:text-[11px] tracking-[.42em] pl-[.42em] uppercase text-[#a1a1a6] font-medium">Presents</p>
-  </div>}
+ useEffect(()=>{if(!ready)return;const timer=window.setTimeout(onComplete,5400);return()=>clearTimeout(timer);},[ready,onComplete]);
+ return <div className="fixed inset-0 z-[200] bg-[#030405] overflow-hidden flex items-center justify-center" data-testid="studio-intro" data-intro-mode="cinematic" aria-label="FZED Studios introduction">
+  {ready&&<>
+   <div className="studio-ambient absolute pointer-events-none" aria-hidden="true"/>
+   <div className="studio-ident relative flex flex-col items-center w-[min(76vw,640px)]">
+    <div className="studio-perspective w-full">
+     <div className="studio-mark relative w-full">
+      <img src={LOGO} alt="FZED Studios" width={906} height={300} className="studio-logo block w-full h-auto" data-testid="original-fzed-logo" decoding="async" draggable={false}/>
+      <div className="studio-mask absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+       <div className="studio-sheen absolute inset-y-0 left-0 w-[38%]" data-testid="studio-light-sweep"/>
+      </div>
+     </div>
+    </div>
+    <div className="studio-caption relative mt-9 sm:mt-12 flex flex-col items-center gap-3">
+     <span aria-hidden="true" className="studio-rule block w-9 h-px bg-[#b52c38]"/>
+     <p className="text-[10px] sm:text-[11px] tracking-[.42em] pl-[.42em] uppercase text-[#b3b3b7] font-medium">Presents</p>
+    </div>
+   </div>
+  </>}
   <button type="button" onClick={onComplete} className="absolute bottom-6 right-6 px-3 py-2 text-[11px] text-neutral-500 hover:text-white focus-visible:outline-white transition-colors">Skip intro</button>
   <style jsx>{`
-   /* One complete, unchanged mark; only opacity and a two-percent scale
-      adjustment. No letter assembly, moving light, particles or heavy filters. */
-   .studio-ident{animation:studio-hold 4.6s ease both}
-   .studio-logo{animation:studio-reveal 1.25s cubic-bezier(.22,.61,.36,1) both}
-   .studio-caption{animation:studio-caption .65s 1.5s ease both}
-   @keyframes studio-reveal{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:scale(1)}}
-   @keyframes studio-hold{0%,83%{opacity:1}100%{opacity:0}}
-   @keyframes studio-caption{from{opacity:0}to{opacity:1}}
-   @media(prefers-reduced-motion:reduce){.studio-ident,.studio-logo,.studio-caption{animation:none}}
+   /* A continuous, restrained camera move over one intact logo. The static
+      mask is evaluated only in the small wordmark region, not full-screen.
+      Animated properties are transform and opacity, never path geometry. */
+   .studio-ambient{width:min(92vw,940px);height:min(65vh,440px);background:radial-gradient(ellipse at 48% 43%,#1b1d24 0%,#100e13 34%,transparent 72%);animation:ambient 5.4s ease both}
+   .studio-ident{animation:studio-out 5.4s ease both}
+   .studio-perspective{perspective:1050px}
+   .studio-mark{transform-origin:center;animation:camera-settle 3.5s cubic-bezier(.16,.72,.22,1) both;will-change:transform,opacity}
+   .studio-mask{mask-image:url('/images/fzed-studios-logo.svg');mask-size:100% 100%;mask-repeat:no-repeat;-webkit-mask-image:url('/images/fzed-studios-logo.svg');-webkit-mask-size:100% 100%;-webkit-mask-repeat:no-repeat}
+   .studio-sheen{background:linear-gradient(110deg,transparent 10%,rgba(157,182,214,.08) 35%,rgba(255,255,255,.29) 50%,rgba(207,221,243,.09) 65%,transparent 90%);animation:studio-sweep 1.85s 1.12s cubic-bezier(.34,.1,.35,1) both;will-change:transform,opacity}
+   .studio-caption{animation:caption-arrival .95s 2.1s cubic-bezier(.22,.61,.36,1) both}
+   .studio-rule{transform-origin:center;animation:rule-draw .85s 2.35s cubic-bezier(.16,.8,.25,1) both}
+   @keyframes camera-settle{0%{opacity:0;transform:translate3d(0,8px,0) rotateY(-13deg) rotateX(4deg) scale(1.09)}30%{opacity:1}100%{opacity:1;transform:translate3d(0,0,0) rotateY(0deg) rotateX(0deg) scale(1)}}
+   @keyframes studio-sweep{0%{opacity:0;transform:translateX(-110%)}18%{opacity:1}78%{opacity:1}100%{opacity:0;transform:translateX(285%)}}
+   @keyframes ambient{0%,100%{opacity:0;transform:scale(.86)}33%,75%{opacity:.85;transform:scale(1)}}
+   @keyframes caption-arrival{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+   @keyframes rule-draw{from{opacity:0;transform:scaleX(.12)}to{opacity:1;transform:scaleX(1)}}
+   @keyframes studio-out{0%,81%{opacity:1}100%{opacity:0}}
+   @media(prefers-reduced-motion:reduce){.studio-ident,.studio-mark,.studio-caption,.studio-rule,.studio-ambient{animation:none;opacity:1;transform:none;will-change:auto}.studio-mask{display:none}}
   `}</style>
  </div>;
 }
