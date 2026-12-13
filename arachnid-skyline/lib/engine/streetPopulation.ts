@@ -285,7 +285,17 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
         const next=socialPeer?(slot.social??slot.idle??slot.walk):slot.motionSpeed>.2?(reaction.mood==='flee'&&!crossing?slot.run??slot.walk:slot.walk)??slot.idle:slot.idle??slot.walk;
         if(slot.walk)slot.walk.timeScale=Math.max(.12,Math.min(2.2,slot.motionSpeed/1.25));
         if(slot.run)slot.run.timeScale=Math.max(.45,Math.min(1.35,slot.motionSpeed/3.2));
-        if(next!==slot.playing){slot.playing?.fadeOut(.18);next?.reset().fadeIn(.18).play();slot.playing=next;}
+        if(next!==slot.playing){
+          slot.playing?.fadeOut(.18);
+          if(next){
+            next.reset();
+            // Independent stride/idle phase avoids synchronized cloned pedestrians.
+            // Keep one-shot reactions and social gestures at their authored start.
+            if(next===slot.walk||next===slot.run||next===slot.idle)next.time=next.getClip().duration*((slot.phase*7.61803398875)%1);
+            next.fadeIn(.18).play();
+          }
+          slot.playing=next;
+        }
         if(slot.mixer){slot.animationDebt=(slot.animationDebt??0)+dt;const distance=Math.hypot(p.x-pos.x,p.z-pos.z),interval=distance<25?0:distance<60?1/20:1/8;if(slot.animationDebt>=interval){slot.mixer.update(slot.animationDebt);slot.animationDebt=0;}}
         visible++;
       }
