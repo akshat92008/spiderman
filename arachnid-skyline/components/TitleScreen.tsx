@@ -51,7 +51,7 @@ export default function TitleScreen({
       />
 
       {/* Asymmetric Left-Third Hero Title Lockup & Menu Actions */}
-      <div className="relative z-10 my-auto max-w-md pointer-events-auto">
+      <div className="title-arrival relative z-10 my-auto max-w-md pointer-events-auto">
         {/* Bespoke Inline SVG Arachnid Crest & Display Title Emblem */}
         <div className="mb-8">
           <svg
@@ -174,6 +174,11 @@ export default function TitleScreen({
         WASD Move · Right-Click / {formatKeyCode(bindings.altSwing)} Web Swing ·{' '}
         {formatKeyCode(bindings.sprint)} Boost · Left-Click Attack · {formatKeyCode(bindings.webAttack)} Gadget · Tab Wheel · V Suit Power · U Armory
       </div>
+      <style jsx>{`
+        .title-arrival{animation:title-arrival .65s cubic-bezier(.2,.75,.2,1) both}
+        @keyframes title-arrival{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:translateX(0)}}
+        @media(prefers-reduced-motion:reduce){.title-arrival{animation:none}}
+      `}</style>
     </div>
   );
 }

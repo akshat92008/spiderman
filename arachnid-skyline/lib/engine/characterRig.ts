@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { seamlessTraversalClip } from './traversalLoop';
 import { cacheImportedTargetPose, importedBoneKey } from './uploadedTraversal';
 import { HeavyMotionDriver } from './heavyHeroPlayback';
 import { heavyHeroMotion } from '../game/heavyHeroMotion';
@@ -733,12 +734,12 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         cacheImportedTargetPose(bundle.model);
         const mixer = new THREE.AnimationMixer(bundle.model);
         const actions: Record<string, THREE.AnimationAction> = {};
-        for(const [key,clip] of Object.entries(bundle.nativeClips??{}))actions[key]=mixer.clipAction(clip);
+        for(const [key,clip] of Object.entries(bundle.nativeClips??{}))actions[key]=mixer.clipAction(seamlessTraversalClip(key,clip));
         if (spiderAsset) {
           for (const [clipName, clip] of Object.entries(spiderAsset.clips)) {
             if(actions[clipName]&&!shouldUseSharedSpiderClip(bundle,clipName,clip))continue;
             const mapped = retargetClipToRig(clip, bundle.model);
-            if (mapped) actions[clipName] = mixer.clipAction(mapped);
+            if (mapped) actions[clipName] = mixer.clipAction(seamlessTraversalClip(clipName,mapped));
           }
         }
         const crawl=createWallCrawlClip(bundle.model);
@@ -869,14 +870,14 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     if (spiderMixer) {
       const old=spiderActions[name];
       if(old){old.stop();spiderMixer.uncacheAction(old.getClip());if(currentClipKey===name)currentClipKey='';}
-      spiderActions[name] = spiderMixer.clipAction(clip);
+      spiderActions[name] = spiderMixer.clipAction(seamlessTraversalClip(name,clip));
     }
     for (const rig of Object.values(suitRigs)) {
       if (rig && shouldUseSharedSpiderClip(rig.bundle,name,clip)) {
         const mapped = retargetClipToRig(clip, rig.bundle.model);
         if (mapped) {
           const old=rig.actions[name];if(old){old.stop();rig.mixer.uncacheAction(old.getClip());if(rig.currentClip===name)rig.currentClip='';}
-          rig.actions[name] = rig.mixer.clipAction(mapped);
+          rig.actions[name] = rig.mixer.clipAction(seamlessTraversalClip(name,mapped));
         }
       }
     }
@@ -886,12 +887,12 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       spiderAsset = bundle;
       spiderMixer = new THREE.AnimationMixer(bundle.model);
       for (const [key, clip] of Object.entries(bundle.clips)) {
-        spiderActions[key] = spiderMixer.clipAction(clip);
+        spiderActions[key] = spiderMixer.clipAction(seamlessTraversalClip(key,clip));
         for (const rig of Object.values(suitRigs)) {
           if (rig && !rig.actions[key]) {
             const mapped = retargetClipToRig(clip, rig.bundle.model);
             if (!mapped) continue;
-            rig.actions[key] = rig.mixer.clipAction(mapped);
+            rig.actions[key] = rig.mixer.clipAction(seamlessTraversalClip(key,mapped));
             if (key === 'stand' && !rig.currentClip) {
               rig.actions[key].play();
               rig.currentClip = 'stand';
@@ -977,6 +978,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   const groundLocomotionStates=new Set(['idle','walk','run','sprint']);
   const gaitClock=new WeakMap<object,{phase:number;rate:number}>();
   let diagnosticClock=0,diagnosticKey='';
+  const swingRate=new WeakMap<object,number>();
   const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string,attack:boolean)=>{
     const fallback:Record<string,string[]>={nativeAirAttack:['roundhouseKick','kick','punch1'],nativeWebShot:['swingStart'],nativeWebPull:['swingStart'],nativeIdle02:['stand'],nativeIdle03:['stand'],nativeIdle04:['stand'],importedSwingA:['hanging','braceDrop','swingStart'],importedSwingB:['hanging','braceDrop','swingStart'],importedRoll:['run','walk'],importedSwingLand:['importedLand','jumpDown'],importedVault:['jumpUp'],importedJump:['jumpUp'],importedAir:['braceDrop'],importedLand:['jumpDown'],importedSlide:['jumpDown'],importedHit:['stand'],importedHook:['hookPunch'],hookPunch:['importedHook','crossPunch'],wallCrawl:['importedLowCrawl','braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],sprint:['run','walk'],run:['walk','stand']};
     return [key,...(fallback[key]??[]),...(attack?['punch1']:[]),'stand'].find(k=>!!actions[k])??'stand';
@@ -1747,7 +1749,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         if(start&&player.swing.swingTime<intro){target.key='swingStart';target.speed=1;}
         else{
           target.key=swingLoopKey(player.swing.hand,Object.keys(available));
-          target.speed=clamp(swingCadence(player.velocity.x,player.velocity.y,player.velocity.z,player.swing.ropeLength),.75,1.25);
+          const goal=clamp(swingCadence(player.velocity.x,player.velocity.y,player.velocity.z,player.swing.ropeLength),.75,1.25);
+          target.speed=damp(swingRate.get(available)??goal,goal,7,dt);swingRate.set(available,target.speed);
         }
       }
       if(visualState==='swing_release'&&available.swingEnd){
