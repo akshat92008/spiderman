@@ -371,6 +371,10 @@ export class GameEngine {
       : buildCityScene(this.city, this.textures, this.highQuality, this.highQuality);
     this.scene.add(this.cityScene.root);
 
+    // World construction clears transient decals, so VFX must exist before the first world.
+    this.vfx = createVfxSystem(this.highQuality,window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    this.scene.add(this.vfx.root);
+
     this.player = createInitialPlayerState(this.city.spawnPos, this.city.spawnYaw);
     this.combatWorld = this.createWorld(this.mode);
     applyProgressionToWorld(this.combatWorld, this.player, {
@@ -386,9 +390,6 @@ export class GameEngine {
 
     this.actorsMgr = createActorsVisualManager(this.textures, this.highQuality);
     this.scene.add(this.actorsMgr.root);
-
-    this.vfx = createVfxSystem(this.highQuality,window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    this.scene.add(this.vfx.root);
 
     // Apply persisted weather/time-of-day preset
     this.applyWeatherPreset(this.weatherMode, false);
