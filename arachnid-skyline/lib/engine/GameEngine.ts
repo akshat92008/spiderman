@@ -1820,6 +1820,7 @@ export class GameEngine {
 
     this.heroRig.getWristWorldPosition('left', this._leftWrist);
     this.heroRig.getWristWorldPosition('right', this._rightWrist);
+    if(this.city.streetInteraction){this.city.streetWrist={x:this._rightWrist.x,y:this._rightWrist.y,z:this._rightWrist.z};this.city.streetPlayerHeight=this.player.position.y; if(this.player.activeHero!=='spiderman'||this.player.swing.active)this.city.streetInteraction.release();}
     this._wristPos.copy(
       this.player.swing.hand === 'left' ? this._leftWrist : this._rightWrist
     );

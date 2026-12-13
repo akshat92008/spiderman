@@ -9,7 +9,8 @@ import {createStreetObstacleIndex,laneIsClear} from '../game/streetPopulationLay
 import {trafficRoute,sampleTrafficRoute,trafficRouteClear,trafficTargetSpeed,crossingTrafficSpeed,extendTrafficRoute,type TrafficRoute} from '../game/trafficRoutes';
 import {cityActivity,crowdReaction,crowdSpeed,mayRecycleTraffic,type CrowdReaction} from '../game/cityImmersion';
 import {approachKey,buildStreetGraph,trafficGreen,crossingWindow,type StreetGraph} from '../game/streetGraph';
-interface Slot {police:boolean;node:THREE.Group; segment:StreetSegment|null; offset:number; phase:number; mixer?:THREE.AnimationMixer; walk?:THREE.AnimationAction; run?:THREE.AnimationAction; idle?:THREE.AnimationAction; playing?:THREE.AnimationAction; speed:number; drive?:TrafficRoute; driveDistance?:number; driveSpeed?:number; walkTime?:number; yieldFactor?:number; nextExtension?:number;crossTarget?:number;crossAt?:number;crossCooldown?:number;animationDebt?:number;progress?:number;reaction?:CrowdReaction;motionSpeed?:number;watchX?:number;watchZ?:number}
+import {chooseStreetTarget,moveStreetObject,type StreetActionResult,type StreetInteraction} from '../game/streetInteraction';
+interface Slot {police:boolean;node:THREE.Group; segment:StreetSegment|null; offset:number; phase:number; mixer?:THREE.AnimationMixer; walk?:THREE.AnimationAction; run?:THREE.AnimationAction; idle?:THREE.AnimationAction; playing?:THREE.AnimationAction; speed:number; drive?:TrafficRoute; driveDistance?:number; driveSpeed?:number; walkTime?:number; yieldFactor?:number; nextExtension?:number;crossTarget?:number;crossAt?:number;crossCooldown?:number;animationDebt?:number;progress?:number;reaction?:CrowdReaction;motionSpeed?:number;watchX?:number;watchZ?:number;hit?:THREE.AnimationAction;disturbed?:{position:Vec3;home:Vec3;until:number;mode:'hit'|'pull'|'recover';push?:Vec3};lastPose?:number}
 export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQuality:boolean){
   const group=new THREE.Group();group.name='Supplied geographic street population';root.add(group);
   const cars:Slot[]=[],peds:Slot[]=[];const templates:THREE.Group[]=[];
@@ -20,6 +21,10 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
   let disposed=false,started=false,lastRefresh=-Infinity,ready=false;
   let lastTime=-1,lastDiagnostics=-Infinity,lastSegments:StreetSegment[]|null=null;
   let lastPlayer:Vec3|null=null,playerSpeed=0;
+  let tether:Slot|undefined,lastActionAt=-Infinity,streetHits=0,streetPulls=0;
+  const cableGeo=new THREE.CylinderGeometry(.018,.018,1,5),cableMat=new THREE.MeshBasicMaterial({color:0xe5edf3});
+  const cable=new THREE.Mesh(cableGeo,cableMat),cableFrom=new THREE.Vector3(),cableTo=new THREE.Vector3(),cableDir=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);cable.visible=false;group.add(cable);
+  const releaseTether=()=>{if(tether?.disturbed)tether.disturbed={...tether.disturbed,mode:'recover',until:lastTime+7};tether=undefined;cable.visible=false;};
   const climate=()=>city.streetWeather??'sunset';
   let obstacles=createStreetObstacleIndex(city.buildings);
   let lastBuildings:typeof city.buildings[number][]=[];
@@ -36,40 +41,97 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       const source=[...vehicles.templates,...npcs.map(n=>n.group)];
       if(disposed){const tmp=new THREE.Group();source.forEach(g=>tmp.add(g));release(tmp);return;}
       templates.push(...source);
-      const make=(g:THREE.Group,arr:Slot[],count:number,i:number,walkClip?:THREE.AnimationClip,idleClip?:THREE.AnimationClip,police=false,runClip?:THREE.AnimationClip)=>{
+      const make=(g:THREE.Group,arr:Slot[],count:number,i:number,walkClip?:THREE.AnimationClip,idleClip?:THREE.AnimationClip,police=false,runClip?:THREE.AnimationClip,hitClip?:THREE.AnimationClip)=>{
         const node=new THREE.Group(),clone=SkeletonUtils.clone(g);
         node.add(clone);
         const shadow=new THREE.Mesh(shadowGeometry,shadowMaterial);shadow.rotation.x=-Math.PI/2;shadow.position.y=-.025;shadow.scale.set(arr===cars?3.2:1.05,arr===cars?5.6:1.05,1);node.add(shadow);
         node.visible=false;group.add(node);
         const slot:Slot={police,node,segment:null,offset:0,phase:(i+.5)/count,speed:1.05+(i%5)*.11};
-        if(walkClip||idleClip||runClip){
+        if(walkClip||idleClip||runClip||hitClip){
           slot.mixer=new THREE.AnimationMixer(clone);
           if(walkClip)slot.walk=slot.mixer.clipAction(walkClip);
           if(runClip)slot.run=slot.mixer.clipAction(runClip);
           if(idleClip)slot.idle=slot.mixer.clipAction(idleClip);
+          if(hitClip){slot.hit=slot.mixer.clipAction(hitClip);slot.hit.setLoop(THREE.LoopOnce,1);slot.hit.clampWhenFinished=true;}
         }
         arr.push(slot);
       };
       const civilian=vehicles.templates.filter(g=>g!==vehicles.taxiTemplate&&g!==vehicles.policeTemplate);
       const fleet=civilian.length?civilian:vehicles.templates;
       document.documentElement.dataset.nycVehicleTemplates=String(vehicles.templates.length);
-      if(fleet.length)for(let i=0,count=highQuality?28:14;i<count;i++){
+      if(fleet.length)for(let i=0,count=highQuality?40:24;i<count;i++){
         const tpl=(i%5===0?vehicles.taxiTemplate:i%11===0?vehicles.policeTemplate:null)??fleet[i%fleet.length];make(tpl,cars,count,i,undefined,undefined,tpl===vehicles.policeTemplate);
       }
       const walkers=npcs.filter(n=>n.walkClip);
       const population=walkers.length?walkers:npcs;
-      if(population.length)for(let i=0,count=highQuality?40:20;i<count;i++){
-        const n=population[i%population.length];make(n.group,peds,count,i,n.walkClip,n.idleClip,n.kind==='police',n.runClip);
+      if(population.length)for(let i=0,count=highQuality?64:36;i<count;i++){
+        const n=population[i%population.length];make(n.group,peds,count,i,n.walkClip,n.idleClip,n.kind==='police',n.runClip,n.hitClip);
       }
       ready=cars.length+peds.length>0;lastRefresh=-Infinity;
       document.documentElement.dataset.nycStreetAssets=cars.length&&peds.length&&peds.every(s=>s.walk)?'ready':ready?'partial':'error';
       document.documentElement.dataset.nycAnimatedNpcTemplates=String(npcs.filter(n=>n.walkClip||n.idleClip).length);
+      document.documentElement.dataset.nycPopulationCapacity=JSON.stringify({cars:cars.length,pedestrians:peds.length,hitClips:peds.filter(s=>s.hit).length});
     }).catch(e=>{if(!disposed){document.documentElement.dataset.nycStreetAssets='error';console.warn('Street asset population unavailable',e);}});
   }
   function clear(x:number,z:number,r:number){
     if(!city.landAt?.(x,z))return false;
     const y=city.groundHeightAt!(x,z);
     for(const b of obstacles(x,z,r))if(b.minY<y+3&&b.maxY>y+.1&&x+r>b.minX&&x-r<b.maxX&&z+r>b.minZ&&z-r<b.maxZ&&(!b.footprint||footprintOverlaps(x,z,r,b.footprint)))return false;
+    return true;
+  }
+  // All ambient interactions operate on the real pooled street meshes. No mission NPCs are affected.
+  function safeMotion(slot:Slot,x:number,z:number,r:number){
+    if(!clear(x,z,r))return false;
+    if(Math.abs(city.groundHeightAt!(x,z)-slot.node.position.y)>1.3)return false;
+    return !cars.some(other=>other!==slot&&other.node.visible&&Math.hypot(other.node.position.x-x,other.node.position.z-z)<(cars.includes(slot)?3.2:1.5));
+  }
+  const interaction:StreetInteraction={
+    release:releaseTether,
+    act(action,origin,forward,range):StreetActionResult|null{
+      if(!ready||disposed)return null;
+      if(action==='pull'&&tether){const result:StreetActionResult={position:{...tether.node.position},kind:cars.includes(tether)?'vehicle':'civilian',released:true};releaseTether();return result;}
+      if(lastTime-lastActionAt<.25)return null;
+      const candidates=(action==='hit'?peds:[...peds,...cars]).filter(slot=>slot.node.visible&&!slot.disturbed).map(slot=>({slot,position:{x:slot.node.position.x,y:slot.node.position.y,z:slot.node.position.z},kind:cars.includes(slot)?'vehicle' as const:'civilian' as const}));
+      const chosen=chooseStreetTarget(candidates,origin,forward,range,t=>{
+        const dx=t.position.x-origin.x,dz=t.position.z-origin.z,n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.6));
+        for(let i=1;i<n;i++)if(!clear(origin.x+dx*i/n,origin.z+dz*i/n,.12))return false;
+        return true;
+      });
+      if(!chosen)return null;
+      lastActionAt=lastTime;const slot=chosen.slot,home={...chosen.position};
+      slot.crossTarget=undefined;slot.crossAt=undefined;slot.driveSpeed=0;
+      if(action==='pull'){tether=slot;streetPulls++;slot.disturbed={position:{...home},home,until:lastTime+7,mode:'pull'};}
+      else{streetHits++;const dx=home.x-origin.x,dz=home.z-origin.z,len=Math.max(.01,Math.hypot(dx,dz));slot.disturbed={position:{...home},home,until:lastTime+.62,mode:'hit',push:{x:home.x+dx/len*1.25,y:home.y,z:home.z+dz/len*1.25}};}
+      if(slot.hit){slot.playing?.fadeOut(.08);slot.hit.reset().setEffectiveTimeScale(1).fadeIn(.08).play();slot.playing=slot.hit;}
+      return {position:home,kind:chosen.kind};
+    }
+  };
+  city.streetInteraction=interaction;
+  function disturbedStep(slot:Slot,elapsed:number,dt:number,pos:Vec3,ped:boolean):boolean{
+    const state=slot.disturbed;if(!state)return false;
+    if(state.mode==='pull'&&(elapsed>=state.until||Math.hypot(pos.x-state.position.x,pos.z-state.position.z)>30||Math.abs(pos.y-state.position.y)>4)){if(tether===slot)releaseTether();}
+    const active=slot.disturbed!;
+    if(active.mode==='hit'&&elapsed>=active.until){active.mode='recover';active.until=elapsed+7;}
+    let goal=active.home,maxSpeed=ped?2.1:3.1;
+    if(active.mode==='pull'){
+      const dx=pos.x-active.position.x,dz=pos.z-active.position.z,dist=Math.hypot(dx,dz),stop=ped?2:4;
+      goal=dist>stop?{x:pos.x-dx/dist*stop,y:active.position.y,z:pos.z-dz/dist*stop}:active.position;maxSpeed=ped?8:5.4;
+    }else if(active.mode==='hit'){goal=active.push??active.position;maxSpeed=5;}
+    const next=moveStreetObject(active.position,goal,maxSpeed*dt,ped?.34:1.08,(x,z,r)=>safeMotion(slot,x,z,r));
+    next.y=city.groundHeightAt!(next.x,next.z)+.075;
+    const moved=Math.hypot(next.x-active.position.x,next.z-active.position.z);
+    if(moved>.003){const yaw=Math.atan2(next.x-active.position.x,next.z-active.position.z),turn=Math.atan2(Math.sin(yaw-slot.node.rotation.y),Math.cos(yaw-slot.node.rotation.y));slot.node.rotation.y+=Math.max(-dt*7,Math.min(dt*7,turn));}
+    active.position=next;slot.node.position.set(next.x,next.y,next.z);slot.node.visible=Math.hypot(next.x-pos.x,next.z-pos.z)<160;
+    if(ped&&slot.mixer){
+      const clip=active.mode==='hit'&&slot.hit?slot.hit:active.mode==='pull'?(slot.idle??slot.walk):moved>.002?(slot.walk??slot.idle):slot.idle;
+      if(clip!==slot.playing){slot.playing?.fadeOut(.12);clip?.reset().fadeIn(.12).play();slot.playing=clip;}
+      if(clip&&clip!==slot.hit)clip.setEffectiveTimeScale(1);
+      if(slot.node.visible)slot.mixer.update(dt);
+    }
+    if(active.mode==='recover'&&Math.hypot(next.x-active.home.x,next.z-active.home.z)<.2){
+      slot.disturbed=undefined;
+      if(ped)slot.reaction={mood:'flee',remaining:2.4,cooldown:5,direction:slot.reaction?.direction??1};
+    }else if(active.mode==='recover'&&elapsed>active.until&&Math.hypot(next.x-pos.x,next.z-pos.z)>65){slot.disturbed=undefined;slot.segment=null;slot.drive=undefined;slot.node.visible=false;lastRefresh=-Infinity;}
     return true;
   }
   function refresh(elapsed:number,pos:Vec3,segments:StreetSegment[]){
@@ -81,6 +143,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       const counts=new Map<string,number>();
       const laneKey=(road:StreetSegment,offset:number)=>road.id+':'+Math.sign(offset);
       for(const slot of slots){
+        if(slot.disturbed&&slot.segment){const k=laneKey(slot.segment,slot.offset);counts.set(k,(counts.get(k)??0)+1);continue;}
         const current=slot.segment,near=Math.hypot(slot.node.position.x-pos.x,slot.node.position.z-pos.z)<52;
         if(current&&list.some(o=>o.s.id===current.id&&o.d<125)&&(!changed||laneIsClear(current,slot.offset,.35,clear))&&(near||slot.phase<cityActivity(climate(),current.width>=11).pedestrians||slot.police)){
           const key=laneKey(current,slot.offset);counts.set(key,(counts.get(key)??0)+1);continue;
@@ -121,6 +184,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
     const near=list.map(o=>o.s);
     const knownIds=changed?new Set(segments.map(s=>s.id)):null;
     for(const slot of cars){
+      if(slot.disturbed&&slot.drive){if(slot.segment)taken.add(slot.segment.id);continue;}
       const route=slot.drive;
       if(route){
         const p=sampleTrafficRoute(route,slot.driveDistance??0);
@@ -158,6 +222,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       let visible=0;
       for(const slot of slots){
         const s=slot.segment;if(!s){slot.node.visible=false;continue;}
+        if(disturbedStep(slot,elapsed,dt,pos,true)){if(slot.node.visible)visible++;continue;}
         let t=slot.progress??.5;
         const oldPoint=streetPoint(s,t,slot.offset),ground=city.groundHeightAt!(oldPoint.x,oldPoint.z);
         let danger:Vec3|undefined,threatDistance=Infinity;
@@ -214,6 +279,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
     city.trafficVehicles=cars.filter(slot=>slot.node.visible).map(slot=>({x:slot.node.position.x,z:slot.node.position.z}));
     let vehicles=0;
     for(const slot of cars){
+      if(disturbedStep(slot,elapsed,dt,pos,false)){if(slot.node.visible)vehicles++;continue;}
       let route=slot.drive;
       if(!route){slot.node.visible=false;continue;}
       let distance=slot.driveDistance??0;
@@ -248,8 +314,13 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       if(slot.node.visible)vehicles++;
     }
     const pedestrians=place(peds);
+    city.trafficVehicles=cars.filter(slot=>slot.node.visible).map(slot=>({x:slot.node.position.x,z:slot.node.position.z}));
+    if(tether?.disturbed&&tether.node.visible){const wrist=city.streetWrist??{x:pos.x,y:pos.y+1.25,z:pos.z};cableFrom.set(wrist.x,wrist.y,wrist.z);cableTo.copy(tether.node.position);cableTo.y+=cars.includes(tether)?.65:1.12;cableDir.subVectors(cableTo,cableFrom);const len=cableDir.length();cable.visible=len>.05;if(len>.05){cable.position.copy(cableFrom).addScaledVector(cableDir,.5);cable.quaternion.setFromUnitVectors(up,cableDir.normalize());cable.scale.set(1,len,1);}}else cable.visible=false;
     if(elapsed-lastDiagnostics>.5){
       document.documentElement.dataset.nycVehicles=String(vehicles);
+      document.documentElement.dataset.nycAmbientHits=String(streetHits);
+      document.documentElement.dataset.nycAmbientPulls=String(streetPulls);
+      document.documentElement.dataset.nycAmbientTether=tether?(cars.includes(tether)?'vehicle':'civilian'):'none';
       document.documentElement.dataset.nycPedestrians=String(pedestrians);
       document.documentElement.dataset.nycWalkingPedestrians=String(peds.filter(s=>s.node.visible&&s.walk&&s.playing===s.walk).length);
       document.documentElement.dataset.nycConnectedTraffic=String(cars.filter(s=>s.node.visible&&(s.drive?.segments.length??0)>1).length);
@@ -261,5 +332,5 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       document.documentElement.dataset.nycPoliceResponse=String(policeResponding);
       lastDiagnostics=elapsed;
     }
-  },dispose(){disposed=true;for(const s of peds){s.mixer?.stopAllAction();if(s.mixer)s.mixer.uncacheRoot(s.mixer.getRoot());}templates.forEach(t=>group.add(t));release(group);shadowGeometry.dispose();shadowMaterial.dispose();shadowTexture.dispose();root.remove(group);}};
+  },dispose(){disposed=true;releaseTether();if(city.streetInteraction===interaction)city.streetInteraction=undefined;group.remove(cable);cableGeo.dispose();cableMat.dispose();for(const s of peds){s.mixer?.stopAllAction();if(s.mixer)s.mixer.uncacheRoot(s.mixer.getRoot());}templates.forEach(t=>group.add(t));release(group);shadowGeometry.dispose();shadowMaterial.dispose();shadowTexture.dispose();root.remove(group);}};
 }

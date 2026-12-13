@@ -1396,6 +1396,11 @@ function stepPlayerActiveAttack(
       }
     }
 
+    // Ambient pedestrians are separate from mission enemies and never award combat XP.
+    if(!hitSomething&&city.streetInteraction&&player.activeHero==='spiderman'){
+      const hit=city.streetInteraction.act('hit',player.position,fwd,Math.min(reach,3.7));
+      if(hit){hitSomething=true;events.push({type:isHeavy?'heavy_hit':'melee_hit',position:hit.position,source:'spiderman',intensity:.75,label:'CIVILIAN STAGGER'});}
+    }
     if (hitSomething) {
       player.perfectDodgeTimer = 0;
       world.hitstopTimer = isHeavy ? 0.055 : 0.028;
@@ -1600,6 +1605,11 @@ function handleWebAttackOrPull(
     return;
   }
 
+  // Aimed ambient web tether, separate from mission targets. Press Shift+Q again to release.
+  if(gadgetId==='web_shooter'&&input.sprintHeld&&city.streetInteraction&&!directTarget){
+    const pulled=city.streetInteraction.act('pull',player.position,fwd,24);
+    if(pulled){if(!pulled.released){slot.ammo=Math.max(0,slot.ammo-1);player.webFluid=Math.max(0,player.webFluid-12);events.push({type:'web_pull',position:pulled.position,source:'spiderman',intensity:1,label:pulled.kind==='vehicle'?'VEHICLE WEB TETHER':'CIVILIAN WEB TETHER'});}return;}
+  }
   // Consume 1 ammo cell
   slot.ammo -= 1;
   if (gadgetId === 'web_shooter') {

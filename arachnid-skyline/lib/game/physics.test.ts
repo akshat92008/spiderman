@@ -589,3 +589,6 @@ test('street citizens react to nearby danger, retain flight state, and ignore ro
  assert.ok(cityActivity('rain',true).driveSpeed<cityActivity('sunset',true).driveSpeed);
  assert.ok(cityActivity('night',true).pedestrians<cityActivity('sunset',true).pedestrians);
 });
+
+import {chooseStreetTarget,moveStreetObject} from './streetInteraction';
+test('ambient web interaction selects visible forward targets and never crosses solid obstacles',()=>{const o={x:0,y:0,z:0},f={x:0,y:0,z:-1};const targets=[{kind:'civilian' as const,position:{x:0,y:0,z:4}},{kind:'vehicle' as const,position:{x:0,y:0,z:-10}},{kind:'civilian' as const,position:{x:0,y:8,z:-2}}];assert.equal(chooseStreetTarget(targets,o,f,24,()=>true)?.kind,'vehicle');assert.equal(chooseStreetTarget(targets,o,f,24,()=>false),undefined);const moved=moveStreetObject(o,{x:8,y:0,z:0},8,.3,(x)=>x<2);assert.ok(moved.x>0&&moved.x<2);assert.deepEqual(moveStreetObject(o,{x:8,y:0,z:0},1,.3,()=>true),{x:1,y:0,z:0});});
