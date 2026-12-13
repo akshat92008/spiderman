@@ -41,3 +41,15 @@ test('traversal one-shots use bounded gameplay timing',()=>{
  assert.equal(traversalPhase(1,0),0);assert.equal(swingIntroSeconds(3),.32);
  assert.equal(landingSeconds(6),.22);assert.equal(landingSeconds(0),.42);
 });
+
+import {jumpClipSet,jumpAirPhase} from './spiderGait';
+test('jump selects a coherent authored family and a safe legacy fallback',()=>{
+ assert.deepEqual(jumpClipSet(['importedJump','importedAir','importedLand','jumpUp','jumpDown']),{takeoff:'importedJump',air:'importedAir',land:'importedLand'});
+ assert.deepEqual(jumpClipSet(['jumpUp','braceDrop','jumpDown','importedAir']),{takeoff:'jumpUp',air:'braceDrop',land:'jumpDown'});
+});
+test('air pose advances continuously from ascent to descent without wrapping',()=>{
+ const phases=[18,12,6,0,-6,-12,-20].map(jumpAirPhase);
+ assert.ok(phases.every((v,i)=>i===0||v>=phases[i-1]));
+ assert.ok(phases[0]>.0&&phases.at(-1)!<1);
+ assert.equal(jumpAirPhase(NaN),.5);
+});

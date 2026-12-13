@@ -2,6 +2,8 @@
 import {useEffect} from 'react';
 export const FAN_NOTICE='Spider-Man: Sinister Rising is an unofficial, non-commercial fan project created by FZED Studios. It is not affiliated with, endorsed by, or sponsored by Marvel, Disney, Sony, Insomniac Games, or other rights holders. Spider-Man and related characters, names, trademarks and intellectual property belong to their respective owners. Third-party assets remain the property of their respective creators and rights holders. This project does not claim ownership of those properties or grant permission to redistribute them.';
 export function FanNotice({onContinue}:{onContinue:()=>void}){
+ // Preload the small static logo while the notice is being read.
+ useEffect(()=>{const image=new Image();image.src='/images/fzed-studios-logo.svg';},[]);
  return <div className="fixed inset-0 z-[200] bg-[#080b10] text-slate-200 flex items-center justify-center p-6 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="fan-notice-heading" data-testid="fan-disclaimer">
   <div className="max-w-xl w-full text-center space-y-5">
    <p className="text-xs tracking-[.35em] uppercase text-slate-400">FZED Studios · Fan project</p>
@@ -14,33 +16,31 @@ export function FanNotice({onContinue}:{onContinue:()=>void}){
 }
 export function StudioIntro({onComplete}:{onComplete:()=>void}){
  useEffect(()=>{
-  const timer=window.setTimeout(onComplete,6100);
+  const timer=window.setTimeout(onComplete,4200);
   const skip=(e:KeyboardEvent)=>{if(['Escape','Enter','Space'].includes(e.code)){e.preventDefault();onComplete();}};
   window.addEventListener('keydown',skip);
   return()=>{window.clearTimeout(timer);window.removeEventListener('keydown',skip);};
  },[onComplete]);
- return <div className="fixed inset-0 z-[200] bg-black overflow-hidden flex items-center justify-center isolate" data-testid="studio-intro" aria-label="FZED Studios introduction">
-  <div aria-hidden="true" className="fz-atmosphere absolute inset-0"/>
-  <div aria-hidden="true" className="fz-red-reflection absolute left-1/2 top-1/2 w-[min(85vw,780px)] h-[120px]"/>
-  <div className="fz-stage relative w-[min(78vw,710px)] text-white">
-   <img src="/images/fzed-studios-intro.svg" alt="FZED Studios" width={906} height={300} className="w-full h-auto" data-testid="original-fzed-logo" decoding="sync" />
-   <p className="fz-presents mt-8 sm:mt-12 text-center text-[10px] sm:text-xs uppercase tracking-[.65em] text-slate-300">Presents</p>
+ return <div className="fixed inset-0 z-[200] bg-black overflow-hidden flex items-center justify-center" data-testid="studio-intro" aria-label="FZED Studios introduction">
+  <div className="fz-stage relative w-[min(74vw,620px)] text-white">
+   <img src="/images/fzed-studios-logo.svg" alt="FZED Studios" width={906} height={300} className="w-full h-auto" data-testid="original-fzed-logo" decoding="async" />
+   <div className="fz-caption mt-8 sm:mt-10 flex items-center justify-center gap-4">
+    <span className="fz-rule h-px w-8 sm:w-12 bg-red-600" aria-hidden="true"/>
+    <p className="text-[10px] sm:text-xs uppercase tracking-[.55em] text-slate-300 pl-[.55em]">Presents</p>
+    <span className="fz-rule h-px w-8 sm:w-12 bg-red-600" aria-hidden="true"/>
+   </div>
   </div>
-  <div aria-hidden="true" className="fz-vignette absolute inset-0 pointer-events-none"/>
-  <button type="button" onClick={onComplete} className="fz-skip absolute bottom-6 right-6 px-4 py-2 text-xs text-slate-400 hover:text-white border border-slate-800 rounded hover:bg-slate-900 focus-visible:outline-white">Skip intro</button>
+  <button type="button" onClick={onComplete} className="absolute bottom-6 right-6 px-4 py-2 text-xs text-slate-400 hover:text-white border border-slate-800 rounded focus-visible:outline-white">Skip intro</button>
   <style jsx>{`
-   .fz-atmosphere{background:radial-gradient(ellipse at 50% 47%,#141920 0%,#07090d 32%,#000 69%);animation:atmosphere 6.1s ease both}
-   .fz-red-reflection{background:radial-gradient(ellipse,rgba(174,12,22,.16),transparent 65%);transform:translate(-50%,-10%);animation:reflection 6.1s ease both}
-   .fz-stage{animation:stage 6.1s cubic-bezier(.22,.61,.36,1) both}
-   .fz-presents{animation:presents 1.1s 2.65s cubic-bezier(.2,.8,.2,1) both}
-   .fz-vignette{background:radial-gradient(ellipse at center,transparent 58%,rgba(0,0,0,.72))}
-   .fz-skip{animation:skip 1s .5s ease both}
-   @keyframes stage{0%{opacity:0;transform:scale(.975)}9%{opacity:1}74%{transform:scale(1)}83%{opacity:1}100%{opacity:0;transform:scale(1.018)}}
-   @keyframes atmosphere{0%,100%{opacity:0}28%,76%{opacity:.95}}
-   @keyframes reflection{0%,19%,100%{opacity:0}32%,75%{opacity:1}}
-   @keyframes presents{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
-   @keyframes skip{from{opacity:0}to{opacity:1}}
-   @media(prefers-reduced-motion:reduce){.fz-stage,.fz-presents,.fz-skip,.fz-atmosphere{animation:none;opacity:1}.fz-red-reflection{display:none}}
+   /* Static SVG, black background, compositor-only opacity/transform. No
+      animated vector paths, masks, blur, gradients, or full-screen effects. */
+   .fz-stage{will-change:opacity,transform;animation:stage 4.2s cubic-bezier(.22,.61,.36,1) both}
+   .fz-caption{animation:caption .7s 1.05s cubic-bezier(.2,.8,.2,1) both}
+   .fz-rule{transform-origin:center;animation:rule .65s 1.25s ease both}
+   @keyframes stage{0%{opacity:0;transform:translateY(7px) scale(.97)}22%{opacity:1;transform:translateY(0) scale(1)}80%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(0) scale(1)}}
+   @keyframes caption{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+   @keyframes rule{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+   @media(prefers-reduced-motion:reduce){.fz-stage,.fz-caption,.fz-rule{animation:none;opacity:1;transform:none;will-change:auto}}
   `}</style>
  </div>;
 }

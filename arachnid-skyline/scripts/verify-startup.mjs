@@ -14,6 +14,7 @@ try {
     if(await normal.getByTestId('studio-intro').locator('video').count())throw Error('Old branded logo video still mounted');
     await normal.getByTestId('original-fzed-logo').waitFor({state:'visible'});
     if(await normal.getByTestId('original-fzed-logo').getAttribute('alt')!=='FZED Studios')throw Error('Wrong studio branding');
+    if(await normal.getByTestId('original-fzed-logo').getAttribute('src')!=='/images/fzed-studios-logo.svg')throw Error('Heavy animated logo asset reintroduced');
     await normal.getByRole('button',{name:'Skip intro'}).click();
     await normal.getByTestId('title-credits').waitFor({state:'visible',timeout:30000});
     await normal.waitForFunction(()=>document.querySelector('[data-testid="title-music"]')?.getAttribute('aria-pressed')==='true',undefined,{timeout:15000});
