@@ -52,16 +52,3 @@ export function swingLoopKey(hand:'left'|'right',available:readonly string[]):st
  return [matching,'hanging','braceDrop','swingStart','stand'].find(k=>available.includes(k))??'stand';
 }
 export function swingIntroSeconds(clipDuration:number):number{return Number.isFinite(clipDuration)&&clipDuration>0?Math.max(.18,Math.min(.32,clipDuration)):0;}
-
-/** Use the matching authored jump set, rather than mixing unrelated takeoffs and landings. */
-export function jumpClipSet(available:readonly string[]):{takeoff:string;air:string;land:string}{
- const complete=['importedJump','importedAir','importedLand'].every(k=>available.includes(k));
- if(complete)return {takeoff:'importedJump',air:'importedAir',land:'importedLand'};
- return {takeoff:available.includes('jumpUp')?'jumpUp':'importedJump',air:available.includes('braceDrop')?'braceDrop':'importedAir',land:available.includes('jumpDown')?'jumpDown':'importedLand'};
-}
-/** A bounded airborne pose follows the jump arc, without restarting an idle loop at the apex. */
-export function jumpAirPhase(verticalVelocity:number):number{
- if(!Number.isFinite(verticalVelocity))return .5;
- const t=Math.max(0,Math.min(1,(12-verticalVelocity)/26));
- return .12+.68*t*t*(3-2*t);
-}

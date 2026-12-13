@@ -9,7 +9,7 @@ import type { ProceduralTextureSet } from './textures';
 import { getSuitMeta } from '../game/gadgetsAndStory';
 import { clamp, damp } from '../game/math';
 import { attackClipProgress } from '../game/presentation';
-import { directionalGaitWeights, GAIT_SPEEDS, DIRECTIONAL_SPEEDS, SWING_RELEASE_SECONDS, swingCadence, JUMP_TAKEOFF_SECONDS, landingSeconds, traversalPhase, swingLoopKey, swingIntroSeconds, jumpClipSet, jumpAirPhase, type GaitKey } from '../game/spiderGait';
+import { directionalGaitWeights, GAIT_SPEEDS, DIRECTIONAL_SPEEDS, SWING_RELEASE_SECONDS, swingCadence, JUMP_TAKEOFF_SECONDS, landingSeconds, traversalPhase, swingLoopKey, swingIntroSeconds, type GaitKey } from '../game/spiderGait';
 import { reportAsset } from './assetStatus';
 import {
   loadHulkHeroModel,
@@ -979,8 +979,6 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   const gaitClock=new WeakMap<object,{phase:number;rate:number}>();
   let diagnosticClock=0,diagnosticKey='';
   const swingRate=new WeakMap<object,number>();
-  const jumpClips=new WeakMap<object,ReturnType<typeof jumpClipSet>>();
-  let normalJumpAir=false;
   const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string,attack:boolean)=>{
     const fallback:Record<string,string[]>={nativeAirAttack:['roundhouseKick','kick','punch1'],nativeWebShot:['swingStart'],nativeWebPull:['swingStart'],nativeIdle02:['stand'],nativeIdle03:['stand'],nativeIdle04:['stand'],importedSwingA:['hanging','braceDrop','swingStart'],importedSwingB:['hanging','braceDrop','swingStart'],importedRoll:['run','walk'],importedSwingLand:['importedLand','jumpDown'],importedVault:['jumpUp'],importedJump:['jumpUp'],importedAir:['braceDrop'],importedLand:['jumpDown'],importedSlide:['jumpDown'],importedHit:['stand'],importedHook:['hookPunch'],hookPunch:['importedHook','crossPunch'],wallCrawl:['importedLowCrawl','braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],sprint:['run','walk'],run:['walk','stand']};
     return [key,...(fallback[key]??[]),...(attack?['punch1']:[]),'stand'].find(k=>!!actions[k])??'stand';
@@ -1057,8 +1055,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     const weighted:{action:THREE.AnimationAction;weight:number;target:number}[]=[];
     let total=0;
     const traversalTransition=traversalBlendClips.has(key)||traversalBlendClips.has(previousKey);
-    const jumpTransition=normalJumpAir||(['jumpUp','importedJump','jumpDown','importedLand'].includes(key)&&!player.swing.active);
-    const blendRate=player.attackState.active?42:jumpTransition?23:traversalTransition?10:oneShots.has(key)?24:15;
+    const blendRate=player.attackState.active?42:traversalTransition?10:oneShots.has(key)?24:15;
     for(const [k,action] of Object.entries(actions)){
       if(action===layer||!action.isScheduled())continue;
       const target=desired[k]??0;
@@ -1197,7 +1194,6 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       if(key==='swingStart'&&player.swing.active)progress=traversalPhase(player.swing.swingTime,swingIntroSeconds(action.getClip().duration));
       else if(key==='swingEnd'&&player.animState==='swing_release')progress=traversalPhase(player.animTime,SWING_RELEASE_SECONDS);
       else if((key==='jumpUp'||key==='importedJump')&&(player.animState==='jump'||player.animState==='double_jump'))progress=traversalPhase(player.animTime,JUMP_TAKEOFF_SECONDS);
-      else if(normalJumpAir&&(key==='importedAir'||key==='braceDrop'))progress=jumpAirPhase(player.velocity.y);
       else if((key==='jumpDown'||key==='importedLand'||key==='importedSwingLand')&&player.animState==='land_hard')progress=traversalPhase(player.animTime,landingSeconds(Math.hypot(player.velocity.x,player.velocity.z)));
       if(progress!==undefined){
         traversalClockOwned.add(action);action.enabled=true;action.paused=true;
@@ -1731,31 +1727,17 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         const variants=['stand','nativeIdle02','nativeIdle03','nativeIdle04'].filter(key=>!!available[key]);
         if(variants.length>1)target.key=variants[Math.floor(player.animTime/6)%variants.length];
       }
-      // Keep a coherent jump family for the entire airborne cycle. Select again
-      // at the next jump so a streamed clip cannot replace a takeoff mid-flight.
-      const jumping=visualState==='jump'||visualState==='double_jump';
-      const freshJump=jumping&&player.animTime<.10&&(previousSpiderState!==visualState||player.animTime+.035<previousSpiderTime);
-      if(freshJump||player.grounded&&visualState!=='land_hard'||!jumpClips.has(available))jumpClips.set(available,jumpClipSet(Object.keys(available)));
-      const jump=jumpClips.get(available)!;
-      const recentSwing=elapsed-lastSwingAt<1.5;
-      normalJumpAir=false;
-      if(!player.attackState.active&&player.hitReactTimer<=0&&jumping){
-        if(player.animTime<JUMP_TAKEOFF_SECONDS&&available[jump.takeoff]&&player.velocity.y>0){
-          target.key=jump.takeoff;target.speed=1;
-        }else{
-          target.key=available[jump.air]?jump.air:jump.takeoff;target.speed=1;normalJumpAir=true;
-        }
+      // Prefer the original Stark FBX traversal performance; leave all combat mappings intact.
+      if(!player.attackState.active&&player.hitReactTimer<=0&&(visualState==='jump'||visualState==='double_jump'||visualState==='flip')){
+        const takeoff=available.jumpUp?'jumpUp':'importedJump';
+        const action=available[takeoff];
+        const duration=JUMP_TAKEOFF_SECONDS;
+        if(player.animTime<duration&&action&&player.velocity.y>0){target.key=takeoff;target.speed=1;}
+        else {target.key=available.importedAir?'importedAir':available.braceDrop?'braceDrop':takeoff;target.speed=1;}
       }
-      // Preserve the existing air-trick and swing-release performance.
-      if(!player.attackState.active&&visualState==='flip'){
-        target.key=available.importedAir?'importedAir':available.braceDrop?'braceDrop':jump.takeoff;target.speed=1;
-      }
-      if(!player.attackState.active&&visualState==='fall'){
-        target.key=recentSwing?(available.importedAir?'importedAir':'braceDrop'):jump.air;
-        target.speed=1;normalJumpAir=!recentSwing;
-      }
+      if(!player.attackState.active&&visualState==='fall'){target.key=available.importedAir?'importedAir':'braceDrop';target.speed=1;}
       if(!player.attackState.active&&visualState==='land_hard'){
-        target.key=recentSwing&&available.importedSwingLand?'importedSwingLand':jump.land;
+        target.key=elapsed-lastSwingAt<1.5&&available.importedSwingLand?'importedSwingLand':available.jumpDown?'jumpDown':'importedLand';
       }
       if(visualState==='land_hard'){
         const land=available[target.key]??available.jumpDown;
@@ -1791,7 +1773,6 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       if(visualState==='air_attack'&&available.nativeAirAttack)target.key='nativeAirAttack';
       if(visualState==='finisher'&&available.nativeFinisher&&available.nativeFinisher.getClip().duration<=Math.max(.4,player.attackState.duration)*1.8)target.key='nativeFinisher';
       const useGesture=!!webGesture&&!!available[webGesture.key]&&!player.attackState.active&&!player.swing.active&&!player.wall.active&&player.hitReactTimer<=0;
-      if(useGesture)normalJumpAir=false;
       if(useGesture&&webGesture){target.key=webGesture.key;target.speed=clamp(available[target.key].getClip().duration/(target.key==='nativeWebShot'?.85:.65),.8,2.5);}
       const stateRestarted=previousSpiderState!==visualState||player.animTime+.035<previousSpiderTime||(useGesture&&webGestureRestart);
       if(useGesture)webGestureRestart=false;
