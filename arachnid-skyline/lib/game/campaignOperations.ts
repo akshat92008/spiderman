@@ -32,6 +32,18 @@ CAMPAIGN_OPERATIONS[3].push(puzzle('ARMOR LOCKDOWN','Rhino’s handlers are rest
 CAMPAIGN_OPERATIONS[4].push(rescue('THE MISSING TECHNICIAN','The false manifest lists a technician who witnessed the biological transfer. Clear the guards and escort the technician to safety.'));
 CAMPAIGN_OPERATIONS[5].push(combat('QUARANTINE BREACH','The corrupted broadcast has drawn infected enforcers toward an evacuation station. Defend the uplink and clear the attackers.',[['acrobat','thug','brute'],['enforcer','acrobat','brute']],5));
 CAMPAIGN_OPERATIONS[6].push(recon('BREAK THE GAMMA CHAIN','Find three gamma control repeaters and scan their signatures so Stark can isolate Doom’s control channel.',3));
+// Extend authored encounters with reinforcement roles; retain operation IDs and the tutorial fight.
+const reinforcementWaves:Partial<Record<StoryChapterId,EnemyArchetype[]>>={
+  2:['marksman','enforcer','thug','acrobat'],
+  3:['brute','enforcer','marksman','thug'],
+  4:['enforcer','marksman','acrobat','thug'],
+  5:['brute','acrobat','enforcer','thug'],
+  6:['brute','enforcer','marksman','acrobat'],
+};
+for(const chapter of [2,3,4,5,6] as const){
+ const op=CAMPAIGN_OPERATIONS[chapter].find(o=>o.kind==='combat');
+ if(op?.waves)op.waves.push(reinforcementWaves[chapter]!);
+}
 export const TOTAL_CAMPAIGN_OPERATIONS=Object.values(CAMPAIGN_OPERATIONS).reduce((sum,ops)=>sum+ops.length,0);
 export interface CampaignProgress {chapter:StoryChapterId;index:number;stage:'travel'|'active';site:Vec3|null;wave:number;hold:number;route:Vec3[];routeIndex:number;completed:number;original:Pick<MissionState,'title'|'objective'|'waypoint'>|null;heldBoss:BossState|null;finished:boolean;retryAt:number;attempt:number;siteIds:Vec3[];escort:Vec3|null;exit:Vec3|null;signalTime:number;briefedIndex:number;deferredComms:CommsMessage[];defenseCharge:number;defenseAnnounced:boolean;stealthAlert:number;stealthTakedowns:number;puzzleNode:number;puzzleLatched:number;pursuit:PursuitRun|null}
 export function createCampaignProgress(chapter:StoryChapterId=1,index=0):CampaignProgress{

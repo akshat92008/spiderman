@@ -107,7 +107,7 @@ export class BossCinematicDirector {
     this.kind = kind;
     this.timer = 0;
     this.waitTimer = 0;
-    this.duration = typeof window!=='undefined'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches?Math.max(3,radioLineDuration(spec.quote)):Math.max(spec.duration,radioLineDuration(spec.quote)/.72);
+    this.duration = typeof window!=='undefined'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches?Math.max(3,radioLineDuration(spec.quote)):Math.max(spec.duration + 2.8, radioLineDuration(spec.quote) + 2.4);
     this.impactFired = false;
     this.anchorPos = { x: boss.position.x, y: groundY, z: boss.position.z };
 
@@ -128,10 +128,10 @@ export class BossCinematicDirector {
     this.timer = this.duration;
     boss.position.x = this.anchorPos.x;
     boss.position.z = this.anchorPos.z;
-    boss.position.y = this.anchorPos.y+(this.kind === 'vulture' ? 4.5 : this.kind === 'doom' ? 2.2 : 0);
+    boss.position.y = this.anchorPos.y+(this.kind === 'vulture' ? 2.4 : this.kind === 'doom' ? 2.0 : 0);
     boss.action = 'stalk';
     boss.actionTimer = 0;
-    boss.attackCooldown = 0.75;
+    boss.attackCooldown = 1.25;
     boss.telegraphType = 'none';
     boss.telegraphProgress = 0;
   }
@@ -181,6 +181,11 @@ export class BossCinematicDirector {
     const bx = this.anchorPos.x;
     const bz = this.anchorPos.z;
     const gy=this.anchorPos.y;
+    const facing = Math.atan2(player.position.x-bx, player.position.z-bz);
+    const sin = Math.sin(facing), cos = Math.cos(facing);
+    const shot = (x:number,y:number,z:number) => new THREE.Vector3(bx+x*cos+z*sin,gy+y,bz-x*sin+z*cos);
+    const heroDistance = Math.hypot(player.position.x-bx,player.position.z-bz);
+    const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     // Orient villain toward Spider-Man and Spider-Man toward villain
     const dx = player.position.x - bx;
@@ -219,7 +224,7 @@ export class BossCinematicDirector {
 
       // Dramatic upward-tilted camera looking up at the descending villain!
       const camLift = THREE.MathUtils.lerp(2.2, 1.5, dropT);
-      this.outCamPos.set(bx + (this.kind==='rhino'?8:5.5), gy+camLift, bz + 12.5 - dropT * 3.0);
+      this.outCamPos.copy(shot(this.kind==='rhino'?8:5.5,camLift,12.5-dropT*3));
       this.outCamLook.set(boss.position.x, boss.position.y + 1.4, boss.position.z);
     } else {
       // Trigger dramatic impact shockwave once!
@@ -246,42 +251,28 @@ export class BossCinematicDirector {
       boss.telegraphProgress = Math.max(0, 1 - postT * 2.4);
       if (postT > 0.42) boss.telegraphType = 'none';
 
-      if (postT < 0.7) {
-        // Phase B: Iconic PlayStation Low-Angle Villain Close-Up Orbit (while Slash Title Card displays!)
-        const orbitT = postT / 0.7;
-        const angle = THREE.MathUtils.lerp(-0.45, 0.52, orbitT);
-        const radius =
-          this.kind === 'venom' ? 6.2 : this.kind === 'rhino' ? 6.6 : this.kind === 'doom' ? 6.8 : 7.0;
-        const eyeY = this.kind === 'vulture' ? 3.5 : this.kind === 'doom' ? 3.2 : 1.75;
-        this.outCamPos.set(
-          bx + Math.sin(angle) * radius,
-          gy+(this.kind === 'vulture' || this.kind === 'doom'
-            ? 2.3 + orbitT * 0.6
-            : 1.35 + orbitT * 0.45),
-          bz + Math.cos(angle) * radius
-        );
-        this.outCamLook.set(bx, gy+eyeY, bz);
+      const radius = this.kind==='venom'?6.2:this.kind==='rhino'||this.kind==='hulk'?8:7;
+      const eyeY = this.kind==='vulture'?3.8:this.kind==='doom'?3.3:this.kind==='hulk'||this.kind==='rhino'?2.8:1.85;
+      const smooth = (v:number)=>v*v*(3-2*v);
+      const portrait = (angle:number)=>shot(Math.sin(angle)*radius,eyeY*.78,Math.cos(angle)*radius);
+      const heroLook=new THREE.Vector3(player.position.x,player.position.y+1.7,player.position.z);
+      const bossLook=new THREE.Vector3(bx,gy+eyeY,bz);
+      // Boss reveal, a two-character reaction shot, then gameplay-aligned handoff.
+      if (postT < .44) {
+        const u=smooth(postT/.44);
+        this.outCamPos.copy(portrait(THREE.MathUtils.lerp(-.42,.38,reduced?0:u)));
+        this.outCamLook.copy(bossLook);
+      } else if (postT < .72) {
+        const u=smooth((postT-.44)/.28);
+        const twoShot=shot(Math.min(9,heroDistance*.55+3),3.2,heroDistance*.5);
+        this.outCamPos.copy(portrait(reduced?-.42:.38)).lerp(twoShot,u);
+        this.outCamLook.copy(bossLook).lerp(heroLook,.42*u);
       } else {
-        // Phase C: Seamless high-speed camera sweep back behind Spider-Man's shoulders!
-        const blendT = (postT - 0.7) / 0.3;
-        const smooth = blendT * blendT * (3 - 2 * blendT);
-        const startPosX = bx + Math.sin(0.52) * 6.5;
-        const startPosY = gy+(this.kind === 'vulture' ? 3.1 : 1.8);
-        const startPosZ = bz + Math.cos(0.52) * 6.5;
-        const endPosX = player.position.x;
-        const endPosY = player.position.y + 3.4;
-        const endPosZ = player.position.z + 8.6;
-
-        this.outCamPos.set(
-          THREE.MathUtils.lerp(startPosX, endPosX, smooth),
-          THREE.MathUtils.lerp(startPosY, endPosY, smooth),
-          THREE.MathUtils.lerp(startPosZ, endPosZ, smooth)
-        );
-        this.outCamLook.set(
-          THREE.MathUtils.lerp(bx, player.position.x, smooth * 0.45),
-          THREE.MathUtils.lerp(gy+1.8, player.position.y + 1.8, smooth),
-          THREE.MathUtils.lerp(bz, bz, smooth)
-        );
+        const u=smooth((postT-.72)/.28);
+        const twoShot=shot(Math.min(9,heroDistance*.55+3),3.2,heroDistance*.5);
+        const behind=shot(0,player.position.y-gy+3.4,heroDistance+8.6);
+        this.outCamPos.copy(twoShot).lerp(behind,u);
+        this.outCamLook.copy(bossLook).lerp(heroLook,.42+.18*u);
       }
     }
 
@@ -298,7 +289,7 @@ export class BossCinematicDirector {
       finishedJustNow = true;
       boss.action = 'stalk';
       boss.actionTimer = 0;
-      boss.attackCooldown = 0.7;
+      boss.attackCooldown = 1.25;
       boss.telegraphType = 'none';
       boss.telegraphProgress = 0;
     }

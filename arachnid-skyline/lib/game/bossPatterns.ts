@@ -33,3 +33,12 @@ export function bossRecoveryDamage(kind:BossKind,staggered:boolean,heavy:boolean
  if(staggered)return kind==='hulk'?1.75:1.45;
  return kind==='hulk'?(heavy?.85:.65):1;
 }
+
+/** A burst must not skip an authored boss phase. Preserve scripted states already below a gate. */
+export function bossPhaseHealthFloor(b:Pick<BossState,'hp'|'maxHp'|'phase'|'maxPhases'>):number{
+ const phases=b.maxPhases??2;
+ if(b.phase>=phases)return 0;
+ const ratio=phases===2?.5:b.phase===1?.66:.33;
+ const gate=Math.floor(b.maxHp*ratio);
+ return b.hp>gate?gate:0;
+}

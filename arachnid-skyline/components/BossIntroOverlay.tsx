@@ -42,13 +42,13 @@ const ACCENT_STYLES = {
 
 export default function BossIntroOverlay({ intro, onSkip }: BossIntroOverlayProps) {
   const style = ACCENT_STYLES[intro.accent];
-  const showCard = intro.progress >= 0.24 && intro.progress <= 0.88;
+  const showCard = intro.progress >= 0.26 && intro.progress <= 0.62;
   const cardOpacity = !showCard
     ? 0
     : intro.progress < 0.3
-    ? (intro.progress - 0.24) / 0.06
-    : intro.progress > 0.8
-    ? (0.88 - intro.progress) / 0.08
+    ? (intro.progress - 0.26) / 0.04
+    : intro.progress > 0.54
+    ? (0.62 - intro.progress) / 0.08
     : 1;
 
   return (
@@ -57,7 +57,7 @@ export default function BossIntroOverlay({ intro, onSkip }: BossIntroOverlayProp
       aria-live="assertive"
     >
       {/* Top 2.35:1 Cinema Widescreen Letterbox Bar */}
-      <div className="w-full h-[10vh] min-h-[64px] bg-black border-b border-white/10 flex items-center justify-between px-6 md:px-10">
+      <div className="w-full h-[8vh] min-h-[36px] bg-black border-b border-white/10 flex items-center justify-between px-6 md:px-10">
         <div className="flex items-center gap-3">
           <span
             className="w-2.5 h-2.5 inline-block animate-pulse"
@@ -74,7 +74,7 @@ export default function BossIntroOverlay({ intro, onSkip }: BossIntroOverlayProp
           className="pointer-events-auto flex items-center gap-2 px-3.5 py-1.5 bg-slate-900/90 hover:bg-slate-800 border border-slate-600/80 text-slate-200 hover:text-white text-[11px] font-mono-tabular font-bold tracking-widest uppercase transition-colors cursor-pointer"
         >
           <FastForward className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Skip [Space]</span>
+          <span>Skip</span>
         </button>
       </div>
 
@@ -89,8 +89,7 @@ export default function BossIntroOverlay({ intro, onSkip }: BossIntroOverlayProp
             aria-hidden="true"
             className="absolute -inset-x-8 -inset-y-3 -skew-x-12"
             style={{
-              background: style.slash,
-              boxShadow: `0 10px 40px ${style.glow}`,
+              background: 'linear-gradient(90deg, rgba(0,0,0,.76), rgba(0,0,0,0))',
             }}
           />
 
@@ -101,7 +100,7 @@ export default function BossIntroOverlay({ intro, onSkip }: BossIntroOverlayProp
               {intro.alias}
             </div>
             <h1
-              className="font-display text-6xl md:text-8xl font-extrabold italic tracking-tight uppercase text-white leading-none"
+              className="font-display text-3xl md:text-5xl font-bold tracking-tight uppercase text-white leading-none"
               style={{
                 textShadow: `0 6px 24px rgba(0,0,0,0.85), 0 0 28px ${style.glow}`,
               }}
@@ -114,7 +113,7 @@ export default function BossIntroOverlay({ intro, onSkip }: BossIntroOverlayProp
       </div>
 
       {/* Bottom 2.35:1 Cinema Widescreen Letterbox Bar with Villain Voice Subtitle */}
-      <div className="w-full h-[11vh] min-h-[72px] bg-black border-t border-white/10 flex flex-col items-center justify-center px-6 text-center">
+      <div className="w-full h-[10vh] min-h-[44px] bg-black border-t border-white/10 flex flex-col items-center justify-center px-6 text-center">
         <p className="font-sans text-sm md:text-base font-medium text-slate-100 max-w-3xl leading-snug">
           <span className={`font-display font-bold uppercase tracking-wider mr-2 ${style.text}`}>
             {intro.title}:

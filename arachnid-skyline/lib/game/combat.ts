@@ -37,7 +37,7 @@ import {
 import { CityLayout, getSupportHeightAt, raycastCity, nearbyBuildings } from './cityData';
 import {footprintOverlaps} from './buildingFootprints';
 import { GRAVITY } from './physics';
-import { bossPattern,bossAttackCrossed,bossRecoveryDamage } from './bossPatterns';
+import { bossPattern,bossAttackCrossed,bossRecoveryDamage,bossPhaseHealthFloor } from './bossPatterns';
 import {attackContactFraction,shieldFacesAttacker,squadAttackAllowed,squadOrbit,sameElevation} from './combatPolish';
 import { planStreetPatrol, distanceXZ } from './streetPatrol';
 import { stepCampaignOperations,type CampaignProgress } from './campaignOperations';
@@ -1811,7 +1811,7 @@ function applyDamageToBoss(
       mult = heavy ? 0.85 : 0.65;
     }
   }
-  boss.hp = Math.max(0, boss.hp - Math.round(damage * mult));
+  boss.hp = Math.max(bossPhaseHealthFloor(boss), boss.hp - Math.round(damage * mult));
   boss.hitFlashTimer = 0.09;
   addComboHit(world, player, heavy ? 180 : 95);
 
