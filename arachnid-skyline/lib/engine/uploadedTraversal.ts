@@ -23,7 +23,7 @@ export function importedBoneKey(name:string):string {
   }
   return n;
 }
-function snapshot(root:THREE.Object3D):Rig {
+function snapshot(root:THREE.Object3D,donor=false):Rig {
   root.updateWorldMatrix(true,true);
   const rig:Rig=new Map(),duplicates=new Set<string>();
   // Use skeleton-parent coordinates, excluding outer model/world normalization.
@@ -44,6 +44,12 @@ function snapshot(root:THREE.Object3D):Rig {
   root.traverse(o=>{
     if(!(o as THREE.Bone).isBone)return;
     const key=importedBoneKey(o.name);if(!key)return;
+    // The uploaded web-swing FBX inserts same-name identity children for
+    // separate mesh bindings. Only collapse these on the source side.
+    // Independent skeletons or transformed duplicates remain ambiguous.
+    if(donor && o.parent && (o.parent as THREE.Bone).isBone && o.name===o.parent.name &&
+       o.position.lengthSq()<1e-10 && Math.abs(Math.abs(o.quaternion.w)-1)<1e-6 &&
+       Math.max(Math.abs(o.scale.x-1),Math.abs(o.scale.y-1),Math.abs(o.scale.z-1))<1e-6)return;
     if(rig.has(key)){duplicates.add(key);return;}
     rig.set(key,{name:o.name,local:o.quaternion.clone().normalize(),world:basis.clone().multiply(o.getWorldQuaternion(new THREE.Quaternion())).normalize()});
   });
@@ -106,7 +112,7 @@ function convert(clip:THREE.AnimationClip,source:Rig,target:Rig,pelvis=false):TH
   imported.set(result,{clip,source,pelvis});return result;
 }
 export function retargetUploadedClip(clip:THREE.AnimationClip,sourceRoot:THREE.Object3D,target:THREE.Object3D,pelvis=false):THREE.AnimationClip|null {
-  cacheImportedTargetPose(target);return convert(clip,snapshot(sourceRoot),targetCache.get(target)!,pelvis);
+  cacheImportedTargetPose(target);return convert(clip,snapshot(sourceRoot,true),targetCache.get(target)!,pelvis);
 }
 // Some imported villains have independent duplicate bone names per skinned mesh.
 // Use unique UUID bindings only for a non-cloned boss instance, and require all
@@ -135,7 +141,7 @@ function skinRigs(root:THREE.Object3D):Rig[]{
  multiCache.set(root,rigs);return rigs;
 }
 export function prepareRetargetSource(clip:THREE.AnimationClip,root:THREE.Object3D){
-  const source=snapshot(root);
+  const source=snapshot(root,true);
   return (target:THREE.Object3D,allowMultiSkin=false)=>{
     cacheImportedTargetPose(target);
     const direct=convert(clip,source,targetCache.get(target)!);if(direct||!allowMultiSkin)return direct;
