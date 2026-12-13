@@ -446,6 +446,7 @@ export function resolveCityCollisions(
       player.animState='land_hard';player.animTime=0;
       player.squashScale = { x: 1.24, y: 0.74, z: 1.24 };
     } else if (wasAirborne) {
+      if (player.activeHero === 'spiderman') { player.animState='land_hard'; player.animTime=0; }
       player.squashScale = { x: 1.14, y: 0.86, z: 1.14 };
     }
   } else if (player.position.y > supportY + 0.15) {
@@ -1190,6 +1191,7 @@ export function stepPlayerPhysics(
       player.grounded = false;
       player.sliding = false;
       player.velocity.y = input.sprintHeld ? JUMP_VELOCITY * 1.18 : JUMP_VELOCITY;
+      if (player.activeHero === 'spiderman') { player.animState='jump'; player.animTime=0; }
       player.squashScale = { x: 0.84, y: 1.2, z: 0.84 };
       events.push({ type: 'jump', position: { ...player.position }, intensity: 0.7 });
     }
@@ -1245,6 +1247,7 @@ export function stepPlayerPhysics(
         player.jumpBufferTimer = 0;
         player.coyoteTimer = 0;
         player.velocity.y = JUMP_VELOCITY;
+        if (player.activeHero === 'spiderman') { player.animState='jump'; player.animTime=0; }
         events.push({ type: 'jump', position: { ...player.position }, intensity: 0.7 });
       } else if (player.doubleJumpAvailable) {
         player.jumpBufferTimer = 0;
@@ -1420,14 +1423,16 @@ function updateAnimationState(player: PlayerState, input: InputState, _dt: numbe
       next = 'dive';
     } else if (player.trickTimer > 0) {
       next = 'flip';
-    } else if (player.velocity.y > 9 && horizLenVec3(player.velocity) > 16) {
+    } else if (player.activeHero === 'spiderman' && player.animState === 'jump' && player.animTime < .24 && player.velocity.y > 0) {
+      next = 'jump';
+    } else if (player.velocity.y > 9 && horizLenVec3(player.velocity) > 16 && (player.activeHero !== 'spiderman' || player.animState === 'swing_release' || player.animState === 'swing_left' || player.animState === 'swing_right')) {
       next = 'swing_release';
     } else if (player.velocity.y > 2) {
       next = player.doubleJumpAvailable ? 'jump' : 'double_jump';
     } else {
       next = 'fall';
     }
-  } else if(player.animState==='land_hard'&&player.animTime<.28&&!input.jumpPressed&&!input.sprintHeld){
+  } else if(player.animState==='land_hard'&&player.animTime<(player.activeHero==='spiderman'?(horizLenVec3(player.velocity)>5?.22:.42):.28)&&!input.jumpPressed&&!input.sprintHeld){
     next='land_hard';
   } else if (player.sliding) {
     next = 'slide';

@@ -211,6 +211,7 @@ export async function loadSpiderManAssets(
   const clips: Record<string, THREE.AnimationClip> = {};
   if (baseFbx.animations && baseFbx.animations.length > 0) {
     clips.stand = stripRootHorizontalMotion(baseFbx.animations[0]);
+    clips.stand.name='stand';
   }
 
   const model = normalizeCharacterModel(baseFbx, 1.84, Math.PI);
@@ -242,7 +243,9 @@ export async function loadSpiderManAssets(
       try {
         const animObj = await loadFbxAsync(url);
         if (animObj.animations && animObj.animations.length > 0) {
-          const cleaned = stripRootHorizontalMotion(animObj.animations[0]);
+          const original=animObj.animations[0];
+          const cleaned = retargetUploadedClip(original,animObj,model)??stripRootHorizontalMotion(original);
+          cleaned.name=name;
           clips[name] = cleaned;
           onClipLoaded?.(name, cleaned);
         }
@@ -294,6 +297,13 @@ async function streamUploadedTraversal(target: THREE.Group, publish: (name:strin
     // Legacy complete bundle manifest remains supported.
     if(!installedFiles.size)installedFiles=new Set([...UPLOADED_FBX.map(([,file])=>file),'ual2-standard.glb']);
   }catch{return;}
+  // Load compact UAL2 first so jumping is available before large swing donors finish.
+  if(installedFiles.has('ual2-standard.glb')){
+    let source:THREE.Group|undefined;
+    try{const gltf=await loadGltfAsync(dir+'ual2-standard.glb');source=gltf.scene;
+      for(const [original,name] of Object.entries(UPLOADED_UAL2))register(name,gltf.animations.find(c=>c.name===original),source);
+    }catch{rejected.push('UAL2');emit();}finally{if(source)disposeDonor(source);}
+  }
   for(const [name,file] of UPLOADED_FBX){
     if(!installedFiles.has(file))continue;
     let source:THREE.Group|undefined;
@@ -301,13 +311,7 @@ async function streamUploadedTraversal(target: THREE.Group, publish: (name:strin
     catch{rejected.push(name);emit();}
     finally{if(source)disposeDonor(source);}
   }
-  if(!installedFiles.has('ual2-standard.glb'))return;
-  let source:THREE.Group|undefined;
-  try{
-    const gltf=await loadGltfAsync(dir+'ual2-standard.glb');source=gltf.scene;
-    for(const [original,name] of Object.entries(UPLOADED_UAL2))register(name,gltf.animations.find(c=>c.name===original),source);
-  }catch{rejected.push('UAL2');emit();}
-  finally{if(source)disposeDonor(source);}
+
 }
 
 // Lazy, shared donor parsing. Only rotation tracks and rest snapshots survive.

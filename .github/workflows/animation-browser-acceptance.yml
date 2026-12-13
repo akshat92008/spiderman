@@ -1,10 +1,14 @@
 name: Animation browser acceptance
 on:
   push:
-    branches: [phase/heavy-hero-animation-dec13]
+    branches: [main, phase/heavy-hero-animation-dec13]
     paths:
       - '.github/workflows/animation-browser-acceptance.yml'
       - 'arachnid-skyline/scripts/verify-animation-browser.mjs'
+      - 'arachnid-skyline/lib/engine/characterRig.ts'
+      - 'arachnid-skyline/lib/engine/modelLoader.ts'
+      - 'arachnid-skyline/lib/game/physics.ts'
+      - 'arachnid-skyline/public/models/spiderman/user-traversal/**'
   workflow_dispatch:
 permissions:
   contents: read

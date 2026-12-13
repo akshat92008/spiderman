@@ -921,6 +921,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   let slideExitUntil=-Infinity;
   const attackClockOwned=new WeakSet<THREE.AnimationAction>();
   const oneShots=new Set(['jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
+  const gaitClips=new Set(['walk','run','sprint']);
   const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string,attack:boolean)=>{
     const fallback:Record<string,string[]>={importedSwingA:['importedSwingB','hanging','swingStart'],importedSwingB:['importedSwingA','hanging','swingStart'],importedRoll:['strafeLeft'],importedSwingLand:['importedLand','jumpDown'],importedVault:['jumpUp'],importedJump:['jumpUp'],importedAir:['braceDrop'],importedLand:['jumpDown'],importedSlide:['jumpDown'],importedHit:['stand'],importedHook:['hookPunch'],hookPunch:['importedHook','crossPunch'],wallCrawl:['importedLowCrawl','braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],sprint:['run','walk'],run:['stand']};
     return [key,...(fallback[key]??[]),...(attack?['punch1']:[]),'stand',...Object.keys(actions)].find(k=>!!actions[k])??'stand';
@@ -930,7 +931,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     attackClockOwned.delete(action);action.reset();action.setLoop(oneShots.has(key)?THREE.LoopOnce:THREE.LoopRepeat,oneShots.has(key)?1:Infinity);
     action.clampWhenFinished=oneShots.has(key);action.setEffectiveWeight(1).setEffectiveTimeScale(speed);
     if(previous&&previous!==action){
-      if(!oneShots.has(key)&&/^(walk|run|sprint)$/.test(key)&&/walk|run|sprint/i.test(previous.getClip().name))action.time=(previous.time/Math.max(.001,previous.getClip().duration)%1)*action.getClip().duration;
+      if(gaitClips.has(key)&&/walk|run|sprint/i.test(previous.getClip().name))action.time=(previous.time/Math.max(.001,previous.getClip().duration)%1)*action.getClip().duration;
       action.fadeIn(spiderFadeDuration(key));
     }
     action.play();
@@ -953,7 +954,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         return { key: 'wallCrawl', speed: 1.0 };
       case 'jump':
       case 'double_jump':
-        return { key: 'importedJump', speed: 1.15 };
+        return { key: 'importedJump', speed: 1.0 };
       case 'flip':
         return { key: 'jumpUp', speed: 1.15 };
       case 'ledge_vault':
@@ -964,7 +965,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       case 'ground_slam':
         return { key: 'braceDrop', speed: 1.05 };
       case 'land_hard':
-        return { key: 'importedLand', speed: 1.2 };
+        return { key: 'importedLand', speed: 1.0 };
       case 'slide':
         return { key: 'importedSlide', speed: 1.0 };
       case 'swing_left':
@@ -1549,6 +1550,22 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       if(player.animState==='land_hard'&&elapsed-lastSwingAt<1.5)target.key='importedSwingLand';
       if(player.animState==='wall_climb')target.speed=Math.min(1.7,Math.hypot(player.velocity.x,player.velocity.y,player.velocity.z)*.35);
       const available=activeSuitRig?.actions??spiderActions;
+      const speedXZ=Math.hypot(player.velocity.x,player.velocity.z);
+      // A jump takeoff is a short one-shot, not a pose to hold until the apex.
+      if(player.animState==='jump'||player.animState==='double_jump'){
+        if(player.animTime>=.24 && available.importedAir) target.key='importedAir';
+        else if(available.importedJump) target.speed=clamp(available.importedJump.getClip().duration/.24,0.7,2.8);
+        else if(available.jumpUp) target.speed=clamp(available.jumpUp.getClip().duration/.24,0.7,2.8);
+      }
+      if(player.animState==='land_hard'){
+        const land=available[target.key]??available.jumpDown;
+        if(land)target.speed=clamp(land.getClip().duration/(speedXZ>5?.22:.42),.7,2.8);
+      }
+      if(player.swing.active&&(player.animState==='swing_left'||player.animState==='swing_right')){
+        if(player.animTime<.12&&available.swingStart){target.key='swingStart';target.speed=clamp(available.swingStart.getClip().duration/.12,1,3);}
+        else target.speed=clamp(.8+speedXZ/70,.8,1.5);
+      }
+      if(player.animState==='wall_climb'&&available.importedLowCrawl)target.key='importedLowCrawl';
       // Use distinct authored transitions when the supplied pack is present.
       if(player.animState==='slide'&&available.importedSlideStart&&player.animTime<available.importedSlideStart.getClip().duration*.85)target.key='importedSlideStart';
       if(previousSpiderState==='slide'&&player.animState==='idle'&&available.importedSlideExit)slideExitUntil=elapsed+available.importedSlideExit.getClip().duration;
@@ -1557,11 +1574,12 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       previousSpiderState=player.animState;previousSpiderTime=player.animTime;
       const actual=chooseClip(available,target.key,player.attackState.active);
       if(player.grounded&&['walk','run','sprint'].includes(player.animState)){
-        const speed=Math.hypot(player.velocity.x,player.velocity.z),nominal=actual==='walk'?2.1:actual==='sprint'?8.5:5.5;
-        target.speed=clamp(speed/nominal,.25,1.85);
+        const speed=Math.hypot(player.velocity.x,player.velocity.z),nominal=actual==='walk'?3.5:actual==='sprint'?12:8;
+        target.speed=clamp(speed/nominal,.25,2.2);
       }
       document.documentElement.dataset.heroMotionState=player.animState;
       if(document.documentElement.dataset.heroAnimation!==actual)document.documentElement.dataset.heroAnimation=actual;
+      document.documentElement.dataset.heroAnimationRate=target.speed.toFixed(2);
       const clipNames=Object.keys(available).join(',');
       if(document.documentElement.dataset.heroAnimationClips!==clipNames)document.documentElement.dataset.heroAnimationClips=clipNames;
       if (activeSuitRig) {
