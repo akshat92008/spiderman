@@ -1036,7 +1036,7 @@ export async function loadSpiderManSuitModel(
   suitId: SuitId,
   castShadows: boolean
 ): Promise<SpiderSuitModelBundle | null> {
-  const uploadedId=suitId==='brand_new_day'?'brand-new-day':suitId==='official_spider'?'spider-man-official':null;
+  const uploadedId=suitId==='brand_new_day'?'brand-new-day':suitId==='official_spider'?'spider-man-official':suitId==='friendly_neighborhood'?'friendly-neighborhood-game':null;
   if(uploadedId){
     let candidate:THREE.Group|undefined;
     try{
