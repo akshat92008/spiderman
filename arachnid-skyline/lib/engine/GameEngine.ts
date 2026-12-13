@@ -990,7 +990,9 @@ export class GameEngine {
   }
 
   private renderScene(): void {
-    if (!this.contextLost) this.renderer.render(this.scene, this.camera);
+    if (this.contextLost) return;
+    this.cityScene?.prepareView?.(this.camera);
+    this.renderer.render(this.scene, this.camera);
   }
 
   private handleResize = () => {

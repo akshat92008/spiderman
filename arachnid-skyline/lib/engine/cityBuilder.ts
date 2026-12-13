@@ -34,6 +34,7 @@ export interface PedestrianAgent {
 }
 
 export interface CitySceneHandle {
+  prepareView?: (camera:THREE.Camera)=>void;
   root: THREE.Group;
   waterMesh: THREE.Mesh;
   readyAt?: (position: Vec3) => boolean;

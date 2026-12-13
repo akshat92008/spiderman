@@ -11,9 +11,11 @@ import {cityActivity,crowdReaction,crowdSpeed,mayRecycleTraffic,socialPauseEligi
 import {approachKey,buildStreetGraph,trafficGreen,crossingWindow,type StreetGraph} from '../game/streetGraph';
 import {chooseStreetTarget,moveStreetObject,type StreetActionResult,type StreetInteraction} from '../game/streetInteraction';
 import {pedestrianStep, pedestrianCadence} from '../game/pedestrianMotion';
-interface Slot {police:boolean;node:THREE.Group; segment:StreetSegment|null; offset:number; phase:number; mixer?:THREE.AnimationMixer; walk?:THREE.AnimationAction; run?:THREE.AnimationAction; idle?:THREE.AnimationAction; playing?:THREE.AnimationAction; speed:number; drive?:TrafficRoute; driveDistance?:number; driveSpeed?:number; walkTime?:number; yieldFactor?:number; nextExtension?:number;crossTarget?:number;crossAt?:number;crossCooldown?:number;animationDebt?:number;progress?:number;reaction?:CrowdReaction;motionSpeed?:number;watchX?:number;watchZ?:number;hit?:THREE.AnimationAction;disturbed?:{position:Vec3;home:Vec3;until:number;mode:'hit'|'pull'|'recover';push?:Vec3};lastPose?:number;lampSize?:THREE.Vector3;braking?:boolean;responding?:boolean;targetSpeed?:number;social?:THREE.AnimationAction;socialPeer?:Slot;socialUntil?:number;socialCooldown?:number}
+import {distantCar,fleetPaint,streetView,type StreetVisual} from './streetView';
+interface Slot extends StreetVisual {police:boolean;node:THREE.Group; segment:StreetSegment|null; offset:number; phase:number; mixer?:THREE.AnimationMixer; walk?:THREE.AnimationAction; run?:THREE.AnimationAction; idle?:THREE.AnimationAction; playing?:THREE.AnimationAction; speed:number; drive?:TrafficRoute; driveDistance?:number; driveSpeed?:number; walkTime?:number; yieldFactor?:number; nextExtension?:number;crossTarget?:number;crossAt?:number;crossCooldown?:number;animationDebt?:number;progress?:number;reaction?:CrowdReaction;motionSpeed?:number;watchX?:number;watchZ?:number;hit?:THREE.AnimationAction;disturbed?:{position:Vec3;home:Vec3;until:number;mode:'hit'|'pull'|'recover';push?:Vec3};lastPose?:number;lampSize?:THREE.Vector3;braking?:boolean;responding?:boolean;targetSpeed?:number;social?:THREE.AnimationAction;socialPeer?:Slot;socialUntil?:number;socialCooldown?:number}
 export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQuality:boolean){
   const group=new THREE.Group();group.name='Supplied geographic street population';root.add(group);
+  const view=streetView(highQuality);
   const cars:Slot[]=[],peds:Slot[]=[];const templates:THREE.Group[]=[];
   // One instanced light mesh for the whole fleet: no expensive dynamic point lights.
   const lampGeo=new THREE.SphereGeometry(1,6,4),lampMat=new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false});
@@ -24,7 +26,7 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
   const ctx=shadowCanvas.getContext('2d')!;const shade=ctx.createRadialGradient(32,32,4,32,32,31);shade.addColorStop(0,'rgba(10,15,18,.49)');shade.addColorStop(.55,'rgba(10,15,18,.23)');shade.addColorStop(1,'rgba(10,15,18,0)');ctx.fillStyle=shade;ctx.fillRect(0,0,64,64);
   const shadowTexture=new THREE.CanvasTexture(shadowCanvas),shadowGeometry=new THREE.PlaneGeometry(1,1),shadowMaterial=new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
   let disposed=false,started=false,lastRefresh=-Infinity,ready=false;
-  let lastTime=-1,lastDiagnostics=-Infinity,lastSegments:StreetSegment[]|null=null;
+  let elapsedReport=NaN,lastTime=-1,lastDiagnostics=-Infinity,lastSegments:StreetSegment[]|null=null;
   let lastPlayer:Vec3|null=null,playerSpeed=0;
   let tether:Slot|undefined,lastActionAt=-Infinity,streetHits=0,streetPulls=0;
   let incident:{car:Slot;responder?:Slot;until:number}|undefined,nextIncidentAt=24,nextSocialAt=0,incidentCount=0;
@@ -48,13 +50,26 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       const source=[...vehicles.templates,...npcs.map(n=>n.group)];
       if(disposed){const tmp=new THREE.Group();source.forEach(g=>tmp.add(g));release(tmp);return;}
       templates.push(...source);
+      const distantModels=new Map<THREE.Group,THREE.BufferGeometry>();
+      const paint=[0x384555,0x963330,0xd4d7de,0x273953,0x46484b,0xf3f0eb,0x617272];
+      const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.52,metalness:.19});
       const make=(g:THREE.Group,arr:Slot[],count:number,i:number,walkClip?:THREE.AnimationClip,idleClip?:THREE.AnimationClip,police=false,runClip?:THREE.AnimationClip,hitClip?:THREE.AnimationClip,socialClip?:THREE.AnimationClip)=>{
         const node=new THREE.Group(),clone=SkeletonUtils.clone(g);
         node.add(clone);
         const shadow=new THREE.Mesh(shadowGeometry,shadowMaterial);shadow.rotation.x=-Math.PI/2;shadow.position.y=arr===cars?.012:.035;shadow.scale.set(arr===cars?3.2:1.05,arr===cars?5.6:1.05,1);node.add(shadow);
         node.visible=false;group.add(node);
-        const slot:Slot={police,node,segment:null,offset:0,phase:(i+.5)/count,speed:1.05+(i%5)*.11};
-        if(arr===cars){clone.updateMatrixWorld(true);slot.lampSize=new THREE.Box3().setFromObject(clone).getSize(new THREE.Vector3());}
+        const slot:Slot={police,node,model:clone,shadow,segment:null,offset:0,phase:(i+.5)/count,speed:1.05+(i%5)*.11};
+        if(arr===cars){clone.updateMatrixWorld(true);slot.lampSize=new THREE.Box3().setFromObject(clone).getSize(new THREE.Vector3());
+          let geometry=distantModels.get(g);
+          if(!geometry){
+            const kind=g===vehicles.taxiTemplate?'taxi':g===vehicles.ambulanceTemplate?'ambulance':g===vehicles.policeTemplate?'police':'civilian';
+            geometry=distantCar(slot.lampSize,kind,fleetPaint(g,paint[i%paint.length]));
+            distantModels.set(g,geometry);
+          }
+          slot.distant=new THREE.Mesh(geometry,material);
+          slot.distant.visible=false;
+          node.add(slot.distant);
+        }
         if(walkClip||idleClip||runClip||hitClip){
           slot.mixer=new THREE.AnimationMixer(clone);
           if(walkClip)slot.walk=slot.mixer.clipAction(walkClip);
@@ -222,7 +237,14 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
     }
     assign(peds);lastRefresh=elapsed;
   }
-  return {update(elapsed:number,pos:Vec3,segments:StreetSegment[]){
+  return {prepareView(camera:THREE.Camera){
+    if(!ready)return;
+    const counts=view(camera,cars,peds);
+    if(elapsedReport!==lastDiagnostics){
+      document.documentElement.dataset.nycStreetDraw=JSON.stringify(counts);
+      elapsedReport=lastDiagnostics;
+    }
+  },update(elapsed:number,pos:Vec3,segments:StreetSegment[]){
     if(disposed||!city.groundHeightAt)return;start();if(!ready)return;
     const dt=lastTime<0?0:Math.max(0,Math.min(.1,elapsed-lastTime));lastTime=elapsed;
     if(lastPlayer&&dt>.001)playerSpeed=playerSpeed*.7+Math.min(30,Math.hypot(pos.x-lastPlayer.x,pos.z-lastPlayer.z)/dt)*.3;
