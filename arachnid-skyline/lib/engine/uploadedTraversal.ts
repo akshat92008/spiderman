@@ -38,10 +38,10 @@ function snapshot(root:THREE.Object3D):Rig {
   for(const key of duplicates)rig.delete(key);
   const h=rig.get('hips');
   if(h&&anchor){
-    const center=anchor.worldToLocal(hips!.getWorldPosition(new THREE.Vector3()));
+    const center=anchor.worldToLocal((hips as THREE.Object3D).getWorldPosition(new THREE.Vector3()));
     let top=0,bottom=0;const up=new THREE.Vector3(0,1,0).applyQuaternion(inverse);
     root.traverse(o=>{if(!(o as THREE.Bone).isBone)return;const key=importedBoneKey(o.name);if(key==='head'||key==='leftfoot'||key==='rightfoot'){const y=anchor.worldToLocal(o.getWorldPosition(new THREE.Vector3())).sub(center).dot(up);top=Math.max(top,y);bottom=Math.min(bottom,y);}});
-    h.position=hips!.position.clone();h.up=up;h.height=top-bottom;
+    h.position=(hips as THREE.Object3D).position.clone();h.up=up;h.height=top-bottom;
   }
   return rig;
 }

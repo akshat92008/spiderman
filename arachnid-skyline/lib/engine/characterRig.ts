@@ -8,6 +8,7 @@ import type { ProceduralTextureSet } from './textures';
 import { getSuitMeta } from '../game/gadgetsAndStory';
 import { clamp, damp } from '../game/math';
 import { attackClipProgress } from '../game/presentation';
+import { gaitBlendWeights, GAIT_SPEEDS, type GaitKey } from '../game/spiderGait';
 import { reportAsset } from './assetStatus';
 import {
   loadHulkHeroModel,
@@ -931,15 +932,48 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     const fallback:Record<string,string[]>={importedSwingA:['importedSwingB','hanging','swingStart'],importedSwingB:['importedSwingA','hanging','swingStart'],importedRoll:['strafeLeft'],importedSwingLand:['importedLand','jumpDown'],importedVault:['jumpUp'],importedJump:['jumpUp'],importedAir:['braceDrop'],importedLand:['jumpDown'],importedSlide:['jumpDown'],importedHit:['stand'],importedHook:['hookPunch'],hookPunch:['importedHook','crossPunch'],wallCrawl:['importedLowCrawl','braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],sprint:['run','walk'],run:['stand']};
     return [key,...(fallback[key]??[]),...(attack?['punch1']:[]),'stand',...Object.keys(actions)].find(k=>!!actions[k])??'stand';
   };
-  const spiderFadeDuration=(key:string)=>oneShots.has(key)?0.10:/^(walk|run|sprint|stand)$/.test(key)?0.20:0.16;
-  const startSpiderAction=(action:THREE.AnimationAction,key:string,speed:number,previous?:THREE.AnimationAction)=>{
-    attackClockOwned.delete(action);action.reset();action.setLoop(oneShots.has(key)?THREE.LoopOnce:THREE.LoopRepeat,oneShots.has(key)?1:Infinity);
-    action.clampWhenFinished=oneShots.has(key);action.setEffectiveWeight(1).setEffectiveTimeScale(speed);
-    if(previous&&previous!==action){
-      if(gaitClips.has(key)&&/walk|run|sprint/i.test(previous.getClip().name))action.time=(previous.time/Math.max(.001,previous.getClip().duration)%1)*action.getClip().duration;
-      action.fadeIn(spiderFadeDuration(key));
+  // Normalize all live action weights; synchronize adjacent gaits to one step phase.
+  const driveSpiderActions=(actions:Record<string,THREE.AnimationAction>,previousKey:string,key:string,speed:number,player:PlayerState,dt:number,restarted:boolean)=>{
+    const locomotion=player.grounded&&gaitClips.has(player.animState)&&!player.attackState.active;
+    const v=Math.hypot(player.velocity.x,player.velocity.z);
+    const gait=locomotion?gaitBlendWeights(v,Object.keys(actions)):{};
+    const desired:Record<string,number>=Object.keys(gait).length?gait:{[key]:1};
+    const active=Object.entries(actions).filter(([,a])=>a.isScheduled());
+    const leader=active.filter(([k])=>gaitClips.has(k)).sort((a,b)=>b[1].getEffectiveWeight()-a[1].getEffectiveWeight())[0]?.[1];
+    const phase=leader?((leader.time/Math.max(.001,leader.getClip().duration))%1+1)%1:0;
+    let phaseRate=0,gaitTotal=0;
+    for(const [k,w] of Object.entries(desired)){
+      if(!gaitClips.has(k)||!actions[k]||w<=0)continue;
+      phaseRate+=w*clamp(v/GAIT_SPEEDS[k as GaitKey],.25,2.4)/Math.max(.001,actions[k].getClip().duration);gaitTotal+=w;
     }
-    action.play();
+    if(gaitTotal>0)phaseRate/=gaitTotal;
+    for(const [k,w] of Object.entries(desired)){
+      const action=actions[k];if(!action||w<=0)continue;
+      if(!action.isScheduled()||(oneShots.has(k)&&k===key&&(restarted||previousKey!==key))){
+        const weight=action.isScheduled()?action.getEffectiveWeight():0;
+        attackClockOwned.delete(action);action.reset();
+        action.setLoop(oneShots.has(k)?THREE.LoopOnce:THREE.LoopRepeat,oneShots.has(k)?1:Infinity);
+        action.clampWhenFinished=oneShots.has(k);action.setEffectiveWeight(weight);
+        if(locomotion&&gaitClips.has(k))action.time=phase*action.getClip().duration;
+        action.play();
+      }
+      if(locomotion&&gaitClips.has(k)&&phaseRate>0){
+        action.time=phase*action.getClip().duration;
+        action.setEffectiveTimeScale(phaseRate*action.getClip().duration);
+      }else action.setEffectiveTimeScale(k===key?speed:1);
+    }
+    const weighted:{action:THREE.AnimationAction;weight:number;target:number}[]=[];
+    let total=0;
+    for(const [k,action] of Object.entries(actions)){
+      if(!action.isScheduled())continue;
+      const target=desired[k]??0;
+      const weight=damp(action.getEffectiveWeight(),target,oneShots.has(key)?24:15,Math.max(0,dt));
+      if(target===0&&weight<.002){action.stop();attackClockOwned.delete(action);continue;}
+      weighted.push({action,weight,target});total+=weight;
+    }
+    for(const x of weighted)x.action.setEffectiveWeight(total>1e-6?x.weight/total:x.target);
+    if(!locomotion&&actions[key])syncActionClock(actions[key],player,speed);
+    document.documentElement.dataset.heroAnimationBlend=Object.entries(desired).filter(([,w])=>w>.01).map(([k,w])=>k+':'+w.toFixed(2)).join(',');
   };
   const selectClipForState = (state: AnimationState): { key: string; speed: number } => {
     switch (state) {
@@ -1588,17 +1622,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       const clipNames=Object.keys(available).join(',');
       if(document.documentElement.dataset.heroAnimationClips!==clipNames)document.documentElement.dataset.heroAnimationClips=clipNames;
       if (activeSuitRig) {
-        const chosenKey = actual;
-        if ((chosenKey !== activeSuitRig.currentClip||stateRestarted&&oneShots.has(chosenKey)) && activeSuitRig.actions[chosenKey]) {
-          const prev = activeSuitRig.actions[activeSuitRig.currentClip];
-          const next = activeSuitRig.actions[chosenKey];
-          startSpiderAction(next,chosenKey,target.speed,prev);
-          if (prev&&prev!==next) prev.fadeOut(spiderFadeDuration(chosenKey));
-          activeSuitRig.currentClip = chosenKey;
-        } else if (activeSuitRig.actions[chosenKey]) {
-          activeSuitRig.actions[chosenKey].setEffectiveTimeScale(target.speed);
-        }
-        if(activeSuitRig.actions[chosenKey])syncActionClock(activeSuitRig.actions[chosenKey],player,target.speed);
+        driveSpiderActions(activeSuitRig.actions,activeSuitRig.currentClip,actual,target.speed,player,dt,stateRestarted);
+        activeSuitRig.currentClip=actual;
         activeSuitRig.mixer.update(dt);
 
         for (const m of activeSuitRig.bundle.materials) {
@@ -1615,17 +1640,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
           }
         }
       } else if (spiderMixer && spiderAsset) {
-        const chosenKey = actual;
-        if ((chosenKey !== currentClipKey||stateRestarted&&oneShots.has(chosenKey)) && spiderActions[chosenKey]) {
-          const prev = spiderActions[currentClipKey];
-          const next = spiderActions[chosenKey];
-          startSpiderAction(next,chosenKey,target.speed,prev);
-          if (prev&&prev!==next) prev.fadeOut(spiderFadeDuration(chosenKey));
-          currentClipKey = chosenKey;
-        } else if (spiderActions[chosenKey]) {
-          spiderActions[chosenKey].setEffectiveTimeScale(target.speed);
-        }
-        if(spiderActions[chosenKey])syncActionClock(spiderActions[chosenKey],player,target.speed);
+        driveSpiderActions(spiderActions,currentClipKey,actual,target.speed,player,dt,stateRestarted);
+        currentClipKey=actual;
         spiderMixer.update(dt);
 
         if (player.hitFlashTimer > 0) {
