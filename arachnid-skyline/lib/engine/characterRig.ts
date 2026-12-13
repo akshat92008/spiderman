@@ -90,7 +90,7 @@ function turnBoneToward(bone:THREE.Bone,child:THREE.Bone,target:THREE.Vector3){
   const delta=new THREE.Quaternion().setFromUnitVectors(from.normalize(),to.normalize());
   const world=bone.getWorldQuaternion(new THREE.Quaternion()),parent=bone.parent.getWorldQuaternion(new THREE.Quaternion());
   bone.quaternion.copy(parent.invert().multiply(delta).multiply(world)).normalize();
-  bone.updateWorldMatrix(true,true);
+  bone.updateWorldMatrix(true,false);
 }
 function solveContact(chain:CrawlChain,target:THREE.Vector3,normal:THREE.Vector3){
   const a=chain.upper.getWorldPosition(new THREE.Vector3()),b=chain.lower.getWorldPosition(new THREE.Vector3()),c=chain.tip.getWorldPosition(new THREE.Vector3());
@@ -117,7 +117,7 @@ function applyCrawlContacts(model:THREE.Object3D,player:PlayerState,phase:number
   if(state.building!==player.wall.buildingId||state.normal.dot(normal)<.96){state.chains.forEach(c=>c.anchor=null);state.building=player.wall.buildingId;state.normal.copy(normal);}
   const plane=new THREE.Vector3(player.position.x,player.position.y,player.position.z).addScaledVector(normal,-player.radius);
   const moving=Math.hypot(player.velocity.x,player.velocity.y,player.velocity.z)>.12;
-  model.updateWorldMatrix(true,true);
+  model.updateWorldMatrix(true,false);
   for(const chain of state.chains){
     const cycle=((phase+chain.offset)%1+1)%1,planted=!moving||cycle<.62;
     const tip=chain.tip.getWorldPosition(new THREE.Vector3()),base=chain.upper.getWorldPosition(new THREE.Vector3());
@@ -144,12 +144,12 @@ function blendContact(chain:CrawlChain,target:THREE.Vector3,normal:THREE.Vector3
   solveContact(chain,target,normal);
   chain.upper.quaternion.copy(a.slerp(chain.upper.quaternion,weight));
   chain.lower.quaternion.copy(b.slerp(chain.lower.quaternion,weight));
-  chain.upper.updateWorldMatrix(true,true);
+  chain.upper.updateWorldMatrix(true,false);
 }
 function applyGroundContacts(model:THREE.Object3D,player:PlayerState,dt:number){
   const moving=['walk','run','sprint'].includes(player.animState);
   if(!player.grounded||player.wall.active||player.attackState.active||Math.abs(player.position.y-player.groundY)>.18){groundLocks.delete(model);return;}
-  model.updateWorldMatrix(true,true);
+  model.updateWorldMatrix(true,false);
   const legs=contactRig(model).chains.filter(c=>c.clearance>.08);
   document.documentElement.dataset.heroGroundChains=String(legs.length);
   let calibration=footRestClearance.get(model);if(!calibration){calibration=new Map();footRestClearance.set(model,calibration);}
@@ -179,7 +179,7 @@ function applySwingHandContact(model:THREE.Object3D,player:PlayerState){
   if(player.attackState.active||player.hitReactTimer>0||!player.swing.active||!['swing_left','swing_right'].includes(player.animState))return;
   const arm=contactRig(model).chains.find(c=>c.clearance<.08&&importedBoneKey(c.tip.name)===player.swing.hand+'hand');
   if(!arm)return;
-  model.updateWorldMatrix(true,true);
+  model.updateWorldMatrix(true,false);
   const shoulder=arm.upper.getWorldPosition(new THREE.Vector3()),elbow=arm.lower.getWorldPosition(new THREE.Vector3()),hand=arm.tip.getWorldPosition(new THREE.Vector3());
   const dir=new THREE.Vector3(player.swing.anchor.x,player.swing.anchor.y,player.swing.anchor.z).sub(shoulder);
   if(dir.lengthSq()<.01)return;
@@ -975,6 +975,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   const gaitClips=new Set(['walk','run','sprint',...Object.keys(DIRECTIONAL_SPEEDS)]);
   const traversalBlendClips=new Set(['swingStart','importedSwingA','importedSwingB','hanging','swingEnd','importedSwingLand','importedJump','importedAir','importedLand','jumpUp','jumpDown','braceDrop']);
   const groundLocomotionStates=new Set(['idle','walk','run','sprint']);
+  const gaitClock=new WeakMap<object,{phase:number;rate:number}>();
+  let diagnosticClock=0,diagnosticKey='';
   const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string,attack:boolean)=>{
     const fallback:Record<string,string[]>={nativeAirAttack:['roundhouseKick','kick','punch1'],nativeWebShot:['swingStart'],nativeWebPull:['swingStart'],nativeIdle02:['stand'],nativeIdle03:['stand'],nativeIdle04:['stand'],importedSwingA:['hanging','braceDrop','swingStart'],importedSwingB:['hanging','braceDrop','swingStart'],importedRoll:['run','walk'],importedSwingLand:['importedLand','jumpDown'],importedVault:['jumpUp'],importedJump:['jumpUp'],importedAir:['braceDrop'],importedLand:['jumpDown'],importedSlide:['jumpDown'],importedHit:['stand'],importedHook:['hookPunch'],hookPunch:['importedHook','crossPunch'],wallCrawl:['importedLowCrawl','braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],sprint:['run','walk'],run:['walk','stand']};
     return [key,...(fallback[key]??[]),...(attack?['punch1']:[]),'stand'].find(k=>!!actions[k])??'stand';
@@ -1017,15 +1019,22 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         else layer.setEffectiveWeight(weight).setEffectiveTimeScale(web?speed:1);
       }
     }
-    const active=Object.entries(actions).filter(([,a])=>a.isScheduled());
-    const leader=active.filter(([k])=>gaitClips.has(k)).sort((a,b)=>b[1].getEffectiveWeight()-a[1].getEffectiveWeight())[0]?.[1];
-    const phase=leader?((leader.time/Math.max(.001,leader.getClip().duration))%1+1)%1:0;
+    // One stable gait phase per suit/mixer, not whichever action has the largest
+    // weight this frame. This prevents phase snapping as walk/run weights cross.
+    const clock=gaitClock.get(actions)??{phase:0,rate:0};
+    gaitClock.set(actions,clock);
+    const phase=clock.phase;
     let phaseRate=0,gaitTotal=0;
     for(const [k,w] of Object.entries(desired)){
       if(!gaitClips.has(k)||!actions[k]||w<=0)continue;
       phaseRate+=w*clamp(v/(DIRECTIONAL_SPEEDS[k]??GAIT_SPEEDS[k as GaitKey]),.25,2.4)/Math.max(.001,actions[k].getClip().duration);gaitTotal+=w;
     }
-    if(gaitTotal>0)phaseRate/=gaitTotal;
+    if(gaitTotal>0){
+      phaseRate/=gaitTotal;
+      clock.rate=clock.rate>0?damp(clock.rate,phaseRate,12,dt):phaseRate;
+      phaseRate=clock.rate;
+      clock.phase=(phase+phaseRate*dt)%1;
+    }else{clock.rate=0;}
     for(const [k,w] of Object.entries(desired)){
       const action=actions[k];if(!action||w<=0)continue;
       if(!action.isScheduled()||(oneShots.has(k)&&k===key&&(restarted||previousKey!==key))){
@@ -1058,8 +1067,12 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     for(const [k,action] of Object.entries(actions))if(k!==key&&traversalClockOwned.has(action)){
       traversalClockOwned.delete(action);action.paused=false;
     }
-    document.documentElement.dataset.heroAnimationWeights=weighted.map(x=>x.action.getClip().name+':'+x.action.getEffectiveWeight().toFixed(3)).join(',');
-    document.documentElement.dataset.heroAnimationBlend=Object.entries(desired).filter(([,w])=>w>.01).map(([k,w])=>k+':'+w.toFixed(2)).join(',');
+    diagnosticClock+=dt;
+    if(diagnosticKey!==key||diagnosticClock>=.12){
+      diagnosticClock=0;diagnosticKey=key;
+      document.documentElement.dataset.heroAnimationWeights=weighted.map(x=>x.action.getClip().name+':'+x.action.getEffectiveWeight().toFixed(3)).join(',');
+      document.documentElement.dataset.heroAnimationBlend=Object.entries(desired).filter(([,w])=>w>.01).map(([k,w])=>k+':'+w.toFixed(2)).join(',');
+    }
   };
   const selectClipForState = (state: AnimationState): { key: string; speed: number } => {
     switch (state) {
@@ -1766,9 +1779,9 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         const speed=Math.hypot(player.velocity.x,player.velocity.z),nominal=actual==='walk'?3.5:actual==='sprint'?12:8;
         target.speed=clamp(speed/nominal,.25,2.2);
       }
-      document.documentElement.dataset.heroMotionState=visualState;
+      if(document.documentElement.dataset.heroMotionState!==visualState)document.documentElement.dataset.heroMotionState=visualState;
       if(document.documentElement.dataset.heroAnimation!==actual)document.documentElement.dataset.heroAnimation=actual;
-      document.documentElement.dataset.heroAnimationRate=target.speed.toFixed(2);
+      const rate=target.speed.toFixed(2);if(document.documentElement.dataset.heroAnimationRate!==rate)document.documentElement.dataset.heroAnimationRate=rate;
       const clipNames=Object.keys(available).join(',');
       if(document.documentElement.dataset.heroAnimationClips!==clipNames)document.documentElement.dataset.heroAnimationClips=clipNames;
       if (activeSuitRig) {
@@ -1890,7 +1903,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   };
 
   const getWristWorldPosition = (hand: 'left' | 'right', target: THREE.Vector3) => {
-    root.updateMatrixWorld(true);
+    // getWorldPosition/localToWorld update only the ancestor chain. Do not traverse
+    // every loaded (including hidden) suit and hero twice per rendered frame.
     if (customModelGroup) {
       target.set(
         root.position.x + (hand === 'left' ? -0.35 : 0.35),

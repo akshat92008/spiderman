@@ -12,6 +12,8 @@ try {
     await normal.getByTestId('fan-disclaimer-continue').click();
     await normal.getByTestId('studio-intro').waitFor({state:'visible',timeout:10000});
     if(await normal.getByTestId('studio-intro').locator('video').count())throw Error('Old branded logo video still mounted');
+    await normal.getByTestId('original-fzed-logo').waitFor({state:'visible'});
+    if(await normal.getByTestId('original-fzed-logo').getAttribute('alt')!=='FZED Studios')throw Error('Wrong studio branding');
     await normal.getByRole('button',{name:'Skip intro'}).click();
     await normal.getByTestId('title-credits').waitFor({state:'visible',timeout:30000});
     await normal.waitForFunction(()=>document.querySelector('[data-testid="title-music"]')?.getAttribute('aria-pressed')==='true',undefined,{timeout:15000});
