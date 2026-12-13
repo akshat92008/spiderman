@@ -46,6 +46,25 @@ try{
    return reached;
  }
  const idle=await capture('idle',[],['idle'],3);
+ // Combat must be exercised too; a traversal-only pass cannot detect twisted
+ // or stale attack playback. Record the actual action and capture its pose.
+ const combatSamples=[];
+ for(let strike=0;strike<4;strike++){
+   await page.keyboard.press('KeyJ');
+   for(let i=0;i<12;i++){
+     const before=Number((await snapshot()).nycRenderedFrames??0);
+     await page.waitForFunction(n=>Number(document.documentElement.dataset.nycRenderedFrames)>n,before,{timeout:45000});
+     const d=await snapshot();
+     if(/^melee_|^uppercut$|^air_attack$|^web_zip$/.test(d.heroMotionState??'')){
+       combatSamples.push({state:d.heroMotionState,clip:d.heroAnimation,blend:d.heroAnimationBlend,weights:d.heroAnimationWeights});
+       await page.screenshot({path:out+'/spider-combat-'+strike+'.png',timeout:60000});
+       break;
+     }
+   }
+ }
+ report.combatSamples=combatSamples;
+ if(!combatSamples.length)report.issues.push('No attack state observed in combat capture');
+
  const run=await capture('run',['KeyW'],['run','sprint'],16);
  const sprint=await capture('sprint',['KeyW','ShiftLeft'],['sprint'],18);
  const jump=await capture('jump',['Space'],['jump','double_jump'],10);
