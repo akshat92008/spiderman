@@ -10,6 +10,7 @@ import {trafficRoute,sampleTrafficRoute,trafficRouteClear,trafficTargetSpeed,cro
 import {cityActivity,crowdReaction,crowdSpeed,mayRecycleTraffic,socialPauseEligible,roadsideIncidentEligible,responseCruise,type CrowdReaction} from '../game/cityImmersion';
 import {approachKey,buildStreetGraph,trafficGreen,crossingWindow,type StreetGraph} from '../game/streetGraph';
 import {chooseStreetTarget,moveStreetObject,type StreetActionResult,type StreetInteraction} from '../game/streetInteraction';
+import {pedestrianStep, pedestrianCadence} from '../game/pedestrianMotion';
 interface Slot {police:boolean;node:THREE.Group; segment:StreetSegment|null; offset:number; phase:number; mixer?:THREE.AnimationMixer; walk?:THREE.AnimationAction; run?:THREE.AnimationAction; idle?:THREE.AnimationAction; playing?:THREE.AnimationAction; speed:number; drive?:TrafficRoute; driveDistance?:number; driveSpeed?:number; walkTime?:number; yieldFactor?:number; nextExtension?:number;crossTarget?:number;crossAt?:number;crossCooldown?:number;animationDebt?:number;progress?:number;reaction?:CrowdReaction;motionSpeed?:number;watchX?:number;watchZ?:number;hit?:THREE.AnimationAction;disturbed?:{position:Vec3;home:Vec3;until:number;mode:'hit'|'pull'|'recover';push?:Vec3};lastPose?:number;lampSize?:THREE.Vector3;braking?:boolean;responding?:boolean;targetSpeed?:number;social?:THREE.AnimationAction;socialPeer?:Slot;socialUntil?:number;socialCooldown?:number}
 export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQuality:boolean){
   const group=new THREE.Group();group.name='Supplied geographic street population';root.add(group);
@@ -179,6 +180,8 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
                 if(Math.hypot(point.x-pos.x,point.z-pos.z)<12||slots.some(other=>other!==slot&&other.segment?.id===s.id&&Math.abs(other.offset-lane)<.7&&Math.abs((other.progress??0)-progress)*s.length<3))continue;
                 slot.segment=s;slot.offset=lane;slot.progress=progress;slot.reaction={mood:'walk',remaining:0,cooldown:2+slot.phase*6,direction:slot.phase>.5?-1:1};
                 slot.node.position.set(point.x,city.groundHeightAt!(point.x,point.z)+.075,point.z);
+                slot.node.rotation.set(0,Math.atan2(s.dx,s.dz)+(slot.reaction.direction<0?Math.PI:0),0);
+                slot.motionSpeed=0;slot.animationDebt=0;slot.mixer?.stopAllAction();slot.playing=undefined;
                 counts.set(key,used+1);chosen=true;break;
               }
               if(chosen)break;
@@ -264,35 +267,46 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
           const ahead=(other.progress-t)*reaction.direction*s.length;
           if(ahead>0&&ahead<2.4)targetSpeed*=Math.max(0,(ahead-.8)/1.6);
         }
-        if(crossing){t=slot.crossAt!;crossDir=Math.sign(slot.crossTarget!-slot.offset);slot.offset+=crossDir*Math.min(Math.abs(slot.crossTarget!-slot.offset),1.8*dt);if(Math.abs(slot.offset-slot.crossTarget!)<.02){slot.offset=slot.crossTarget!;slot.crossTarget=undefined;slot.crossAt=undefined;slot.crossCooldown=18;}}
+        // Turn before translating, then accelerate. In particular a U-turn
+        // cannot move the mesh backwards while its facing catches up.
+        if(crossing){crossDir=Math.sign(slot.crossTarget!-slot.offset);targetSpeed=1.8;}
+        const travelYaw=crossing?Math.atan2(-s.dz*crossDir,s.dx*crossDir):Math.atan2(s.dx,s.dz)+(reaction.direction<0?Math.PI:0);
+        const watching=reaction.mood==='observe'||reaction.mood==='police';
+        if(danger&&reaction.mood==='police'){slot.watchX=danger.x;slot.watchZ=danger.z;}
+        const desiredYaw=socialPeer?Math.atan2(socialPeer.node.position.x-oldPoint.x,socialPeer.node.position.z-oldPoint.z):!crossing&&watching?Math.atan2((reaction.mood==='observe'?pos.x:slot.watchX??oldPoint.x)-oldPoint.x,(reaction.mood==='observe'?pos.z:slot.watchZ??oldPoint.z+1)-oldPoint.z):travelYaw;
+        const step=pedestrianStep(slot.node.rotation.y,desiredYaw,slot.motionSpeed??0,targetSpeed,dt);
+        slot.node.rotation.set(0,step.yaw,0);
+        if(crossing){t=slot.crossAt!;slot.offset+=crossDir*Math.min(Math.abs(slot.crossTarget!-slot.offset),step.speed*dt);if(Math.abs(slot.offset-slot.crossTarget!)<.02){slot.offset=slot.crossTarget!;slot.crossTarget=undefined;slot.crossAt=undefined;slot.crossCooldown=18;}}
         else {
-          const nextT=Math.max(.08,Math.min(.92,t+reaction.direction*targetSpeed*dt/s.length));
+          const nextT=Math.max(.08,Math.min(.92,t+reaction.direction*step.speed*dt/s.length));
           const nextPoint=streetPoint(s,nextT,slot.offset);
           if(clear(nextPoint.x,nextPoint.z,.35))t=nextT;
           else{slot.reaction={...reaction,mood:'rest',remaining:.7,direction:reaction.direction===1?-1:1};targetSpeed=0;}
         }
-        slot.progress=t;slot.motionSpeed=crossing?1.8:targetSpeed;
+        slot.progress=t;
         const p=streetPoint(s,t,slot.offset);
+        slot.motionSpeed=dt>0?Math.hypot(p.x-oldPoint.x,p.z-oldPoint.z)/dt:0;
         slot.node.visible=Math.hypot(p.x-pos.x,p.z-pos.z)<160;
         if(!slot.node.visible)continue;
         slot.node.position.set(p.x,city.groundHeightAt!(p.x,p.z)+.075,p.z);
         if(reaction.mood==='flee')fleeing++;if(reaction.mood==='police')policeResponding++;if(reaction.mood==='observe')observing++;if(reaction.mood==='rest')resting++;if(socialPeer)socializing++;
-        if(danger&&reaction.mood==='police'){slot.watchX=danger.x;slot.watchZ=danger.z;}
-        const watching=reaction.mood==='observe'||reaction.mood==='police';
-        const yaw=socialPeer?Math.atan2(socialPeer.node.position.x-p.x,socialPeer.node.position.z-p.z):crossing?Math.atan2(-s.dz*crossDir,s.dx*crossDir):watching?Math.atan2((reaction.mood==='observe'?pos.x:slot.watchX??p.x)-p.x,(reaction.mood==='observe'?pos.z:slot.watchZ??p.z+1)-p.z):Math.atan2(s.dx,s.dz)+(reaction.direction<0?Math.PI:0);
-        const turn=Math.atan2(Math.sin(yaw-slot.node.rotation.y),Math.cos(yaw-slot.node.rotation.y));
-        slot.node.rotation.y+=Math.max(-dt*9,Math.min(dt*9,turn));
-        const next=socialPeer?(slot.social??slot.idle??slot.walk):slot.motionSpeed>.2?(reaction.mood==='flee'&&!crossing?slot.run??slot.walk:slot.walk)??slot.idle:slot.idle??slot.walk;
-        if(slot.walk)slot.walk.timeScale=Math.max(.12,Math.min(2.2,slot.motionSpeed/1.25));
-        if(slot.run)slot.run.timeScale=Math.max(.45,Math.min(1.35,slot.motionSpeed/3.2));
+        const moving=slot.motionSpeed>.14;
+        const running=slot.motionSpeed>1.95&&reaction.mood==='flee'&&!crossing;
+        const next=socialPeer&&!moving?(slot.social??slot.idle):moving?(running?slot.run??slot.walk:slot.walk):slot.idle;
+        if(slot.walk)slot.walk.setEffectiveTimeScale(pedestrianCadence(slot.motionSpeed,1.25));
+        if(slot.run)slot.run.setEffectiveTimeScale(pedestrianCadence(slot.motionSpeed,3.2));
         if(next!==slot.playing){
-          slot.playing?.fadeOut(.18);
+          const previous=slot.playing;
+          const phase=previous&&(previous===slot.walk||previous===slot.run)?(previous.time/Math.max(.001,previous.getClip().duration))%1:undefined;
+          previous?.fadeOut(.22);
           if(next){
-            next.reset();
-            // Independent stride/idle phase avoids synchronized cloned pedestrians.
-            // Keep one-shot reactions and social gestures at their authored start.
-            if(next===slot.walk||next===slot.run||next===slot.idle)next.time=next.getClip().duration*((slot.phase*7.61803398875)%1);
-            next.fadeIn(.18).play();
+            next.reset().setEffectiveWeight(1);
+            if(next===slot.walk||next===slot.run)next.time=next.getClip().duration*(phase??((slot.phase*7.61803398875)%1));
+            else if(next===slot.idle)next.time=next.getClip().duration*((slot.phase*7.61803398875)%1);
+            if(next===slot.walk)next.setEffectiveTimeScale(pedestrianCadence(slot.motionSpeed,1.25));
+            else if(next===slot.run)next.setEffectiveTimeScale(pedestrianCadence(slot.motionSpeed,3.2));
+            else next.setEffectiveTimeScale(1);
+            next.fadeIn(.22).play();
           }
           slot.playing=next;
         }

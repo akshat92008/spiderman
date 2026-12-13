@@ -1417,6 +1417,33 @@ export interface NpcTemplateItem {
   socialClip?: THREE.AnimationClip;
 }
 
+// Street placement owns translation. Native clips keep their authored limb and
+// pelvis motion, but root motion cannot override the normalized model transform.
+function inPlaceNpcClip(source:THREE.AnimationClip,scene:THREE.Group):THREE.AnimationClip{
+  const clip=source.clone();
+  clip.tracks=clip.tracks.filter(track=>{
+    const dot=track.name.lastIndexOf('.'),name=track.name.slice(0,dot),property=track.name.slice(dot+1);
+    const node=scene.getObjectByName(name)??scene.getObjectByProperty('uuid',name);
+    if(node===scene||name===''||name===scene.name)return false;
+    if(property!=='position'||!node||track.getValueSize()!==3)return true;
+    const key=importedBoneKey(node.name);
+    if(key!=='hips'&&key!=='root'&&key!=='rootjoint'&&!(!(node instanceof THREE.Bone)&&/armature|root/i.test(node.name)))return true;
+    // FBX-converted rigs may have a rotated parent. Project pelvis displacement
+    // onto the true world-up direction expressed in parent-local coordinates.
+    const up=new THREE.Vector3(0,1,0);
+    if(node.parent)up.applyQuaternion(node.parent.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize();
+    const anchor=new THREE.Vector3().fromArray(track.values),sample=new THREE.Vector3();
+    for(let i=0;i<track.values.length;i+=3){
+      const height=key==='hips'?sample.fromArray(track.values,i).sub(anchor).dot(up):0;
+      sample.copy(anchor).addScaledVector(up,height).toArray(track.values,i);
+    }
+    return true;
+  });
+  return clip;
+}
+const validNpcMotion=(c:THREE.AnimationClip)=>Number.isFinite(c.duration)&&c.duration>0&&c.tracks.some(t=>t.name.endsWith('.quaternion')&&t.times.length>1);
+const forwardNpcWalk=(c:THREE.AnimationClip)=>validNpcMotion(c)&&/walk/i.test(c.name)&&!/back|strafe|left|right|turn|start|stop|end|transition/i.test(c.name);
+const idleNpcMotion=(c:THREE.AnimationClip)=>validNpcMotion(c)&&/idle|stand/i.test(c.name)&&!/fight|combat|aim|death|hit|start|end|transition/i.test(c.name);
 export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplateItem[]> {
   const specs: { kind: 'police' | 'citizen'; url: string; upload?:string }[] = [
     { kind: 'police', url: '/models/npcs/police_officer.glb' },
@@ -1428,21 +1455,8 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
   const out: NpcTemplateItem[] = [];
   const reports:{id:string;status:string;triangles?:number}[]=[];
   const alternateIdle=loadFbxAsync('/models/npcs/animations/social-idle.fbx').then(f=>{const donor=f.animations[0]?prepareRetargetSource(f.animations[0],f):null;f.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();for(const mat of Array.isArray(o.material)?o.material:[o.material])mat.dispose();}if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});return donor;}).catch(()=>null);
-  const sharedClips=new Map<string,Promise<THREE.AnimationClip|undefined>>();
   const restDonors=new Map<string,Promise<ReturnType<typeof prepareRetargetSource>|null>>();
   const restDonor=(name:string)=>{let job=restDonors.get(name);if(!job){job=loadFbxAsync('/models/npcs/animations/'+name+'.fbx').then(f=>{const result=f.animations[0]?prepareRetargetSource(f.animations[0],f):null;releaseUploadedModel(f);return result;}).catch(()=>null);restDonors.set(name,job);}return job;};
-  const shared=(name:string)=>{
-    let job=sharedClips.get(name);
-    if(!job){
-      job=loadFbxAsync('/models/npcs/animations/'+name+'.fbx').then(f=>{
-        const clip=f.animations[0];
-        f.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();}});
-        return clip;
-      }).catch(()=>undefined);
-      sharedClips.set(name,job);
-    }
-    return job;
-  };
   for (const s of specs) {
     try {
       const { scene, animations } = await loadGltfAsync(s.url);
@@ -1455,23 +1469,23 @@ export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplat
           obj.frustumCulled = !(obj as THREE.SkinnedMesh).isSkinnedMesh;
         }
       });
-      let walk=animations.find(c=>/walk|locomotion/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name)&&c.duration>0);
-      let idle=animations.find(c=>/idle|stand/i.test(c.name)&&c.duration>0);
+      let walk=animations.find(forwardNpcWalk);
+      let idle=animations.find(idleNpcMotion);
       cacheImportedTargetPose(scene);
-      if(s.upload){if(!walk)walk=(await restDonor('walk'))?.(scene)??undefined;if(!idle)idle=(await restDonor('idle'))?.(scene)??undefined;if(!walk||!idle){reports.push({id:s.upload,status:'incompatible-animation-rig',triangles:stats.triangles});releaseUploadedModel(scene);continue;}}
-      else {if(!walk){const clip=await shared('walk');if(clip)walk=retargetClipToRig(clip,scene)??undefined;}if(!idle){const clip=await shared('idle');if(clip)idle=retargetClipToRig(clip,scene)??undefined;}}
-      const run=animations.find(c=>/run|sprint|jog/i.test(c.name)&&!/back|strafe|left|right|turn/i.test(c.name)&&c.duration>0)??await polishClip('run',scene);
+      // Every civilian, including legacy models, gets rest-relative full-body
+      // retargeting rather than copying source local quaternions by name.
+      if(!walk)walk=(await restDonor('walk'))?.(scene)??undefined;
+      if(!idle)idle=(await restDonor('idle'))?.(scene)??undefined;
+      if(!walk||!idle){reports.push({id:s.upload??s.url,status:'incompatible-animation-rig',triangles:stats.triangles});releaseUploadedModel(scene);continue;}
+      const run=animations.find(c=>validNpcMotion(c)&&/run|sprint|jog/i.test(c.name)&&!/back|strafe|left|right|turn|start|stop|end|transition/i.test(c.name))??await polishClip('run',scene);
       const hit=animations.find(c=>/hit|stagger|flinch/i.test(c.name)&&c.duration>0)??await polishClip('hit',scene);
-      cacheImportedTargetPose(scene);const social=(s.upload==='talking-man'?animations.find(c=>/talk/i.test(c.name))??animations[0]:undefined)??(await alternateIdle)?.(scene)??idle;
-      if(s.upload)reports.push({id:s.upload,status:'animated',triangles:stats.triangles});
+      const social=(s.upload==='talking-man'?animations.find(c=>validNpcMotion(c)&&/talk/i.test(c.name)):undefined)??(await alternateIdle)?.(scene)??idle;
+      reports.push({id:s.upload??s.url,status:'animated',triangles:stats.triangles});
+      const clean=(clip:THREE.AnimationClip)=>inPlaceNpcClip(clip,scene);
+      const clips=animations.map(clean),walkClip=clean(walk),idleClip=clean(idle),runClip=run?clean(run):undefined,hitClip=hit?clean(hit):undefined,socialClip=social===idle?idleClip:clean(social);
       out.push({
         kind:s.kind,group:normalizeCharacterModel(scene,1.78,Math.PI),
-        clips:animations.map(stripRootHorizontalMotion),
-        walkClip:walk?stripRootHorizontalMotion(walk):undefined,
-        idleClip:idle?stripRootHorizontalMotion(idle):undefined,
-        runClip:run?stripRootHorizontalMotion(run):undefined,
-        hitClip:hit?stripRootHorizontalMotion(hit):undefined,
-        socialClip:social?stripRootHorizontalMotion(social):undefined
+        clips,walkClip,idleClip,runClip,hitClip,socialClip
       });
     } catch(error) {
       if(s.upload)reports.push({id:s.upload,status:'load-error'});
