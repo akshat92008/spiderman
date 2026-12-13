@@ -1,4 +1,8 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+/* Do not scan hydrated model packs, Manhattan region files or build output. */
+@source "./";
+@source "../components";
+@source "../lib";
 
 @layer base {
   :root {
