@@ -37,7 +37,7 @@ import {
 
 import {loadAudioSettings,saveAudioSettings,DEFAULT_AUDIO_SETTINGS,type AudioSettings} from '@/lib/game/audioSettings';
 
-export type PauseTab = 'menu' | 'story' | 'suits' | 'model' | 'controls' | 'audio';
+export type PauseTab = 'menu' | 'story' | 'missions' | 'suits' | 'model' | 'controls' | 'audio';
 
 interface PauseModalProps {
   mode: GameMode;
@@ -45,6 +45,7 @@ interface PauseModalProps {
   bindings: KeyBindings;
   initialTab?: PauseTab;
   onResume: () => void;
+  onSideActivity?: (action:'next'|'accept'|'select',id?:string)=>void;
   onRestart: () => void;
   onTitle: () => void;
   onSave: () => void;
@@ -84,6 +85,7 @@ export default function PauseModal({
   bindings,
   initialTab = 'menu',
   onResume,
+  onSideActivity,
   onRestart,
   onTitle,
   onSave,
@@ -178,6 +180,7 @@ export default function PauseModal({
                 [
                   { id: 'menu', label: 'Menu' },
                   { id: 'story', label: 'Story (6)' },
+                  { id: 'missions', label: 'Side Missions' },
                   { id: 'suits', label: 'Suits & Skills' },
                   { id: 'model', label: '3D Model' },
                   { id: 'controls', label: 'Controls' },
@@ -404,6 +407,23 @@ export default function PauseModal({
               </div>
             </div>
           )}
+
+          {tab==='missions'&&!isFromTitle&&<section className="space-y-4">
+            <h2 className="text-2xl font-bold text-white">Mission journal</h2>
+            {hud?.mode==='campaign'&&<div className="rounded-lg bg-slate-900 p-4 text-slate-200"><h3 className="font-bold text-white">{hud.mission.title}</h3><p className="text-sm">{hud.mission.objective}</p>{hud.mission.operation?.detail&&<p className="text-xs mt-2">{hud.mission.operation.detail}</p>}</div>}
+            {hud?.sideActivity ? <>{hud.sideActivity&&<div data-testid="side-activity" className="mt-3 border-t border-slate-600 pt-2 text-left">
+              <div className="flex justify-between gap-3 text-[10px] uppercase tracking-wider text-sky-300"><span>{hud.sideActivity.category==='story'?'Story missions':'Replay challenges'} · {hud.sideActivity.selected}/{hud.sideActivity.total}</span><span>{hud.sideActivity.completed}/{hud.sideActivity.total} {hud.sideActivity.category==='story'?'completed':'mastered'}</span></div>
+              <select aria-label="Select city mission" data-testid="side-mission-select" className="w-full my-1 bg-slate-950 border border-slate-600 text-xs text-white pointer-events-auto p-1" value={hud.sideActivity.selectedId} disabled={hud.sideActivity.stage==='active'||hud.sideActivity.stage==='travel'} onChange={e=>{onSideActivity?.('select',e.target.value);e.currentTarget.blur();}}>{hud.sideActivity.catalog.map(a=><option key={a.id} value={a.id}>{a.arc?a.arc+' · ':''}{a.title}{a.locked?' · Locked':a.done?' · Complete':''}</option>)}</select>
+              <div className="text-sm font-bold text-white">{hud.sideActivity.title}</div>
+              {hud.sideActivity.arc&&<div className="text-[11px] text-sky-300">{hud.sideActivity.arc}{hud.sideActivity.interior?' · '+hud.sideActivity.interior.toUpperCase():''}</div>}
+              {hud.sideActivity.brief&&hud.sideActivity.stage!=='completed'&&<div className="text-[11px] text-slate-300">{hud.sideActivity.brief}</div>}
+              <div className="text-xs text-slate-200">{hud.sideActivity.objective}</div>
+              {hud.sideActivity.stage==='active'&&hud.sideActivity.limit>0&&<div className="mt-1 text-xs font-mono-tabular text-amber-200">{Math.max(0,Math.ceil(hud.sideActivity.limit-hud.sideActivity.elapsed))}s remaining</div>}
+              <div className="mt-1 h-1 bg-slate-700"><div className="h-full bg-sky-400" style={{width:`${hud.sideActivity.progress*100}%`}}/></div>
+              <div className="mt-1 text-[10px] text-slate-400">{hud.sideActivity.best?'Best '+hud.sideActivity.best.medal.toUpperCase()+' · '+hud.sideActivity.best.bestSeconds.toFixed(1)+'s':''}</div>
+              <div className="mt-2 flex gap-2 pointer-events-auto"><button type="button" data-testid="side-next" onClick={()=>onSideActivity?.('next')} className="border border-slate-600 px-2 py-1 text-[11px] text-white hover:bg-slate-700">Next (])</button><button type="button" data-testid="side-accept" disabled={hud.sideActivity.locked||hud.sideActivity.storyDone} onClick={()=>onSideActivity?.('accept')} className="border border-sky-700 bg-sky-950 px-2 py-1 text-[11px] text-white hover:bg-sky-800">{hud.sideActivity.storyDone?'Completed':hud.sideActivity.locked?'Locked':hud.sideActivity.stage==='travel'||hud.sideActivity.stage==='active'?'Cancel':hud.sideActivity.stage==='completed'||hud.sideActivity.stage==='failed'?'Replay':hud.sideActivity.interior?'Enter interior':'Accept'} [K]</button></div>
+            </div>}</> : <p className="text-sm text-slate-300">Side missions and replay challenges are available in Free Swing. Resume your patrol or start Free Swing from the title screen.</p>}
+          </section>}
 
           {tab === 'suits' && (
             <div className="flex flex-col gap-5">
