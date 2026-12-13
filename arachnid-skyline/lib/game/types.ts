@@ -23,7 +23,8 @@ export type SuitId =
   | 'velocity_mk2'
   | 'advanced_suit'
   | 'brand_new_day'
-  | 'official_spider';
+  | 'official_spider'
+  | 'friendly_neighborhood';
 
 export type SkillId =
   | 'velocity_webs'
