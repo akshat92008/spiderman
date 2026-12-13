@@ -18,11 +18,12 @@ export class HeavyMotionDriver {
    const restarted=!loop&&phase!==undefined&&phase+.03<this.lastPhase;
    const action=mixer.clipAction(clip);
    if(changed||restarted){
-     if(this.key&&this.key!==key&&bundle.clips[this.key])mixer.clipAction(bundle.clips[this.key]).fadeOut(.16);
+     const fade=motion==='cast'||motion==='takeoff'?.06:.16;
+     if(this.key&&this.key!==key&&bundle.clips[this.key])mixer.clipAction(bundle.clips[this.key]).fadeOut(fade);
      action.reset().setLoop(loop?THREE.LoopRepeat:THREE.LoopOnce,loop?Infinity:1);
      action.clampWhenFinished=!loop;
      action.setEffectiveWeight(1).setEffectiveTimeScale(speed);
-     if(this.key&&this.key!==key)action.fadeIn(.16);
+     if(this.key&&this.key!==key)action.fadeIn(fade);
      action.play();this.clockOwned=false;this.key=key;this.motion=motion;
    }
    if(attackProgress!==undefined&&!loop){

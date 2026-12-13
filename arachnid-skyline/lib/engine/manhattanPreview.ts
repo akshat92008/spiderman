@@ -120,10 +120,31 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const seawallMat=new THREE.MeshStandardMaterial({color:0x999991,map:surface('sidewalk_d',true),roughness:.95,side:THREE.DoubleSide});
   const curbMat=new THREE.MeshStandardMaterial({color:0xb7b4a8,roughness:.96,side:THREE.DoubleSide});
   const crossingMat=new THREE.MeshStandardMaterial({color:0xd3d2c7,roughness:.93,side:THREE.DoubleSide});
-  const sidewalkMat=floorMat.clone();sidewalkMat.color.setHex(0xe0ddd3);
+  const sidewalkMat=floorMat.clone();sidewalkMat.color.setHex(0xc4c1b9);
   const plazaMat=sidewalkMat.clone();plazaMat.color.setHex(0xb6b4aa);
   const pierMat=floorMat.clone();pierMat.color.setHex(0xa39a89);
   const sportsMat=roadMat.clone();sportsMat.color.setHex(0x647a6c);
+  roadMat.envMapIntensity=.48;
+  sidewalkMat.envMapIntensity=.66;
+  // Use lateral distance in metres so wear tracks follow curved roads.
+  roadMat.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute vec2 lateral; varying vec2 vStreet;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vStreet=lateral;');
+    shader.fragmentShader='varying vec2 vStreet;\n'+shader.fragmentShader
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        float across=abs(vStreet.x), halfWidth=vStreet.y;
+        float lanes=clamp(floor(halfWidth/3.1+.45),1.,4.);
+        float laneWidth=halfWidth/lanes;
+        float offset=abs(mod(across,laneWidth)-laneWidth*.5);
+        float track=(1.-smoothstep(.09,.47,abs(offset-.79)))*smoothstep(2.1,3.2,halfWidth);
+        float gutter=1.-smoothstep(.08,.85,halfWidth-across);
+        float patchMask=texture2D(map,vMapUv*.23).r;
+        diffuseColor.rgb*=clamp(.83+patchMask*.65-.17*track-.38*gutter,.38,1.2);
+      `)
+      .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+        float wet=1.-smoothstep(.4,.85,roughness);
+        roughnessFactor=clamp(roughnessFactor-.05*track+wet*(.19-.35*gutter-.58*patchMask),.15,1.);
+      `);
+  };
   const sandMat=floorMat.clone();sandMat.color.setHex(0xd6bc90);sandMat.normalScale.set(.18,.18);
   const contactMat=new THREE.MeshBasicMaterial({color:0x262b2c,transparent:true,opacity:.38,vertexColors:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1});
   // Vertex alpha is supplied separately; black fades at building edges without hardware shadows.
@@ -306,6 +327,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));
       if(data.uvs.length)g.setAttribute('uv',new THREE.Float32BufferAttribute(data.uvs,2));
       if(data.colors?.length)g.setAttribute('color',new THREE.Float32BufferAttribute(data.colors,3));
+      if(material===roadMat)g.setAttribute('lateral',new THREE.Float32BufferAttribute(lateral,2));
       if(material===floorMat||material===sidewalkMat||material===roadMat||material===parkMat||material===plazaMat||material===pierMat||material===sportsMat||material===sandMat){
         const colors:number[]=[];
         for(let i=0;i<data.positions.length;i+=3){const x=data.positions[i],z=data.positions[i+2];const f=material===parkMat?.83+.085*Math.sin(x*.075+z*.11)+.065*Math.cos(x*.13-z*.075):.91+.045*Math.sin(x*.17+z*.11)+.035*Math.cos(x*.07-z*.19);colors.push(f,f,f);}
@@ -329,6 +351,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     walls.forEach((w,i)=>mesh(w,facades[i],castShadows));partyWalls.forEach((w,i)=>mesh(w,architecture.partyWalls[i],castShadows));shops.forEach((s,i)=>mesh(s,architecture.storefronts[i],castShadows));mesh(roofs,roofMat,castShadows);
     for(const d of detailedFallbacks){const fallback=new THREE.Group();mesh(d.walls,facades[d.variant],castShadows,fallback);mesh(d.roofs,roofMat,castShadows,fallback);group.add(fallback);void detailedLibrary.attach(d.fit,d.b.minY,group,fallback).then(ok=>{if(ok&&!disposed&&group.parent){document.documentElement.dataset.nycDetailedBuildings=String(Number(document.documentElement.dataset.nycDetailedBuildings||0)+1);}});}
     mesh(empireWalls,facades[2],castShadows,empireFallback);mesh(empireRoofs,roofMat,castShadows,empireFallback);group.add(empireFallback);
+    const lateral:number[]=[];
     const roadVerts:number[]=[],stripeVerts:number[]=[],curbVerts:number[]=[],crossingVerts:number[]=[],pathVerts:number[]=[],sidewalkVerts:number[]=[],seamVerts:number[]=[];
     let sidewalkMeters=0,crosswalkBars=0;
     const onRoad=(x:number,z:number,margin=0)=>nearRoads(x,z).some(s=>{const t=(x-s.ax)*s.dx+(z-s.az)*s.dz;return t>=-margin&&t<=s.length+margin&&Math.abs((x-s.ax)*s.dz-(z-s.az)*s.dx)<s.width/2+margin;});
@@ -344,6 +367,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
           const p=(x:number,z:number)=>[x,ground(x,z)+offset,z];
           const a=p(x1+nx*w,z1+nz*w),b=p(x2+nx*w,z2+nz*w),c=p(x2-nx*w,z2-nz*w),d=p(x1-nx*w,z1-nz*w);
           out.push(...a,...b,...c,...a,...c,...d);
+          if(out===roadVerts)lateral.push(w,w,w,w,-w,w,w,w,-w,w,-w,w);
         };
         // Subdivide long segments to follow the same DEM surface as traversal.
         // OSM crossing links are markings, never raised concrete ribbons across a traffic lane.
@@ -358,7 +382,15 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
         const span=isPath?2:8;
         for(let k=0;k<len;k+=span){const end=Math.min(len,k+span),m=(k+end)/2;if(isPath&&onRoad(ax+dx*m/len,az+dz*m/len,.25))continue;ribbon(isPath?pathVerts:roadVerts,ax+dx*k/len,az+dz*k/len,ax+dx*end/len,az+dz*end/len,half,isPath?.068:.06);}
         if(half>=3&&/^(primary|secondary|tertiary|residential|unclassified)$/.test(road.c)){
-          for(let k=3;k+2<len-2;k+=7){const m=k+1;if(!crossStreet(ax+dx*m/len,az+dz*m/len,dx/len,dz/len,1.1))ribbon(stripeVerts,ax+dx*k/len,az+dz*k/len,ax+dx*(k+2)/len,az+dz*(k+2)/len,.075,.085);}
+          const lanes=Math.min(4,Math.max(1,Math.floor(half/3.1+.45)));
+          for(let k=3;k+2<len-2;k+=7){
+            const ux=dx/len,uz=dz/len;
+            if(crossStreet(ax+ux*(k+1),az+uz*(k+1),ux,uz,1.1))continue;
+            for(let line=1-lanes;line<lanes;line++){
+              const off=line*half/lanes,x=ax+ux*k+nx*off,z=az+uz*k+nz*off;
+              ribbon(line?crossingVerts:stripeVerts,x,z,x+ux*2,z+uz*2,line?.058:.075,.085);
+            }
+          }
           // Raised-looking slab bands (visual only) taper where actual building footprints or junctions interrupt them.
           for(const sign of [-1,1])for(let k=0;k<len;k+=3){
             const end=Math.min(len,k+3),mid=(k+end)/2,ux=dx/len,uz=dz/len;
@@ -381,7 +413,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     mesh({positions:roadVerts,uvs:roadUV},roadMat,false);
     const sidewalkUV:number[]=[];for(let i=0;i<sidewalkVerts.length;i+=3)sidewalkUV.push(sidewalkVerts[i]/1.8,sidewalkVerts[i+2]/1.8);
     mesh({positions:sidewalkVerts,uvs:sidewalkUV},sidewalkMat,false);mesh({positions:seamVerts,uvs:[]},seamMat,false);
-    if(contactPositions.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(contactPositions,3));g.setAttribute('shade',new THREE.Float32BufferAttribute(contactAlpha,1));const colors=new Float32Array(contactAlpha.length*3).fill(1);g.setAttribute('color',new THREE.BufferAttribute(colors,3));g.computeBoundingSphere();geometry.push(g);const shade=new THREE.Mesh(g,contactMat);shade.name='facade-contact-shadows';group.add(shade);}
+
     const pathUV:number[]=[];for(let i=0;i<pathVerts.length;i+=3)pathUV.push(pathVerts[i]/2.5,pathVerts[i+2]/2.5);mesh({positions:pathVerts,uvs:pathUV},floorMat,false);mesh({positions:stripeVerts,uvs:[]},stripeMat,false);mesh({positions:curbVerts,uvs:[]},curbMat,false);mesh({positions:crossingVerts,uvs:[]},crossingMat,false);
     const parks:number[]=[],plazas:number[]=[],piers:number[]=[],sports:number[]=[],sands:number[]=[];
     for(const [kind,verts] of Object.entries(tile.areas??{})){
@@ -438,6 +470,19 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       trunks.instanceMatrix.needsUpdate=true;trunks.computeBoundingSphere();group.add(trunks);trunks.receiveShadow=true;
     }
     const closeDetail=new THREE.Group(),farDetail=new THREE.Group();closeDetail.name='near street detail';farDetail.name='distant foliage';farDetail.visible=false;group.add(closeDetail,farDetail);
+    // Soft canopy shade shares the existing contact mesh on low settings.
+    if(!castShadows)for(const {x,z,h} of treeDetails){
+      const radius=Math.min(3.4,h*.42),cx=x+radius*.28,cz=z+radius*.18;
+      const edge=(i:number)=>{
+        const angle=i*Math.PI/5,X=cx+Math.cos(angle)*radius,Z=cz+Math.sin(angle)*radius*.78;
+        return [X,ground(X,Z)+.128,Z];
+      };
+      for(let i=0;i<10;i++){
+        contactPositions.push(cx,ground(cx,cz)+.128,cz,...edge(i),...edge(i+1));
+        contactAlpha.push(.95,0,0);
+      }
+    }
+    if(contactPositions.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(contactPositions,3));g.setAttribute('shade',new THREE.Float32BufferAttribute(contactAlpha,1));const colors=new Float32Array(contactAlpha.length*3).fill(1);g.setAttribute('color',new THREE.BufferAttribute(colors,3));g.computeBoundingSphere();geometry.push(g);const shade=new THREE.Mesh(g,contactMat);shade.name='facade-contact-shadows';group.add(shade);}
     const detail=detailKit.attach(group,localStreets,buildings.filter(b=>!chosen.has(b.id)),ground,land,treeDetails,castShadows,closeDetail,farDetail);
     const facadeParts=facadeGeometry.attach(closeDetail,buildings.filter(b=>!isEmpireSourceBuilding(b.id)&&!chosen.has(b.id)),localStreets,ground,castShadows);
     removeDistant(key);root.add(group);residents.set(key,{group,geometry,buildings,streets:localStreets,zipPoints:zipPointsForBuildings(buildings),closeDetail,farDetail,profile,shoreline,detail,infill:infill.length,facadeParts,sidewalkMeters,crosswalkBars,publicSpaceTriangles,empireFallback});dirty=true;
@@ -526,7 +571,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     if(traversalReadyAt(pos))streetPopulation.update(_elapsed,pos,activeStreets);
     if(readyAt(pos))reportAsset('city','ready',(full?'NYC Roam full dataset':'NYC Roam bundled Midtown')+' · polygon buildings and matched collision');
   }
-  function setWeatherMode(mode:WeatherMode){city.streetWeather=mode;baseMat.color.setHex(mode==='night'?0x233646:mode==='rain'?0x3b4650:0x344d58);baseMat.roughness=mode==='rain'?.66:.48;baseMat.normalScale.setScalar(mode==='rain'?.9:.65);roadMat.roughness=mode==='rain'?.38:.91;floorMat.roughness=mode==='rain'?.62:.94;sidewalkMat.roughness=floorMat.roughness;plazaMat.roughness=floorMat.roughness;pierMat.roughness=floorMat.roughness;sportsMat.roughness=roadMat.roughness;contactMat.opacity=mode==='night'?.24:.38;roadMat.color.setHex(mode==='rain'?0x737d82:0x91979a);floorMat.color.setHex(mode==='rain'?0xa3a8a5:0xbebdb6);roofMat.roughness=mode==='rain'?.46:.8;architecture.setWeather(mode);detailKit.setWeather(mode==='night');}
+  function setWeatherMode(mode:WeatherMode){city.streetWeather=mode;baseMat.color.setHex(mode==='night'?0x233646:mode==='rain'?0x3b4650:0x344d58);baseMat.roughness=mode==='rain'?.66:.48;baseMat.normalScale.setScalar(mode==='rain'?.9:.65);roadMat.roughness=mode==='rain'?.38:.91;floorMat.roughness=mode==='rain'?.62:.94;sidewalkMat.roughness=floorMat.roughness;plazaMat.roughness=floorMat.roughness;pierMat.roughness=floorMat.roughness;sportsMat.roughness=roadMat.roughness;contactMat.opacity=mode==='night'?.24:.38;roadMat.color.setHex(mode==='rain'?0x737d82:0x767a7b);floorMat.color.setHex(mode==='rain'?0xa3a8a5:0xbebdb6);roofMat.roughness=mode==='rain'?.46:.8;architecture.setWeather(mode);detailKit.setWeather(mode==='night');}
   reportAsset('empire','ready','Original Empire State model retained in original campaign');
   return {root,waterMesh,readyAt,traversalReadyAt,setWeatherMode,updateDynamicCity,dispose:()=>{
     disposed=true;controller.abort();streetPopulation.dispose();landmarks.dispose();disposeDressing(dressing);for(const [k,r] of residents)removeTile(k,r);

@@ -176,7 +176,7 @@ function applyGroundContacts(model:THREE.Object3D,player:PlayerState,dt:number){
   }
 }
 function applySwingHandContact(model:THREE.Object3D,player:PlayerState){
-  if(!player.swing.active||!['swing_left','swing_right'].includes(player.animState))return;
+  if(player.attackState.active||player.hitReactTimer>0||!player.swing.active||!['swing_left','swing_right'].includes(player.animState))return;
   const arm=contactRig(model).chains.find(c=>c.clearance<.08&&c.tip.name.toLowerCase().includes(player.swing.hand));
   if(!arm)return;
   model.updateWorldMatrix(true,true);
@@ -249,6 +249,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   let armorChoice:'mark7'|'buster'=typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('armor')==='mark7'?'mark7':'buster';
   let mountedArmor:typeof armorChoice|null=null;
   let loadingArmor=false;
+  let suitUp=0,launch=0,wasFlying=false;
 
   let customModelGroup: THREE.Object3D | null = null;
   let customMixer: THREE.AnimationMixer | null = null;
@@ -640,33 +641,13 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       depthWrite: false,
     })
   );
-  const arcCoreMat = tm(
-    new THREE.MeshBasicMaterial({
-      color: 0xe0f2fe,
-      transparent: true,
-      opacity: 0.95,
-    })
-  );
-  const bootJetGeo = tg(new THREE.ConeGeometry(0.22, 1.35, 10));
-  const leftBootJet = new THREE.Mesh(bootJetGeo, thrusterMat);
-  leftBootJet.position.set(-0.42, -0.45, 0.12);
-  leftBootJet.rotation.x = Math.PI;
-  const rightBootJet = new THREE.Mesh(bootJetGeo, thrusterMat);
-  rightBootJet.position.set(0.42, -0.45, 0.12);
-  rightBootJet.rotation.x = Math.PI;
-
-  const backJetGeo = tg(new THREE.ConeGeometry(0.18, 1.1, 8));
-  const leftBackJet = new THREE.Mesh(backJetGeo, thrusterMat);
-  leftBackJet.position.set(-0.36, 1.95, 0.68);
-  leftBackJet.rotation.x = Math.PI * 0.65;
-  const rightBackJet = new THREE.Mesh(backJetGeo, thrusterMat);
-  rightBackJet.position.set(0.36, 1.95, 0.68);
-  rightBackJet.rotation.x = Math.PI * 0.65;
-
-  const chestArc = new THREE.Mesh(tg(new THREE.CircleGeometry(0.22, 16)), arcCoreMat);
-  chestArc.position.set(0, 1.98, -0.68);
-  chestArc.rotation.y = Math.PI;
-  hulkbusterFxGroup.add(leftBootJet, rightBootJet, leftBackJet, rightBackJet, chestArc);
+  const bootJetGeo=tg(new THREE.ConeGeometry(.095,.72,12).translate(0,.36,0));
+  const bootJets=['left','right'].map(side=>{
+    const jet=new THREE.Mesh(bootJetGeo,thrusterMat);
+    jet.rotation.x=Math.PI;
+    hulkbusterFxGroup.add(jet);
+    return {side,jet,foot:null as THREE.Bone|null};
+  });
 
   // --- HULK GAMMA RAGE AURA RING ---
   const hulkAuraMat = tm(
@@ -736,7 +717,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     }
     if(isBuster&&hulkbusterAsset&&mountedArmor===armorChoice)reportAsset('hero','ready',hulkbusterAsset.model.name);
     ironArmsGroup.visible = false;
-    hulkbusterFxGroup.visible = isBuster&&mountedArmor!=='mark7';
+    hulkbusterFxGroup.visible = isBuster;
   };
 
   const ensureSuitModelLoaded = (suitId: SuitId) => {
@@ -809,7 +790,15 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       mountedArmor=requested;
       hulkbusterAsset=next;
       bodyPivot.add(next.model);
-      busterDriver.step(next,'idle',0);
+      for(const socket of bootJets)socket.foot=null;
+      next.model.traverse(o=>{
+        if(o instanceof THREE.Bone)for(const socket of bootJets){
+          if(importedBoneKey(o.name)===socket.side+'foot')socket.foot=o;
+        }
+      });
+      suitUp=next.clips.transform?.duration??0;
+      wasFlying=false;launch=0;
+      busterDriver.step(next,suitUp?'transform':'idle',0);
       status.assetHulkbuster='ready';
       status.armorMounted=requested;
       status.assetHulkbusterMeshes=String(meshCount(next.model));
@@ -834,6 +823,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   }
 
   const setHero = (heroId: PlayableHeroId) => {
+    if(activeHeroId!==heroId){suitUp=0;launch=0;wasFlying=false;}
     activeHeroId = heroId;
     if (heroId === 'hulk' && !hulkAsset && !hulkLoading) {
       hulkLoading = true;
@@ -977,7 +967,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   let previousSpiderTime=-1;
   let slideExitUntil=-Infinity;
   const attackClockOwned=new WeakSet<THREE.AnimationAction>();
-  const oneShots=new Set(['nativeWebShot','nativeWebPull','nativeFinisher','nativeComboA','nativeComboB','nativeComboC','nativeSkill01A','nativeSkill01B','nativeSkill04A','nativeSkill07B','nativeAirAttack','jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
+  let rollingDodge=false;
+  const oneShots=new Set(['runningRoll','nativeWebShot','nativeWebPull','nativeFinisher','nativeComboA','nativeComboB','nativeComboC','nativeSkill01A','nativeSkill01B','nativeSkill04A','nativeSkill07B','nativeAirAttack','jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
   const gaitClips=new Set(['walk','run','sprint',...Object.keys(DIRECTIONAL_SPEEDS)]);
   const groundLocomotionStates=new Set(['idle','walk','run','sprint']);
   const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string,attack:boolean)=>{
@@ -1048,7 +1039,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       case 'double_jump':
         return { key: 'importedJump', speed: 1.0 };
       case 'flip':
-        return { key: 'jumpUp', speed: 1.15 };
+        return { key: 'importedJump', speed: 1.15 };
       case 'ledge_vault':
         return { key: 'importedVault', speed: 1.15 };
       case 'fall':
@@ -1177,7 +1168,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
 
     // Contact shadow follows hero X/Z at current ground/rooftop Y and fades with altitude
     const alt = Math.max(0, player.position.y - player.groundY);
-    contactShadow.position.set(player.position.x, player.groundY + 0.04, player.position.z);
+    contactShadow.position.set(player.position.x, player.groundY + 0.13, player.position.z);
     const shadowScale = THREE.MathUtils.clamp(1.15 - alt * 0.022, 0.35, 1.2)*(player.activeHero==='spiderman'?1:1.7);
     contactShadow.scale.setScalar(shadowScale);
     (contactShadow.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.clamp(
@@ -1579,21 +1570,18 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       const horizSpeed = Math.hypot(player.velocity.x, player.velocity.z);
       const flying = Boolean(player.isFlying) || !player.grounded;
       const special=player.hitReactTimer<=0&&!player.attackState.active?player.heavyPose:undefined;
-      const nativeMotion=special?.motion??heavyHeroMotion(player.animState,true,flying,horizSpeed);
-      const nativePlaying=busterDriver.step(hulkbusterAsset,nativeMotion,dt,1,special?special.duration-special.remaining:player.animTime,special?1-special.remaining/special.duration:player.attackState.active&&player.hitReactTimer<=0?attackClipProgress(player.attackState):undefined);
+      const free=!special&&!player.attackState.active&&player.hitReactTimer<=0;
+      if(!free||flying||horizSpeed>.45||player.animState!=='idle')suitUp=0;
+      if(flying&&!wasFlying&&player.velocity.y>0)launch=.48;
+      if(!free||!flying)launch=0;
+      wasFlying=flying;
+      const nativeMotion=special?.motion??(suitUp>0?'transform':launch>0?'takeoff':heavyHeroMotion(player.animState,true,flying,horizSpeed));
+      const phase=special?special.duration-special.remaining:suitUp>0?hulkbusterAsset.clips.transform.duration-suitUp:launch>0?.48-launch:player.animTime;
+      const progress=special?1-special.remaining/special.duration:player.attackState.active&&player.hitReactTimer<=0?attackClipProgress(player.attackState):undefined;
+      const nativePlaying=busterDriver.step(hulkbusterAsset,nativeMotion,dt,nativeMotion==='transform'?1.8:1,phase,progress);
+      suitUp=Math.max(0,suitUp-dt*1.8);launch=Math.max(0,launch-dt);
       document.documentElement.dataset.hulkbusterAnimation=busterDriver.currentClip??'procedural';
       const thrustScale = flying ? 0.9 + Math.sin(elapsed * 32) * 0.25 + horizSpeed * 0.025 : 0.12;
-      leftBootJet.visible = flying || suitPowerActive;
-      rightBootJet.visible = flying || suitPowerActive;
-      leftBackJet.visible = flying || horizSpeed > 5 || suitPowerActive;
-      rightBackJet.visible = flying || horizSpeed > 5 || suitPowerActive;
-      leftBootJet.scale.set(1, thrustScale, 1);
-      rightBootJet.scale.set(1, thrustScale, 1);
-      leftBackJet.scale.set(1, thrustScale * 0.9, 1);
-      rightBackJet.scale.set(1, thrustScale * 0.9, 1);
-      arcCoreMat.color.setHex(suitPowerActive ? 0xffffff : 0x7dd3fc);
-      chestArc.scale.setScalar(suitPowerActive ? 1.65 + Math.sin(elapsed * 22) * 0.25 : 1.0);
-
       for (const m of hulkbusterAsset.materials) {
         if (player.hitFlashTimer > 0) {
           m.emissive.setRGB(0.85, 0.3, 0.2);
@@ -1610,11 +1598,18 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       // Expressive flight pitch, banking, heavy mechanical walk bob & hydraulic punch twist!
       const isMelee = player.animState.startsWith('melee_') || player.animState === 'heavy_attack' || player.animState === 'uppercut';
       const walkBob = !nativePlaying && player.grounded && horizSpeed > 1.2 ? Math.abs(Math.sin(elapsed * 8.5)) * 0.14 : 0;
-      const hoverBob = !nativePlaying && flying ? Math.sin(elapsed * 4.5) * 0.12 : 0;
-      hulkbusterAsset.model.position.y = walkBob + hoverBob;
+      const hoverBob = flying && horizSpeed<3 ? Math.sin(elapsed * 4.5) * 0.12 : 0;
+      hulkbusterAsset.model.position.y=walkBob+hoverBob;
+      for(const {foot,jet} of bootJets){
+        jet.visible=!!foot&&(flying||suitPowerActive);
+        if(!foot||!jet.visible)continue;
+        hulkbusterFxGroup.worldToLocal(foot.getWorldPosition(jet.position));
+        jet.position.y-=mountedArmor==='buster'?.15:.10;
+        jet.scale.set(1,Math.min(1.6,thrustScale),1);
+      }
 
       const targetPitch = flying
-        ? clamp(horizSpeed * 0.026, 0.08, 0.82)
+        ? -clamp(horizSpeed * 0.046, 0.04, 1.15)
         : isMelee
         ? 0.24
         : 0;
@@ -1651,11 +1646,18 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       if(visualState==='land_hard'&&elapsed-lastSwingAt<1.5)target.key='importedSwingLand';
       if(visualState==='wall_climb')target.speed=Math.min(1.7,Math.hypot(player.velocity.x,player.velocity.y,player.velocity.z)*.35);
       const available=activeSuitRig?.actions??spiderActions;
+      const speedXZ=Math.hypot(player.velocity.x,player.velocity.z);
+      if(visualState==='dodge'){
+        if(previousSpiderState!=='dodge'||player.animTime<previousSpiderTime)rollingDodge=speedXZ>6&&!!available.runningRoll;
+        if(rollingDodge&&available.runningRoll){
+          target.key='runningRoll';
+          target.speed=Math.min(1.65,available.runningRoll.getClip().duration/.34);
+        }
+      }
       if(visualState==='idle'&&player.grounded&&!player.attackState.active&&Math.hypot(player.velocity.x,player.velocity.z)<.12){
         const variants=['stand','nativeIdle02','nativeIdle03','nativeIdle04'].filter(key=>!!available[key]);
         if(variants.length>1)target.key=variants[Math.floor(player.animTime/6)%variants.length];
       }
-      const speedXZ=Math.hypot(player.velocity.x,player.velocity.z);
       // A jump takeoff is a short one-shot, not a pose to hold until the apex.
       if(visualState==='jump'||visualState==='double_jump'){
         if(player.animTime>=.24 && available.importedAir) target.key='importedAir';
@@ -1764,7 +1766,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       const model=activeSuitRig?.bundle.model??spiderAsset?.model;
       const crawlAction=available[actual];
       if(model){
-        if(player.wall.active&&visualState==='wall_climb'&&crawlAction&&(actual==='wallCrawl'||actual==='importedLowCrawl'||actual==='dec13LowCrawl')&&player.animTime>.12)applyCrawlContacts(model,player,crawlAction.time/Math.max(.01,crawlAction.getClip().duration));
+        if(!player.attackState.active&&player.wall.active&&visualState==='wall_climb'&&crawlAction&&(actual==='wallCrawl'||actual==='importedLowCrawl'||actual==='dec13LowCrawl')&&player.animTime>.12)applyCrawlContacts(model,player,crawlAction.time/Math.max(.01,crawlAction.getClip().duration));
         else resetCrawlContacts(model);
         applyGroundContacts(model,player,dt);
         applySwingHandContact(model,player);

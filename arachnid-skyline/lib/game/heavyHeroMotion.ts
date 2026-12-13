@@ -22,6 +22,7 @@ export function resolveHeavyClip(names:readonly string[],motion:HeavyMotion):str
  const byName=new Map<string,string>();
  for(const n of names){byName.set(norm(n),n);const suffix=n.split('@').at(-1);if(suffix)byName.set(norm(suffix),n);}
  for(const key of [motion,...(fallback[motion]??[]),'idle'] as HeavyMotion[]){
+   const direct=byName.get(norm(key));if(direct)return direct;
    for(const a of aliases[key]){const found=byName.get(norm(a));if(found)return found;}
  }
  return null;

@@ -1,3 +1,5 @@
+import {armorTakes,buildArmorMotion} from './armorMotion';
+import {unpackMotion,type TraversalData} from './packedTraversal';
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -318,10 +320,15 @@ async function streamUploadedTraversal(target: THREE.Group, publish: (name:strin
     root.traverse(o=>{const m=o as THREE.Mesh;if(m.isMesh){geometries.add(m.geometry);for(const mat of Array.isArray(m.material)?m.material:[m.material]){mats.add(mat);for(const v of Object.values(mat))if(v instanceof THREE.Texture)maps.add(v);}if((m as THREE.SkinnedMesh).isSkinnedMesh)skeletons.add((m as THREE.SkinnedMesh).skeleton);}});
     geometries.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());maps.forEach(t=>t.dispose());skeletons.forEach(s=>s.dispose());
   }
-  function register(name:string,clip:THREE.AnimationClip|undefined,root:THREE.Object3D){
-    const converted=clip&&retargetUploadedClip(clip,root,target,true);
+  function register(name:string,clip:THREE.AnimationClip|undefined,root:THREE.Object3D):boolean{
+    if(name==='importedRoll'&&clip&&clip.duration>1.8)
+      register('runningRoll',THREE.AnimationUtils.subclip(clip,'runningRoll',25,43,30),root);
+    if(name==='importedSwingLand'&&clip&&clip.duration>1.7)
+      clip=THREE.AnimationUtils.subclip(clip,name,32,57,30);
+    const converted:THREE.AnimationClip|null|undefined=clip&&retargetUploadedClip(clip,root,target,true);
     if(converted){converted.name=name;publish(name,converted);accepted.push(name);}else rejected.push(name);
     emit();
+    return !!converted;
   }
   let installedFiles:Set<string>;
   try{
@@ -333,6 +340,20 @@ async function streamUploadedTraversal(target: THREE.Group, publish: (name:strin
     // Legacy complete bundle manifest remains supported.
     if(!installedFiles.size)installedFiles=new Set([...UPLOADED_FBX.map(([,file])=>file),'ual2-standard.glb']);
   }catch{return;}
+  // Decode small motion data before the general library. Keep original FBXs
+  // as a fallback when a deployment has an older motion pack.
+  const packed:TraversalData=await fetch(dir+'motion.json',{signal:AbortSignal.timeout(8000)})
+    .then(r=>r.ok?r.json():{}).catch(()=>({}));
+  const ready=new Set<string>();
+  for(const [name,file] of UPLOADED_FBX){
+    const data=packed[file.slice(0,-4)];
+    if(!data||!installedFiles.has(file))continue;
+    try{
+      const {root,clip}=unpackMotion(data,name);
+      if(register(name,clip,root))ready.add(name);
+    }catch(error){console.warn('Falling back to traversal FBX',name,error);}
+  }
+  emit();
   // Load compact UAL2 first so jumping is available before large swing donors finish.
   if(installedFiles.has('ual2-standard.glb')){
     let source:THREE.Group|undefined;
@@ -341,7 +362,7 @@ async function streamUploadedTraversal(target: THREE.Group, publish: (name:strin
     }catch{rejected.push('UAL2');emit();}finally{if(source)disposeDonor(source);}
   }
   for(const [name,file] of UPLOADED_FBX){
-    if(!installedFiles.has(file))continue;
+    if(ready.has(name)||!installedFiles.has(file))continue;
     let source:THREE.Group|undefined;
     try{source=await loadFbxAsync(dir+file);register(name,source.animations[0],source);}
     catch{rejected.push(name);emit();}
@@ -694,6 +715,16 @@ function ironSpiderNativeClips(scene:THREE.Group,animations:THREE.AnimationClip[
  }
  return out;
 }
+// Recover the A-pose shared by the donor and the standing Mixamo body.
+// The initial scene is already animated. Only reset this private donor.
+function restoreBipedReference(scene:THREE.Group){
+  const skins:THREE.SkinnedMesh[]=[];
+  scene.traverse(o=>{if(o instanceof THREE.SkinnedMesh)skins.push(o);});
+  const skeleton=skins.find(m=>m.skeleton.bones.some(b=>importedBoneKey(b.name)==='hips'))?.skeleton;
+  if(!skeleton)throw Error('Missing Biped bind matrices');
+  skeleton.pose();
+  scene.updateMatrixWorld(true);
+}
 // Cache only animation tracks and rest-pose snapshots, never an extra rendered
 // Iron Spider mesh. Each destination is independently full-body validated.
 let sharedIronSpiderDonors:Promise<Map<string,ReturnType<typeof prepareRetargetSource>>>|undefined;
@@ -705,6 +736,7 @@ function loadSharedIronSpiderDonors(){
       const loaded=await loadDec13Model('iron-spider');scene=loaded.scene;
       const raw=ironSpiderNativeClips(scene,loaded.animations);
 
+      restoreBipedReference(scene);
       for(const [key,name] of Object.entries(IRON_SPIDER_NATIVE)){
         const source=raw[name];if(!source)continue;
         const body=source.clone();
@@ -852,9 +884,8 @@ async function ironDonors(){
    let scene:THREE.Group|undefined;
    try{
     const loaded=await loadDec13Model(id);scene=loaded.scene;
-    for(const clip of loaded.animations){
-     if(!Number.isFinite(clip.duration)||clip.duration<=0)continue;
-     const suffix=clip.name.split(/[@|:]/).at(-1)??clip.name;
+    for(const clip of armorTakes(loaded.animations)){
+     const suffix=(clip.name.split(/[@|:]/).at(-1)??clip.name).replace(/(?:_CMM)?(?:\.\d+)?$/i,'').replace(/^HighTower_Tomato_STG01_Male_/i,'');
      const key=Object.entries(ARMOR_MOTIONS).find(([,pattern])=>pattern.test(suffix))?.[0];
      if(!key)continue;
      const candidates=out.get(key)??[];
@@ -880,6 +911,7 @@ async function rigStaticArmor(surface:THREE.Group,height:number,castShadows:bool
   for(const [key,candidates] of await ironDonors()){
     for(const candidate of candidates){const clip=candidate.convert(donor);if(!clip)continue;clip.name=key;clips[key]=clip;nativeSources[key]=candidate.source;break;}
   }
+  for(const [key,clip] of Object.entries(buildArmorMotion(donor,height>2.5)))clips[key]??=clip;
   await addPolishClips(donor,clips,{walk:'walk',run:'run',jump:'jump',land:'land',punch:'melee',heavy:'melee',cast:'cast',area:'area',hit:'hit',defeat:'defeat',block:'block'});
   if(typeof document!=='undefined')document.documentElement.dataset.armorOriginalSources=JSON.stringify(nativeSources);
   if(!clips.idle||!clips.walk||!clips.punch)throw Error('Armor has incomplete locomotion/combat donor');

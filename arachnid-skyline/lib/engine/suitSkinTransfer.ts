@@ -107,6 +107,18 @@ export function transferTexturedSurface(donor: THREE.Group, textured: THREE.Grou
   return skin;
 }
 
+// Meshopt may store positions as signed normalized shorts. Writing
+// metre-scale coordinates back to those attributes clips the upper body.
+export function armorGeometry(source:THREE.BufferGeometry){
+  const geometry=source.clone(),pos=source.attributes.position;
+  if(pos.normalized||!(pos.array instanceof Float32Array)){
+    const floats=new THREE.Float32BufferAttribute(new Float32Array(pos.count*3),3);
+    for(let i=0;i<pos.count;i++)floats.setXYZ(i,pos.getX(i),pos.getY(i),pos.getZ(i));
+    geometry.setAttribute('position',floats);
+  }
+  return geometry;
+}
+
 /** Transfer a complete static armor, preserving ALL its meshes and material groups.
  * Candidate is admitted only when its normalized surface is close to the donor.
  */
@@ -125,8 +137,25 @@ export function transferArmorSurfaces(donor:THREE.Group,armor:THREE.Group,maxRms
  if(!Number.isFinite(best)||best>maxRmsDistance)throw Error('Armor donor mismatch: '+best.toFixed(3)+' m RMS');
  const inverse=skin.matrixWorld.clone().invert(),built:THREE.SkinnedMesh[]=[];
  try{
- for(const mesh of surfaces){const geo=mesh.geometry.clone();geo.applyMatrix4(mesh.matrixWorld);geo.rotateY(angle);const pos=geo.attributes.position,indices=new Uint16Array(pos.count*4),weights=new Float32Array(pos.count*4);
- for(let i=0;i<pos.count;i++){p.fromBufferAttribute(pos,i);const j=nearest(kd,p).index;indices.set([di.getX(j),di.getY(j),di.getZ(j),di.getW(j)],i*4);const w=[dw.getX(j),dw.getY(j),dw.getZ(j),dw.getW(j)],sum=w.reduce((a,b)=>a+b,0);weights.set(sum>0?w.map(x=>x/sum):[1,0,0,0],i*4);}
+ // The gauntlets hang beside the waist. Nearest-surface lookup alone
+ // attaches their inner faces to the pelvis, stretching plates on casts.
+ const height=new THREE.Box3().setFromObject(armor).getSize(new THREE.Vector3()).y;
+ const bulky=height>2.5;
+ const joints=new Map(skin.skeleton.bones.map((b,i)=>[b.name.replace(/^mixamorig\d*/i,''),i]));
+ for(const mesh of surfaces){const geo=armorGeometry(mesh.geometry);geo.applyMatrix4(mesh.matrixWorld);geo.rotateY(angle);const pos=geo.attributes.position,indices=new Uint16Array(pos.count*4),weights=new Float32Array(pos.count*4);
+ for(let i=0;i<pos.count;i++){
+   p.fromBufferAttribute(pos,i);
+   const x=Math.abs(p.x)/height,y=p.y/height,side=p.x<0?'Left':'Right';
+   const shoulder=joints.get(side+'Arm'),elbow=joints.get(side+'ForeArm');
+   const outer=bulky?y>.34&&y<.98&&x>Math.max(.18,.44-.38*y)
+     :y>.44&&y<.89&&x>Math.max(.098,.238-.192*y);
+   if(outer&&shoulder!==undefined&&elbow!==undefined){
+     const blend=THREE.MathUtils.smoothstep(y,bulky?.62:.63,bulky?.74:.71);
+     indices.set([shoulder,elbow,0,0],i*4);
+     weights.set([blend,1-blend,0,0],i*4);
+     continue;
+   }
+   const j=nearest(kd,p).index;indices.set([di.getX(j),di.getY(j),di.getZ(j),di.getW(j)],i*4);const w=[dw.getX(j),dw.getY(j),dw.getZ(j),dw.getW(j)],sum=w.reduce((a,b)=>a+b,0);weights.set(sum>0?w.map(x=>x/sum):[1,0,0,0],i*4);}
  geo.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(indices,4));geo.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));geo.applyMatrix4(inverse);geo.computeBoundingSphere();
  const part=new THREE.SkinnedMesh(geo,mesh.material);part.name='Rigged armor '+mesh.name;part.position.copy(skin.position);part.quaternion.copy(skin.quaternion);part.scale.copy(skin.scale);part.bindMode=skin.bindMode;part.bind(skin.skeleton,skin.bindMatrix);part.frustumCulled=false;part.castShadow=mesh.castShadow;part.receiveShadow=true;built.push(part);
  }

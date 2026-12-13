@@ -35,7 +35,11 @@ function snapshot(root:THREE.Object3D):Rig {
   // Blender preserves an FBX axis correction above the exported Mixamo hips.
   // Compare rotations in the same rest frame as the original Y-up skeleton.
   const pelvis=hips as THREE.Object3D;
-  const basis=/^mixamorig/i.test(pelvis.name)&&Math.abs(Math.abs(pelvis.quaternion.x)-Math.SQRT1_2)<.001
+  // Bip001 is an animated COM with exporter axis corrections. Its local
+  // frame is not the Y-up humanoid frame used by the Mixamo master.
+  const basis=/^Bip001_Pelvis_/i.test(pelvis.name)&&anchor?.parent
+    ?root.getWorldQuaternion(new THREE.Quaternion()).invert()
+    :/^mixamorig/i.test(pelvis.name)&&Math.abs(Math.abs(pelvis.quaternion.x)-Math.SQRT1_2)<.001
     ?pelvis.getWorldQuaternion(new THREE.Quaternion()).invert():inverse;
   root.traverse(o=>{
     if(!(o as THREE.Bone).isBone)return;
