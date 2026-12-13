@@ -71,6 +71,7 @@ export interface GameEngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
   onScreenChange: (screen: GameScreenState, summary?: RunSummary) => void;
   onOpenArmory?: () => void;
+  onOpenMap?: () => void;
 }
 
 function detectSoftwareWebGL(): boolean {
@@ -779,6 +780,14 @@ export class GameEngine {
     this.camera.lookAt(this.camLook);
   }
 
+  private navigationTarget: {x:number;z:number;label:string}|null=null;
+  public setNavigationTarget(target:{x:number;z:number;label:string}|null):void{
+    if(!target){this.navigationTarget=null;return;}
+    if(this.interior||!Number.isFinite(target.x)||!Number.isFinite(target.z))return;
+    const b=this.city.worldBounds??{minX:-this.city.worldHalfSize,maxX:this.city.worldHalfSize,minZ:-this.city.worldHalfSize,maxZ:this.city.worldHalfSize};
+    if(target.x<b.minX||target.x>=b.maxX||target.z<b.minZ||target.z>=b.maxZ||this.city.landAt&&!this.city.landAt(target.x,target.z))return;
+    this.navigationTarget={...target};
+  }
   public getCityLayout(): CityLayout {
     return this.city;
   }
@@ -1128,6 +1137,9 @@ export class GameEngine {
       if (code === 'KeyH' && !this.keysDown.has(code) && !this.cinematic.isActive()) {
         this.cyclePlayableHero();
         return;
+      }
+      if(code==='KeyN'&&!this.cinematic.isActive()&&!this.gadgetWheelOpen&&!this.interior){
+        e.preventDefault();this.pauseGame();this.callbacks.onOpenMap?.();return;
       }
       if (code === 'KeyU' && !this.keysDown.has(code)) {
         this.pauseGame();
@@ -1874,8 +1886,10 @@ export class GameEngine {
       this.cinematic.isActive() ||
       (this.combatWorld.boss.active &&
         horizDistVec3(this.player.position, this.combatWorld.boss.position) < 48);
+    const nav=!this.interior?this.navigationTarget:null;
+    const customBeacon=nav?{x:nav.x,y:this.city.groundHeightAt?.(nav.x,nav.z)??0,z:nav.z}:null;
     this.vfx.updateBeaconAndMarkers(
-      hideBeaconForBoss ? null : (this.sideRun&&this.mode==='freeswing'?sideWaypoint(this.city,this.sideRun,this.combatWorld,this.player.position)??this.combatWorld.mission.waypoint:this.combatWorld.mission.waypoint),
+      hideBeaconForBoss ? null : (customBeacon??(this.sideRun&&this.mode==='freeswing'?sideWaypoint(this.city,this.sideRun,this.combatWorld,this.player.position)??this.combatWorld.mission.waypoint:this.combatWorld.mission.waypoint)),
       this.cinematic.isActive() ? null : this.player.candidateAnchor,
       this.cinematic.isActive()
         ? null

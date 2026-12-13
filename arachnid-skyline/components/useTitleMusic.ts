@@ -21,7 +21,7 @@ export function useTitleMusic(active:boolean){
   const el=ensure();
   void el.play().catch(()=>{if(audio.current===el)setPlaying(false);});
  },[ensure]);
- const prime=useCallback(()=>{if(wanted.current){const el=ensure();el.volume=0;start();}},[ensure,start]);
+ const prime=useCallback(()=>{if(wanted.current){const el=ensure();el.volume=.16*audioChannelGain(loadAudioSettings(),'music');start();}},[ensure,start]);
  const stop=useCallback(()=>{cancelFade();audio.current?.pause();setPlaying(false);},[cancelFade]);
  const applySettings=useCallback((settings:AudioSettings)=>{
   cancelFade();
@@ -32,11 +32,13 @@ export function useTitleMusic(active:boolean){
   const el=ensure();cancelFade();
   const target=.23*audioChannelGain(loadAudioSettings(),'music');
   if(wanted.current){
-   try{el.currentTime=0;}catch{}el.volume=0;start();
+   const initial=el.paused?0:el.volume;
+   if(el.paused){try{el.currentTime=0;}catch{}}
+   el.volume=initial;start();
    const begin=performance.now();
    const fade=(now:number)=>{
     if(!activeRef.current||!wanted.current||audio.current!==el)return;
-    const f=Math.min(1,Math.max(0,(now-begin)/950));el.volume=target*f*f*(3-2*f);
+    const f=Math.min(1,Math.max(0,(now-begin)/950));el.volume=initial+(target-initial)*f*f*(3-2*f);
     fadeFrame.current=f<1?requestAnimationFrame(fade):0;
    };
    fadeFrame.current=requestAnimationFrame(fade);

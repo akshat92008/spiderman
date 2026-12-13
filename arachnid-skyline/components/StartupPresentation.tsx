@@ -16,13 +16,14 @@ export function FanNotice({onContinue}:{onContinue:()=>void}){
 }
 export function StudioIntro({onComplete}:{onComplete:()=>void}){
  useEffect(()=>{
-  const timer=window.setTimeout(onComplete,4200);
+  const timer=window.setTimeout(onComplete,5200);
   const skip=(e:KeyboardEvent)=>{if(['Escape','Enter','Space'].includes(e.code)){e.preventDefault();onComplete();}};
   window.addEventListener('keydown',skip);
   return()=>{window.clearTimeout(timer);window.removeEventListener('keydown',skip);};
  },[onComplete]);
  return <div className="fixed inset-0 z-[200] bg-black overflow-hidden flex items-center justify-center" data-testid="studio-intro" aria-label="FZED Studios introduction">
-  <div className="fz-stage relative w-[min(74vw,620px)] text-white">
+  <div aria-hidden="true" className="fz-glow absolute w-[min(90vw,900px)] h-[min(50vh,350px)] pointer-events-none"/>
+  <div className="fz-stage relative w-[min(78vw,700px)] text-white">
    <img src="/images/fzed-studios-logo.svg" alt="FZED Studios" width={906} height={300} className="w-full h-auto" data-testid="original-fzed-logo" decoding="async" />
    <div className="fz-caption mt-8 sm:mt-10 flex items-center justify-center gap-4">
     <span className="fz-rule h-px w-8 sm:w-12 bg-red-600" aria-hidden="true"/>
@@ -34,13 +35,15 @@ export function StudioIntro({onComplete}:{onComplete:()=>void}){
   <style jsx>{`
    /* Static SVG, black background, compositor-only opacity/transform. No
       animated vector paths, masks, blur, gradients, or full-screen effects. */
-   .fz-stage{will-change:opacity,transform;animation:stage 4.2s cubic-bezier(.22,.61,.36,1) both}
+   .fz-glow{background:radial-gradient(ellipse,rgba(130,18,30,.23),rgba(28,34,47,.16) 40%,transparent 72%);animation:glow 5.2s ease both;will-change:opacity,transform}
+   .fz-stage{will-change:opacity,transform;animation:stage 5.2s cubic-bezier(.22,.61,.36,1) both}
+   @keyframes glow{0%,100%{opacity:0;transform:scale(.86)}35%,77%{opacity:1;transform:scale(1)}}
    .fz-caption{animation:caption .7s 1.05s cubic-bezier(.2,.8,.2,1) both}
    .fz-rule{transform-origin:center;animation:rule .65s 1.25s ease both}
-   @keyframes stage{0%{opacity:0;transform:translateY(7px) scale(.97)}22%{opacity:1;transform:translateY(0) scale(1)}80%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(0) scale(1)}}
+   @keyframes stage{0%{opacity:0;transform:translateY(10px) scale(.94)}25%{opacity:1;transform:translateY(0) scale(.99)}81%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(0) scale(1.015)}}
    @keyframes caption{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
    @keyframes rule{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-   @media(prefers-reduced-motion:reduce){.fz-stage,.fz-caption,.fz-rule{animation:none;opacity:1;transform:none;will-change:auto}}
+   @media(prefers-reduced-motion:reduce){.fz-stage,.fz-caption,.fz-rule,.fz-glow{animation:none;opacity:1;transform:none;will-change:auto}}
   `}</style>
  </div>;
 }

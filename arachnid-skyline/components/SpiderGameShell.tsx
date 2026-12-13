@@ -23,6 +23,8 @@ import TitleScreen from './TitleScreen';
 import { FanNotice, StudioIntro } from './StartupPresentation';
 import { useTitleMusic } from './useTitleMusic';
 import GameHUD from './GameHUD';
+import CityMap from './CityMap';
+import type {NavigationPin} from '@/lib/game/cityNavigation';
 import GadgetWheel from './GadgetWheel';
 import PauseModal, { type PauseTab } from './PauseModal';
 import EndModal from './EndModal';
@@ -60,6 +62,8 @@ export default function SpiderGameShell() {
   },[]);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [buildings, setBuildings] = useState<BuildingAABB[]>([]);
+  const [mapOpen,setMapOpen]=useState(false);
+  const [navigation,setNavigation]=useState<NavigationPin|null>(null);
   const [manhattanPreview, setManhattanPreview] = useState(false);
   const [interiorMode,setInteriorMode]=useState(false);
   const [bindings, setBindings] = useState<KeyBindings>(DEFAULT_KEY_BINDINGS);
@@ -78,6 +82,7 @@ export default function SpiderGameShell() {
     onHudUpdate: (snap: HudSnapshot) => setHud(snap),
     onScreenChange: (next: GameScreenState, runSum?: RunSummary) => {
       setScreen(next);
+      if(next!=='paused')setMapOpen(false);
       if (runSum) setSummary(runSum);
       setBestScore(loadSaveData().bestScore);
     },
@@ -92,6 +97,7 @@ export default function SpiderGameShell() {
       onHudUpdate: (snap) => {callbacksRef.current.onHudUpdate(snap);const layout=engineRef.current?.getCityLayout();if(layout){setBuildings(previous=>previous===layout.buildings?previous:layout.buildings);setInteriorMode(Boolean(layout.interiorKind));}},
       onScreenChange: (next, sum) => callbacksRef.current.onScreenChange(next, sum),
       onOpenArmory: () => callbacksRef.current.onOpenArmory(),
+      onOpenMap:()=>setMapOpen(true),
     });
     engineRef.current = engine;
     const cityBuildings = engine.getCityLayout().buildings;
@@ -131,6 +137,7 @@ export default function SpiderGameShell() {
 
   const handleStart = useCallback((mode: GameMode,resume=false) => {
     menuMusic.stop();
+    setNavigation(null);engineRef.current?.setNavigationTarget(null);
     setTitleControlsOpen(false);
     setPauseInitialTab('menu');
     setSummary(null);
@@ -142,6 +149,8 @@ export default function SpiderGameShell() {
     engineRef.current?.resumeGame();
   }, []);
 
+  const handleOpenMap=useCallback(()=>{engineRef.current?.pauseGame();setMapOpen(true);},[]);
+  const handleNavigation=useCallback((target:NavigationPin|null)=>{setNavigation(target);engineRef.current?.setNavigationTarget(target);},[]);
   const handlePause = useCallback(() => {
     setPauseInitialTab('menu');
     engineRef.current?.pauseGame();
@@ -303,6 +312,8 @@ export default function SpiderGameShell() {
           bindings={bindings}
           onPause={handlePause}
           onOpenMissions={handleOpenMissions}
+          onOpenMap={interiorMode?undefined:handleOpenMap}
+          navigation={interiorMode?null:navigation}
           onOpenArmory={handleOpenArmory}
           onOpenWheel={handleOpenWheel}
           onRestart={handleRestart}
@@ -324,7 +335,8 @@ export default function SpiderGameShell() {
       )}
 
       {/* Pause & Hero Armory Hub */}
-      {screen === 'paused' && (
+      {screen==='paused'&&mapOpen&&hud&&engineRef.current&&<CityMap hud={hud} city={engineRef.current.getCityLayout()} navigation={navigation} onNavigate={handleNavigation} onClose={handleResume}/>}
+      {screen === 'paused' && !mapOpen && (
         <PauseModal
           mode={hud?.mode ?? 'campaign'}
           hud={hud}

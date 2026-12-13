@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import CharacterPortrait from './CharacterPortrait';
+import {nearbyBuildings} from '@/lib/game/cityData';
+import {navigationBearing,type NavigationPin} from '@/lib/game/cityNavigation';
 import {
   Layers,
   Pause,
@@ -33,6 +35,8 @@ interface GameHUDProps {
   bindings: KeyBindings;
   onPause: () => void;
   onOpenMissions: () => void;
+  onOpenMap?:()=>void;
+  navigation?:NavigationPin|null;
   onOpenArmory: () => void;
   onOpenWheel: () => void;
   onRestart: () => void;
@@ -46,7 +50,7 @@ export default function GameHUD({
   buildings,
   bindings,
   onPause,
-  onOpenMissions,
+  onOpenMissions,onOpenMap,navigation,
   onOpenArmory,
   onOpenWheel,
   onRestart,
@@ -78,6 +82,8 @@ export default function GameHUD({
   const activeSuitMeta = getSuitMeta(hud.activeSuit);
   const activeHeroMeta = getHeroMeta(hud.activeHero);
 
+  const target=navigation??(hud.radarWaypoint?{...hud.radarWaypoint,label:'Current objective'}:null);
+  const bearing=target?navigationBearing(hud.playerPos,hud.playerYaw,target):null;
   const radarRange = 115;
   const radarSize = 132;
   const toRadar = (wx: number, wz: number) => {
@@ -435,6 +441,7 @@ export default function GameHUD({
       {/* TOP-RIGHT: Compact Utility Bar (Armory [U], Mute [M], Restart [R], Pause [Esc]) */}
       <div className="fixed top-4 right-4 sm:top-5 sm:right-6 flex flex-col items-end gap-2.5">
         <div className="flex items-center gap-2 pointer-events-auto">
+          {onOpenMap&&<button type="button" data-testid="open-city-map" onClick={onOpenMap} className="h-9 px-3 rounded-md bg-slate-950/80 hover:bg-slate-800 text-xs font-semibold text-white">Map [N]</button>}
           <button type="button" onClick={onOpenMissions} aria-label="Open missions" title="Side missions and campaign objectives" className="h-9 px-3 rounded-md bg-slate-950/65 hover:bg-slate-800 text-xs font-semibold text-white">Missions</button>
           <button
             type="button"
@@ -569,6 +576,10 @@ export default function GameHUD({
         )}
       </div>
 
+      {bearing&&target&&<div className="fixed top-4 left-1/2 -translate-x-1/2 max-w-[48vw] bg-slate-950/80 border border-sky-600/50 px-3 py-1.5 flex items-center gap-2 text-white rounded pointer-events-none" data-testid="navigation-guidance">
+        <span className="inline-block text-sky-300 text-lg" style={{transform:'rotate('+bearing.degrees+'deg)'}}>↑</span>
+        <div className="min-w-0"><div className="truncate text-[11px] font-semibold">{target.label}</div><div className="text-[10px] text-slate-300">{bearing.distance<25?'Destination nearby':bearing.distance>=1000?(bearing.distance/1000).toFixed(1)+' km':Math.round(bearing.distance)+' m'} · {bearing.direction}</div></div>
+      </div>}
       {/* BOTTOM-LEFT: Real-Geometry Midtown Harbor Radar Minimap */}
       <div className="fixed bottom-5 left-4 sm:bottom-7 sm:left-6 hidden sm:block">
         <div className="p-1.5 bg-slate-950/65 border border-slate-700/80">
@@ -579,7 +590,7 @@ export default function GameHUD({
             className="block bg-[#121a2b]"
             aria-label="Midtown Harbor City Radar"
           >
-            {buildings.map((b) => {
+            {nearbyBuildings(buildings,hud.playerPos.x,hud.playerPos.z,radarRange*1.5).map((b) => {
               const tl = toRadar(b.minX, b.minZ);
               const bw = (b.width / radarRange) * (radarSize * 0.5);
               const bh = (b.depth / radarRange) * (radarSize * 0.5);
@@ -629,9 +640,9 @@ export default function GameHUD({
               );
             })}
 
-            {hud.radarWaypoint &&
+            {target &&
               (() => {
-                const wp = toRadar(hud.radarWaypoint.x, hud.radarWaypoint.z);
+                const wp = toRadar(target.x, target.z);
                 const wx = Math.max(6, Math.min(radarSize - 6, wp.x));
                 const wy = Math.max(6, Math.min(radarSize - 6, wp.y));
                 return (
@@ -656,7 +667,7 @@ export default function GameHUD({
             </g>
           </svg>
           <div className="mt-1 flex items-center justify-between text-[10px] font-mono-tabular text-slate-300 px-0.5">
-            <span>{hud.weatherMode.toUpperCase()}</span>
+            {onOpenMap?<button className="pointer-events-auto hover:text-white" onClick={onOpenMap}>CITY MAP [N]</button>:<span>{hud.weatherMode.toUpperCase()}</span>}
             <span>ALT {hud.altitudeM}M</span>
           </div>
         </div>
