@@ -22,8 +22,107 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.fbx(filepath=str(fbx))
 meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
 armatures = [o for o in bpy.context.scene.objects if o.type == "ARMATURE"]
-if not meshes or not armatures or not any(o.vertex_groups and any(m.type == "ARMATURE" and m.object for m in o.modifiers) for o in meshes):
-    raise RuntimeError("Source has no usable skinned mesh")
+if not meshes:
+    raise RuntimeError("Source has no mesh")
+if not armatures or not all(o.vertex_groups and any(m.type == "ARMATURE" and m.object for m in o.modifiers) for o in meshes):
+    # Optimized upload is a static UV surface. Transfer the existing playable
+    # Spider-Man rest skeleton, retaining every source mesh and material slot.
+    from mathutils import Vector, Matrix
+    from mathutils.kdtree import KDTree
+    import numpy as np
+
+    source_objects = set(bpy.context.scene.objects)
+    bpy.ops.import_scene.fbx(filepath=str(root / "arachnid-skyline/public/models/spiderman/animations/stand.fbx"))
+    added = [o for o in bpy.context.scene.objects if o not in source_objects]
+    donors = [o for o in added if o.type == "MESH" and o.vertex_groups and any(m.type == "ARMATURE" and m.object for m in o.modifiers)]
+    if not donors:
+        raise RuntimeError("No skinned gameplay donor")
+    donor = max(donors, key=lambda o: len(o.data.vertices))
+    rig = next(m.object for m in donor.modifiers if m.type == "ARMATURE" and m.object)
+    rig.animation_data_clear()
+    rig.data.pose_position = "REST"
+    bpy.context.view_layer.update()
+    donor_points = [donor.matrix_world @ v.co for v in donor.data.vertices]
+    if not donor_points:
+        raise RuntimeError("Empty donor geometry")
+    kd = KDTree(len(donor_points))
+    for i, co in enumerate(donor_points):
+        kd.insert(co, i)
+    kd.balance()
+    def bounds(points):
+        lo = Vector(tuple(min(p[i] for p in points) for i in range(3)))
+        hi = Vector(tuple(max(p[i] for p in points) for i in range(3)))
+        return lo, hi
+    dlo, dhi = bounds(donor_points)
+    height = dhi.z - dlo.z
+    if height < 1e-5:
+        raise RuntimeError("Invalid donor height")
+    dcenter = Vector(((dlo.x+dhi.x)/2, (dlo.y+dhi.y)/2, dlo.z))
+    source_points = [o.matrix_world @ v.co for o in meshes for v in o.data.vertices]
+    slo, shi = bounds(source_points)
+    if shi.z - slo.z < 1e-5:
+        raise RuntimeError("Invalid source height")
+    scenter = Vector(((slo.x+shi.x)/2, (slo.y+shi.y)/2, slo.z))
+    scale = height/(shi.z-slo.z)
+    sampled = source_points[::max(1, len(source_points)//2000)]
+    candidates = []
+    for angle in (0, math.pi/2, math.pi, -math.pi/2):
+        transform = Matrix.Translation(dcenter) @ Matrix.Rotation(angle, 4, "Z") @ Matrix.Scale(scale, 4) @ Matrix.Translation(-scenter)
+        distances = [kd.find(transform @ co)[2]/height for co in sampled]
+        candidates.append((math.sqrt(sum(d*d for d in distances)/len(distances)), float(np.percentile(distances,95)), transform))
+    rms, p95, alignment = min(candidates, key=lambda entry: entry[0])
+    print(f"Skin transfer alignment: normalized RMS={rms:.4f}, p95={p95:.4f}")
+    # Do not publish severe rest-pose mismatches (e.g. crossed or lowered arms).
+    if rms > .045 or p95 > .09:
+        raise RuntimeError("Source and donor rest poses do not align; manual rigging required")
+    bone_names = {b.name for b in rig.data.bones if b.use_deform}
+    donor_groups = {g.index:g.name for g in donor.vertex_groups if g.name in bone_names}
+    if not donor_groups:
+        raise RuntimeError("Donor has no deform groups")
+    for obj in meshes:
+        if obj.data.users > 1:
+            obj.data = obj.data.copy()
+        # Bake source coordinates into donor world space before parenting.
+        transform = alignment @ obj.matrix_world
+        obj.parent = None
+        obj.matrix_world = Matrix.Identity(4)
+        obj.data.transform(transform)
+        obj.data.update()
+        for modifier in list(obj.modifiers):
+            if modifier.type == "ARMATURE":
+                obj.modifiers.remove(modifier)
+        obj.vertex_groups.clear()
+        groups = {name:obj.vertex_groups.new(name=name) for name in donor_groups.values()}
+        for vertex in obj.data.vertices:
+            weights = {}
+            for _, index, dist in kd.find_n(vertex.co, 3):
+                for group in donor.data.vertices[index].groups:
+                    name = donor_groups.get(group.group)
+                    if name and group.weight > 0:
+                        weights[name] = weights.get(name,0.0) + group.weight/max(dist, height*1e-5)
+            strongest = sorted(weights.items(), key=lambda entry: -entry[1])[:4]
+            total = sum(weight for _,weight in strongest)
+            if total <= 0:
+                raise RuntimeError(f"Unweighted source vertex {obj.name}:{vertex.index}")
+            for name, weight in strongest:
+                groups[name].add([vertex.index], weight/total, "REPLACE")
+        world = obj.matrix_world.copy()
+        obj.parent = rig
+        obj.matrix_world = world
+        modifier = obj.modifiers.new("Transferred gameplay skeleton", "ARMATURE")
+        modifier.object = rig
+    # Preserve only the transferred surface and its armature hierarchy.
+    keep = set(meshes) | {rig}
+    ancestor = rig.parent
+    while ancestor:
+        keep.add(ancestor)
+        ancestor = ancestor.parent
+    for obj in list(bpy.context.scene.objects):
+        if obj not in keep:
+            bpy.data.objects.remove(obj, do_unlink=True)
+    bpy.context.view_layer.update()
+    print(f"Transferred {len(meshes)} original textured meshes to {len(rig.data.bones)} donor bones")
+
 tiles = {}
 for file in textures.glob("Suit_*.png"):
     match = re.fullmatch(r"Suit_(BaseColor|Metallic|Normal|Roughness)\.(\d{4})\.png", file.name)

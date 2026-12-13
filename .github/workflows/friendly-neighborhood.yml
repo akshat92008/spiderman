@@ -23,10 +23,11 @@ jobs:
           sparse-checkout: |
             models/characters/friendly-neighborhood-spider-man
             arachnid-skyline/scripts
+            arachnid-skyline/public/models/spiderman/animations/stand.fbx
             arachnid-skyline/public/models/dec13/friendly-neighborhood-game
           lfs: false
       - name: Hydrate only Friendly Neighborhood source
-        run: git lfs pull --include="models/characters/friendly-neighborhood-spider-man/**" --exclude=""
+        run: git lfs pull --include="models/characters/friendly-neighborhood-spider-man/**,arachnid-skyline/public/models/spiderman/animations/stand.fbx" --exclude=""
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
