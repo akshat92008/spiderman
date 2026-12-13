@@ -11,7 +11,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { SuitId } from '../game/types';
 import {DEC13_MODELS,uploadUrl} from './dec13Assets';
 import { transferTexturedSurface,transferArmorSurfaces } from './suitSkinTransfer';
-import { inheritTraversalPose, cacheBipedTraversalPose, cacheImportedTargetPose, inspectBipedRig, isUploadedClip, retargetUploadedToSuit, retargetUploadedClip, prepareRetargetSource, importedBoneKey, UPLOADED_FBX, UPLOADED_UAL2 } from './uploadedTraversal';
+import { markSpiderRig, mirrorSwingSource, inheritTraversalPose, cacheBipedTraversalPose, cacheImportedTargetPose, inspectBipedRig, isUploadedClip, retargetUploadedToSuit, retargetUploadedClip, prepareRetargetSource, importedBoneKey, UPLOADED_FBX, UPLOADED_UAL2 } from './uploadedTraversal';
 import { BRAND_NEW_DAY_DIR, parseBrandNewDay, nativeHeavyClips, standardizeHeavyMaterials } from './heavyHeroAssets';
 import { resolveHeavyClip } from '../game/heavyHeroMotion';
 import { NYC_GLB_OFFSET_X, NYC_GLB_OFFSET_Z } from '../game/nycBuildingsData';
@@ -226,6 +226,7 @@ export async function loadSpiderManAssets(
   const rig=inspectBipedRig(model);
   if(!rig.complete)throw new Error('Spider-Man base rig is missing animation joints: '+rig.missing.join(', '));
   const clips: Record<string, THREE.AnimationClip> = {};
+  markSpiderRig(model);
   const stand=retargetStand?.(model,true)??baseStand;
   if(stand){stand.name='stand';clips.stand=stand;}
   cacheImportedTargetPose(model);
@@ -329,6 +330,19 @@ async function streamUploadedTraversal(target: THREE.Group, publish: (name:strin
     if(name==='importedSwingLand'&&clip&&clip.duration>1.7)
       clip=THREE.AnimationUtils.subclip(clip,name,32,57,30);
     const converted:THREE.AnimationClip|null|undefined=clip&&retargetUploadedClip(clip,root,target,true);
+    // The alternate take keeps the hands clear of the face. Publish the
+    // matched pair together so streamed FBX and packed JSON behave alike.
+    if(converted&&clip&&name==='importedSwingB'&&Math.abs(clip.duration-73/30)<.005){
+      const left=mirrorSwingSource(clip,root,target);
+      if(left){
+        const right=retargetUploadedClip(clip,root,target,true);
+        if(right){
+          left.name='swingGripLeft';right.name='swingGripRight';
+          publish(left.name,left);publish(right.name,right);
+          accepted.push(left.name,right.name);
+        }
+      }
+    }
     if(converted){converted.name=name;publish(name,converted);accepted.push(name);}else rejected.push(name);
     emit();
     return !!converted;
@@ -844,7 +858,7 @@ function standingMotion(){
   });
 }
 async function sharedIronSpiderClips(target:THREE.Object3D):Promise<Record<string,THREE.AnimationClip>>{
-  cacheImportedTargetPose(target);
+  markSpiderRig(target);
   const clips:Record<string,THREE.AnimationClip>={};
   for(const [key,convert] of await loadSharedIronSpiderDonors()){
     if(key==='stand'||key.startsWith('nativeIdle'))continue;
@@ -876,6 +890,7 @@ async function loadNativeIronSpiderSuit(castShadows:boolean):Promise<SpiderSuitM
    cacheBipedTraversalPose(scene);
    const model=normalizeCharacterModel(scene,1.84,Math.PI);
    inheritTraversalPose(scene,model);
+   markSpiderRig(model);
    if(mechanicalArms&&parent){
      const geo=mechanicalArms.geometry;
      geo.scale(-.0425,-.0425,-.0425).translate(0,0,.033);
@@ -1315,6 +1330,8 @@ export async function loadSpiderManSuitModel(
       const materials:THREE.MeshStandardMaterial[]=[];let leftHandBone:THREE.Object3D|null=null,rightHandBone:THREE.Object3D|null=null,spineBone:THREE.Object3D|null=null;
       candidate.traverse(o=>{if(o instanceof THREE.Bone){const k=importedBoneKey(o.name);if(k==='lefthand')leftHandBone=o;if(k==='righthand')rightHandBone=o;if(k==='spine2'||(!spineBone&&k==='spine1'))spineBone=o;}if(o instanceof THREE.Mesh){o.castShadow=castShadows;o.receiveShadow=true;o.frustumCulled=false;for(const mat of Array.isArray(o.material)?o.material:[o.material])if(mat instanceof THREE.MeshStandardMaterial){mat.emissiveIntensity=Math.min(.3,mat.emissiveIntensity);materials.push(mat);}}});
       const model=normalizeCharacterModel(candidate,1.84,Math.PI);model.name='Dec13 '+uploadedId;document.documentElement.dataset.dec13Suit=uploadedId+':ready';delete document.documentElement.dataset.dec13SuitError;document.documentElement.dataset.dec13SuitClips=Object.keys(nativeClips).join(',');
+      inheritTraversalPose(candidate,model);
+      markSpiderRig(model);
       return {suitId,model,materials,leftHandBone,rightHandBone,spineBone,nativeClips,nativeAuthoredKeys};
     }catch(error){if(candidate)releaseUploadedModel(candidate);document.documentElement.dataset.dec13Suit=uploadedId+':rejected';document.documentElement.dataset.dec13SuitError=String(error);console.warn('New suit not compatible; retaining existing hero',error);throw error;}
   }
