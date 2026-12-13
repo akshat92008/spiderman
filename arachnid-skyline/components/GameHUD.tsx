@@ -474,10 +474,10 @@ export default function GameHUD({
               {hud.mission.operation.remaining!==undefined&&<div className="mt-1 font-mono text-amber-200">{Math.ceil(hud.mission.operation.remaining)}s · Signal lifetime</div>}
             </div>}
             {hud.activeCrime && !hud.mission.operation &&
-              (hud.mission.stage === 'stop_crimes' || hud.mission.stage === 'harbor_siege' || hud.mode==='freeswing') && (
+              (hud.mission.stage === 'stop_crimes' || hud.mission.stage === 'harbor_siege') && (
                 <div className="text-[11px] font-mono-tabular text-amber-300 mt-0.5">
                   {hud.activeCrime.title} · {hud.activeCrime.distanceM}m ·{' '}
-                  {hud.activeCrime.enemiesRemaining} Hostiles{hud.mode==='freeswing'?' · '+hud.mission.crimesCleared+' cleared':''}
+                  {hud.activeCrime.enemiesRemaining} Hostiles
                 </div>
               )}
           </div>
