@@ -1,0 +1,46 @@
+name: Friendly Neighborhood suit conversion
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/friendly-neighborhood.yml'
+      - 'arachnid-skyline/scripts/convert-friendly-neighborhood.py'
+      - 'models/characters/friendly-neighborhood-spider-man/**'
+permissions:
+  contents: write
+concurrency:
+  group: friendly-neighborhood-conversion
+  cancel-in-progress: true
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: |
+            models/characters/friendly-neighborhood-spider-man
+            arachnid-skyline/scripts
+            arachnid-skyline/public/models/dec13/friendly-neighborhood-game
+          lfs: false
+      - name: Hydrate only Friendly Neighborhood source
+        run: git lfs pull --include="models/characters/friendly-neighborhood-spider-man/**" --exclude=""
+      - name: Install Blender
+        run: sudo apt-get update && sudo apt-get install -y blender
+      - name: Convert, check skinning, textures and asset budget
+        run: blender --background --python-exit-code 1 --python arachnid-skyline/scripts/convert-friendly-neighborhood.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: friendly-neighborhood-game-glb
+          path: arachnid-skyline/public/models/dec13/friendly-neighborhood-game/model.glb
+          if-no-files-found: error
+      - name: Publish validated game model
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f arachnid-skyline/public/models/dec13/friendly-neighborhood-game/model.glb
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Publish optimized Friendly Neighborhood gameplay GLB"
+          git push origin HEAD:main
