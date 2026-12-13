@@ -909,20 +909,35 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   };
   // The saved suit is applied by GameEngine; avoid loading an unused Iron Spider at startup.
 
+  // Keep an interrupted pose in the normalized blend until its weight
+  // reaches zero. A unique slot also handles rapid successive replacements.
+  let outgoingId=0;
+  const retirePose=(actions:Record<string,THREE.AnimationAction>,action:THREE.AnimationAction)=>{
+    action.paused=true;
+    actions['outgoing:'+outgoingId++]=action;
+  };
+  const installMotion=(actions:Record<string,THREE.AnimationAction>,mixer:THREE.AnimationMixer,key:string,clip:THREE.AnimationClip)=>{
+    const next=mixer.clipAction(seamlessTraversalClip(key,clip));
+    const old=actions[key];
+    if(old===next)return;
+    if(old){
+      if(old.isScheduled()&&old.getEffectiveWeight()>.002)retirePose(actions,old);
+      else {old.stop();mixer.uncacheAction(old.getClip());}
+    }
+    actions[key]=next;
+  };
+
   // Stream the real Spider-Man FBX & all 17 Mixamo clips (binding clips to BOTH base mesh AND all 3D suit FBXs!)
   loadSpiderManAssets(castShadows, (name, clip) => {
     if (disposed) return;
     if (spiderMixer) {
-      const old=spiderActions[name];
-      if(old){old.stop();spiderMixer.uncacheAction(old.getClip());if(currentClipKey===name)currentClipKey='';}
-      spiderActions[name] = spiderMixer.clipAction(seamlessTraversalClip(name,clip));
+      installMotion(spiderActions,spiderMixer,name,clip);
     }
     for (const rig of Object.values(suitRigs)) {
       if (rig && shouldUseSharedSpiderClip(rig.bundle,name,clip)) {
         const mapped = retargetClipToRig(clip, rig.bundle.model);
         if (mapped) {
-          const old=rig.actions[name];if(old){old.stop();rig.mixer.uncacheAction(old.getClip());if(rig.currentClip===name)rig.currentClip='';}
-          rig.actions[name] = rig.mixer.clipAction(seamlessTraversalClip(name,mapped));
+          installMotion(rig.actions,rig.mixer,name,mapped);
         }
       }
     }
@@ -934,10 +949,10 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       for (const [key, clip] of Object.entries(bundle.clips)) {
         spiderActions[key] = spiderMixer.clipAction(seamlessTraversalClip(key,clip));
         for (const rig of Object.values(suitRigs)) {
-          if (rig && !rig.actions[key]) {
+          if (rig && (!rig.actions[key] || shouldUseSharedSpiderClip(rig.bundle,key,clip))) {
             const mapped = retargetClipToRig(clip, rig.bundle.model);
             if (!mapped) continue;
-            rig.actions[key] = rig.mixer.clipAction(seamlessTraversalClip(key,mapped));
+            installMotion(rig.actions,rig.mixer,key,mapped);
             if (key === 'stand' && !rig.currentClip) {
               rig.actions[key].play();
               rig.currentClip = 'stand';
@@ -1012,6 +1027,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   let lastSwingAt=-Infinity;
   let previousSpiderState:AnimationState='idle';
   let previousSpiderTime=-1;
+  let lastSpiderActions:Record<string,THREE.AnimationAction>|undefined;
   let slideExitUntil=-Infinity;
   const attackClockOwned=new WeakSet<THREE.AnimationAction>();
   const traversalClockOwned=new WeakSet<THREE.AnimationAction>();
@@ -1087,10 +1103,19 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     for(const [k,w] of Object.entries(desired)){
       const action=actions[k];if(!action||w<=0)continue;
       if(!action.isScheduled()||(oneShots.has(k)&&k===key&&(previousKey!==key||(restarted&&k!==FULL_GROUND_JUMP)))){
-        const weight=action.isScheduled()?action.getEffectiveWeight():0;
+        const prior=action.isScheduled()?action.getEffectiveWeight():0;
+        if(prior>.002){
+          // A repeated strike, hit or grab can reuse the same Three action.
+          // Share immutable tracks but keep the previous sample independent.
+          const clip=action.getClip();
+          const hold=action.getMixer().clipAction(new THREE.AnimationClip(clip.name,clip.duration,clip.tracks,clip.blendMode));
+          hold.time=action.time;
+          hold.setLoop(THREE.LoopOnce,1).setEffectiveWeight(prior).play();
+          retirePose(actions,hold);
+        }
         loadedPhase.delete(action);attackClockOwned.delete(action);traversalClockOwned.delete(action);action.reset();
         action.setLoop(oneShots.has(k)?THREE.LoopOnce:THREE.LoopRepeat,oneShots.has(k)?1:Infinity);
-        action.clampWhenFinished=oneShots.has(k);action.setEffectiveWeight(weight);
+        action.clampWhenFinished=oneShots.has(k);action.setEffectiveWeight(0);
         if((locomotion||web)&&gaitClips.has(k))action.time=phase*action.getClip().duration;
         action.play();
       }
@@ -1107,7 +1132,14 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       if(action===layer||!action.isScheduled())continue;
       const target=desired[k]??0;
       const weight=damp(action.getEffectiveWeight(),target,blendRate,Math.max(0,dt));
-      if(target===0&&weight<.002){action.stop();attackClockOwned.delete(action);traversalClockOwned.delete(action);continue;}
+      if(target===0&&weight<.002){
+        action.stop();attackClockOwned.delete(action);traversalClockOwned.delete(action);
+        if(k.startsWith('outgoing:')){
+          action.getMixer().uncacheAction(action.getClip());
+          delete actions[k];
+        }
+        continue;
+      }
       weighted.push({action,weight,target});total+=weight;
     }
     for(const x of weighted)x.action.setEffectiveWeight(total>1e-6?x.weight/total:x.target);
@@ -1245,6 +1277,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       }
       let progress:number|undefined;
       if(key===FULL_GROUND_JUMP&&groundJumpRun)progress=traversalPhase(groundJumpRun.sample,GROUND_JUMP_SOURCE.end);
+      else if(key==='importedVault'&&player.animState==='ledge_vault')progress=traversalPhase(player.animTime,player.animTime+Math.max(0,player.vaultTimer));
+      else if((key==='runningRoll'||key==='importedRoll')&&player.animState==='dodge')progress=traversalPhase(.34-player.dodgeTimer,.34);
       else if(key==='swingStart'&&player.swing.active)progress=traversalPhase(player.swing.swingTime,swingIntroSeconds(action.getClip().duration));
       else if(key==='swingEnd'&&player.animState==='swing_release')progress=traversalPhase(player.animTime,SWING_RELEASE_SECONDS);
       else if((key==='jumpUp'||key==='importedJump')&&(player.animState==='jump'||player.animState==='double_jump'))progress=traversalPhase(player.animTime,JUMP_TAKEOFF_SECONDS);
@@ -1769,9 +1803,22 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       // The dedicated swing landing is chosen below only when it actually exists.
       if(visualState==='wall_climb')target.speed=Math.min(1.7,Math.hypot(player.velocity.x,player.velocity.y,player.velocity.z)*.35);
       const available=activeSuitRig?.actions??spiderActions;
+      if(lastSpiderActions!==available){
+        // Never fade from a pose left behind when this suit was last worn.
+        const priorClock=lastSpiderActions&&gaitClock.get(lastSpiderActions);
+        if(priorClock)gaitClock.set(available,{...priorClock});
+        for(const [name,action] of Object.entries(available)){
+          action.stop();attackClockOwned.delete(action);traversalClockOwned.delete(action);loadedPhase.delete(action);
+          if(name.startsWith('outgoing:')){
+            action.getMixer().uncacheAction(action.getClip());delete available[name];
+          }
+        }
+        if(groundJumpRun&&available[FULL_GROUND_JUMP])groundJumpRun.actions=available;
+        lastSpiderActions=available;
+      }
       const speedXZ=Math.hypot(player.velocity.x,player.velocity.z);
       if(visualState==='dodge'){
-        if(previousSpiderState!=='dodge'||player.animTime<previousSpiderTime)rollingDodge=speedXZ>6&&!!available.runningRoll;
+        if(previousSpiderState!=='dodge'||player.animTime<previousSpiderTime)rollingDodge=!!available.runningRoll&&(speedXZ>6||!available.importedRoll||available.importedRoll.getClip().duration>1.8);
         if(rollingDodge&&available.runningRoll){
           target.key='runningRoll';
           target.speed=Math.min(1.65,available.runningRoll.getClip().duration/.34);
@@ -1783,7 +1830,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       }
       // Prefer the original Stark FBX traversal performance; leave all combat mappings intact.
       if(!player.attackState.active&&player.hitReactTimer<=0&&(visualState==='jump'||visualState==='double_jump'||visualState==='flip')){
-        const takeoff=available.jumpUp?'jumpUp':'importedJump';
+        const takeoff=available.importedJump?'importedJump':'jumpUp';
         const action=available[takeoff];
         const duration=JUMP_TAKEOFF_SECONDS;
         if(player.animTime<duration&&action&&player.velocity.y>0){target.key=takeoff;target.speed=1;}
@@ -1791,7 +1838,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       }
       if(!player.attackState.active&&visualState==='fall'){target.key=available.importedAir?'importedAir':'braceDrop';target.speed=1;}
       if(!player.attackState.active&&visualState==='land_hard'){
-        target.key=elapsed-lastSwingAt<1.5&&available.importedSwingLand?'importedSwingLand':available.jumpDown?'jumpDown':'importedLand';
+        target.key=elapsed-lastSwingAt<1.5&&available.importedSwingLand?'importedSwingLand':available.importedLand?'importedLand':'jumpDown';
       }
       if(visualState==='land_hard'){
         const land=available[target.key]??available.jumpDown;
@@ -1845,7 +1892,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       if(visualState==='finisher'&&available.nativeFinisher&&available.nativeFinisher.getClip().duration<=Math.max(.4,player.attackState.duration)*1.8)target.key='nativeFinisher';
       const useGesture=!!webGesture&&!!available[webGesture.key]&&!player.attackState.active&&!player.swing.active&&!player.wall.active&&player.hitReactTimer<=0;
       if(useGesture&&webGesture){groundJumpRun=null;target.key=webGesture.key;target.speed=clamp(available[target.key].getClip().duration/(target.key==='nativeWebShot'?.85:.65),.8,2.5);}
-      const stateRestarted=previousSpiderState!==visualState||player.animTime+.035<previousSpiderTime||(useGesture&&webGestureRestart);
+      const stateRestarted=useGesture?webGestureRestart:previousSpiderState!==visualState||player.animTime+.035<previousSpiderTime;
       if(useGesture)webGestureRestart=false;
       previousSpiderState=visualState;previousSpiderTime=player.animTime;
       const actual=chooseClip(available,target.key,player.attackState.active);
