@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState,type PointerEvent} from 'react';
 import type {CityLayout} from '@/lib/game/cityData';
 import type {HudSnapshot} from '@/lib/game/types';
 import type {TileIndex,TileJson} from '@/lib/game/manhattanData';
@@ -94,10 +94,11 @@ export default function CityMap({hud,city,navigation,onNavigate,onClose}:{hud:Hu
  const zoom=(factor:number)=>setSpan(s=>Math.max(200,Math.min(fullSpan*1.3,s*factor)));
  function choose(p:NavigationPin,focus=false){
   if(!inside(p)||city.landAt&&!city.landAt(p.x,p.z)||index&&!spans.has(Math.floor(p.x/256)+'_'+Math.floor(p.z/256))){setNotice('Choose a destination on playable land.');return;}
-  onNavigate(p);setNotice('Waypoint set. Follow the blue aerial guide.');
+  if('id' in p&&p.id==='objective'){onNavigate(null);setNotice('Tracking the live mission objective.');}
+  else{onNavigate(p);setNotice('Waypoint set. Follow the blue aerial guide.');}
   if(focus){setCenter({x:p.x,z:p.z});setSpan(initialSpan);}
  }
- function clickMap(e:React.PointerEvent<HTMLCanvasElement>){
+ function clickMap(e:PointerEvent<HTMLCanvasElement>){
   const d=drag.current;drag.current=null;if(!d||d.moved)return;
   const r=e.currentTarget.getBoundingClientRect(),p=mapPoint(e.clientX-r.left,e.clientY-r.top,r.width,r.height,center,span);
   const nearby=destinations.map(d=>({d,dist:Math.hypot(d.x-p.x,d.z-p.z)})).sort((a,b)=>a.dist-b.dist)[0];

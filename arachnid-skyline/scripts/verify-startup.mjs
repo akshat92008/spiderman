@@ -36,6 +36,19 @@ try {
         if(label==='title')await page.getByRole('button',{name:/Free Swing/}).waitFor({state:'visible',timeout:30000});
         else await page.waitForFunction(()=>document.body.dataset.state==='playing',undefined,{timeout:30000});
         await page.waitForTimeout(1500);
+        if(label==='legacy'){
+          await page.getByTestId('open-city-map').click({timeout:15000});
+          await page.getByTestId('city-map').waitFor({state:'visible'});
+          await page.getByRole('button',{name:/Starting district/}).click();
+          await page.getByRole('status').filter({hasText:'Waypoint set'}).waitFor({state:'visible'});
+          await page.getByRole('button',{name:'Resume [Esc]',exact:true}).click();
+          await page.getByTestId('navigation-guidance').filter({hasText:'Starting district'}).waitFor({state:'visible'});
+          await page.keyboard.press('KeyN');
+          await page.getByTestId('city-map').waitFor({state:'visible'});
+          await page.getByRole('button',{name:'Track mission / clear custom pin'}).click();
+          await page.getByRole('button',{name:'Resume [Esc]',exact:true}).click();
+          console.log('CITY NAVIGATION VERIFIED: map, waypoint, guidance, shortcut and clear');
+        }
       })()]);
       if(errors.length)throw Error(errors.join('\n'));
       console.log('STARTUP VERIFIED: '+label);
