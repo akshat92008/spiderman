@@ -176,20 +176,65 @@ function applyGroundContacts(model:THREE.Object3D,player:PlayerState,dt:number){
     if(lock.anchor&&lock.weight>.01)blendContact(chain,lock.anchor,upVector,lock.weight*.9);
   }
 }
+// Three can skip writing identical samples. Restore the pre-IK pose before
+// each mixer evaluation so a held frame never accumulates contact corrections.
+const contactPose=new WeakMap<THREE.Object3D,Map<THREE.Bone,THREE.Quaternion>>();
+function restoreContactPose(model:THREE.Object3D){
+  contactPose.get(model)?.forEach((q,bone)=>bone.quaternion.copy(q));
+}
+function saveContactPose(model:THREE.Object3D){
+  let pose=contactPose.get(model);
+  if(!pose){
+    pose=new Map();
+    for(const chain of contactRig(model).chains){
+      pose.set(chain.upper,new THREE.Quaternion());
+      pose.set(chain.lower,new THREE.Quaternion());
+    }
+    contactPose.set(model,pose);
+  }
+  pose.forEach((q,bone)=>q.copy(bone.quaternion));
+}
+
+// Timings measured on the supplied 30 fps FBXs. Other suit-specific clips
+// retain their own clocks. Both 73-frame donors include a dismount after
+// the overhead section. Ease through the loaded section in both directions.
+function swingSample(key:string,duration:number,phase:number){
+  if(key==='swingStart'&&Math.abs(duration-61/30)<.005)return phase*.46;
+  if(key==='swingEnd'&&Math.abs(duration-56/30)<.005)return .48+phase*.60;
+  return phase*duration;
+}
+function loadedSwingTime(cycles:number){
+  return .42*(1-Math.cos(2*Math.PI*cycles));
+}
+
+const swingGrip=new WeakMap<THREE.Object3D,{hand:string;direction:THREE.Vector3;weight:number}>();
 function applySwingHandContact(model:THREE.Object3D,player:PlayerState){
-  if(player.attackState.active||player.hitReactTimer>0||!player.swing.active||!['swing_left','swing_right'].includes(player.animState))return;
-  const arm=contactRig(model).chains.find(c=>c.clearance<.08&&importedBoneKey(c.tip.name)===player.swing.hand+'hand');
+  const attached=player.swing.active&&(player.animState==='swing_left'||player.animState==='swing_right');
+  const saved=swingGrip.get(model);
+  if(player.attackState.active||player.hitReactTimer>0||(!attached&&(player.animState!=='swing_release'||!saved||player.animTime>=.14))){
+    swingGrip.delete(model);return;
+  }
+  const handKey=attached?player.swing.hand:saved?.hand;
+  const arm=contactRig(model).chains.find(c=>c.clearance<.08&&importedBoneKey(c.tip.name)===handKey+'hand');
   if(!arm)return;
   model.updateWorldMatrix(true,false);
   const shoulder=arm.upper.getWorldPosition(new THREE.Vector3()),elbow=arm.lower.getWorldPosition(new THREE.Vector3()),hand=arm.tip.getWorldPosition(new THREE.Vector3());
-  const dir=new THREE.Vector3(player.swing.anchor.x,player.swing.anchor.y,player.swing.anchor.z).sub(shoulder);
+  const grip=saved??{hand:player.swing.hand,direction:new THREE.Vector3(),weight:0};
+  if(attached){
+    grip.hand=player.swing.hand;
+    const anchor=player.swing.anchor;
+    grip.direction.set(anchor.x,anchor.y,anchor.z).sub(shoulder);
+    grip.weight=.32*THREE.MathUtils.smoothstep(player.swing.swingTime,.04,.26);
+    swingGrip.set(model,grip);
+  }
+  const dir=grip.direction;
   if(dir.lengthSq()<.01)return;
   const reach=shoulder.distanceTo(elbow)+elbow.distanceTo(hand);
   const goal=shoulder.clone().addScaledVector(dir.normalize(),reach*.88);
   // Guide the wrist toward the web direction rather than stretching to the remote anchor.
   goal.lerp(hand,.28);
   // Preserve the authored hanging pose and use a restrained wrist correction.
-  blendContact(arm,goal,upVector,.32);
+  blendContact(arm,goal,upVector,grip.weight*(attached?1:1-THREE.MathUtils.smoothstep(player.animTime,0,.14)));
 }
 
 export interface HeroRig {
@@ -978,6 +1023,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   const groundLocomotionStates=new Set(['idle','walk','run','sprint']);
   const gaitClock=new WeakMap<object,{phase:number;rate:number}>();
   let diagnosticClock=0,diagnosticKey='';
+  const loadedPhase=new WeakMap<THREE.AnimationAction,number>();
   const swingRate=new WeakMap<object,number>();
   let groundJumpRun:{actions:Record<string,THREE.AnimationAction>;launch:number;sample:number}|null=null;
   const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string,attack:boolean)=>{
@@ -1042,7 +1088,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       const action=actions[k];if(!action||w<=0)continue;
       if(!action.isScheduled()||(oneShots.has(k)&&k===key&&(previousKey!==key||(restarted&&k!==FULL_GROUND_JUMP)))){
         const weight=action.isScheduled()?action.getEffectiveWeight():0;
-        attackClockOwned.delete(action);traversalClockOwned.delete(action);action.reset();
+        loadedPhase.delete(action);attackClockOwned.delete(action);traversalClockOwned.delete(action);action.reset();
         action.setLoop(oneShots.has(k)?THREE.LoopOnce:THREE.LoopRepeat,oneShots.has(k)?1:Infinity);
         action.clampWhenFinished=oneShots.has(k);action.setEffectiveWeight(weight);
         if((locomotion||web)&&gaitClips.has(k))action.time=phase*action.getClip().duration;
@@ -1065,11 +1111,9 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       weighted.push({action,weight,target});total+=weight;
     }
     for(const x of weighted)x.action.setEffectiveWeight(total>1e-6?x.weight/total:x.target);
-    if(!web&&!locomotion&&actions[key])syncActionClock(actions[key],player,speed,key);
-    // A fading-out clock-owned traversal action must not remain paused when reused.
-    for(const [k,action] of Object.entries(actions))if(k!==key&&traversalClockOwned.has(action)){
-      traversalClockOwned.delete(action);action.paused=false;
-    }
+    if(!web&&!locomotion&&actions[key])syncActionClock(actions[key],player,speed,key,dt);
+    // Keep outgoing simulation samples frozen while fading. Resuming the
+    // original timeline here would play the dismount during the next grab.
     diagnosticClock+=dt;
     if(diagnosticKey!==key||diagnosticClock>=.12){
       diagnosticClock=0;diagnosticKey=key;
@@ -1183,7 +1227,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
 
   // Attack clips follow the gameplay clock. The mixer still advances fades, but
   // cannot loop a punch or race ahead during hitstop and perfect-dodge slowdown.
-  const syncActionClock=(action:THREE.AnimationAction,player:PlayerState,speed:number,key:string)=>{
+  const syncActionClock=(action:THREE.AnimationAction,player:PlayerState,speed:number,key:string,dt:number)=>{
     if(player.attackState.active&&player.hitReactTimer<=0){
       action.enabled=true;
       attackClockOwned.add(action);
@@ -1191,6 +1235,14 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       action.time=attackClipProgress(player.attackState)*action.getClip().duration;
     }else{
       if(attackClockOwned.has(action)){attackClockOwned.delete(action);action.paused=false;}
+      const duration=action.getClip().duration;
+      if(player.swing.active&&(key==='importedSwingA'||key==='importedSwingB')&&Math.abs(duration-73/30)<.005){
+        const phase=((loadedPhase.get(action)??0)+Math.max(0,dt)*speed/duration)%1;
+        loadedPhase.set(action,phase);
+        traversalClockOwned.add(action);action.enabled=true;action.paused=true;
+        action.time=loadedSwingTime(phase);
+        return;
+      }
       let progress:number|undefined;
       if(key===FULL_GROUND_JUMP&&groundJumpRun)progress=traversalPhase(groundJumpRun.sample,GROUND_JUMP_SOURCE.end);
       else if(key==='swingStart'&&player.swing.active)progress=traversalPhase(player.swing.swingTime,swingIntroSeconds(action.getClip().duration));
@@ -1199,7 +1251,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       else if((key==='jumpDown'||key==='importedLand'||key==='importedSwingLand')&&player.animState==='land_hard')progress=traversalPhase(player.animTime,landingSeconds(Math.hypot(player.velocity.x,player.velocity.z)));
       if(progress!==undefined){
         traversalClockOwned.add(action);action.enabled=true;action.paused=true;
-        action.time=progress*action.getClip().duration;
+        action.time=swingSample(key,duration,progress);
       }else{
         if(traversalClockOwned.has(action)){traversalClockOwned.delete(action);action.paused=false;}
         action.setEffectiveTimeScale(speed);
@@ -1807,6 +1859,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       const clipNames=Object.keys(available).join(',');
       if(document.documentElement.dataset.heroAnimationClips!==clipNames)document.documentElement.dataset.heroAnimationClips=clipNames;
       if (activeSuitRig) {
+        restoreContactPose(activeSuitRig.bundle.model);
         driveSpiderActions(activeSuitRig.actions,activeSuitRig.currentClip,actual,target.speed,player,dt,stateRestarted);
         activeSuitRig.currentClip=actual;
         activeSuitRig.mixer.update(dt);
@@ -1825,6 +1878,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
           }
         }
       } else if (spiderMixer && spiderAsset) {
+        restoreContactPose(spiderAsset.model);
         driveSpiderActions(spiderActions,currentClipKey,actual,target.speed,player,dt,stateRestarted);
         currentClipKey=actual;
         spiderMixer.update(dt);
@@ -1880,9 +1934,11 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         bodyPivot.position.set(0,.94*(1-Math.cos(pivot)),-.94*Math.sin(pivot));
       }
       if(model){
+        saveContactPose(model);
         if(!player.attackState.active&&player.wall.active&&visualState==='wall_climb'&&crawlAction&&(actual==='wallCrawl'||actual==='importedLowCrawl'||actual==='dec13LowCrawl')&&player.animTime>.12)applyCrawlContacts(model,player,crawlAction.time/Math.max(.01,crawlAction.getClip().duration));
         else resetCrawlContacts(model);
         applyGroundContacts(model,player,dt);
+        if(actual==='nativeWebShot'||actual==='nativeWebPull')swingGrip.delete(model);
         if((actual==='nativeWebShot'||actual==='nativeWebPull')&&!player.attackState.active&&available.webArms){
           const action=available.webArms;
           const phase=action.time/Math.max(.01,action.getClip().duration);
