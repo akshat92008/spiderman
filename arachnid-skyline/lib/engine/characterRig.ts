@@ -970,18 +970,18 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   };
 
   let webGesture:{key:'nativeWebShot'|'nativeWebPull';remaining:number}|null=null,webGestureRestart=false;
-  const triggerWebGesture=(kind:'shot'|'pull')=>{webGesture={key:kind==='shot'?'nativeWebShot':'nativeWebPull',remaining:kind==='shot'?.38:.55};webGestureRestart=true;};
+  const triggerWebGesture=(kind:'shot'|'pull')=>{webGesture={key:kind==='shot'?'nativeWebShot':'nativeWebPull',remaining:kind==='shot'?.85:.65};webGestureRestart=true;};
   let lastSwingAt=-Infinity;
   let previousSpiderState:AnimationState='idle';
   let previousSpiderTime=-1;
   let slideExitUntil=-Infinity;
   const attackClockOwned=new WeakSet<THREE.AnimationAction>();
-  const oneShots=new Set(['nativeWebShot','nativeWebPull','nativeFinisher','nativeComboA','nativeComboB','nativeComboC','nativeSkill01A','nativeSkill04A','nativeSkill07B','jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
+  const oneShots=new Set(['nativeWebShot','nativeWebPull','nativeFinisher','nativeComboA','nativeComboB','nativeComboC','nativeSkill01A','nativeSkill04A','nativeSkill07B','nativeAirAttack','jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
   const gaitClips=new Set(['walk','run','sprint',...Object.keys(DIRECTIONAL_SPEEDS)]);
   const groundLocomotionStates=new Set(['idle','walk','run','sprint']);
   const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string,attack:boolean)=>{
-    const fallback:Record<string,string[]>={nativeWebShot:['swingStart'],nativeWebPull:['swingStart'],nativeIdle02:['stand'],nativeIdle03:['stand'],nativeIdle04:['stand'],importedSwingA:['importedSwingB','hanging','swingStart'],importedSwingB:['importedSwingA','hanging','swingStart'],importedRoll:['strafeLeft'],importedSwingLand:['importedLand','jumpDown'],importedVault:['jumpUp'],importedJump:['jumpUp'],importedAir:['braceDrop'],importedLand:['jumpDown'],importedSlide:['jumpDown'],importedHit:['stand'],importedHook:['hookPunch'],hookPunch:['importedHook','crossPunch'],wallCrawl:['importedLowCrawl','braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],sprint:['run','walk'],run:['stand']};
-    return [key,...(fallback[key]??[]),...(attack?['punch1']:[]),'stand',...Object.keys(actions)].find(k=>!!actions[k])??'stand';
+    const fallback:Record<string,string[]>={nativeAirAttack:['roundhouseKick','kick','punch1'],nativeWebShot:['swingStart'],nativeWebPull:['swingStart'],nativeIdle02:['stand'],nativeIdle03:['stand'],nativeIdle04:['stand'],importedSwingA:['importedSwingB','hanging','swingStart'],importedSwingB:['importedSwingA','hanging','swingStart'],importedRoll:['run','walk'],importedSwingLand:['importedLand','jumpDown'],importedVault:['jumpUp'],importedJump:['jumpUp'],importedAir:['braceDrop'],importedLand:['jumpDown'],importedSlide:['jumpDown'],importedHit:['stand'],importedHook:['hookPunch'],hookPunch:['importedHook','crossPunch'],wallCrawl:['importedLowCrawl','braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],sprint:['run','walk'],run:['walk','stand']};
+    return [key,...(fallback[key]??[]),...(attack?['punch1']:[]),'stand'].find(k=>!!actions[k])??'stand';
   };
   // Normalize all live action weights; synchronize adjacent gaits to one step phase.
   const driveSpiderActions=(actions:Record<string,THREE.AnimationAction>,previousKey:string,key:string,speed:number,player:PlayerState,dt:number,restarted:boolean)=>{
@@ -1083,6 +1083,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       case 'uppercut':
         return { key: 'punch2', speed: 1.45 };
       case 'air_attack':
+        return { key: 'nativeAirAttack', speed: 1.15 };
       case 'finisher':
         return { key: 'roundhouseKick', speed: 1.5 };
       case 'web_shot':
@@ -1675,10 +1676,12 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       if(comboKey&&available[comboKey])target.key=comboKey;
       if(player.animState==='heavy_attack'&&available.nativeSkill04A)target.key='nativeSkill04A';
       if(player.animState==='uppercut'&&available.nativeSkill01A)target.key='nativeSkill01A';
-      if(player.animState==='air_attack'&&available.nativeSkill07B)target.key='nativeSkill07B';
+      // skill07-02 is a 4.87-second authored cinematic, not a short aerial strike.
+      // Do not compress that sequence into the ordinary attack clock.
+      if(player.animState==='air_attack'&&available.nativeAirAttack)target.key='nativeAirAttack';
       if(player.animState==='finisher'&&available.nativeFinisher)target.key='nativeFinisher';
       const useGesture=!!webGesture&&!!available[webGesture.key]&&!player.attackState.active&&!player.swing.active&&!player.wall.active&&player.hitReactTimer<=0;
-      if(useGesture&&webGesture){target.key=webGesture.key;target.speed=clamp(available[target.key].getClip().duration/(target.key==='nativeWebShot'?.38:.55),.8,6);}
+      if(useGesture&&webGesture){target.key=webGesture.key;target.speed=clamp(available[target.key].getClip().duration/(target.key==='nativeWebShot'?.85:.65),.8,2.5);}
       const stateRestarted=previousSpiderState!==player.animState||player.animTime+.035<previousSpiderTime||(useGesture&&webGestureRestart);
       if(useGesture)webGestureRestart=false;
       previousSpiderState=player.animState;previousSpiderTime=player.animTime;
