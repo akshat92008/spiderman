@@ -735,7 +735,7 @@ function loadSharedIronSpiderDonors(){
         const hips:THREE.Bone[]=[];
         scene.traverse(o=>{if(o instanceof THREE.Bone&&importedBoneKey(o.name)==='hips')hips.push(o);});
         if(hips.length===1&&hips[0].parent instanceof THREE.Bone){
-          const hip=hips[0],parent=hip.parent;
+          const hip=hips[0],parent=hip.parent as THREE.Bone;
           const rootTrack=source.tracks.find(t=>t.name===parent.name+'.quaternion');
           const hipTrack=body.tracks.find(t=>t.name===hip.name+'.quaternion');
           if(rootTrack&&hipTrack&&rootTrack.getValueSize()===4&&hipTrack.getValueSize()===4){
