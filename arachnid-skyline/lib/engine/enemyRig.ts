@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { HeavyMotionDriver } from './heavyHeroPlayback';
-import { villainMotion, resolveHeavyClip, isHeavyLoop } from '../game/heavyHeroMotion';
+import { villainMotion, resolveHeavyClip, isHeavyLoop, VULTURE_LANDING_PHASE } from '../game/heavyHeroMotion';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {
@@ -686,8 +686,11 @@ export function createActorsVisualManager(
         }else{
         const progress=boss.actionDuration>0?boss.actionTimer/boss.actionDuration:0;
         const motion=villainMotion(boss.kind,boss.action,progress);
+        const motionProgress=boss.kind==='vulture'&&boss.action==='leap_slam'
+          ? (progress<VULTURE_LANDING_PHASE?progress/VULTURE_LANDING_PHASE:(progress-VULTURE_LANDING_PHASE)/(1-VULTURE_LANDING_PHASE))
+          : progress;
         const driver=bossDrivers[boss.kind];
-        driver.step(activeBundle,motion,dt,1,progress,isHeavyLoop(motion)?undefined:progress);
+        driver.step(activeBundle,motion,dt,1,motionProgress,isHeavyLoop(motion)?undefined:motionProgress);
         document.documentElement.dataset.bossAnimation=driver.currentClip??'none';
         if(boss.kind==='hulk')document.documentElement.dataset.hulkBossAnimation=driver.currentClip??'none';
         }

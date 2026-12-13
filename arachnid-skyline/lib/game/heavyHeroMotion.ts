@@ -1,9 +1,10 @@
 import type {AnimationState} from './types';
-export type HeavyMotion='idle'|'walk'|'run'|'jump'|'fall'|'land'|'punch'|'punch2'|'heavy'|'uppercut'|'throw'|'hit'|'defeat'|'flight'|'hover'|'takeoff'|'dodge'|'roar'|'clap'|'cast'|'area'|'block'|'transform'|'grab'|'slam';
+export type HeavyMotion='idle'|'walk'|'run'|'jump'|'fall'|'dive'|'land'|'punch'|'punch2'|'heavy'|'uppercut'|'throw'|'hit'|'defeat'|'flight'|'hover'|'takeoff'|'dodge'|'roar'|'clap'|'cast'|'area'|'block'|'transform'|'grab'|'slam';
+export const VULTURE_LANDING_PHASE=.72;
 const aliases:Record<HeavyMotion,readonly string[]>={
  idle:['Idle_C','Idle','wait','Standing Idle','Fight_Idle','Fight_Start'],walk:['Walk_Fwd_C','Walk_Fwd','Walk','Walking'],
  run:['Run_Fwd_C','Run_Fwd','Run','Running','Sprint','dash'],jump:['Jump_Start_C','Jump_Start','Jump','Standing Jump'],
- fall:['Jump_Falling_C','Jump_Falling','Fall','Jump_Loop'],land:['101291_Jump_Attack_Land','Jump_Land','Land','Landing'],
+ fall:['Jump_Falling_C','Jump_Falling','Fall','Jump_Loop'],dive:['Dive','Diving','Corkscrew'],land:['101291_Jump_Attack_Land','Jump_Land','Land','Landing'],
  punch:['101211_Punch_01','atk01','103511_Attack01','Punch','Punch1','Attack01','Melee','Smashing'],
  punch2:['101211_Punch_02','atk02','Punch2','Attack02','Smashing'],
  heavy:['Smashing','Smash','Heavy_Attack','HeavyAttack','Ground_Slam','Attack02','atk02'],
@@ -16,7 +17,7 @@ const aliases:Record<HeavyMotion,readonly string[]>={
  roar:['Roar','Taunt','Fight_Start'],clap:['Clap','Thunderclap','Thunder_Clap','Smashing'],
  cast:['cast','103521_Tentacles_01','Repulsor','Fire'],area:['area','Smashing','103521_Tentacles_01'],block:['block','Shield','Guard'],transform:['transform','Fight_Start','Roar'],grab:['grab','101197_PickUp_End','Grab'],slam:['slam','101291_Jump_Attack_Land','Ground_Slam','Smashing']
 };
-const fallback:Partial<Record<HeavyMotion,HeavyMotion[]>>={walk:['run'],run:['walk'],jump:['takeoff','fall'],fall:['hover','jump'],land:['fall'],punch:['heavy'],punch2:['punch','heavy'],heavy:['punch'],uppercut:['heavy','punch'],throw:['clap','heavy'],hit:['idle'],defeat:['hit'],flight:['hover','fall'],hover:['flight','fall'],takeoff:['jump','flight'],dodge:['run'],roar:['idle'],clap:['heavy'],cast:['punch'],area:['heavy','cast'],block:['idle'],transform:['roar'],grab:['punch'],slam:['heavy']};
+const fallback:Partial<Record<HeavyMotion,HeavyMotion[]>>={walk:['run'],run:['walk'],jump:['takeoff','fall'],fall:['hover','jump'],dive:['fall','flight'],land:['fall'],punch:['heavy'],punch2:['punch','heavy'],heavy:['punch'],uppercut:['heavy','punch'],throw:['clap','heavy'],hit:['idle'],defeat:['hit'],flight:['hover','fall'],hover:['flight','fall'],takeoff:['jump','flight'],dodge:['run'],roar:['idle'],clap:['heavy'],cast:['punch'],area:['heavy','cast'],block:['idle'],transform:['roar'],grab:['punch'],slam:['heavy']};
 const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
 export function resolveHeavyClip(names:readonly string[],motion:HeavyMotion):string|null{
  const byName=new Map<string,string>();
@@ -62,15 +63,19 @@ export function villainMotion(kind:string,action:string,progress:number):HeavyMo
  if(kind==='hulk')return heavyBossMotion(action,progress);
  if(action==='defeated')return 'defeat';
  if(action==='staggered')return 'hit';
- if(action==='intro'||action==='phase_transition')return 'transform';
+ if(action==='intro')return kind==='vulture'||kind==='rhino'?'roar':'transform';
+ if(action==='phase_transition')return 'transform';
  if(kind==='doom'){
    if(action==='plasma_sweep'||action==='hover_barrage'||action==='volt_blink')return 'cast';
    if(action==='volt_storm'||action==='leap_slam')return 'area';
    if(action==='overdrive_charge')return 'block';
  }
  if(kind==='vulture'){
-   if(action==='stalk'||action==='overdrive_charge')return 'flight';
+   if(action==='stalk')return 'flight';
+   if(action==='overdrive_charge'||action==='volt_blink')return 'dive';
+   if(action==='leap_slam')return progress<VULTURE_LANDING_PHASE?'dive':'slam';
    if(action==='hover_barrage'||action==='plasma_sweep')return 'cast';
+   if(action==='volt_storm')return 'area';
  }
  if(kind==='venom'&&(action==='hover_barrage'||action==='plasma_sweep'))return 'cast';
  if(action==='stalk'||action==='overdrive_charge')return 'run';

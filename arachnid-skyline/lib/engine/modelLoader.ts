@@ -11,7 +11,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { SuitId } from '../game/types';
 import {DEC13_MODELS,uploadUrl} from './dec13Assets';
 import { transferTexturedSurface,transferArmorSurfaces } from './suitSkinTransfer';
-import { inheritTraversalPose, cacheBipedTraversalPose, cacheImportedTargetPose, isUploadedClip, retargetUploadedToSuit, retargetUploadedClip, prepareRetargetSource, importedBoneKey, UPLOADED_FBX, UPLOADED_UAL2 } from './uploadedTraversal';
+import { inheritTraversalPose, cacheBipedTraversalPose, cacheImportedTargetPose, inspectBipedRig, isUploadedClip, retargetUploadedToSuit, retargetUploadedClip, prepareRetargetSource, importedBoneKey, UPLOADED_FBX, UPLOADED_UAL2 } from './uploadedTraversal';
 import { BRAND_NEW_DAY_DIR, parseBrandNewDay, nativeHeavyClips, standardizeHeavyMaterials } from './heavyHeroAssets';
 import { resolveHeavyClip } from '../game/heavyHeroMotion';
 import { NYC_GLB_OFFSET_X, NYC_GLB_OFFSET_Z } from '../game/nycBuildingsData';
@@ -104,20 +104,9 @@ export function meshCount(root: THREE.Object3D): number {
 }
 
 export function retargetClipToRig(clip: THREE.AnimationClip, root: THREE.Object3D): THREE.AnimationClip | null {
-  if (isUploadedClip(clip)) return retargetUploadedToSuit(clip, root);
-  const normalize = importedBoneKey;
-  const bones = new Map<string, string>();
-  root.traverse(obj => { if ((obj as THREE.Bone).isBone) bones.set(normalize(obj.name), obj.name); });
-  const tracks: THREE.KeyframeTrack[] = [];
-  for (const track of clip.tracks) {
-    if (!track.name.endsWith('.quaternion')) continue;
-    const target = bones.get(normalize(track.name.slice(0, -'.quaternion'.length)));
-    if (!target) continue;
-    const mapped = track.clone();
-    mapped.name = target + '.quaternion';
-    tracks.push(mapped);
-  }
-  return tracks.length >= 8 ? new THREE.AnimationClip(clip.name, clip.duration, tracks) : null;
+  // A matching bone name does not imply a matching bind pose. Only copy a
+  // clip when its original rig rest pose is available for a proper conversion.
+  return isUploadedClip(clip) ? retargetUploadedToSuit(clip, root) : null;
 }
 
 /**
@@ -231,14 +220,14 @@ export async function loadSpiderManAssets(
     }
   });
 
-  const clips: Record<string, THREE.AnimationClip> = {};
-  if (baseFbx.animations && baseFbx.animations.length > 0) {
-    clips.stand = stripRootHorizontalMotion(baseFbx.animations[0]);
-    clips.stand.name='stand';
-  }
-
+  const baseStand=baseFbx.animations?.[0]?stripRootHorizontalMotion(baseFbx.animations[0]):null;
+  const retargetStand=baseStand?prepareRetargetSource(baseStand,baseFbx):null;
   const model = normalizeCharacterModel(baseFbx, 1.84, Math.PI);
-
+  const rig=inspectBipedRig(model);
+  if(!rig.complete)throw new Error('Spider-Man base rig is missing animation joints: '+rig.missing.join(', '));
+  const clips: Record<string, THREE.AnimationClip> = {};
+  const stand=retargetStand?.(model,true)??baseStand;
+  if(stand){stand.name='stand';clips.stand=stand;}
   cacheImportedTargetPose(model);
   // Explicit donor priorities, independent of asynchronous download order.
   // Uploaded traversal beats unrelated dash/hit aliases; native Iron Spider
@@ -402,6 +391,22 @@ export interface BossModelBundle {
   materials: THREE.MeshStandardMaterial[];
 }
 
+function addNativeAnimationClips(
+  animations: readonly THREE.AnimationClip[],
+  clips: Record<string, THREE.AnimationClip>,
+  names: Record<string, string>,
+) {
+  const normalize = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  for (const [key, sourceName] of Object.entries(names)) {
+    const needle = normalize(sourceName);
+    const clip = animations.find((candidate) => normalize(candidate.name).endsWith(needle));
+    if (!clip) continue;
+    const native = clip.clone();
+    native.name = key;
+    clips[key] = native;
+  }
+}
+
 export async function loadVultureModel(castShadows: boolean): Promise<BossModelBundle> {
   const fbx = await loadFbxAsync('/models/vulture/vulture.fbx');
   const mapD = loadTex('/models/vulture/d.jpg', true);
@@ -429,9 +434,25 @@ export async function loadVultureModel(castShadows: boolean): Promise<BossModelB
   });
 
   const clips: Record<string, THREE.AnimationClip> = {};
-  if (fbx.animations && fbx.animations.length > 0) {
-    clips.idle = fbx.animations[0];
-  }
+  addNativeAnimationClips(fbx.animations ?? [], clips, {
+    idle: 'Anim_Vulture_Idle',
+    flight: 'Anim_Vulture_Basic',
+    hover: 'Anim_Vulture_Passive',
+    takeoff: 'Anim_Vulture_Entry',
+    dive: 'Anim_Vulture_Dive',
+    fall: 'Anim_Vulture_Dive',
+    land: 'Anim_Vulture_Basic_Landing',
+    slam: 'Anim_Vulture_Dive_Landing',
+    punch: 'Anim_Vulture_Corkscrew',
+    punch2: 'Anim_Vulture_Corkscew_End',
+    heavy: 'Anim_Vulture_Ultimate',
+    cast: 'Anim_Vulture_Ultimate',
+    area: 'Anim_Vulture_Ultimate',
+    transform: 'Anim_Vulture_Ultimate_MoveTo',
+    roar: 'Anim_Vulture_Entry',
+    defeat: 'Anim_Vulture_Fatality_RM',
+  });
+  if (!clips.idle && fbx.animations?.length) clips.idle = fbx.animations[0];
   await addPolishClips(fbx,clips,{run:'run',hit:'hit',defeat:'defeat',melee:'melee'});
   const model = normalizeCharacterModel(fbx, 2.65, Math.PI);
   const mixer = Object.keys(clips).length > 0 ? new THREE.AnimationMixer(fbx) : null;
@@ -471,9 +492,15 @@ export async function loadRhinoModel(castShadows: boolean): Promise<BossModelBun
   });
 
   const clips: Record<string, THREE.AnimationClip> = {};
-  if (fbx.animations && fbx.animations.length > 0) {
-    clips.idle = fbx.animations[0];
-  }
+  addNativeAnimationClips(fbx.animations ?? [], clips, {
+    idle: 'Anim_Rhino_Shell_Fidget',
+    roar: 'Anim_MaleBig_Entry',
+    transform: 'Anim_Rhino_Ultimate_Start',
+    takeoff: 'Anim_Rhino_Passive_OnStart',
+    heavy: 'Anim_Rhino_Ultimate_Start',
+    slam: 'Anim_Rhino_Shell',
+  });
+  if (!clips.idle && fbx.animations?.length) clips.idle = fbx.animations[0];
   await addPolishClips(fbx,clips,{run:'run',hit:'hit',defeat:'defeat',melee:'melee',jump:'jump',land:'land'});
   const model = normalizeCharacterModel(fbx, 2.95, Math.PI);
   const mixer = Object.keys(clips).length > 0 ? new THREE.AnimationMixer(fbx) : null;
@@ -819,7 +846,7 @@ async function sharedIronSpiderClips(target:THREE.Object3D):Promise<Record<strin
 
 async function loadNativeIronSpiderSuit(castShadows:boolean):Promise<SpiderSuitModelBundle>{
  const {scene,animations}=await loadDec13Model('iron-spider');try{
-   const stats=uploadedModelStats(scene),raw=ironSpiderNativeClips(scene,animations);if(!stats.skins||!raw.idle||!raw.walk||!raw['atk-01']||!raw['skill03-01'])throw Error('Incomplete native Iron Spider rig');
+   const stats=uploadedModelStats(scene),rig=inspectBipedRig(scene),raw=ironSpiderNativeClips(scene,animations);if(!stats.skins||!rig.complete||!raw.idle||!raw.walk||!raw['atk-01']||!raw['skill03-01'])throw Error('Incomplete native Iron Spider rig'+(rig.missing.length?': '+rig.missing.join(', '):''));
    const nativeClips:Record<string,THREE.AnimationClip>={};
    for(const [key,name] of Object.entries(IRON_SPIDER_NATIVE))if(raw[name]){const clip=raw[name].clone();clip.name=key;nativeClips[key]=clip;}
    // Native skin and original web/arm geometry stay intact. Physics supplies motion.
@@ -1192,8 +1219,8 @@ const SUIT_FBX_SPECS: Partial<
 };
 
 /**
- * Loads one of the user's real Mixamo-rigged 3D Spider-Man suit FBXs with full 4-map PBR textures.
- * All 17 Mixamo animations share the exact `mixamorig:*` skeleton and play natively on these meshes!
+ * Loads a real Spider-Man suit FBX, transfers its UV surface onto a validated biped rig,
+ * and retargets shared clips from stored source rest poses instead of assuming identical bind poses.
  */
 export async function loadSpiderManSuitModel(
   suitId: SuitId,
@@ -1226,6 +1253,8 @@ export async function loadSpiderManSuitModel(
       }
       const stats=uploadedModelStats(candidate);
       if(!stats.skins||!stats.meshes||stats.triangles>220000)throw Error('New suit exceeds mesh budget or has no skinned mesh');
+      const rig=inspectBipedRig(candidate);
+      if(!rig.complete)throw Error('Suit rig is missing animation joints: '+rig.missing.join(', '));
       cacheImportedTargetPose(candidate);
       // Preserve authored, same-model motion first; shared Iron Spider only fills missing slots.
       const nativeClips:Record<string,THREE.AnimationClip>={};
@@ -1284,7 +1313,9 @@ export async function loadSpiderManSuitModel(
   if (!meshCount(fbx) || !meshCount(originalSurface)) throw new Error('Suit donor or surface is empty: ' + suitId);
   const model = normalizeCharacterModel(fbx, 1.84, Math.PI);
   const surface = normalizeCharacterModel(originalSurface, 1.84, Math.PI);
-  const skinned = transferTexturedSurface(model, surface);
+  const rig=inspectBipedRig(model);
+  if(!rig.complete)throw new Error(suitId+' rig is missing animation joints: '+rig.missing.join(', '));
+  const skinned = transferTexturedSurface(model, surface, .06);
   const [mapD, mapN, mapM, mapR] = await Promise.all([
     loadVerifiedTexture(spec.d, true),
     loadVerifiedTexture(spec.n, false),

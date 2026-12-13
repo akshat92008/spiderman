@@ -1,6 +1,8 @@
 // Continuous speed-space locomotion blend; missing donors are skipped safely.
 export const GAIT_SPEEDS = { stand:0, walk:3.5, run:9.5, sprint:18 } as const;
 export type GaitKey=keyof typeof GAIT_SPEEDS;
+// Keep the authored web-release clip aligned with the airborne follow-through.
+export const SWING_RELEASE_SECONDS=.44;
 export function gaitBlendWeights(speed:number,available:readonly string[]):Partial<Record<GaitKey,number>>{
   const keys=(Object.keys(GAIT_SPEEDS) as GaitKey[]).filter(k=>available.includes(k));
   if(!keys.length)return {};

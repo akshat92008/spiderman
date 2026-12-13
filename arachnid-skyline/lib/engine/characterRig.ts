@@ -8,7 +8,7 @@ import type { ProceduralTextureSet } from './textures';
 import { getSuitMeta } from '../game/gadgetsAndStory';
 import { clamp, damp } from '../game/math';
 import { attackClipProgress } from '../game/presentation';
-import { directionalGaitWeights, GAIT_SPEEDS, DIRECTIONAL_SPEEDS, swingCadence, type GaitKey } from '../game/spiderGait';
+import { directionalGaitWeights, GAIT_SPEEDS, DIRECTIONAL_SPEEDS, SWING_RELEASE_SECONDS, swingCadence, type GaitKey } from '../game/spiderGait';
 import { reportAsset } from './assetStatus';
 import {
   loadHulkHeroModel,
@@ -972,6 +972,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   let crawlWeight=0;
   const oneShots=new Set(['runningRoll','nativeWebShot','nativeWebPull','nativeFinisher','nativeComboA','nativeComboB','nativeComboC','nativeSkill01A','nativeSkill01B','nativeSkill04A','nativeSkill07B','nativeAirAttack','jumpUp','jumpDown','swingEnd','swingStart','punch1','punch2','crossPunch','hookPunch','kick','roundhouseKick','importedRoll','importedSwingLand','importedVault','importedJump','importedLand','importedHit','importedHook','importedHookRecovery','importedSlideStart','importedSlideExit']);
   const gaitClips=new Set(['walk','run','sprint',...Object.keys(DIRECTIONAL_SPEEDS)]);
+  const traversalBlendClips=new Set(['swingStart','importedSwingA','importedSwingB','swingEnd','importedSwingLand','importedJump','importedAir','importedLand']);
   const groundLocomotionStates=new Set(['idle','walk','run','sprint']);
   const chooseClip=(actions:Record<string,THREE.AnimationAction>,key:string,attack:boolean)=>{
     const fallback:Record<string,string[]>={nativeAirAttack:['roundhouseKick','kick','punch1'],nativeWebShot:['swingStart'],nativeWebPull:['swingStart'],nativeIdle02:['stand'],nativeIdle03:['stand'],nativeIdle04:['stand'],importedSwingA:['importedSwingB','hanging','swingStart'],importedSwingB:['importedSwingA','hanging','swingStart'],importedRoll:['run','walk'],importedSwingLand:['importedLand','jumpDown'],importedVault:['jumpUp'],importedJump:['jumpUp'],importedAir:['braceDrop'],importedLand:['jumpDown'],importedSlide:['jumpDown'],importedHit:['stand'],importedHook:['hookPunch'],hookPunch:['importedHook','crossPunch'],wallCrawl:['importedLowCrawl','braceDrop','hanging'],jumpUp:['swingEnd','braceDrop'],jumpDown:['braceDrop'],swingEnd:['hanging','braceDrop'],braceDrop:['hanging','jumpDown'],hanging:['swingStart','braceDrop'],swingStart:['hanging'],walk:['run','stand'],sprint:['run','walk'],run:['walk','stand']};
@@ -1041,10 +1042,12 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     }
     const weighted:{action:THREE.AnimationAction;weight:number;target:number}[]=[];
     let total=0;
+    const traversalTransition=traversalBlendClips.has(key)||traversalBlendClips.has(previousKey);
+    const blendRate=player.attackState.active?42:traversalTransition?10:oneShots.has(key)?24:15;
     for(const [k,action] of Object.entries(actions)){
       if(action===layer||!action.isScheduled())continue;
       const target=desired[k]??0;
-      const weight=damp(action.getEffectiveWeight(),target,player.attackState.active?42:oneShots.has(key)?24:15,Math.max(0,dt));
+      const weight=damp(action.getEffectiveWeight(),target,blendRate,Math.max(0,dt));
       if(target===0&&weight<.002){action.stop();attackClockOwned.delete(action);continue;}
       weighted.push({action,weight,target});total+=weight;
     }
@@ -1714,6 +1717,9 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
         else if(available.hanging){target.key='hanging';target.speed=clamp(swingCadence(player.velocity.x,player.velocity.y,player.velocity.z,player.swing.ropeLength),.75,1.25);}
         else target.speed=clamp(swingCadence(player.velocity.x,player.velocity.y,player.velocity.z,player.swing.ropeLength),.75,1.35);
       }
+      if(visualState==='swing_release'&&available.swingEnd){
+        target.speed=available.swingEnd.getClip().duration/SWING_RELEASE_SECONDS;
+      }
       if(visualState==='wall_climb'){if(available.dec13LowCrawl)target.key='dec13LowCrawl';else if(available.importedLowCrawl)target.key='importedLowCrawl';}
       // Use distinct authored transitions when the supplied pack is present.
       if(visualState==='slide'&&available.importedSlideStart&&player.animTime<available.importedSlideStart.getClip().duration*.85)target.key='importedSlideStart';
@@ -1807,7 +1813,8 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       } else if (visualState === 'wall_run_right') {
         rootRoll = -0.45;
       }
-      bodyPivot.rotation.set(damp(bodyPivot.rotation.x,rootPitch,16,dt),rootYaw,damp(bodyPivot.rotation.z,rootRoll,16,dt));
+      const rootBlendRate=visualState==='swing_left'||visualState==='swing_right'||visualState==='swing_release'?10:16;
+      bodyPivot.rotation.set(damp(bodyPivot.rotation.x,rootPitch,rootBlendRate,dt),rootYaw,damp(bodyPivot.rotation.z,rootRoll,rootBlendRate,dt));
       const model=activeSuitRig?.bundle.model??spiderAsset?.model;
       const crawlAction=available[actual];
       crawlWeight=damp(crawlWeight,visualState==='wall_climb'&&actual!=='wallCrawl'?1:0,24,dt);

@@ -27,6 +27,21 @@ function nearest(root: Node, p: THREE.Vector3): { index: number; distance: numbe
   visit(root);
   return { index, distance };
 }
+function nearestMany(root:Node,p:THREE.Vector3,count=4):{index:number;distance:number}[]{
+  const found:{index:number;distance:number}[]=[];
+  const visit=(node:Node|null)=>{
+    if(!node)return;
+    const q=node.s.p,d=(q[0]-p.x)**2+(q[1]-p.y)**2+(q[2]-p.z)**2;
+    const at=found.findIndex(x=>d<x.distance);
+    if(at<0)found.push({index:node.s.i,distance:d});else found.splice(at,0,{index:node.s.i,distance:d});
+    if(found.length>count)found.pop();
+    const diff=[p.x-q[0],p.y-q[1],p.z-q[2]][node.axis],near=diff<0?node.left:node.right,far=diff<0?node.right:node.left;
+    visit(near);
+    if(found.length<count||diff*diff<found[found.length-1].distance)visit(far);
+  };
+  visit(root);
+  return found;
+}
 
 export function transferTexturedSurface(donor: THREE.Group, textured: THREE.Group,maxRmsDistance?:number): THREE.SkinnedMesh {
   donor.updateMatrixWorld(true);
@@ -85,12 +100,17 @@ export function transferTexturedSurface(donor: THREE.Group, textured: THREE.Grou
   const weights = new Float32Array(aligned.count*4);
   for(let i=0;i<aligned.count;i++) {
     tmp.fromBufferAttribute(aligned,i);
-    const {index:j}=nearest(kd,tmp);
-    indices.set([di.getX(j),di.getY(j),di.getZ(j),di.getW(j)],i*4);
-    const w=[dw.getX(j),dw.getY(j),dw.getZ(j),dw.getW(j)];
-    const sum=w.reduce((a,b)=>a+b,0);
-    if(sum>0) weights.set(w.map(v=>v/sum),i*4);
-    else weights[i*4]=1;
+    const neighbors=nearestMany(kd,tmp,4),exact=neighbors.find(x=>x.distance<1e-10);
+    const accumulated=new Map<number,number>();
+    for(const match of exact?[exact]:neighbors){
+      const j=match.index,blend=exact?1:1/Math.sqrt(Math.max(match.distance,1e-10));
+      for(const [bone,value] of [[di.getX(j),dw.getX(j)],[di.getY(j),dw.getY(j)],[di.getZ(j),dw.getZ(j)],[di.getW(j),dw.getW(j)]] as const){
+        if(value>0)accumulated.set(bone,(accumulated.get(bone)??0)+blend*value);
+      }
+    }
+    const best=[...accumulated.entries()].sort((a,b)=>b[1]-a[1]).slice(0,4),sum=best.reduce((total,x)=>total+x[1],0);
+    if(sum<=0){const j=nearest(kd,tmp).index;indices.set([di.getX(j),di.getY(j),di.getZ(j),di.getW(j)],i*4);weights[i*4]=1;}
+    else best.forEach(([bone,value],slot)=>{indices[i*4+slot]=bone;weights[i*4+slot]=value/sum;});
   }
   geometry.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(indices,4));
   geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));

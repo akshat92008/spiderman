@@ -58,6 +58,10 @@ function snapshot(root:THREE.Object3D):Rig {
   return rig;
 }
 export function cacheImportedTargetPose(root:THREE.Object3D):void {if(!targetCache.has(root))targetCache.set(root,snapshot(root));}
+export function inspectBipedRig(root:THREE.Object3D):{complete:boolean;missing:string[]} {
+  const rig=snapshot(root),missing=CORE.filter(key=>!rig.has(key));
+  return {complete:missing.length===0,missing};
+}
 function convert(clip:THREE.AnimationClip,source:Rig,target:Rig,pelvis=false):THREE.AnimationClip|null {
   if(!Number.isFinite(clip.duration)||clip.duration<=0||!CORE.every(k=>source.has(k)&&target.has(k)))return null;
   const tracks:THREE.KeyframeTrack[]=[],used=new Set<string>();

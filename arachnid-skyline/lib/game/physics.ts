@@ -27,6 +27,7 @@ import {
 } from './math';
 import { CityLayout, getSupportHeightAt, raycastCity, RayHit, nearbyBuildings } from './cityData';
 import { nearestFootprintEdge, footprintOverlaps } from './buildingFootprints';
+import { SWING_RELEASE_SECONDS } from './spiderGait';
 
 export const GRAVITY = -30;
 export const WALK_SPEED = 7.5;
@@ -1424,11 +1425,11 @@ function updateAnimationState(player: PlayerState, input: InputState, _dt: numbe
       next = 'dive';
     } else if (player.trickTimer > 0) {
       next = 'flip';
-    } else if (player.activeHero === 'spiderman' && player.animState === 'swing_release' && player.animTime < .25) {
+    } else if (player.activeHero === 'spiderman' && player.animState === 'swing_release' && player.animTime < SWING_RELEASE_SECONDS) {
       next = 'swing_release';
     } else if (player.activeHero === 'spiderman' && player.animState === 'jump' && player.animTime < .24 && player.velocity.y > 0) {
       next = 'jump';
-    } else if (player.velocity.y > 9 && horizLenVec3(player.velocity) > 16 && (player.activeHero !== 'spiderman' || player.animState === 'swing_release' || player.animState === 'swing_left' || player.animState === 'swing_right')) {
+    } else if (player.velocity.y > 9 && horizLenVec3(player.velocity) > 16 && (player.activeHero !== 'spiderman' || player.animState === 'swing_left' || player.animState === 'swing_right' || (player.animState === 'swing_release' && player.animTime < SWING_RELEASE_SECONDS))) {
       next = 'swing_release';
     } else if (player.velocity.y > 2) {
       next = player.doubleJumpAvailable ? 'jump' : 'double_jump';
