@@ -787,6 +787,7 @@ export function stepCombatAndAI(
   dt: number,
   events: CombatEvent[]
 ): void {
+  if(world.outcome!=='none')return;
   world.elapsedSec += dt;
   if(player.heavyPose){player.heavyPose.remaining=Math.max(0,player.heavyPose.remaining-dt);if(player.heavyPose.remaining<=0)player.heavyPose=undefined;}
   if (world.banner) {
@@ -1490,9 +1491,11 @@ function handleWebAttackOrPull(
       }
     }
     if (world.boss.active && distVec3(player.position, world.boss.position) < 18) {
-      applyDamageToBoss(world.boss, 58, player, world, true, events);
-      world.boss.webbedAmount = clamp(world.boss.webbedAmount + 38, 0, 100);
-      if (world.boss.webbedAmount >= 100 && bossVulnerable(world.boss) && world.boss.action !== 'staggered') {
+      const targetBoss=world.boss;
+      applyDamageToBoss(targetBoss, 58, player, world, true, events);
+      if(world.boss!==targetBoss||!bossVulnerable(targetBoss))return;
+      targetBoss.webbedAmount = clamp(targetBoss.webbedAmount + 38, 0, 100);
+      if (targetBoss.webbedAmount >= 100 && targetBoss.action !== 'staggered') {
         world.boss.webbedAmount = 0;
         world.boss.action = 'staggered';
         world.boss.staggerTimer = 3.8;
@@ -1643,8 +1646,9 @@ function handleWebAttackOrPull(
       }
     }
     if (world.boss.active && distVec3(player.position, world.boss.position) < 14.5) {
-      applyDamageToBoss(world.boss, 46, player, world, true, events);
-      world.boss.webbedAmount = clamp(world.boss.webbedAmount + 32, 0, 100);
+      const targetBoss=world.boss;
+      applyDamageToBoss(targetBoss, 46, player, world, true, events);
+      if(world.boss===targetBoss&&bossVulnerable(targetBoss))targetBoss.webbedAmount=clamp(targetBoss.webbedAmount+32,0,100);
     }
     return;
   }
@@ -1939,6 +1943,7 @@ function applyDamageToBoss(
       world.score += 2800;
       grantXp(world, 1000);
       player.hp = Math.min(player.maxHp, player.hp + 40);
+      world.projectiles=world.projectiles.filter(p=>!p.fromEnemy||p.source!==boss.kind);
       const next = createBossState('doom', boss.position);
       Object.assign(next, { active: true, introPlayed: true, phase: 1, action: 'intro', actionTimer: 0, actionDuration: 1.6 });
       world.boss = next;
@@ -2064,6 +2069,7 @@ function applyDamageToBoss(
     world.score += 3500;
     grantXp(world, STORY_CHAPTERS[4].xpReward);
     player.hp = Math.min(player.maxHp, player.hp + 40);
+    world.projectiles=world.projectiles.filter(p=>!p.fromEnemy||p.source!==boss.kind);
     const next = createBossState('hulk', boss.position);
     Object.assign(next, { active: true, introPlayed: true, phase: 1, action: 'intro', actionTimer: 0, actionDuration: 1.6 });
     world.boss = next;
@@ -2168,9 +2174,11 @@ function detonateWebBomb(
     }
   }
   if (world.boss.active && distVec3(origin, world.boss.position) < 10.5) {
-    world.boss.webbedAmount = clamp(world.boss.webbedAmount + 48, 0, 100);
-    applyDamageToBoss(world.boss, 24, player, world, false, events);
-    if (world.boss.webbedAmount >= 100 && bossVulnerable(world.boss) && world.boss.action !== 'staggered') {
+    const targetBoss=world.boss;
+    applyDamageToBoss(targetBoss, 24, player, world, false, events);
+    if(world.boss!==targetBoss||!bossVulnerable(targetBoss))return;
+    targetBoss.webbedAmount=clamp(targetBoss.webbedAmount+48,0,100);
+    if (targetBoss.webbedAmount >= 100 && targetBoss.action !== 'staggered') {
       world.boss.webbedAmount = 0;
       world.boss.action = 'staggered';
       world.boss.staggerTimer = 3.8;
@@ -2187,8 +2195,10 @@ function stepProjectiles(
   dt: number,
   events: CombatEvent[]
 ): void {
-  for (let i = world.projectiles.length - 1; i >= 0; i--) {
-    const p = world.projectiles[i];
+  // Boss defeat can remove projectiles during collision callbacks. Iterate stable identities.
+  const remove=(p:Projectile)=>{const index=world.projectiles.indexOf(p);if(index>=0)world.projectiles.splice(index,1);};
+  for (const p of [...world.projectiles].reverse()) {
+    if(!world.projectiles.includes(p))continue;
     p.life -= dt;
     if (p.type === 'web_bomb') {
       p.velocity.y += GRAVITY * 0.42 * dt;
@@ -2202,7 +2212,7 @@ function stepProjectiles(
       if (p.type === 'web_bomb') {
         detonateWebBomb({ x: p.position.x, y: Math.max(0.2, p.position.y), z: p.position.z }, player, world, events);
       }
-      world.projectiles.splice(i, 1);
+      remove(p);
       continue;
     }
 
@@ -2306,10 +2316,11 @@ function stepProjectiles(
           } else {
             const arcBoost =
               p.type === 'electric_web' ? (hasSkill(world, 'arc_capacitor') ? 45 : 34) : p.type === 'impact_web' ? 35 : 26;
+            const targetBoss=world.boss;
             if (p.type === 'drone_bolt' || p.type === 'electric_web' || p.type === 'impact_web') {
-              applyDamageToBoss(world.boss, p.damage, player, world, p.type !== 'drone_bolt', events);
+              applyDamageToBoss(targetBoss, p.damage, player, world, p.type !== 'drone_bolt', events);
             }
-            if (p.type !== 'drone_bolt') {
+            if (p.type !== 'drone_bolt' && world.boss===targetBoss && bossVulnerable(targetBoss)) {
               world.boss.webbedAmount = clamp(world.boss.webbedAmount + arcBoost, 0, 100);
               world.boss.hitFlashTimer = 0.07;
               if (world.boss.webbedAmount >= 100 && bossVulnerable(world.boss) && world.boss.action !== 'staggered') {
@@ -2332,7 +2343,7 @@ function stepProjectiles(
       if (hit || wall) {
         if (!hit && wall && p.type==='web_bomb') detonateWebBomb(wall.point,player,world,events);
         else if(!hit&&wall)events.push({type:'projectile_impact',position:wall.point,direction:wall.normal,projectileKind:p.type,source:p.source,surface:'wall',intensity:.5});
-        world.projectiles.splice(i, 1);
+        remove(p);
       }
     } else if (p.fromEnemy) {
       // Resolve the first swept contact; architecture blocks enemy fire too.
@@ -2341,10 +2352,10 @@ function stepProjectiles(
         if (player.invulnTimer <= 0) {
           damagePlayer(player, p.damage, world, events);
         }
-        world.projectiles.splice(i, 1);
+        remove(p);
       } else if(wall) {
         events.push({type:'projectile_impact',position:wall.point,direction:wall.normal,projectileKind:p.type,source:p.source,surface:'wall',intensity:.5});
-        world.projectiles.splice(i,1);
+        remove(p);
       }
     }
   }

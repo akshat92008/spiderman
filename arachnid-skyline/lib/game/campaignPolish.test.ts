@@ -18,3 +18,32 @@ test('reinforcements extend later combat without changing checkpoint indexes',()
   assert.equal(waves[waves.length-1]?.length,4);
  }
 });
+
+import {BossCinematicDirector} from '../engine/cinematicCutscene';
+import {createBossState,createInitialCombatWorld,stepCombatAndAI} from './combat';
+import {createInitialPlayerState} from './physics';
+import {generateCityLayout} from './cityData';
+import type {InputState} from './types';
+
+test('boss entrances finish and skip at equivalent encounter positions',()=>{
+ for(const kind of ['shocker','lizard','vulture','rhino','venom','hulk','doom'] as const){
+  const boss=createBossState(kind,{x:15,y:0,z:20});boss.active=true;
+  const copy=createBossState(kind,{x:15,y:0,z:20});copy.active=true;
+  const player=createInitialPlayerState({x:23,y:0,z:24},0);
+  const normal=new BossCinematicDirector(),skip=new BossCinematicDirector();
+  normal.start(kind,boss);skip.start(kind,copy);skip.skip(copy);
+  let impacts=0;
+  for(let i=0;i<2000&&normal.isActive();i++){
+   const f=normal.update(1/60,boss,player);assert.ok(f.cameraPos.toArray().every(Number.isFinite));
+   if(f.impactJustTriggered)impacts++;
+  }
+  assert.equal(normal.isActive(),false);assert.equal(impacts,1);assert.deepEqual(boss.position,copy.position);
+  assert.equal(boss.action,copy.action);assert.equal(boss.attackCooldown,copy.attackCooldown);
+ }
+});
+test('terminal combat states cannot award further simulation time or mutate encounters',()=>{
+ const city=generateCityLayout(),world=createInitialCombatWorld(city,'campaign'),player=createInitialPlayerState(city.spawnPos,0);
+ world.outcome='defeat';const elapsed=world.elapsedSec,hp=world.boss.hp;
+ stepCombatAndAI(player,world,{} as InputState,city,.1,[]);
+ assert.equal(world.elapsedSec,elapsed);assert.equal(world.boss.hp,hp);
+});

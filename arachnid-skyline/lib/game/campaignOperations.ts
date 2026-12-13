@@ -109,7 +109,14 @@ type Spawn=(id:string,archetype:EnemyArchetype,pos:Vec3,crimeId:string)=>EnemySt
 function spawnWave(w:WorldCombatState,city:CityLayout,p:CampaignProgress,types:EnemyArchetype[],spawn:Spawn){
  const site=p.site!;const id='operation_'+p.chapter+'_'+p.index;
  const points:Vec3[]=[];
- for(let i=0;i<types.length;i++){const point=chooseCampaignSite(city,site,i+p.wave*3+p.attempt,points,14)??chooseCampaignSite(city,site,i+p.wave*3+p.attempt,points,22);if(!point)return false;points.push(point);}
+ for(let i=0;i<types.length;i++){
+  const seed=i+p.wave*7+p.attempt;
+  // Try a wider safe ring on dense streets, while retaining the normal local spawn radius.
+  let point:Vec3|null=null;
+  for(const radius of [14,22,30,38]){point=chooseCampaignSite(city,site,seed,points,radius);if(point&&Math.abs(point.y-site.y)<=5)break;point=null;}
+  if(!point)return false;
+  points.push(point);
+ }
  w.enemies=w.enemies.filter(e=>e.crimeId!==id);
  w.enemies.push(...types.map((kind,i)=>{
   const e=spawn(id+'_'+p.wave+'_'+i,kind,points[i],id);

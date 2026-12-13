@@ -745,9 +745,14 @@ export class GameEngine {
     this.camFov = 63;
     this.camera.fov = 63;
     this.camera.updateProjectionMatrix();
-    const p = this.player.position;
-    this.camPos.set(p.x, p.y + 3.4, p.z + 8.6);
-    this.camLook.set(p.x, p.y + 1.8, p.z - 8);
+    const p = this.player.position,b=this.combatWorld.boss.position;
+    this.camYaw=Math.atan2(p.x-b.x,p.z-b.z);
+    this.camPitch=.22;
+    const sin=Math.sin(this.camYaw),cos=Math.cos(this.camYaw);
+    const anchor={x:p.x,y:p.y+1.8,z:p.z};
+    const safe=safeCameraPosition(anchor,{x:p.x+sin*8.6,y:p.y+3.4,z:p.z+cos*8.6},this.city);
+    this.camPos.set(safe.x,safe.y,safe.z);
+    this.camLook.set(p.x-sin*2,p.y+1.8,p.z-cos*2);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
     this.emitHud();
@@ -1500,7 +1505,8 @@ export class GameEngine {
 
     if(this.combatWorld.outcome==='victory'&&this.mode==='campaign'){this.stepEpilogue(dt);return;}
 
-    // --- PLAYSTATION CINEMATIC VILLAIN ENTRANCE CUTSCENE MODE ---
+    // Never leave a stale cinematic holding the HUD after an encounter disappears.
+    if(this.cinematic.isActive()&&!this.combatWorld.boss.active){this.cinematic.reset();this.clearInputs();this.syncMusicForState();}
     if (this.cinematic.isActive() && this.combatWorld.boss.active) {
       const bossReady = this.actorsMgr.isBossModelReady(this.combatWorld.boss.kind);
       const cut = this.cinematic.update(dt, this.combatWorld.boss, this.player, bossReady);
@@ -1538,7 +1544,11 @@ export class GameEngine {
       const shake = this.combatWorld.cameraTrauma * this.combatWorld.cameraTrauma;
       this.camera.rotation.z += Math.sin(this.elapsed * 38) * 0.018 * shake;
       this.camera.rotation.x += Math.cos(this.elapsed * 42) * 0.016 * shake;
-      if(cut.finishedJustNow){this.clearInputs();this.syncMusicForState();}
+      if(cut.finishedJustNow){
+        const p=this.player.position,b=this.combatWorld.boss.position;
+        this.camYaw=Math.atan2(p.x-b.x,p.z-b.z);this.camPitch=.22;this.camFov=cut.fov;
+        this.clearInputs();this.syncMusicForState();
+      }
 
       this.hudEmitAccum += dt;
       if (this.hudEmitAccum >= 0.05 || cut.finishedJustNow) {

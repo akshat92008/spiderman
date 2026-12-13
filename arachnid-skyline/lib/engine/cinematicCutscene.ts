@@ -287,6 +287,8 @@ export class BossCinematicDirector {
     if (this.timer >= this.duration) {
       this.active = false;
       finishedJustNow = true;
+      // Match skip and natural completion so the encounter starts from the same state.
+      boss.position.y=gy+(this.kind==='vulture'?2.4:this.kind==='doom'?2:0);
       boss.action = 'stalk';
       boss.actionTimer = 0;
       boss.attackCooldown = 1.25;
