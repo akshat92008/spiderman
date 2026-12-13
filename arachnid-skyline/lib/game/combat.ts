@@ -1007,7 +1007,7 @@ function triggerActiveSuitPower(
     label: suit.powerName.toUpperCase(),
   });
 
-  if (['advanced_scarlet','advanced_suit','brand_new_day','official_spider'].includes(world.activeSuit)) {
+  if (['advanced_scarlet','advanced_suit','brand_new_day','official_spider','friendly_neighborhood'].includes(world.activeSuit)) {
     // Web Blossom: 360° web hurricane immobilizing all nearby enemies & staggering Boss
     for (const e of world.enemies) {
       if (e.aiState === 'ko') continue;
