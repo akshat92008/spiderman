@@ -14,36 +14,33 @@ export function FanNotice({onContinue}:{onContinue:()=>void}){
 }
 export function StudioIntro({onComplete}:{onComplete:()=>void}){
  useEffect(()=>{
-  const timer=window.setTimeout(onComplete,5600);
+  const timer=window.setTimeout(onComplete,6100);
   const skip=(e:KeyboardEvent)=>{if(['Escape','Enter','Space'].includes(e.code)){e.preventDefault();onComplete();}};
   window.addEventListener('keydown',skip);
   return()=>{window.clearTimeout(timer);window.removeEventListener('keydown',skip);};
  },[onComplete]);
- return <div className="fixed inset-0 z-[200] bg-black overflow-hidden flex items-center justify-center" data-testid="studio-intro" aria-label="FZED Studios introduction">
-  <div aria-hidden="true" className="fz-halo absolute inset-0" style={{background:'radial-gradient(ellipse at center, #161b25 0%, #06080d 40%, #000 75%)'}}/>
-  <div className="fz-stage relative w-[min(78vw,680px)] text-white">
-   <div className="relative overflow-hidden">
-    <img src="/images/fzed-studios-logo.svg" alt="FZED Studios" width={906} height={300} className="fz-mark w-full h-auto" data-testid="original-fzed-logo" />
-    <div className="fz-sweep absolute inset-y-0 w-[24%] pointer-events-none" aria-hidden="true"/>
-   </div>
-   <div className="fz-accent absolute bottom-[6.5%] h-[2px] w-full pointer-events-none" aria-hidden="true"/>
-   <p className="fz-presents mt-7 sm:mt-10 text-center text-[10px] sm:text-xs uppercase tracking-[.55em] text-slate-300">Presents</p>
+ return <div className="fixed inset-0 z-[200] bg-black overflow-hidden flex items-center justify-center isolate" data-testid="studio-intro" aria-label="FZED Studios introduction">
+  <div aria-hidden="true" className="fz-atmosphere absolute inset-0"/>
+  <div aria-hidden="true" className="fz-red-reflection absolute left-1/2 top-1/2 w-[min(85vw,780px)] h-[120px]"/>
+  <div className="fz-stage relative w-[min(78vw,710px)] text-white">
+   <img src="/images/fzed-studios-intro.svg" alt="FZED Studios" width={906} height={300} className="w-full h-auto" data-testid="original-fzed-logo" decoding="sync" />
+   <p className="fz-presents mt-8 sm:mt-12 text-center text-[10px] sm:text-xs uppercase tracking-[.65em] text-slate-300">Presents</p>
   </div>
-  <button type="button" onClick={onComplete} className="absolute bottom-6 right-6 px-4 py-2 text-xs text-slate-400 hover:text-white border border-slate-800 rounded hover:bg-slate-900 focus-visible:outline-white">Skip intro</button>
+  <div aria-hidden="true" className="fz-vignette absolute inset-0 pointer-events-none"/>
+  <button type="button" onClick={onComplete} className="fz-skip absolute bottom-6 right-6 px-4 py-2 text-xs text-slate-400 hover:text-white border border-slate-800 rounded hover:bg-slate-900 focus-visible:outline-white">Skip intro</button>
   <style jsx>{`
-   .fz-stage{animation:fz-stage 5.6s cubic-bezier(.22,.61,.36,1) both}
-   .fz-halo{animation:fz-halo 5.6s ease both}
-   .fz-mark{animation:fz-mark 1.55s .22s cubic-bezier(.2,.75,.2,1) both}
-   .fz-sweep{background:linear-gradient(100deg,transparent,rgba(230,235,255,.12),transparent);mix-blend-mode:screen;animation:fz-sweep 1.1s 1.4s ease-in-out both}
-   .fz-accent{background:linear-gradient(90deg,transparent,rgba(255,30,42,.55),transparent);animation:fz-accent 1.4s .6s ease both}
-   .fz-presents{animation:fz-presents 1s 2.2s ease both}
-   @keyframes fz-stage{0%{opacity:0;transform:scale(.96)}8%{opacity:1}70%{transform:scale(1)}84%{opacity:1}100%{opacity:0;transform:scale(1.015)}}
-   @keyframes fz-mark{0%{opacity:0;clip-path:inset(0 100% 0 0);filter:blur(4px)}25%{opacity:1}100%{opacity:1;clip-path:inset(0 0 0 0);filter:blur(0)}}
-   @keyframes fz-sweep{0%{opacity:0;left:-30%}30%{opacity:1}100%{opacity:0;left:110%}}
-   @keyframes fz-accent{0%{opacity:0;transform:scaleX(.1)}35%{opacity:1}100%{opacity:0;transform:scaleX(1)}}
-   @keyframes fz-halo{0%,100%{opacity:0}25%,75%{opacity:.8}}
-   @keyframes fz-presents{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
-   @media(prefers-reduced-motion:reduce){.fz-stage,.fz-mark,.fz-presents,.fz-halo{animation:none;opacity:1;clip-path:none;filter:none}.fz-sweep,.fz-accent{display:none}}
+   .fz-atmosphere{background:radial-gradient(ellipse at 50% 47%,#141920 0%,#07090d 32%,#000 69%);animation:atmosphere 6.1s ease both}
+   .fz-red-reflection{background:radial-gradient(ellipse,rgba(174,12,22,.16),transparent 65%);transform:translate(-50%,-10%);animation:reflection 6.1s ease both}
+   .fz-stage{animation:stage 6.1s cubic-bezier(.22,.61,.36,1) both}
+   .fz-presents{animation:presents 1.1s 2.65s cubic-bezier(.2,.8,.2,1) both}
+   .fz-vignette{background:radial-gradient(ellipse at center,transparent 58%,rgba(0,0,0,.72))}
+   .fz-skip{animation:skip 1s .5s ease both}
+   @keyframes stage{0%{opacity:0;transform:scale(.975)}9%{opacity:1}74%{transform:scale(1)}83%{opacity:1}100%{opacity:0;transform:scale(1.018)}}
+   @keyframes atmosphere{0%,100%{opacity:0}28%,76%{opacity:.95}}
+   @keyframes reflection{0%,19%,100%{opacity:0}32%,75%{opacity:1}}
+   @keyframes presents{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+   @keyframes skip{from{opacity:0}to{opacity:1}}
+   @media(prefers-reduced-motion:reduce){.fz-stage,.fz-presents,.fz-skip,.fz-atmosphere{animation:none;opacity:1}.fz-red-reflection{display:none}}
   `}</style>
  </div>;
 }

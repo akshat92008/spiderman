@@ -5,6 +5,8 @@ const MENU_MUSIC='/audio/music_menu.mp3';
 export function useTitleMusic(active:boolean){
  const audio=useRef<HTMLAudioElement|null>(null),wanted=useRef(true),activeRef=useRef(active);
  const [playing,setPlaying]=useState(false);
+ const fadeFrame=useRef(0);
+ const cancelFade=useCallback(()=>{if(fadeFrame.current)cancelAnimationFrame(fadeFrame.current);fadeFrame.current=0;},[]);
  activeRef.current=active;
  const ensure=useCallback(()=>{
   if(!audio.current){const el=new Audio(MENU_MUSIC);el.loop=true;el.preload='auto';el.volume=0;
@@ -20,20 +22,31 @@ export function useTitleMusic(active:boolean){
   void el.play().catch(()=>{if(audio.current===el)setPlaying(false);});
  },[ensure]);
  const prime=useCallback(()=>{if(wanted.current){const el=ensure();el.volume=0;start();}},[ensure,start]);
- const stop=useCallback(()=>{audio.current?.pause();setPlaying(false);},[]);
+ const stop=useCallback(()=>{cancelFade();audio.current?.pause();setPlaying(false);},[cancelFade]);
  const applySettings=useCallback((settings:AudioSettings)=>{
+  cancelFade();
   if(audio.current)audio.current.volume=activeRef.current?.23*audioChannelGain(settings,'music'):0;
- },[]);
+ },[cancelFade]);
  useEffect(()=>{
   if(!active){stop();return;}
-  const el=ensure();applySettings(loadAudioSettings());
-  if(wanted.current){try{el.currentTime=0;}catch{}start();}
+  const el=ensure();cancelFade();
+  const target=.23*audioChannelGain(loadAudioSettings(),'music');
+  if(wanted.current){
+   try{el.currentTime=0;}catch{}el.volume=0;start();
+   const begin=performance.now();
+   const fade=(now:number)=>{
+    if(!activeRef.current||!wanted.current||audio.current!==el)return;
+    const f=Math.min(1,Math.max(0,(now-begin)/950));el.volume=target*f*f*(3-2*f);
+    fadeFrame.current=f<1?requestAnimationFrame(fade):0;
+   };
+   fadeFrame.current=requestAnimationFrame(fade);
+  }else applySettings(loadAudioSettings());
   // Browsers may refuse autoplay without a gesture (e.g. a reload).
   const retry=()=>{if(wanted.current&&el.paused)start();};
   window.addEventListener('pointerdown',retry);window.addEventListener('keydown',retry);
-  return()=>{window.removeEventListener('pointerdown',retry);window.removeEventListener('keydown',retry);};
- },[active,ensure,applySettings,start,stop]);
- useEffect(()=>()=>{const el=audio.current;audio.current=null;if(el){el.pause();el.removeAttribute('src');el.load();}},[]);
+  return()=>{cancelFade();window.removeEventListener('pointerdown',retry);window.removeEventListener('keydown',retry);};
+ },[active,ensure,applySettings,start,stop,cancelFade]);
+ useEffect(()=>()=>{cancelFade();const el=audio.current;audio.current=null;if(el){el.pause();el.removeAttribute('src');el.load();}},[cancelFade]);
  const toggle=useCallback(()=>{
   const el=ensure();
   if(!el.paused){wanted.current=false;stop();}

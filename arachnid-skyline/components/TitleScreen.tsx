@@ -39,7 +39,7 @@ export default function TitleScreen({
 
   return (
     <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between overflow-y-auto p-5 sm:p-8 md:p-14">
-      <div className="fixed inset-0 bg-black" aria-hidden="true" style={{ backgroundImage: 'url(/images/menu_background.jpg)', backgroundSize: 'cover', backgroundPosition: 'center' }} />
+      <div className="title-backdrop fixed inset-0 bg-black" aria-hidden="true" style={{ backgroundImage: 'url(/images/menu_background.jpg)', backgroundSize: 'cover', backgroundPosition: 'center' }} />
       {/* Subtle left-side contrast scrim so typography stays crisp over golden-hour skyline */}
       <div
         aria-hidden="true"
@@ -175,9 +175,11 @@ export default function TitleScreen({
         {formatKeyCode(bindings.sprint)} Boost · Left-Click Attack · {formatKeyCode(bindings.webAttack)} Gadget · Tab Wheel · V Suit Power · U Armory
       </div>
       <style jsx>{`
-        .title-arrival{animation:title-arrival .65s cubic-bezier(.2,.75,.2,1) both}
+        .title-backdrop{animation:title-backdrop 1.35s cubic-bezier(.2,.7,.2,1) both}
+        .title-arrival{animation:title-arrival .85s .15s cubic-bezier(.2,.75,.2,1) both}
+        @keyframes title-backdrop{from{opacity:0;transform:scale(1.025)}to{opacity:1;transform:scale(1)}}
         @keyframes title-arrival{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:translateX(0)}}
-        @media(prefers-reduced-motion:reduce){.title-arrival{animation:none}}
+        @media(prefers-reduced-motion:reduce){.title-arrival,.title-backdrop{animation:none}}
       `}</style>
     </div>
   );
