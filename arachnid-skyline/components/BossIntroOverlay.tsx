@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { FastForward } from 'lucide-react';
+import CharacterPortrait from './CharacterPortrait';
 import type { CinematicIntroState } from '@/lib/game/types';
 
 interface BossIntroOverlayProps {
@@ -113,8 +114,9 @@ export default function BossIntroOverlay({ intro, onSkip }: BossIntroOverlayProp
       </div>
 
       {/* Bottom 2.35:1 Cinema Widescreen Letterbox Bar with Villain Voice Subtitle */}
-      <div className="w-full h-[10vh] min-h-[44px] bg-black border-t border-white/10 flex flex-col items-center justify-center px-6 text-center">
-        <p className="font-sans text-sm md:text-base font-medium text-slate-100 max-w-3xl leading-snug">
+      <div className="w-full min-h-[10vh] bg-black border-t border-white/10 flex items-center justify-center px-3 sm:px-6 py-2 gap-3">
+        <CharacterPortrait portrait={intro.kind} size={44} />
+        <p className="font-sans text-xs md:text-base font-medium text-slate-100 max-w-3xl leading-snug">
           <span className={`font-display font-bold uppercase tracking-wider mr-2 ${style.text}`}>
             {intro.title}:
           </span>

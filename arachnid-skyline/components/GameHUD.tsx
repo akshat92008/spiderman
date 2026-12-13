@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
+import CharacterPortrait from './CharacterPortrait';
 import {
   Layers,
   Pause,
@@ -14,7 +15,6 @@ import {
 } from 'lucide-react';
 import type {
   BuildingAABB,
-  CommsMessage,
   HudSnapshot,
   KeyBindings,
   PlayableHeroId,
@@ -40,76 +40,6 @@ interface GameHUDProps {
   onSelectHero: (heroId: PlayableHeroId) => void;
 }
 
-function CommsPortrait({ portrait }: { portrait: CommsMessage['portrait'] }) {
-  if(portrait==='tony')return <Image src="/images/portraits/tony.jpg" alt="Tony Stark" width={44} height={44} className="w-11 h-11 shrink-0 object-cover border border-sky-500/80"/>;
-  if (portrait === 'hero') {
-    return (
-      <Image
-        src="/images/portraits/spiderman.jpg"
-        alt="Spider-Man"
-        width={44}
-        height={44}
-        referrerPolicy="no-referrer"
-        className="w-11 h-11 shrink-0 object-cover border border-red-500/80 bg-[#180a10]"
-      />
-    );
-  }
-  if (portrait === 'hulk') {
-    return (
-      <Image
-        src="/images/portraits/hulk.jpg"
-        alt="The Hulk"
-        width={44}
-        height={44}
-        referrerPolicy="no-referrer"
-        className="w-11 h-11 shrink-0 object-cover border border-emerald-400/80 bg-[#071a10]"
-      />
-    );
-  }
-  if (portrait === 'hulkbuster') {
-    return (
-      <Image
-        src="/images/portraits/hulkbuster.jpg"
-        alt="Hulkbuster Mark 44"
-        width={44}
-        height={44}
-        referrerPolicy="no-referrer"
-        className="w-11 h-11 shrink-0 object-cover border border-amber-400/80 bg-[#1c0c08]"
-      />
-    );
-  }
-  if(portrait==='shocker'||portrait==='lizard')return <Image src={'/images/portraits/'+portrait+'.jpg'} alt={portrait==='shocker'?'Shocker':'Lizard'} width={44} height={44} className="w-11 h-11 shrink-0 object-cover border border-amber-400/80"/>;
-  if (portrait === 'doom') {
-    return <Image src="/images/portraits/doom.jpg" alt="Doctor Doom" width={44} height={44} className="w-11 h-11 shrink-0 object-cover border border-emerald-400/80" />;
-  }
-  if (portrait === 'vulture') {
-    return <Image src="/images/portraits/vulture.jpg" alt="Vulture" width={44} height={44} className="w-11 h-11 shrink-0 object-cover border border-emerald-400/80" />;
-  }
-  if (portrait === 'rhino') {
-    return <Image src="/images/portraits/rhino.jpg" alt="Rhino" width={44} height={44} className="w-11 h-11 shrink-0 object-cover border border-amber-400/80" />;
-  }
-  if (portrait === 'venom') {
-    return <Image src="/images/portraits/venom.jpg" alt="Venom" width={44} height={44} className="w-11 h-11 shrink-0 object-cover border border-purple-400/80" />;
-  }
-  if (portrait === 'captain') {
-    return (
-      <svg viewBox="0 0 48 48" className="w-11 h-11 shrink-0 bg-[#0c162c] border border-blue-400/70">
-        <circle cx="24" cy="22" r="11" fill="#d6a37a" />
-        <path d="M12 19 C13 10 35 10 36 19 Z" fill="#1e3a8a" />
-        <rect x="19" y="13" width="10" height="4" fill="#facc15" />
-        <path d="M11 43 C13 33 35 33 37 43 Z" fill="#1e3a8a" />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 48 48" className="w-11 h-11 shrink-0 bg-[#0b1926] border border-cyan-400/70">
-      <circle cx="24" cy="23" r="11" fill="#e2b494" />
-      <path d="M12 22 C12 9 36 9 36 22 C35 16 13 16 12 22 Z" fill="#0f172a" />
-      <rect x="15" y="21" width="18" height="4" rx="1" fill="#38bdf8" opacity="0.85" />
-      <path d="M12 43 C14 34 34 34 36 43 Z" fill="#0e7490" />
-    </svg>
-  );
-}
 
 export default function GameHUD({
   hud,
@@ -124,11 +54,8 @@ export default function GameHUD({
   onSelectHero,
 }: GameHUDProps) {
   const [ghostHp, setGhostHp] = useState(hud.hp);
-  const commsKey=hud.comms?hud.comms.speaker+'|'+hud.comms.text:'';
   const bannerKey=hud.banner?hud.banner.title+'|'+hud.banner.subtitle:'';
-  const [showComms,setShowComms]=useState(false);
   const [showBanner,setShowBanner]=useState(false);
-  useEffect(()=>{setShowComms(!!commsKey);if(!commsKey)return;const timer=window.setTimeout(()=>setShowComms(false),5500);return()=>window.clearTimeout(timer);},[commsKey]);
   useEffect(()=>{setShowBanner(!!bannerKey);if(!bannerKey)return;const timer=window.setTimeout(()=>setShowBanner(false),2800);return()=>window.clearTimeout(timer);},[bannerKey]);
 
   useEffect(() => {
@@ -353,16 +280,19 @@ export default function GameHUD({
                 : 'border-purple-500/90'
             }`}
           >
-            <div className="flex items-baseline justify-between mb-1">
-              <div>
-                <span className="font-display text-xl font-extrabold tracking-wider uppercase text-white">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <div className="flex items-center gap-2 min-w-0">
+                <CharacterPortrait portrait={hud.boss.kind} size={36} />
+                <div className="min-w-0">
+                <span className="font-display text-base md:text-xl font-extrabold tracking-wider uppercase text-white">
                   {hud.boss.name}
                 </span>
                 <span className="ml-2 text-[11px] text-slate-300 hidden sm:inline">
                   Phase {hud.boss.phase}/{hud.boss.maxPhases}
                 </span>
+                </div>
               </div>
-              <span className="font-mono-tabular text-xs font-bold text-amber-300">
+              <span className="font-mono-tabular text-[10px] sm:text-xs font-bold text-amber-300 text-right">
                 {hud.boss.finisherReady
                   ? `PRESS [${formatKeyCode(bindings.finisher)}] FINISHER`
                   : hud.boss.staggered
@@ -565,12 +495,12 @@ export default function GameHUD({
         </div>
 
         {/* IN-WORLD STORY COMMS RADIO CALL BOX */}
-        {showComms && hud.comms && (
+        {hud.comms && (
           <div
             data-testid="story-comms"
-            className="w-[300px] sm:w-[330px] p-2.5 bg-[#090f1c]/94 border-l-2 border-l-sky-400 border border-slate-700/85 flex items-start gap-2.5"
+            className="w-[min(330px,calc(100vw-2rem))] p-2.5 bg-[#090f1c]/94 border-l-2 border-l-sky-400 border border-slate-700/85 flex items-start gap-2.5"
           >
-            <CommsPortrait portrait={hud.comms.portrait} />
+            <CharacterPortrait portrait={hud.comms.portrait} size={48} />
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-display text-sm font-extrabold tracking-wider uppercase text-white truncate">
