@@ -53,7 +53,7 @@ export default function TitleScreen({
       {/* Asymmetric Left-Third Hero Title Lockup & Menu Actions */}
       <div className="title-arrival relative z-10 my-auto max-w-md pointer-events-auto">
         {/* Bespoke Inline SVG Arachnid Crest & Display Title Emblem */}
-        <div className="mb-8">
+        <div className="title-logo mb-8">
           <svg
             viewBox="0 0 420 128"
             className="w-[330px] sm:w-[400px] h-auto overflow-visible"
@@ -117,7 +117,7 @@ export default function TitleScreen({
           </svg>
         </div>
 
-        <div className="flex flex-col gap-3 max-w-[300px]">
+        <div className="title-actions flex flex-col gap-3 max-w-[300px]">
           {!legacyMap&&checkpoint&&<button type="button" data-testid="continue-campaign" onClick={()=>onStart('campaign',true)} className="px-5 py-3 bg-slate-100 hover:bg-white text-slate-950 text-left font-semibold uppercase">Continue campaign <span className="block text-xs normal-case font-normal">Chapter {checkpoint.chapter} · {checkpoint.encounter==='doom'?'Doctor Doom':checkpoint.index>=5?'Main encounter':`Operation ${checkpoint.index+1}`}</span></button>}
           <button
             type="button"
@@ -157,7 +157,7 @@ export default function TitleScreen({
           </button>
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-3 items-center text-sm text-slate-200 pointer-events-auto">
+        <div className="title-utilities mt-3 flex flex-wrap gap-3 items-center text-sm text-slate-200 pointer-events-auto">
           <button type="button" data-testid="title-credits" onClick={onOpenCredits} className="flex items-center gap-2 px-3 py-2 border border-slate-600/80 bg-slate-950/75 hover:bg-slate-800"><Info className="w-4 h-4" aria-hidden="true"/>Credits</button>
           <button type="button" data-testid="title-music" onClick={onToggleMusic} aria-pressed={musicOn} className="flex items-center gap-2 px-3 py-2 border border-slate-600/80 bg-slate-950/75 hover:bg-slate-800">{musicOn?<Volume2 className="w-4 h-4"/>:<VolumeX className="w-4 h-4"/>}{musicOn?'Mute music':'Play music'}</button>
         </div>
@@ -170,16 +170,18 @@ export default function TitleScreen({
       </div>
 
       {/* Single Flat Borderless Control Hint Line in Bottom Safe Margin */}
-      <div className="relative z-10 text-xs sm:text-sm text-slate-200/90 font-medium tracking-wide hud-stroke">
+      <div className="title-footer relative z-10 text-xs sm:text-sm text-slate-200/90 font-medium tracking-wide hud-stroke">
         WASD Move · Right-Click / {formatKeyCode(bindings.altSwing)} Web Swing ·{' '}
-        {formatKeyCode(bindings.sprint)} Boost · Left-Click Attack · {formatKeyCode(bindings.webAttack)} Gadget · Tab Wheel · V Suit Power · U Armory
+        {formatKeyCode(bindings.sprint)} Boost · Left-Click Attack · {formatKeyCode(bindings.webAttack)} Gadget · Tab Wheel · V Suit Power · U Armory · N City Map
       </div>
       <style jsx>{`
-        .title-backdrop{animation:title-backdrop 1.35s cubic-bezier(.2,.7,.2,1) both}
-        .title-arrival{animation:title-arrival .85s .15s cubic-bezier(.2,.75,.2,1) both}
-        @keyframes title-backdrop{from{opacity:0;transform:scale(1.025)}to{opacity:1;transform:scale(1)}}
-        @keyframes title-arrival{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:translateX(0)}}
-        @media(prefers-reduced-motion:reduce){.title-arrival,.title-backdrop{animation:none}}
+        .title-backdrop{animation:title-backdrop 1.45s cubic-bezier(.2,.7,.2,1) both}
+        .title-logo{animation:title-arrival .85s .12s cubic-bezier(.2,.75,.2,1) both}
+        .title-actions{animation:title-arrival .75s .29s cubic-bezier(.2,.75,.2,1) both}
+        .title-utilities,.title-footer{animation:title-arrival .65s .45s cubic-bezier(.2,.75,.2,1) both}
+        @keyframes title-backdrop{from{opacity:0;transform:scale(1.02)}to{opacity:1;transform:scale(1)}}
+        @keyframes title-arrival{from{opacity:0;transform:translate3d(-10px,0,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+        @media(prefers-reduced-motion:reduce){.title-logo,.title-actions,.title-utilities,.title-footer,.title-backdrop{animation:none}}
       `}</style>
     </div>
   );

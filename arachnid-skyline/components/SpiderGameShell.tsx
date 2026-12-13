@@ -46,7 +46,7 @@ export default function SpiderGameShell() {
   const [screen, setScreen] = useState<GameScreenState>('title');
   const [startup,setStartup]=useState<'loading'|'disclaimer'|'studio'|'ready'>('loading');
   const introPending=startup!=='ready';
-  const menuMusic=useTitleMusic(startup==='ready'&&screen==='title');
+  const menuMusic=useTitleMusic((startup==='ready'||startup==='studio')&&screen==='title',startup==='studio');
   const finishStudioIntro=useCallback(()=>setStartup('ready'),[]);
   const acceptNotice=useCallback(()=>{
     menuMusic.prime();

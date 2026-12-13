@@ -15,6 +15,9 @@ try {
     await normal.getByTestId('original-fzed-logo').waitFor({state:'visible'});
     if(await normal.getByTestId('original-fzed-logo').getAttribute('alt')!=='FZED Studios')throw Error('Wrong studio branding');
     if(await normal.getByTestId('original-fzed-logo').getAttribute('src')!=='/images/fzed-studios-logo.svg')throw Error('Heavy animated logo asset reintroduced');
+    await normal.waitForFunction(()=>document.querySelector('[data-testid="studio-intro"]')?.getAttribute('data-intro-mode')==='assembled',undefined,{timeout:4000});
+    if(await normal.locator('[data-testid="studio-intro"] .fz-part').count()!==7)throw Error('Missing logo assembly layers');
+    if(await normal.getByTestId('game-canvas').count())throw Error('Game engine mounted during studio animation');
     await normal.getByRole('button',{name:'Skip intro'}).click();
     await normal.getByTestId('title-credits').waitFor({state:'visible',timeout:30000});
     await normal.waitForFunction(()=>document.querySelector('[data-testid="title-music"]')?.getAttribute('aria-pressed')==='true',undefined,{timeout:15000});

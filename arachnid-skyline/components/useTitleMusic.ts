@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {loadAudioSettings,audioChannelGain,type AudioSettings} from '@/lib/game/audioSettings';
 const MENU_MUSIC='/audio/music_menu.mp3';
-export function useTitleMusic(active:boolean){
+export function useTitleMusic(active:boolean,studio=false){
  const audio=useRef<HTMLAudioElement|null>(null),wanted=useRef(true),activeRef=useRef(active);
  const [playing,setPlaying]=useState(false);
  const fadeFrame=useRef(0);
@@ -25,12 +25,12 @@ export function useTitleMusic(active:boolean){
  const stop=useCallback(()=>{cancelFade();audio.current?.pause();setPlaying(false);},[cancelFade]);
  const applySettings=useCallback((settings:AudioSettings)=>{
   cancelFade();
-  if(audio.current)audio.current.volume=activeRef.current?.23*audioChannelGain(settings,'music'):0;
- },[cancelFade]);
+  if(audio.current)audio.current.volume=activeRef.current?(studio ? .16 : .23)*audioChannelGain(settings,'music'):0;
+ },[cancelFade,studio]);
  useEffect(()=>{
   if(!active){stop();return;}
   const el=ensure();cancelFade();
-  const target=.23*audioChannelGain(loadAudioSettings(),'music');
+  const target=(studio ? .16 : .23)*audioChannelGain(loadAudioSettings(),'music');
   if(wanted.current){
    const initial=el.paused?0:el.volume;
    if(el.paused){try{el.currentTime=0;}catch{}}
@@ -47,7 +47,7 @@ export function useTitleMusic(active:boolean){
   const retry=()=>{if(wanted.current&&el.paused)start();};
   window.addEventListener('pointerdown',retry);window.addEventListener('keydown',retry);
   return()=>{cancelFade();window.removeEventListener('pointerdown',retry);window.removeEventListener('keydown',retry);};
- },[active,ensure,applySettings,start,stop,cancelFade]);
+ },[active,studio,ensure,applySettings,start,stop,cancelFade]);
  useEffect(()=>()=>{cancelFade();const el=audio.current;audio.current=null;if(el){el.pause();el.removeAttribute('src');el.load();}},[cancelFade]);
  const toggle=useCallback(()=>{
   const el=ensure();
