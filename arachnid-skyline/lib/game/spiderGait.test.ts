@@ -27,3 +27,17 @@ test('swing cadence follows angular speed rather than horizontal speed alone',()
  assert.ok(swingCadence(20,15,0,20)>swingCadence(20,0,0,20));
  assert.equal(swingCadence(100,0,0,4),1.55);
 });
+
+import {traversalPhase,swingLoopKey,swingIntroSeconds,landingSeconds,JUMP_TAKEOFF_SECONDS} from './spiderGait';
+test('swing selection uses matching supplied clips and never opposite handedness',()=>{
+ const all=['hanging','importedSwingA','importedSwingB','swingStart'];
+ assert.equal(swingLoopKey('left',all),'importedSwingA');assert.equal(swingLoopKey('right',all),'importedSwingB');
+ assert.equal(swingLoopKey('right',['importedSwingA','hanging']),'hanging');
+ assert.equal(swingLoopKey('left',[]),'stand');
+});
+test('traversal one-shots use bounded gameplay timing',()=>{
+ assert.equal(traversalPhase(JUMP_TAKEOFF_SECONDS/2,JUMP_TAKEOFF_SECONDS),.5);
+ assert.equal(traversalPhase(100,.44),.999);assert.equal(traversalPhase(-1,.44),0);
+ assert.equal(traversalPhase(1,0),0);assert.equal(swingIntroSeconds(3),.32);
+ assert.equal(landingSeconds(6),.22);assert.equal(landingSeconds(0),.42);
+});

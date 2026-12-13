@@ -38,3 +38,17 @@ export function swingCadence(vx:number,vy:number,vz:number,ropeLength:number):nu
   const angular=Math.hypot(vx,vy,vz)/Math.max(4,ropeLength);
   return Number.isFinite(angular)?Math.min(1.55,Math.max(.65,.65+angular*.35)):1;
 }
+
+
+/** Original takeoff/release clips and uploaded motion loops share simulation-owned timing. */
+export const JUMP_TAKEOFF_SECONDS=.24;
+export function landingSeconds(horizontalSpeed:number):number{return horizontalSpeed>5?.22:.42;}
+export function traversalPhase(elapsed:number,seconds:number):number{
+ return Number.isFinite(elapsed)&&Number.isFinite(seconds)&&seconds>0?Math.max(0,Math.min(.999,elapsed/seconds)):0;
+}
+export function swingLoopKey(hand:'left'|'right',available:readonly string[]):string{
+ // Never substitute the opposite-handed performance: it conflicts with the web anchor.
+ const matching=hand==='left'?'importedSwingA':'importedSwingB';
+ return [matching,'hanging','braceDrop','swingStart','stand'].find(k=>available.includes(k))??'stand';
+}
+export function swingIntroSeconds(clipDuration:number):number{return Number.isFinite(clipDuration)&&clipDuration>0?Math.max(.18,Math.min(.32,clipDuration)):0;}
