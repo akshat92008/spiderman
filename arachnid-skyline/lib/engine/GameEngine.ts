@@ -111,20 +111,20 @@ const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
   sunset: {
     bg: 0xc9a384,
     fogColor: 0xa9b5be,
-    fogDensity: 0.00105,
-    topColor: 0x477caa,
-    midColor: 0x91b8d5,
+    fogDensity: 0.00082,
+    topColor: 0x528bbd,
+    midColor: 0x9fc5de,
     horizonColor: 0xe1cbb2,
     sunDir: [0.55, 0.42, 0.35],
     hemiSky: 0xb8d1e5,
     hemiGround: 0x77726b,
-    hemiIntensity: 0.64,
-    sunColor: 0xffdfbb,
-    sunIntensity: 2.65,
+    hemiIntensity: 0.78,
+    sunColor: 0xffe8d0,
+    sunIntensity: 2.35,
     rimColor: 0xb7cce0,
     rimIntensity: 0.2,
-    exposure: 0.98,
-    bloomStrength: 0.34,
+    exposure: 1.04,
+    bloomStrength: 0.16,
   },
   night: {
     bg: 0x0b1224,
@@ -142,7 +142,7 @@ const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
     rimColor: 0x8ba9ca,
     rimIntensity: 0.24,
     exposure: 1.13,
-    bloomStrength: 0.55,
+    bloomStrength: 0.24,
   },
   rain: {
     bg: 0x1b2434,
@@ -160,7 +160,7 @@ const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
     rimColor: 0x9aafbf,
     rimIntensity: 0.14,
     exposure: 0.99,
-    bloomStrength: 0.48,
+    bloomStrength: 0.22,
   },
 };
 
@@ -424,6 +424,7 @@ export class GameEngine {
         sunDir: { value: new THREE.Vector3(0.55, 0.42, 0.35).normalize() },
         sunStrength: {value:1},
         cloudCover: {value:.34},
+        cloudTime: {value:0},
         cloudTint: {value:new THREE.Color(0xe4d6c5)},
       },
       vertexShader: `
@@ -442,6 +443,7 @@ export class GameEngine {
         uniform vec3 sunDir;
         uniform float sunStrength;
         uniform float cloudCover;
+        uniform float cloudTime;
         uniform vec3 cloudTint;
         varying vec3 vWorldPos;
         float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -451,7 +453,7 @@ export class GameEngine {
           float h = clamp(dir.y, 0.0, 1.0);
           vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.32, h));
           col = mix(col, topColor, smoothstep(0.28, 0.85, h));
-          vec2 q=dir.xz/max(.16,dir.y+.18)*2.3;
+          vec2 q=dir.xz/max(.16,dir.y+.18)*2.3+vec2(cloudTime*.008,cloudTime*.003);
           float clouds=noise(q)*.57+noise(q*2.03+7.)*.28+noise(q*4.1-3.)*.15;
           float cover=smoothstep(1.-cloudCover,1.-cloudCover+.16,clouds)*smoothstep(.025,.16,h);
           col=mix(col,cloudTint*(.76+.24*clouds),cover*.68);
@@ -552,6 +554,7 @@ export class GameEngine {
   }
 
   public equipSuit(suitId: SuitId): void {
+    if(suitId==='velocity_mk2')suitId='advanced_scarlet'; // migrate legacy saved/caller IDs
     this.combatWorld.activeSuit = suitId;
     this.heroRig.setSuit(suitId);
     const meta = getSuitMeta(suitId);
@@ -1882,6 +1885,7 @@ export class GameEngine {
       this.player.position.z + WEATHER_PRESETS[this.weatherMode].sunDir[2]*190
     );
     this.skyDome.position.copy(this.camera.position);
+    (this.skyDome.material as THREE.ShaderMaterial).uniforms.cloudTime.value=performance.now()*.001;
   }
 
   private updateTitleCamera(dt: number): void {
