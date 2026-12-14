@@ -139,6 +139,7 @@ try {
   await page.waitForFunction(()=>{const raw=document.documentElement.dataset.nycVisualDetail;if(!raw)return false;const v=JSON.parse(raw);return v.facades===6&&v.storefronts===2&&v.lamps>0&&v.leafClusters>0&&v.roofDetails>0;},undefined,{timeout:90000});
   await page.waitForFunction(()=>Number(document.documentElement.dataset.nycGroundScans)===9&&Number(document.documentElement.dataset.nycFacadeScans)===6,undefined,{timeout:120000});
   console.log('NYC PHOTOGRAPHIC MATERIALS VERIFIED',await page.evaluate(()=>({ground:document.documentElement.dataset.nycGroundScans,facades:document.documentElement.dataset.nycFacadeScans})));
+  await page.getByRole('button',{name:'Open missions'}).click({timeout:60000});
   const missionSelect=page.getByTestId('side-mission-select');await missionSelect.waitFor({timeout:60000});
   await missionSelect.selectOption('story_shocker_2');if(!(await page.getByTestId('side-accept').isDisabled()))throw Error('Side story prerequisite not enforced');
   await missionSelect.selectOption('story_shocker_1');if(await page.getByTestId('side-accept').isDisabled())throw Error('First story mission locked unexpectedly');
@@ -152,6 +153,8 @@ try {
   console.log('PHASE 7 SIDE ACTIVITY ACCEPTED',await page.getByTestId('side-activity').innerText());
   await page.screenshot({path:'asset-verification/side-activity.png',timeout:60000});
   await page.getByTestId('side-accept').click({timeout:60000});
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>document.body.dataset.state==='playing',undefined,{timeout:60000});
   const before=JSON.parse(await page.locator('html').getAttribute('data-nyc-position'));
   await page.keyboard.down('KeyW');
   try{await page.waitForFunction(p=>{const q=JSON.parse(document.documentElement.dataset.nycPosition||'null');return q&&Math.hypot(q.x-p.x,q.z-p.z)>1;},before,{timeout:30000});}finally{await page.keyboard.up('KeyW');}
