@@ -1301,3 +1301,20 @@ test('level 4: a web pin requires a real vertical wall behind the struck enemy',
  stepCombatAndAI(p,w,makeInput(),city,.05,events);
  assert.equal(e.walledToBuildingId,'pin-wall');assert.equal(e.hp,0);assert.ok(e.koTimer>7);
 });
+
+
+test('quarantine pursuit requires guarded relay recovery after stopping the vehicle',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
+ jumpToStoryChapter(w,p,city,5);w.enemies=[];const cp=w.campaignProgress=createCampaignProgress(5,4);
+ for(let i=0;i<40&&!cp.site;i++){p.position={...(cp.heldBoss?.position??w.mission.waypoint??p.position)};w.elapsedSec+=.1;stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput());}
+ assert.ok(cp.site);p.position={...cp.site};stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput());assert.ok(cp.pursuit);
+ for(let i=0;i<150&&cp.wave===0;i++){p.position={...cp.pursuit!.position};w.elapsedSec+=.1;stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({webAttackPressed:true}));}
+ assert.equal(cp.pursuit?.stopped,true);assert.equal(cp.wave,1);assert.equal(cp.finished,false);
+ assert.ok(w.enemies.some(e=>e.crimeId==='operation_5_4'&&e.hp>0));
+ for(let i=0;i<40;i++){p.position={...cp.pursuit!.position};stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({scanHeld:true}));}
+ assert.equal(cp.finished,false);
+ for(const e of w.enemies)if(e.crimeId==='operation_5_4'){e.hp=0;e.aiState='ko';}
+ for(let i=0;i<40&&!cp.finished;i++){p.position={...cp.pursuit!.position};stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({scanHeld:true}));}
+ assert.equal(cp.finished,true);
+});
