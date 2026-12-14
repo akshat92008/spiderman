@@ -718,6 +718,7 @@ export class GameEngine {
     this.sideRun=null;
     this.cinematic.reset();this.radioSeen.clear();this.radioChapter=chapterId;this.combatMusicHold=0;
     const dest = jumpToStoryChapter(this.combatWorld, this.player, this.city, chapterId,encounter);
+    if(chapterId===7)this.setPlayableHero('spiderman',false);
     if ((this.combatWorld.boss.kind === 'hulk'||encounter==='doom') && this.combatWorld.boss.active) this.setPlayableHero('hulkbuster', false);
     this.camYaw = 0;
     this.camPitch = 0.22;
@@ -726,9 +727,9 @@ export class GameEngine {
 
     // Launch PlayStation-style real-time 3D Villain Entrance Cutscene for Vulture, Rhino, Venom & Dr. Doom!
     if (
-      (chapterId === 2 || chapterId === 3 || chapterId === 5 || chapterId === 6) &&
+      (chapterId === 2 || chapterId === 3 || chapterId === 5 || chapterId === 6 || chapterId === 7) &&
       this.combatWorld.boss.active &&
-      !skipIntro
+      !skipIntro && chapterId!==7
     ) {
       this.prepareCinematicGround();
       this.cinematic.start(this.combatWorld.boss.kind, this.combatWorld.boss,this.city.groundHeightAt?.(this.combatWorld.boss.position.x,this.combatWorld.boss.position.z)??0,Boolean(this.interior));
@@ -1765,6 +1766,7 @@ export class GameEngine {
       this.handleAudioEvent(ev);
     }
     if(this.mode==='campaign'&&this.combatWorld.mission.chapter!==this.radioChapter){
+      if(this.combatWorld.mission.chapter===7)this.setPlayableHero('spiderman',false);
       appendRadioLine(this.combatWorld.commsQueue,this.combatWorld.activeComms,chapterBridgeLine(this.radioChapter),this.radioSeen);
       this.radioChapter=this.combatWorld.mission.chapter;
     }
@@ -1806,7 +1808,7 @@ export class GameEngine {
       w.projectiles=[];w.commsQueue=[];w.activeComms=null;w.activeCommsTimer=0;w.cameraTrauma=0;
       // Persist victory before playing the optional scene, so a reload cannot resurrect the boss.
       this.campaignCompleted=true;
-      saveProgress({campaignCompleted:true,highestMissionStage:'victory',campaignCheckpoint:null,xp:w.xp,skillPoints:w.skillPoints,unlockedSkills:w.unlockedSkills,highestChapter:6,activeSuit:w.activeSuit});
+      saveProgress({campaignCompleted:true,highestMissionStage:'victory',campaignCheckpoint:null,xp:w.xp,skillPoints:w.skillPoints,unlockedSkills:w.unlockedSkills,highestChapter:w.mission.chapter,activeSuit:w.activeSuit});
       this.audio.setWindSpeed(0,false);this.audio.setMusicTrack('sunset');this.musicCue='sunset';
     }
     this.epilogueElapsed+=dt;
@@ -1850,7 +1852,7 @@ export class GameEngine {
       crimesClearedTotal: this.combatWorld.mission.crimesCleared,
       bossDefeatedCount: outcome === 'victory' ? 1 : 0,
       ...(this.mode==='campaign'?{campaignPlaySeconds:this.runActiveSeconds}:{}),
-      ...(outcome==='victory'&&this.mode==='campaign'&&this.combatWorld.mission.chapter===6?{campaignCompleted:true,campaignCheckpoint:null}:{}),
+      ...(outcome==='victory'&&this.mode==='campaign'&&this.combatWorld.mission.chapter>=6?{campaignCompleted:true,campaignCheckpoint:null}:{}),
       topSpeedMph: this.combatWorld.topSpeedMph,
       xp: this.combatWorld.xp,
       skillPoints: this.combatWorld.skillPoints,
