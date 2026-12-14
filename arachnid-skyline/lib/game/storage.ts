@@ -41,6 +41,7 @@ export function normalizeCampaignCheckpoint(value:unknown):CampaignCheckpoint|nu
  if(!Number.isInteger(v.chapter)||!Number.isInteger(v.index)||v.chapter!<1||v.chapter!>6||v.index!<0||v.index!>CAMPAIGN_OPERATIONS[v.chapter!].length)return null;
  // Legacy Doom checkpoints already cleared Hulk; migrate old terminal index without replaying him.
  const end=CAMPAIGN_OPERATIONS[v.chapter!].length;
+ if(v.chapter===6&&v.encounter==='doom_relay'&&v.index===end)return {chapter:6,index:end,encounter:'doom_relay'};
  if(v.chapter===6&&v.encounter==='doom'&&(v.index===4||v.index===end))return {chapter:6,index:end,encounter:'doom'};
  return {chapter:v.chapter!,index:v.index!};
 }
