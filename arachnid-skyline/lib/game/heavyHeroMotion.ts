@@ -11,11 +11,11 @@ const aliases:Record<HeavyMotion,readonly string[]>={
  uppercut:['Uppercut','Uppercut_Punch','Attack_Uppercut','Smashing'],
  throw:['101199_Throw_End','Throw','101199_Throw_Start','Throw_Start','Clap','Smashing'],
  hit:['Giddiness','Hit','Hit_React','Hit_Chest','Stagger','React','stun'],
- defeat:['Knockout','Death','Defeat','Death01','die'],
+ defeat:['Knockout','Death','Defeat','Death01','die','ko'],
  flight:['Fly_Forward','Flight','Flying','Fly','Flying_Forward'],hover:['Hover','Fly_Idle','Flight_Idle','Flying_Idle'],
  takeoff:['Takeoff','Take_Off','Fly_Start','Jump_Start'],dodge:['Dodge','Roll','Evade','Dodge_Roll'],
  roar:['Roar','Taunt','Fight_Start'],clap:['Clap','Thunderclap','Thunder_Clap','Smashing'],
- cast:['cast','103521_Tentacles_01','Repulsor','Fire'],area:['area','Smashing','103521_Tentacles_01'],block:['block','Shield','Guard'],transform:['transform','Fight_Start','Roar'],grab:['grab','101197_PickUp_End','Grab'],slam:['slam','101291_Jump_Attack_Land','Ground_Slam','Smashing']
+ cast:['cast','aim','103521_Tentacles_01','Repulsor','Fire'],area:['area','Smashing','103521_Tentacles_01'],block:['block','Shield','Guard'],transform:['transform','Fight_Start','Roar'],grab:['grab','101197_PickUp_End','Grab'],slam:['slam','101291_Jump_Attack_Land','Ground_Slam','Smashing']
 };
 const fallback:Partial<Record<HeavyMotion,HeavyMotion[]>>={walk:['run'],run:['walk'],jump:['takeoff','fall'],fall:['hover','jump'],dive:['fall','flight'],land:['fall'],punch:['heavy'],punch2:['punch','heavy'],heavy:['punch'],uppercut:['heavy','punch'],throw:['clap','heavy'],hit:['idle'],defeat:['hit'],flight:['hover','fall'],hover:['flight','fall'],takeoff:['jump','flight'],dodge:['run'],roar:['idle'],clap:['heavy'],cast:['punch'],area:['heavy','cast'],block:['idle'],transform:['roar'],grab:['punch'],slam:['heavy']};
 const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -65,7 +65,7 @@ export function villainMotion(kind:string,action:string,progress:number):HeavyMo
  if(action==='staggered')return 'hit';
  if(action==='intro')return kind==='vulture'||kind==='rhino'?'roar':'transform';
  if(action==='phase_transition')return 'transform';
- if(kind==='doom'){
+ if(kind==='doom'||kind==='darkseid'){
    if(action==='plasma_sweep'||action==='hover_barrage'||action==='volt_blink')return 'cast';
    if(action==='volt_storm'||action==='leap_slam')return 'area';
    if(action==='overdrive_charge')return 'block';
