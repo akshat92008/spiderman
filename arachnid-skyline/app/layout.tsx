@@ -1,7 +1,10 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
+export const viewport:Viewport={width:'device-width',initialScale:1,viewportFit:'cover',themeColor:'#0b101b'};
 export const metadata: Metadata = {
+  manifest:'/manifest.webmanifest',
+  appleWebApp:{capable:true,title:'Arachnid: Skyline',statusBarStyle:'black-translucent'},
   title: 'Arachnid: Skyline',
   description:
     'A third-person 3D web-swinging superhero action game featuring physics-based swinging, wall running, acrobatic parkour, fluid melee and web combat, dynamic city crimes, and a multi-phase supervillain boss battle.',
