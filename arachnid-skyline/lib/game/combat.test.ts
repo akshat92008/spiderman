@@ -1367,3 +1367,25 @@ test('gamma finale checkpoint resumes without replaying Hulk or skipping the rel
  assert.deepEqual(normalizeCampaignCheckpoint({chapter:6,index:5,encounter:'doom_relay'}),{chapter:6,index:5,encounter:'doom_relay'});
  assert.deepEqual(normalizeCampaignCheckpoint({chapter:6,index:3,encounter:'doom_relay'}),{chapter:6,index:3});
 });
+
+
+test('chapter seven is a distinct campaign encounter with five objectives and a three-phase Darkseid',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const world=createInitialCombatWorld(city,'campaign'),player=createInitialPlayerState(city.spawnPos,0);
+ jumpToStoryChapter(world,player,city,7);
+ assert.equal(world.mission.chapter,7);assert.equal(world.boss.kind,'darkseid');assert.equal(world.boss.maxPhases,3);
+ assert.equal(world.campaignProgress?.chapter,7);assert.equal(world.campaignProgress?.completed,30);
+ assert.equal(CAMPAIGN_OPERATIONS[7].length,5);
+ assert.equal(bossPattern('darkseid',1,0).label,'OMEGA BEAMS');
+ assert.equal(bossPattern('darkseid',2,1).label,'APOKOLIPS SHOCKWAVE');
+ assert.deepEqual(normalizeCampaignCheckpoint({chapter:7,index:5}),{chapter:7,index:5});
+ // Clear preparation objectives only in this isolated combat regression.
+ world.campaignProgress=createCampaignProgress(7,5);world.enemies=[];
+ const phases=new Set<number>();const events:CombatEvent[]=[];
+ for(let i=0;i<4200&&world.outcome==='none';i++){
+  player.hp=player.maxHp;player.invulnTimer=1;player.position={x:world.boss.position.x,y:world.boss.position.y,z:world.boss.position.z+2.4};
+  player.attackBufferTimer=.14;phases.add(world.boss.phase);
+  stepCombatAndAI(player,world,makeInput({finisherPressed:world.boss.finisherReady}),city,1/30,events);
+ }
+ assert.ok(phases.has(2)&&phases.has(3));assert.equal(world.boss.action,'defeated');assert.equal(world.outcome,'victory');
+});
