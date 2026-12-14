@@ -93,7 +93,7 @@ export function loadSaveData(): SaveData {
       unlockedSkills: Array.isArray(parsed.unlockedSkills) ? [...new Set(parsed.unlockedSkills.filter(s=>validSkills.includes(s)))] : [],
       campaignCompleted:parsed.campaignCompleted===true||(parsed.highestChapter===7&&parsed.highestMissionStage==='victory'),
       sideRecords:normalizeSideRecords(parsed.sideRecords),
-      campaignCheckpoint:normalizeCampaignCheckpoint(parsed.campaignCheckpoint),
+      campaignCheckpoint:normalizeCampaignCheckpoint(parsed.campaignCheckpoint)??(parsed.highestChapter===6&&parsed.campaignCompleted===true?{chapter:7,index:0}:null),
       campaignPlaySeconds:finiteNonnegative(parsed.campaignPlaySeconds,0),
     };
   } catch {
