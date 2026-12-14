@@ -4,7 +4,7 @@ import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {createOutdoorReflections} from './outdoorReflections';
 import {createCityRain} from './cityRain';
 import {buildInteriorScene} from './interiorScene';
-import {createInteriorLayout,INTERIOR_NAMES,INTERIOR_OBJECTIVES,interiorScanProgress,CAMPAIGN_INTERIOR_BEATS,advanceInteriorBeat,interiorDeadline,parseInterior,ROOM_CEILING,atInteriorExit,type InteriorKind} from '../game/interiorLayout';
+import {createInteriorLayout,INTERIOR_NAMES,INTERIOR_OBJECTIVES,interiorScanProgress,CAMPAIGN_INTERIOR_BEATS,advanceInteriorBeat,interiorDeadline,interiorBossComplete,parseInterior,ROOM_CEILING,atInteriorExit,type InteriorKind} from '../game/interiorLayout';
 import type {
   CombatEvent,
   CampaignCheckpoint,
@@ -36,6 +36,7 @@ import {
 import {
   applyProgressionToWorld,
   createInitialCombatWorld,
+  createBossState,
   hasSkill,
   jumpToStoryChapter,
   stepCombatAndAI,
@@ -1465,7 +1466,8 @@ export class GameEngine {
     const indoor=this.combatWorld;applyProgressionToWorld(indoor,this.player,{xp:w.xp,skillPoints:w.skillPoints,unlockedSkills:w.unlockedSkills,activeSuit:w.activeSuit});
     this.player.hp=Math.min(this.player.maxHp,player.hp);this.heroRig.setHero('spiderman');
     indoor.mission.chapter=w.mission.chapter;indoor.mission.chapterCode=w.mission.chapterCode;indoor.mission.operation={index:w.campaignProgress.index+1,total:CAMPAIGN_OPERATIONS[w.campaignProgress.chapter].length,completed:w.campaignProgress.completed,totalCampaign:TOTAL_CAMPAIGN_OPERATIONS,kind:'recon',progress:0};
-    const first=CAMPAIGN_INTERIOR_BEATS[kind][0];indoor.mission.waypoint={...first.target};indoor.mission.objective=first.label;
+    const beats=CAMPAIGN_INTERIOR_BEATS[kind],first=beats[0];indoor.mission.waypoint={...first.target};indoor.mission.objective=first.label;
+    const pending=beats.find(beat=>beat.boss)?.boss;if(pending)this.actorsMgr.preloadBoss(pending);
     this.applyWeatherPreset(this.weatherMode,false);this.clearInputs();this.camYaw=0;this.camPitch=.2;this.camPos.set(0,3.4,29);this.camLook.set(0,1.8,20);this.camera.position.copy(this.camPos);this.camera.lookAt(this.camLook);
     document.documentElement.dataset.campaignInterior=kind;document.documentElement.dataset.interiorObjective='active';this.syncVisuals(0);this.emitHud();
   }
@@ -1507,13 +1509,13 @@ export class GameEngine {
     const planar=Math.hypot(webAim.x,webAim.z);
     const facing=planar<.75||(-Math.sin(input.cameraYaw)*webAim.x-Math.cos(input.cameraYaw)*webAim.z)/planar>.45;
     const clearSight=distance<.1||!raycastCity({...this.player.position,y:this.player.position.y+1.2},normalizeVec3(webAim),this.city.buildings,distance);
-    const next=advanceInteriorBeat(beat,this.interiorScan,dt,distance,remaining,Boolean(input.scanHeld),Boolean(input.webAttackPressed)&&facing&&clearSight);
+    const next=beat.kind==='boss'?{progress:Math.max(0,1-w.boss.hp/Math.max(1,w.boss.maxHp)),complete:interiorBossComplete(beat,w.boss)}:advanceInteriorBeat(beat,this.interiorScan,dt,distance,remaining,Boolean(input.scanHeld),Boolean(input.webAttackPressed)&&facing&&clearSight);
     this.interiorScan=next.progress;
     const blocked=beat.requiresClear&&remaining>0;
-    const prompt=beat.kind==='web'?'Aim toward the marked relay and use web attack within 6 m':beat.kind==='defend'?'Stay within 7 m and defend the upload':beat.kind==='extract'?'Reach the exit and hold scan':'Hold scan within 3 m';
-    w.mission.waypoint={...beat.target};
+    const prompt=beat.kind==='boss'?'Read the attack warning, evade and counter during recovery':beat.kind==='web'?'Aim toward the marked relay and use web attack within 6 m':beat.kind==='defend'?'Stay within 7 m and defend the upload':beat.kind==='extract'?'Reach the exit and hold scan':'Hold scan within 3 m';
+    w.mission.waypoint=beat.kind==='boss'?{...w.boss.position}:{...beat.target};
     w.mission.objective=beat.label+' · '+(blocked&&beat.kind==='scan'?'Clear guards: '+remaining:prompt)+(beat.seconds?' · '+Math.floor(next.progress/beat.seconds*100)+'%':'')+(beat.kind==='defend'?' · '+remaining+' attackers':'')+' · O: retreat';
-    if(w.mission.operation){w.mission.operation.progress=(this.interiorBeat+(beat.seconds?next.progress/beat.seconds:0))/beats.length;w.mission.operation.detail='Sequence '+(this.interiorBeat+1)+'/'+beats.length+' · '+beat.kind;w.mission.operation.remaining=timeLeft;}
+    if(w.mission.operation){w.mission.operation.progress=(this.interiorBeat+(beat.kind==='boss'?next.progress:beat.seconds?next.progress/beat.seconds:0))/beats.length;w.mission.operation.detail='Sequence '+(this.interiorBeat+1)+'/'+beats.length+' · '+beat.kind;w.mission.operation.remaining=timeLeft;}
     document.documentElement.dataset.interiorEnemies=String(remaining);
     document.documentElement.dataset.interiorScan=String(this.interiorScan);
     document.documentElement.dataset.interiorBeat=String(this.interiorBeat+1)+'/'+beats.length;
@@ -1526,6 +1528,11 @@ export class GameEngine {
     const upcoming=beats[this.interiorBeat];
     w.mission.waypoint={...upcoming.target};
     w.banner={title:'OBJECTIVE UPDATED',subtitle:upcoming.label,accent:'cyan',timer:3};
+    if(upcoming.boss){
+      const boss=createBossState(upcoming.boss,upcoming.target);
+      Object.assign(boss,{position:{...upcoming.target},active:true,introPlayed:true,phase:1,action:'intro',actionTimer:0,actionDuration:1.6});
+      w.boss=boss;this._events.push({type:'boss_intro',position:{...boss.position},intensity:1.3});
+    }
     if(upcoming.reinforcements){
       w.enemies=w.enemies.filter(e=>e.hp>0&&e.aiState!=='ko');
       w.enemies=w.enemies.filter(e=>!e.id.startsWith('interior_beat_'+this.interiorBeat+'_'));
