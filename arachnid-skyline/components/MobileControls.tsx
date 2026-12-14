@@ -2,9 +2,9 @@
 import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from 'react';
 import type {TouchAction} from '@/lib/game/mobileInput';
 import type {PlayableHeroId} from '@/lib/game/types';
-type Props={hero:PlayableHeroId;onMove:(x:number,z:number)=>void;onLook:(dx:number,dy:number)=>void;onAction:(action:TouchAction,down:boolean)=>void;onReset:()=>void};
+type Props={hero:PlayableHeroId;onMove:(x:number,z:number)=>void;onLook:(dx:number,dy:number)=>void;onAction:(action:TouchAction,down:boolean)=>void;onReset:()=>void;onGadget:()=>void};
 const buttons:{action:TouchAction;label:string}[]=[{action:'swing',label:'Swing'},{action:'jump',label:'Jump'},{action:'attack',label:'Attack'},{action:'web',label:'Web'},{action:'dodge',label:'Dodge'},{action:'zip',label:'Zip'},{action:'finisher',label:'Finish'},{action:'scan',label:'Scan'},{action:'sprint',label:'Sprint'},{action:'dive',label:'Dive'},{action:'power',label:'Power'},{action:'trick',label:'Trick'}];
-export default function MobileControls({hero,onMove,onLook,onAction,onReset}:Props){
+export default function MobileControls({hero,onMove,onLook,onAction,onReset,onGadget}:Props){
  const [visible,setVisible]=useState(false),[knob,setKnob]=useState({x:0,y:0});
  const movement=useRef<number|null>(null),look=useRef<{id:number;x:number;y:number}|null>(null),actions=useRef(new Map<number,TouchAction>());
  const callbacks=useRef({onMove,onLook,onAction,onReset});callbacks.current={onMove,onLook,onAction,onReset};
@@ -28,6 +28,7 @@ export default function MobileControls({hero,onMove,onLook,onAction,onReset}:Pro
  onPointerMove={e=>{if(movement.current===e.pointerId)move(e);}} onPointerUp={releaseMove} onPointerCancel={releaseMove} onLostPointerCapture={releaseMove}>
  <div className="absolute inset-[28%] rounded-full border border-white/50 bg-white/20" style={{transform:'translate('+knob.x+'px,'+knob.y+'px)'}}/>
  </div>
+ <button type="button" data-testid="touch-gadget" className="absolute rounded-md border border-white/30 bg-slate-950/80 px-3 py-2 text-xs font-bold text-white pointer-events-auto" style={{right:'max(12px, env(safe-area-inset-right))',bottom:'calc(max(12px, env(safe-area-inset-bottom)) + 3 * clamp(42px, 10vmin, 62px) + 18px)'}} onClick={onGadget}>Gadgets</button>
  <div className="absolute grid grid-cols-4 gap-1.5 pointer-events-auto" style={{right:'max(10px, env(safe-area-inset-right))',bottom:'max(12px, env(safe-area-inset-bottom))',touchAction:'none'}}>
  {buttons.map(({action,label})=><button key={action} type="button" data-testid={'touch-'+action} aria-label={label} className={'rounded-xl border border-white/30 text-white font-bold text-[10px] active:bg-red-700/85 '+(['attack','swing','jump'].includes(action)?'bg-red-900/75':'bg-slate-950/70')} style={{width:'clamp(42px, 10vmin, 62px)',height:'clamp(42px, 10vmin, 62px)',touchAction:'none'}}
  onContextMenu={e=>e.preventDefault()} onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);actions.current.set(e.pointerId,action);onAction(action,true);}} onPointerUp={releaseAction} onPointerCancel={releaseAction} onLostPointerCapture={releaseAction}>{hero!=='spiderman'&&action==='swing'?'Fly / leap':hero!=='spiderman'&&action==='web'?'Special':label}</button>)}
