@@ -2035,7 +2035,7 @@ function applyDamageToBoss(
       }
       world.banner = {
         title: 'PHASE II — DOOMBOT LEGION',
-        subtitle: 'Dr. Doom recharged his Latverian Shield & deployed Doombots!',
+        subtitle: 'Destroy the Doombots to stop shield regeneration, then counter Doom.',
         accent: 'gold',
         timer: 4.5,
       };
@@ -2950,6 +2950,12 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
  }
  b.animTime+=dt;b.hitFlashTimer=Math.max(0,b.hitFlashTimer-dt);b.attackCooldown=Math.max(0,b.attackCooldown-dt);
  b.telegraphGroundY=baseY;
+ // Doom's second phase is a linked shield encounter. Defeating the support
+ // bots disables regeneration; an exposed boss never regains armor mid-counter.
+ if(b.kind==='doom'&&b.phase===2&&b.action!=='staggered'&&b.action!=='intro'&&b.action!=='phase_transition'){
+   const support=world.enemies.filter(e=>e.crimeId==='doom_legion'&&e.hp>0&&e.aiState!=='ko').length;
+   if(support>0&&b.armorShield>0)b.armorShield=Math.min(110,b.armorShield+dt*Math.min(10,support*5));
+ }
  if(b.action==='intro'||b.action==='phase_transition'){
    b.actionTimer+=dt;b.telegraphProgress=clamp(b.actionTimer/b.actionDuration,0,1);
    b.yaw=yawFromDir(dir.x,dir.z);
