@@ -669,5 +669,6 @@ export interface SaveData {
   highestChapter: StoryChapterId;
   campaignCompleted?:boolean;
   campaignCheckpoint?:CampaignCheckpoint|null;
+  campaignPlaySeconds?:number;
   sideRecords?:import('./sideActivities').SideRecords;
 }
