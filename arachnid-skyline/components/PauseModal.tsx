@@ -182,7 +182,7 @@ export default function PauseModal({
               {(
                 [
                   { id: 'menu', label: 'Menu' },
-                  { id: 'story', label: 'Story (6)' },
+                  { id: 'story', label: 'Story (7)' },
                   { id: 'missions', label: 'Side Missions' },
                   { id: 'suits', label: 'Suits & Skills' },
                   { id: 'model', label: '3D Model' },
