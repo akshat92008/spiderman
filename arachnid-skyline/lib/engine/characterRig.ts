@@ -657,7 +657,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
   const applySuitToSpiderMesh = (suitId: SuitId) => {
     if (!spiderAsset) return;
     for (const mat of spiderAsset.materials) {
-      if (['advanced_scarlet','advanced_suit','brand_new_day','official_spider'].includes(suitId)) {
+      if (['advanced_scarlet','advanced_suit','brand_new_day','official_spider','brand_new_day_mff','spider_man_mcu'].includes(suitId)) {
         // Authentic Stark Enhanced Spider-Man texture
         mat.map = spiderAsset.diffuseMap;
         mat.color.setHex(0xffffff);
