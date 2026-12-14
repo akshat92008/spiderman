@@ -64,6 +64,7 @@ export interface ActorsVisualManager {
   root: THREE.Group;
   syncEnemies: (enemies: EnemyState[], elapsed: number, simDt?: number,viewer?:Vec3) => void;
   syncBoss: (boss: BossState, elapsed: number, dt?: number) => void;
+  preloadBoss: (kind:BossKind)=>void;
   isBossModelReady: (kind: BossKind) => boolean;
   syncCrates: (crates: ThrowCrate[], elapsed: number, held?:{id:string;position:Vec3}) => void;
   syncCivilians: (positions: Vec3[], savedFlags: boolean[], elapsed: number,viewer?:Vec3) => void;
@@ -1123,6 +1124,7 @@ export function createActorsVisualManager(
     root,
     syncEnemies,
     syncBoss,
+    preloadBoss:ensureBossModelLoaded,
     isBossModelReady: (kind: BossKind) => kind==='shocker'||kind==='lizard'?sideBossAssetReady.has(kind):Boolean(bossModelSlots[kind]),
     syncCrates,
     syncCivilians,
