@@ -133,7 +133,7 @@ export class BossCinematicDirector {
     boss.action = 'intro';
     boss.actionTimer = 0;
     boss.actionDuration = this.duration;
-    boss.position.y = groundY+(kind==='rhino'?0:kind==='venom'?0:spec.dropStartHeight);
+    boss.position.y = groundY+(kind==='rhino'||kind==='venom'?0:kind==='doom'?10:spec.dropStartHeight);
     if(kind==='rhino')boss.position.z=this.anchorPos.z-14;
     if(kind==='venom')boss.position.z=this.anchorPos.z-5;
     boss.telegraphType = 'none';
@@ -198,7 +198,7 @@ export class BossCinematicDirector {
     }
     const t = Math.min(1, this.timer / this.duration);
     boss.actionTimer=this.timer;
-    boss.animTime+=dt;
+    boss.animTime+=modelReady||this.waitTimer>=4?dt:0;
 
     let impactJustTriggered = false;
     const bx = this.anchorPos.x;
@@ -239,7 +239,7 @@ export class BossCinematicDirector {
         boss.position.z=bz-(1-dropT)*(this.kind==='rhino'?14:5);
       } else if(this.kind==='doom'){
         boss.position.x=bx+Math.sin(dropT*Math.PI)*4;boss.position.z=bz;
-        boss.position.y=gy+THREE.MathUtils.lerp(10,2,dropT);
+        boss.position.y=gy+THREE.MathUtils.lerp(10,2,dropT*dropT*(3-2*dropT));
       } else {
         boss.position.x = bx;
         boss.position.z = bz;
@@ -283,8 +283,12 @@ export class BossCinematicDirector {
       // Boss reveal, a two-character reaction shot, then gameplay-aligned handoff.
       if (postT < .44) {
         const u=smooth(postT/.44);
-        this.outCamPos.copy(portrait(THREE.MathUtils.lerp(-.42,.38,reduced?0:u)));
-        this.outCamLook.copy(bossLook);
+        // Match the exact final descent shot at impact, then move into the portrait.
+        const transition=smooth(Math.min(1,postT/.12));
+        const arrival=shot(this.kind==='rhino'?8:5.5,1.5,9.5);
+        const arrivalLook=new THREE.Vector3(bx,gy+(this.kind==='vulture'?2.4:this.kind==='doom'?2:0)+1.4,bz);
+        this.outCamPos.copy(arrival).lerp(portrait(THREE.MathUtils.lerp(-.42,.38,reduced?0:u)),transition);
+        this.outCamLook.copy(arrivalLook).lerp(bossLook,transition);
       } else if (postT < .72) {
         const u=smooth((postT-.44)/.28);
         const twoShot=shot(Math.min(9,heroDistance*.55+3),3.2,heroDistance*.5);
@@ -295,16 +299,15 @@ export class BossCinematicDirector {
         const twoShot=shot(Math.min(9,heroDistance*.55+3),3.2,heroDistance*.5);
         const behind=shot(0,player.position.y-gy+3.4,heroDistance+8.6);
         this.outCamPos.copy(twoShot).lerp(behind,u);
-        this.outCamLook.copy(bossLook).lerp(heroLook,.42+.18*u);
+        const gameplayLook=shot(0,player.position.y-gy+1.8,heroDistance-2);
+        this.outCamLook.copy(bossLook).lerp(heroLook,.42).lerp(gameplayLook,u);
       }
     }
 
-    const fov =
-      t < spec.impactProgress
-        ? 58
-        : t < 0.82
-        ? 46 // Cinematic tight telephoto lens during Villain Title Card!
-        : THREE.MathUtils.lerp(46, 62, (t - 0.82) / 0.18);
+    const smooth01=(v:number)=>{const u=THREE.MathUtils.clamp(v,0,1);return u*u*(3-2*u);};
+    const fov=t<.82
+      ? THREE.MathUtils.lerp(58,46,smooth01((t-spec.impactProgress)/.10))
+      : THREE.MathUtils.lerp(46,62,smooth01((t-.82)/.18));
 
     let finishedJustNow = false;
     if (this.timer >= this.duration) {
