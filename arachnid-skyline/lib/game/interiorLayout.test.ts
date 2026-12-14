@@ -5,3 +5,27 @@ test('interior missions spawn in clear lanes and require all guards defeated plu
 
 import {atInteriorExit,INTERIOR_EXIT} from './interiorLayout';
 test('interior exit is accessible from its clear central aisle',()=>{assert.equal(atInteriorExit(INTERIOR_EXIT),true);assert.equal(atInteriorExit({x:0,y:0,z:23}),false);assert.equal(atInteriorExit({x:0,y:4,z:27}),false);});
+
+
+import {CAMPAIGN_INTERIOR_BEATS,advanceInteriorBeat} from './interiorLayout';
+test('authored campaign interior targets and reinforcements occupy traversable lanes',()=>{
+ for(const kind of ['warehouse','laboratory','sewer','hideout'] as const){
+  const city=createInteriorLayout(kind),beats=CAMPAIGN_INTERIOR_BEATS[kind];
+  assert.ok(beats.length>=3);assert.equal(beats.at(-1)?.kind,'extract');
+  for(const beat of beats)for(const point of [beat.target,...(beat.reinforcements??[])]){
+   assert.ok(city.landAt!(point.x,point.z));
+   assert.ok(!city.buildings.some(b=>point.x+.6>b.minX&&point.x-.6<b.maxX&&point.z+.6>b.minZ&&point.z-.6<b.maxZ),kind+' '+beat.label+' is blocked');
+  }
+ }
+});
+test('interior web interaction, defended upload and extraction require actual inputs',()=>{
+ const web=CAMPAIGN_INTERIOR_BEATS.sewer[0],defend=CAMPAIGN_INTERIOR_BEATS.hideout[1],extract=CAMPAIGN_INTERIOR_BEATS.warehouse[2];
+ assert.equal(advanceInteriorBeat(web,0,1,7,0,false,true).complete,false);
+ assert.equal(advanceInteriorBeat(web,0,1,5,0,false,false).complete,false);
+ assert.equal(advanceInteriorBeat(web,0,1,5,0,false,true).complete,true);
+ assert.deepEqual(advanceInteriorBeat(defend,0,8,3,2,false,false),{progress:8,complete:false});
+ assert.equal(advanceInteriorBeat(defend,8,1,3,0,false,false).complete,true);
+ assert.equal(advanceInteriorBeat(defend,4,2,9,2,false,false).progress,3);
+ assert.equal(advanceInteriorBeat(extract,0,1,0,0,false,false).complete,false);
+ assert.equal(advanceInteriorBeat(extract,0,1,0,0,true,false).complete,true);
+});
