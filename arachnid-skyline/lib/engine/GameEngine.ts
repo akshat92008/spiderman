@@ -255,6 +255,8 @@ export class GameEngine {
   private frameId = 0;
   private lastTimestamp = 0;
   private elapsed = 0;
+  private runActiveSeconds=0;
+  private lastClockSave=0;
   private hudEmitAccum = 0;
 
   // Pre-allocated scratch math objects (zero GC per frame)
@@ -818,7 +820,8 @@ export class GameEngine {
     if(this.interior){mode='freeswing';resume=false;}
     this.resumeCheckpoint=resume&&mode==='campaign'&&this.city.mapKind==='manhattan-preview'?loadSaveData().campaignCheckpoint??null:null;
     this.lastCheckpointKey='';
-    if(mode==='campaign'&&!resume&&this.city.mapKind==='manhattan-preview')saveProgress({campaignCheckpoint:{chapter:1,index:0}});
+    this.runActiveSeconds=this.resumeCheckpoint?loadSaveData().campaignPlaySeconds??0:0;this.lastClockSave=this.runActiveSeconds;
+    if(mode==='campaign'&&!resume&&this.city.mapKind==='manhattan-preview')saveProgress({campaignCheckpoint:{chapter:1,index:0},campaignPlaySeconds:0});
     this.mapWorldInitialized=this.city.mapKind!=='manhattan-preview';
     this.interiorReentryAt=0;
     this.streamHoldFrames=0;this.streamHoldSeconds=0;this.epilogueElapsed=-1;
@@ -931,6 +934,7 @@ export class GameEngine {
   }
 
   public saveGameNow(): void {
+    if(this.mode==='campaign')saveProgress({campaignPlaySeconds:this.runActiveSeconds});
     const saved = saveProgress({
       bestScore: Math.max(this.bestScore, this.combatWorld.score),
       highestMissionStage: this.combatWorld.mission.stage,
@@ -1378,6 +1382,7 @@ export class GameEngine {
     this.adaptResolution(rawDt);
     const dt = Math.min(rawDt, 0.05);
     this.elapsed += dt;
+    if(this.screen==='playing')this.runActiveSeconds+=Math.min(Math.max(0,rawDt),1);
     if(this.highQuality&&this.screen==='playing'&&!this.interior&&Math.floor(this.elapsed*this.shadowHz)!==Math.floor((this.elapsed-dt)*this.shadowHz))this.renderer.shadowMap.needsUpdate=true;
     const intro=this.cinematic.getHudState();
     const dialogue=this.screen==='playing'?(intro?intro.dialogue??null:this.combatWorld.activeComms):null;
@@ -1768,13 +1773,13 @@ export class GameEngine {
   }
 
   private persistCampaignCheckpoint():void{
-    const w=this.combatWorld,p=w.campaignProgress;
+    const w=this.campaignExterior?.world??this.combatWorld,p=w.campaignProgress;
     if(!p||w.mode!=='campaign')return;
     const encounter=p.chapter===6&&p.finished&&w.boss.kind==='doom'?'doom' as const:undefined;
     const key=p.chapter+':'+p.index+':'+(encounter??'');
-    if(key===this.lastCheckpointKey)return;
-    this.lastCheckpointKey=key;
-    saveProgress({campaignCheckpoint:{chapter:p.chapter,index:p.index,...(encounter?{encounter}:{})},highestChapter:p.chapter,xp:w.xp,skillPoints:w.skillPoints,unlockedSkills:w.unlockedSkills,activeSuit:w.activeSuit});
+    if(key===this.lastCheckpointKey&&this.runActiveSeconds-this.lastClockSave<15)return;
+    this.lastCheckpointKey=key;this.lastClockSave=this.runActiveSeconds;
+    saveProgress({campaignPlaySeconds:this.runActiveSeconds,campaignCheckpoint:{chapter:p.chapter,index:p.index,...(encounter?{encounter}:{})},highestChapter:p.chapter,xp:w.xp,skillPoints:w.skillPoints,unlockedSkills:w.unlockedSkills,activeSuit:w.activeSuit});
   }
 
   private finishRun(outcome: 'victory' | 'defeat'): void {
@@ -1795,6 +1800,7 @@ export class GameEngine {
       highestMissionStage: this.combatWorld.mission.stage,
       crimesClearedTotal: this.combatWorld.mission.crimesCleared,
       bossDefeatedCount: outcome === 'victory' ? 1 : 0,
+      ...(this.mode==='campaign'?{campaignPlaySeconds:this.runActiveSeconds}:{}),
       ...(outcome==='victory'&&this.mode==='campaign'&&this.combatWorld.mission.chapter===6?{campaignCompleted:true,campaignCheckpoint:null}:{}),
       topSpeedMph: this.combatWorld.topSpeedMph,
       xp: this.combatWorld.xp,
@@ -1810,7 +1816,7 @@ export class GameEngine {
       outcome,
       score: this.combatWorld.score,
       bestScore: this.bestScore,
-      clearTimeSec: Math.round(this.combatWorld.elapsedSec),
+      clearTimeSec: Math.round(this.runActiveSeconds),
       crimesCleared: this.combatWorld.mission.crimesCleared,
       civiliansSaved: this.combatWorld.mission.civiliansSaved,
       enemiesDefeated: this.combatWorld.mission.enemiesDefeated,
