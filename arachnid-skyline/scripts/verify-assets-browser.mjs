@@ -194,7 +194,7 @@ try {
   console.log('NYC ORIGINAL EMPIRE AND WAREHOUSE MOUNTED');
   await page.screenshot({path:'asset-verification/nyc-empire.png',timeout:60000});
   await page.goto(base+'/?map=manhattan&autostart=1&chapter=6&skipintro=1',{waitUntil:'domcontentloaded',timeout:60000});
-  await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycHero==='hulkbuster'&&d.nycBoss==='hulk'&&d.nycBossModel==='ready'&&d.assetHulkbuster==='ready'&&Number(d.assetHulkbusterMeshes)>0;},undefined,{timeout:180000});
+  await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycHero==='hulkbuster'&&d.nycBoss==='hulk'&&d.nycBossModel==='ready'&&d.hulkModelState==='ready'&&Number(d.hulkModelMeshes)>0&&Math.abs(Number(d.hulkModelHeight)-2.68)<.15&&d.assetHulkbuster==='ready'&&Number(d.assetHulkbusterMeshes)>0;},undefined,{timeout:180000});
   await waitForHealthyNYCFrame();
   await page.screenshot({path:'asset-verification/hulkbuster-vs-hulk.png',timeout:60000});
   await page.waitForSelector('[data-testid="boss-attack-readout"]',{timeout:90000});
@@ -209,7 +209,7 @@ try {
   await page.getByTestId('continue-campaign').waitFor({timeout:90000});
   if(!(await page.getByTestId('continue-campaign').innerText()).includes('Doctor Doom'))throw new Error('Doom checkpoint missing from Continue Campaign menu');
   await page.getByTestId('continue-campaign').click({timeout:60000});
-  await page.waitForFunction(()=>document.documentElement.dataset.nycChapter==='6'&&document.documentElement.dataset.nycBoss==='doom',undefined,{timeout:180000});
+  await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycChapter==='6'&&d.nycBoss==='doom'&&d.doomModelState==='ready'&&Number(d.doomModelMeshes)>0&&Math.abs(Number(d.doomModelHeight)-2.38)<.15&&d.doomTextures==='5/5';},undefined,{timeout:180000});
   await waitForHealthyNYCFrame();
   await page.screenshot({path:'asset-verification/doom-checkpoint-resume.png',timeout:60000});
   console.log('FINAL ENCOUNTER CHECKPOINT RESUME VERIFIED');
