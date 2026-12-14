@@ -1,3 +1,4 @@
+import {MobileInput,type TouchAction} from '../game/mobileInput';
 import {summarizeFrameTimes} from '../game/frameMetrics';
 import * as THREE from 'three';
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
@@ -231,6 +232,7 @@ export class GameEngine {
   private bestScore: number;
 
   // Input tracking (held vs single-frame justPressed edges)
+  private touchInput=new MobileInput();
   private keysDown = new Set<string>();
   private justPressedKeys = new Set<string>();
   private mouseLeftDown = false;
@@ -302,7 +304,9 @@ export class GameEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
-    this.maxRenderScale = Math.min(window.devicePixelRatio || 1, this.highQuality ? (quality==='high'?1.25:1.0) : 0.9);
+    const mobile=window.matchMedia('(pointer:coarse)').matches;
+    this.maxRenderScale = Math.min(window.devicePixelRatio || 1, this.highQuality ? (quality==='high'?1.25:1.0) : mobile?.72:.9);
+    document.documentElement.dataset.mobileProfile=mobile?'touch-performance':'desktop';
     this.renderScale = this.isSoftwareGl ? 0.75 : this.maxRenderScale;
     this.renderer.setPixelRatio(this.renderScale);
     document.documentElement.dataset.nycRenderQuality=this.highQuality?'hardware-shadows':'performance';
@@ -974,7 +978,12 @@ export class GameEngine {
     this.jumpToChapter(5);
   }
 
+  public setTouchMove(x:number,z:number):void{if(this.screen==='playing'&&!this.cinematic.isActive()&&!this.gadgetWheelOpen)this.touchInput.setMove(x,z);else this.touchInput.setMove(0,0);}
+  public setTouchAction(action:TouchAction,down:boolean):void{if(!down){this.touchInput.set(action,false);return;}if(this.screen==='playing'&&!this.cinematic.isActive()&&!this.gadgetWheelOpen){this.audio.unlock();this.touchInput.set(action,true);}}
+  public touchLook(dx:number,dy:number):void{if(this.screen==='playing'&&!this.cinematic.isActive()&&!this.gadgetWheelOpen){this.camYaw-=clamp(dx,-100,100)*.005;this.camPitch=clamp(this.camPitch+clamp(dy,-100,100)*.004,-.58,1.05);}}
+  public resetTouchInput():void{this.touchInput.reset();}
   private clearInputs(): void {
+    this.touchInput.reset();
     this.keysDown.clear();
     this.justPressedKeys.clear();
     this.mouseLeftDown = false;
@@ -1269,10 +1278,16 @@ export class GameEngine {
     let finisherPressed = isJust(b.finisher);
     let diveHeld = isDown(b.dive) || isDown('ControlRight');
     let dodgePressed = isJust(b.dodge) || isJust('AltRight');
-    const trickPressed = isJust('KeyT');
-    const suitPowerPressed = isJust(b.suitPower || 'KeyV');
+    const trickPressed = isJust('KeyT')||this.touchInput.pressed('trick');
+    const suitPowerPressed = isJust(b.suitPower || 'KeyV')||this.touchInput.pressed('power');
     let scanHeld=isDown('KeyX');
 
+    const touch=this.touchInput;
+    moveX=clamp(moveX+touch.moveX,-1,1);moveZ=clamp(moveZ+touch.moveZ,-1,1);
+    jumpHeld||=touch.down('jump');jumpPressed||=touch.pressed('jump');sprintHeld||=touch.down('sprint');
+    swingHeld||=touch.down('swing');swingPressed||=touch.pressed('swing');attackHeld||=touch.down('attack');attackPressed||=touch.pressed('attack');
+    webZipPressed||=touch.pressed('zip');webAttackPressed||=touch.pressed('web');finisherPressed||=touch.pressed('finisher');diveHeld||=touch.down('dive');dodgePressed||=touch.pressed('dodge');scanHeld||=touch.down('scan');
+    touch.consume();
     // Optional Gamepad Controller Support
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const pad = pads && pads[0];
