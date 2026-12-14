@@ -38,7 +38,7 @@ export type SkillId =
 
 export type PlayableHeroId = 'spiderman' | 'hulk' | 'hulkbuster';
 
-export type StoryChapterId = 1 | 2 | 3 | 4 | 5 | 6;
+export type StoryChapterId = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export interface CommsMessage {
   id: string;
@@ -404,7 +404,7 @@ export interface CrimeEvent {
   civilianPositions: Vec3[];
 }
 
-export type BossKind = 'vulture' | 'rhino' | 'venom' | 'doom' | 'hulk' | 'shocker' | 'lizard';
+export type BossKind = 'vulture' | 'rhino' | 'venom' | 'doom' | 'hulk' | 'shocker' | 'lizard' | 'darkseid';
 export type BossPhase = 0 | 1 | 2 | 3; // 0 = inactive, 1..3 = active phases
 export type BossAction =
   | 'intro'
