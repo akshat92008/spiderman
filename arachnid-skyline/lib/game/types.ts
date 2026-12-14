@@ -24,7 +24,9 @@ export type SuitId =
   | 'advanced_suit'
   | 'brand_new_day'
   | 'official_spider'
-  | 'friendly_neighborhood';
+  | 'friendly_neighborhood'
+  | 'brand_new_day_mff'
+  | 'spider_man_mcu';
 
 export type SkillId =
   | 'velocity_webs'
@@ -323,7 +325,7 @@ export type EnemyAIState =
 
 export interface EnemyState {
   id: string;
-  visualModel?: 'punisher'|'abomination';
+  visualModel?: 'punisher'|'abomination'|'magneto'|'darkseid';
   archetype: EnemyArchetype;
   position: Vec3;
   velocity: Vec3;
