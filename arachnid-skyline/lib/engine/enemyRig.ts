@@ -167,8 +167,8 @@ export function createActorsVisualManager(
   // --- Async Real 3D Enemy Templates (Gangster 2255 + Containment Suit Brute) ---
   let gangsterTemplate: EnemyTemplateAsset | null = null;
   let bruteTemplate: EnemyTemplateAsset | null = null;
-  const newTemplates: Partial<Record<'tactical'|'quilted'|'brawler'|'punisher'|'abomination',EnemyTemplateAsset>>={};
-  const newState:Record<'tactical'|'quilted'|'brawler'|'punisher'|'abomination','idle'|'loading'|'ready'|'error'>={tactical:'idle',quilted:'idle',brawler:'idle',punisher:'idle',abomination:'idle'};
+  const newTemplates: Partial<Record<'tactical'|'quilted'|'brawler'|'punisher'|'abomination'|'magneto'|'darkseid',EnemyTemplateAsset>>={};
+  const newState:Record<'tactical'|'quilted'|'brawler'|'punisher'|'abomination'|'magneto'|'darkseid','idle'|'loading'|'ready'|'error'>={tactical:'idle',quilted:'idle',brawler:'idle',punisher:'idle',abomination:'idle',magneto:'idle',darkseid:'idle'};
 
   const enemyMap = new Map<string, EnemyMeshEntry>();
 
