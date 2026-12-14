@@ -67,6 +67,7 @@ export function loadSaveData(): SaveData {
     campaignCompleted:false,
     sideRecords:{},
     campaignCheckpoint:null,
+    campaignPlaySeconds:0,
   };
   if (typeof window === 'undefined') return fallback;
   try {
@@ -92,6 +93,7 @@ export function loadSaveData(): SaveData {
       campaignCompleted:parsed.campaignCompleted===true||(parsed.highestChapter===6&&parsed.highestMissionStage==='victory'),
       sideRecords:normalizeSideRecords(parsed.sideRecords),
       campaignCheckpoint:normalizeCampaignCheckpoint(parsed.campaignCheckpoint),
+      campaignPlaySeconds:finiteNonnegative(parsed.campaignPlaySeconds,0),
     };
   } catch {
     return fallback;
