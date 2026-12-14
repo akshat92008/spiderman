@@ -10,7 +10,7 @@ export type SideKind='collectible'|'traversal'|'combat'|'rescue'|'boss'|'investi
 export type Medal='bronze'|'silver'|'gold';
 export interface SideRecord {runs:number;bestSeconds:number;medal:Medal}
 export type SideRecords=Record<string,SideRecord>;
-export interface SideActivity {id:string;title:string;kind:SideKind;region:number;points:number;limit:number;gold:number;silver:number;waves?:EnemyArchetype[][];rematch?:{boss:'shocker'|'lizard';requires:string};story?:{arc:string;brief:string;complete:string;requires?:string;boss?:'shocker'|'lizard';interior?:InteriorKind}}
+export interface SideActivity {id:string;title:string;kind:SideKind;region:number;points:number;limit:number;gold:number;silver:number;waves?:EnemyArchetype[][];opponent?:'magneto'|'darkseid';rematch?:{boss:'shocker'|'lizard';requires:string};story?:{arc:string;brief:string;complete:string;requires?:string;boss?:'shocker'|'lizard';interior?:InteriorKind}}
 const item=(id:string,title:string,kind:SideKind,region:number,points:number,limit:number,gold:number,silver:number,waves?:EnemyArchetype[][]):SideActivity=>({id,title,kind,region,points,limit,gold,silver,waves});
 export const SIDE_ACTIVITIES:SideActivity[]=[
  item('cache_midtown','Midtown evidence caches','collectible',0,4,0,0,0),
@@ -32,7 +32,9 @@ export const SIDE_ACTIVITIES:SideActivity[]=[
  item('arena_marksmen','Crossfire gauntlet','combat',0,1,175,70,120,[['marksman','marksman','thug'],['marksman','acrobat','enforcer'],['marksman','brute','thug']]),
  item('arena_heavy','Gamma containment drill','combat',1,1,220,100,155,[['brute','enforcer','thug'],['brute','acrobat','enforcer'],['brute','brute','marksman']]),
  item('rescue_blackout','Blackout response','rescue',0,1,155,70,110,[['thug','enforcer','marksman'],['acrobat','marksman','thug']]),
- item('rescue_quarantine','Quarantine extraction','rescue',2,1,170,80,120,[['brute','acrobat','thug'],['enforcer','marksman','acrobat']])
+ item('rescue_quarantine','Quarantine extraction','rescue',2,1,170,80,120,[['brute','acrobat','thug'],['enforcer','marksman','acrobat']]),
+ {...item('encounter_magneto','Magneto · Mutant confrontation','combat',1,1,210,90,145,[['enforcer']]),opponent:'magneto'},
+ {...item('encounter_darkseid','Darkseid · Multiverse challenge','combat',2,1,240,105,165,[['brute']]),opponent:'darkseid'}
 ];
 // Narrative objectives share the tested activity runtime but are counted and rewarded separately.
 function narrative(id:string,title:string,kind:SideKind,region:number,points:number,arc:string,brief:string,complete:string,requires?:string,boss?:'shocker'|'lizard',interior?:InteriorKind):SideActivity {
@@ -111,7 +113,7 @@ function spawnWave(w:WorldCombatState,r:SideRun,city:CityLayout,spawn:Spawn):boo
  const types=r.activity.waves?.[r.wave]??[],points:Vec3[]=[];
  for(let i=0;i<types.length;i++){const p=sideSafePoint(city,r.site!,i+r.wave*7+r.attempt,points,12)??sideSafePoint(city,r.site!,i+r.wave*7+r.attempt,points,22);if(!p)return false;points.push(p);}
  clearSideEnemies(w,r);
- w.enemies.push(...types.map((kind,i)=>spawn(encounterId(r)+'_'+r.wave+'_'+i,kind,points[i],encounterId(r))));
+ w.enemies.push(...types.map((kind,i)=>{const enemy=spawn(encounterId(r)+'_'+r.wave+'_'+i,kind,points[i],encounterId(r));if(r.activity.opponent&&i===0)enemy.visualModel=r.activity.opponent;return enemy;}));
  return true;
 }
 export function resolveInteriorActivity(id:string|null,kind:InteriorKind|null,records:SideRecords):SideActivity|null{
