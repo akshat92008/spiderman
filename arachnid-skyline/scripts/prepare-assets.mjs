@@ -55,6 +55,7 @@ await import('./prepare-hulk-motion-donor.mjs');
 await import('./prepare-manhattan.mjs');
 
 await import('./prepare-detail-assets.mjs');
+await import('./prepare-dec14-characters.mjs');
 
 // Runtime suits are pre-rigged. The original 53 MiB static GLB is an offline
 // conversion input only and cannot be substituted for a playable skin.
