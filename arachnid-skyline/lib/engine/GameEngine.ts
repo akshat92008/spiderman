@@ -725,7 +725,8 @@ export class GameEngine {
       !skipIntro
     ) {
       this.cinematic.start(this.combatWorld.boss.kind, this.combatWorld.boss,this.city.groundHeightAt?.(this.combatWorld.boss.position.x,this.combatWorld.boss.position.z)??0);
-      const firstFrame = this.cinematic.update(0.016, this.combatWorld.boss, this.player);
+      this.actorsMgr.preloadBoss(this.combatWorld.boss.kind);
+      const firstFrame = this.cinematic.update(0.016, this.combatWorld.boss, this.player,this.actorsMgr.isBossModelReady(this.combatWorld.boss.kind));
       this.camPos.copy(firstFrame.cameraPos);
       this.camLook.copy(firstFrame.cameraLook);
       this.camera.fov = firstFrame.fov;
@@ -1945,6 +1946,9 @@ export class GameEngine {
     );
 
     this.actorsMgr.syncEnemies(this.combatWorld.enemies, this.elapsed, dt,this.city.mapKind==='manhattan-preview'?this.player.position:undefined);
+    const pendingBoss=(this.campaignExterior?.world??this.combatWorld).campaignProgress?.heldBoss;
+    if(pendingBoss)this.actorsMgr.preloadBoss(pendingBoss.kind);
+    if(this.combatWorld.boss.active&&this.combatWorld.boss.kind==='hulk'&&this.actorsMgr.isBossModelReady('hulk'))this.actorsMgr.preloadBoss('doom');
     this.actorsMgr.syncBoss(this.combatWorld.boss, this.elapsed, dt);
     const heldId=this.player.activeHero==='hulk'?this.player.heldCrateId:undefined;
     this.actorsMgr.syncCrates(this.combatWorld.crates,this.elapsed,heldId?{id:heldId,position:this.heroRig.getWristWorldPosition('right',new THREE.Vector3())}:undefined);
