@@ -29,3 +29,24 @@ test('interior web interaction, defended upload and extraction require actual in
  assert.equal(advanceInteriorBeat(extract,0,1,0,0,false,false).complete,false);
  assert.equal(advanceInteriorBeat(extract,0,1,0,0,true,false).complete,true);
 });
+
+
+import {interiorBossComplete,interiorDeadline} from './interiorLayout';
+test('campaign hideout and sewer require their specific boss to be defeated before extraction',()=>{
+ for(const [kind,boss] of [['hideout','shocker'],['sewer','lizard']] as const){
+  const beats=CAMPAIGN_INTERIOR_BEATS[kind],beat=beats.find(b=>b.boss===boss)!;
+  assert.ok(beat);assert.ok(beats.indexOf(beat)<beats.length-1);
+  assert.equal(interiorBossComplete(beat,{kind:boss,action:'idle',hp:0,active:false}),false);
+  assert.equal(interiorBossComplete(beat,{kind:boss,action:'staggered',hp:10,active:true}),false);
+  assert.equal(interiorBossComplete(beat,{kind:boss,action:'defeated',hp:0,active:false}),true);
+  assert.equal(interiorBossComplete(beat,{kind:'doom',action:'defeated',hp:0,active:false}),false);
+  assert.equal(advanceInteriorBeat(beat,0,10,0,0,true,true).complete,false);
+ }
+});
+test('the sewer escape has a bounded window and all other extractions remain untimed',()=>{
+ const escape=CAMPAIGN_INTERIOR_BEATS.sewer.at(-1)!;
+ assert.equal(interiorDeadline(escape,0),25);
+ assert.equal(interiorDeadline(escape,11),14);
+ assert.equal(interiorDeadline(escape,26),0);
+ assert.equal(interiorDeadline(CAMPAIGN_INTERIOR_BEATS.warehouse.at(-1)!,26),undefined);
+});
