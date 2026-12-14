@@ -706,6 +706,20 @@ async function supplementHulkMotions(target:THREE.Object3D,clips:Record<string,T
  await addPolishClips(target,clips,{jump:'jump',land:'land'},true);
  if(typeof document!=='undefined')document.documentElement.dataset.hulkSupplementalClips=Object.keys(spec).filter(k=>clips[k]).join(',');
 }
+/** Keep normalization on a parent that native animation tracks cannot overwrite. */
+export function normalizeBossModel(raw:THREE.Object3D,height:number,facing=Math.PI):THREE.Group{
+ if(!meshCount(raw))throw new Error('Boss asset contains no renderable geometry');
+ const wrapper=new THREE.Group(),pivot=new THREE.Group();
+ wrapper.add(pivot);pivot.add(raw);pivot.rotation.y=facing;
+ wrapper.updateMatrixWorld(true);
+ const box=new THREE.Box3().setFromObject(pivot),size=box.getSize(new THREE.Vector3());
+ if(box.isEmpty()||![size.x,size.y,size.z].every(Number.isFinite)||size.y<.0001)throw new Error('Invalid boss model bounds');
+ pivot.scale.setScalar(height/size.y);wrapper.updateMatrixWorld(true);
+ const scaled=new THREE.Box3().setFromObject(pivot),center=scaled.getCenter(new THREE.Vector3());
+ pivot.position.set(-center.x,-scaled.min.y,-center.z);
+ wrapper.updateMatrixWorld(true);
+ return wrapper;
+}
 export async function loadHulkHeroModel(castShadows: boolean): Promise<BossModelBundle> {
   try {
     const response=await fetch(BRAND_NEW_DAY_DIR+'manifest.json',{signal:AbortSignal.timeout(5000),cache:'no-store'});
@@ -715,7 +729,7 @@ export async function loadHulkHeroModel(castShadows: boolean): Promise<BossModel
       if(!meshCount(scene)||!resolveHeavyClip(Object.keys(clips),'idle')||!resolveHeavyClip(Object.keys(clips),'punch'))throw Error('Missing native Hulk renderable mesh or core clips');
       const materials=standardizeHeavyMaterials(scene,castShadows);
       await supplementHulkMotions(scene,clips);
-      const model=normalizeCharacterModel(scene,2.68,Math.PI);
+      const model=normalizeBossModel(scene,2.68);
       model.name='Brand New Day Hulk';
       if(typeof document!=='undefined'){document.documentElement.dataset.hulkSource='brand-new-day';document.documentElement.dataset.hulkNativeClips=Object.keys(clips).join(',');}
       return {model,mixer:new THREE.AnimationMixer(scene),clips,materials};
@@ -745,7 +759,7 @@ export async function loadHulkHeroModel(castShadows: boolean): Promise<BossModel
     clips[clip.name] = stripRootHorizontalMotion(clip);
   }
 
-  const model = normalizeCharacterModel(scene, 2.68, Math.PI);
+  const model = normalizeBossModel(scene, 2.68);
   const mixer = animations.length > 0 ? new THREE.AnimationMixer(scene) : null;
   return { model, mixer, clips, materials };
 }
@@ -1073,11 +1087,17 @@ export async function loadHulkbusterHeroModel(castShadows: boolean): Promise<Bos
  */
 export async function loadDrDoomModel(castShadows: boolean): Promise<BossModelBundle> {
   const fbx = await loadFbxAsync('/models/doom/drdoom.fbx');
-  const mapD = loadTex('/models/doom/drdoom_d.png', true);
-  const mapN = loadTex('/models/doom/drdoom_n.png', false);
-  const mapS = loadTex('/models/doom/drdoom_s.png', false);
-  const capeD = loadTex('/models/doom/1901_cape_d.png', true);
-  const capeN = loadTex('/models/doom/1901_cape_n.png', false);
+  const optionalTexture=async(url:string,color:boolean)=>loadVerifiedTexture(url,color).catch(error=>{
+    console.warn('Doom texture unavailable:',url,error);return null;
+  });
+  const [mapD,mapN,mapS,capeD,capeN]=await Promise.all([
+    optionalTexture('/models/doom/drdoom_d.png',true),
+    optionalTexture('/models/doom/drdoom_n.png',false),
+    optionalTexture('/models/doom/drdoom_s.png',false),
+    optionalTexture('/models/doom/1901_cape_d.png',true),
+    optionalTexture('/models/doom/1901_cape_n.png',false),
+  ]);
+  if(typeof document!=='undefined')document.documentElement.dataset.doomTextures=[mapD,mapN,mapS,capeD,capeN].filter(Boolean).length+'/5';
 
   const materials: THREE.MeshStandardMaterial[] = [];
   fbx.traverse((obj) => {
@@ -1085,18 +1105,25 @@ export async function loadDrDoomModel(castShadows: boolean): Promise<BossModelBu
       obj.castShadow = castShadows;
       obj.receiveShadow = true;
       obj.frustumCulled = false;
-      const isCape = /cape|cloak|cloth/i.test(obj.name);
-      const mat = new THREE.MeshStandardMaterial({
-        map: isCape ? capeD : mapD,
-        normalMap: isCape ? capeN : mapN,
-        roughnessMap: isCape ? undefined : mapS,
-        metalness: isCape ? 0.12 : 0.78,
-        roughness: isCape ? 0.72 : 0.32,
-        emissive: new THREE.Color(isCape ? 0x052e16 : 0x022c22),
-        emissiveIntensity: 0.28,
-      });
-      obj.material = mat;
-      materials.push(mat);
+      // Preserve material slots: FBX mesh names alone do not identify a cape
+      // when body and cloth are submeshes of a shared skinned mesh.
+      const convert=(source:THREE.Material)=>{
+        const isCape=/cape|cloak|cloth/i.test(obj.name+' '+source.name);
+        const mat=new THREE.MeshStandardMaterial({
+          name:source.name,
+          map:isCape?capeD:mapD,
+          color:(isCape?capeD:mapD)?0xffffff:isCape?0x244d31:0x8a9298,
+          normalMap:isCape?capeN:mapN,
+          // The supplied S map is specular, not a roughness channel.
+          side:isCape?THREE.DoubleSide:source.side,
+          metalness:isCape?.05:.55,
+          roughness:isCape?.8:.46,
+          emissive:new THREE.Color(isCape?0x052e16:0x022c22),
+          emissiveIntensity:.12,
+        });
+        materials.push(mat);return mat;
+      };
+      obj.material=Array.isArray(obj.material)?obj.material.map(convert):convert(obj.material);
     }
   });
 
@@ -1105,7 +1132,7 @@ export async function loadDrDoomModel(castShadows: boolean): Promise<BossModelBu
     clips.idle = stripRootHorizontalMotion(fbx.animations[0]);
   }
   await addPolishClips(fbx,clips,{run:'run',hit:'hit',defeat:'defeat',cast:'cast',area:'area',block:'block'},true);
-  const model = normalizeCharacterModel(fbx, 2.38, Math.PI);
+  const model = normalizeBossModel(fbx,2.38);
   const mixer = Object.keys(clips).length > 0 ? new THREE.AnimationMixer(fbx) : null;
   return { model, mixer, clips, materials };
 }
