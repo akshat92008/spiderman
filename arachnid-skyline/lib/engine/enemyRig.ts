@@ -26,6 +26,7 @@ import {
   loadGangsterTemplate,
   loadMeshyEnemyTemplate,
   loadSideBossModel,
+  loadDec13OpponentBundle,
   loadHulkHeroModel,
   loadRhinoModel,
   loadVenomModel,
@@ -394,7 +395,7 @@ export function createActorsVisualManager(
     venom: null,
     doom: null,
     hulk: null,
-    shocker:null,lizard:null,
+    shocker:null,lizard:null,darkseid:null,
   };
   const bossLoadingState: Record<BossKind, boolean> = {
     vulture: false,
@@ -402,10 +403,10 @@ export function createActorsVisualManager(
     venom: false,
     doom: false,
     hulk: false,
-    shocker:false,lizard:false,
+    shocker:false,lizard:false,darkseid:false,
   };
   const bossCurrentClips: Partial<Record<BossKind, string>> = {};
-  const bossDrivers:Record<BossKind,HeavyMotionDriver>={hulk:new HeavyMotionDriver(),doom:new HeavyMotionDriver(),rhino:new HeavyMotionDriver(),vulture:new HeavyMotionDriver(),venom:new HeavyMotionDriver(),shocker:new HeavyMotionDriver(),lizard:new HeavyMotionDriver()};
+  const bossDrivers:Record<BossKind,HeavyMotionDriver>={hulk:new HeavyMotionDriver(),doom:new HeavyMotionDriver(),rhino:new HeavyMotionDriver(),vulture:new HeavyMotionDriver(),venom:new HeavyMotionDriver(),shocker:new HeavyMotionDriver(),lizard:new HeavyMotionDriver(),darkseid:new HeavyMotionDriver()};
 
   // Explicit prototype geometry until dedicated textured, rigged boss meshes are supplied.
   // Distinct silhouettes keep combat telegraphs readable; these are not final production assets.
@@ -442,7 +443,7 @@ export function createActorsVisualManager(
     bossLoadingState[kind] = true;
     document.documentElement.dataset[kind+'ModelState']='loading';
     const loaderPromise =
-      kind==='shocker'||kind==='lizard'?loadSideBossModel(kind,castShadows):
+      kind==='darkseid'?loadDec13OpponentBundle('darkseid',castShadows):kind==='shocker'||kind==='lizard'?loadSideBossModel(kind,castShadows):
       kind === 'vulture'
         ? loadVultureModel(castShadows)
         : kind === 'rhino'
@@ -689,7 +690,7 @@ export function createActorsVisualManager(
     if (activeBundle) {
       const introPose=boss.action==='intro'?cinematicBossMotion(boss.kind,boss.actionTimer,boss.actionDuration,bossIntroDialogue(boss.kind)[0].duration,BOSS_INTRO_SPECS[boss.kind].impactProgress):null;
       if (activeBundle.mixer) {
-        if(boss.kind==='shocker'||boss.kind==='lizard'){
+        if(boss.kind==='shocker'||boss.kind==='lizard'||boss.kind==='darkseid'){
           const clips=activeBundle.clips;
           const desired=introPose?(introPose.motion==='fall'||introPose.motion==='land'?'leap':introPose.motion==='cast'?'aim':introPose.motion==='roar'?'claw':introPose.motion==='run'?'run':'idle'):boss.action==='stalk'||boss.action==='overdrive_charge'||boss.action==='volt_blink'?'run':
             boss.action==='leap_slam'?'leap':boss.action==='claw_combo'?'claw':boss.action==='volt_storm'?'volley':
