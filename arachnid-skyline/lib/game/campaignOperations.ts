@@ -56,6 +56,7 @@ export const SCAN_SECONDS=3;
 export const ESCORT_SPEED=2.7;
 export const STEALTH_GUARD_COUNT=3;
 export const PUZZLE_ORDER=[1,0,2] as const;
+export function campaignPuzzleOrder(chapter:StoryChapterId):readonly number[]{return chapter===2?[0,2,1]:chapter===6?[2,1,0]:PUZZLE_ORDER;}
 export const PUZZLE_LABELS=['A · POWER','B · SIGNAL','C · LOCKOUT'] as const;
 export const PUZZLE_HOLD=1.2;
 export const PURSUIT_LIMIT=55;
@@ -451,15 +452,17 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
   if(!holding||nearest!==p.puzzleLatched)p.puzzleLatched=-1;
   if(!holding||nearest!==p.puzzleNode){p.hold=0;p.puzzleNode=holding?nearest:-1;}
   if(holding&&p.puzzleLatched!==nearest)p.hold=Math.min(PUZZLE_HOLD,p.hold+dt);
+  const order=campaignPuzzleOrder(p.chapter);
+  const clue=p.chapter===2?'Restore POWER first, open LOCKOUT, then trace SIGNAL.':p.chapter===6?'Engage LOCKOUT first, isolate SIGNAL, then disconnect POWER.':'Isolate SIGNAL before POWER; engage LOCKOUT last.';
   w.mission.waypoint=site;
   w.mission.objective=close?'Hold scan at '+PUZZLE_LABELS[nearest]:'Locate the three labeled circuit terminals';
-  w.mission.operation.detail='Circuit diagram: isolate SIGNAL before POWER; engage LOCKOUT last. '+p.routeIndex+'/3 accepted.';
+  w.mission.operation.detail='Circuit diagram: '+clue+' '+p.routeIndex+'/3 accepted.';
   w.mission.operation.progress=(p.routeIndex+(p.puzzleLatched===nearest?0:p.hold/PUZZLE_HOLD)*.25)/3;
   if(p.hold>=PUZZLE_HOLD){
    p.hold=0;p.puzzleLatched=nearest;
-   if(nearest===PUZZLE_ORDER[p.routeIndex]){
+   if(nearest===order[p.routeIndex]){
     p.routeIndex++;
-    if(p.routeIndex===PUZZLE_ORDER.length){finish(w,p,player,events,reward);return true;}
+    if(p.routeIndex===order.length){finish(w,p,player,events,reward);return true;}
     w.banner={title:'CIRCUIT LINKED',subtitle:PUZZLE_LABELS[nearest]+' isolated',accent:'cyan',timer:2};
    }else{
     p.routeIndex=0;w.banner={title:'CIRCUIT RESET',subtitle:'Incorrect order. Check the circuit diagram.',accent:'crimson',timer:2};
@@ -480,7 +483,7 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
     return true;
    }
    const nearest=living.reduce((a,b)=>horizontal(a.position,player.position)<=horizontal(b.position,player.position)?a:b);
-   w.mission.waypoint={...nearest.position};w.mission.objective=(op.kind==='rescue'?'Eliminate threats to the witness':'Wave '+(p.wave+1)+'/'+op.waves!.length)+' · '+living.length+' hostiles';
+   w.mission.waypoint={...nearest.position};w.mission.objective=(op.kind==='rescue'?(p.wave>0?'Repel the evacuation ambush':'Eliminate threats to the witness'):'Wave '+(p.wave+1)+'/'+op.waves!.length)+' · '+living.length+' hostiles';
    w.mission.operation.progress=op.kind==='combat'?(p.wave+(1-living.length/op.waves![p.wave].length)*(op.defenseSeconds?.65:1))/op.waves!.length:Math.max(0,(1-living.length/3)*.5);
    if(op.defenseSeconds)w.mission.operation.detail='Clear attackers before the uplink can synchronize.';
    return true;
@@ -505,16 +508,30 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
  }
  if(op.kind==='intercept'){
   p.signalTime=Math.max(0,p.signalTime-dt);
-  if(p.signalTime<=0){p.routeIndex=0;p.signalTime=SIGNAL_LIMIT;p.stage='travel';p.route=[];w.banner={title:'SIGNAL LOST',subtitle:'Return to the relay and reacquire the trace',accent:'crimson',timer:3};return true;}
-  const next=p.route[p.routeIndex];w.mission.waypoint=next;w.mission.objective='Follow signal · '+(p.routeIndex+1)+'/3';
-  w.mission.operation.remaining=p.signalTime;w.mission.operation.detail='Reach each relay before the signal expires.';
-  w.mission.operation.progress=p.routeIndex/3;
-  if(horizontal(player.position,next)<8&&Math.abs(player.position.y-next.y)<6){p.routeIndex++;if(p.routeIndex>=p.route.length)finish(w,p,player,events,reward);}
+  if(p.signalTime<=0){p.routeIndex=0;p.hold=0;p.signalTime=SIGNAL_LIMIT;p.stage='travel';p.route=[];w.banner={title:'SIGNAL LOST',subtitle:'Return to the relay and reacquire the trace',accent:'crimson',timer:3};return true;}
+  const next=p.route[p.routeIndex],close=horizontal(player.position,next)<8&&Math.abs(player.position.y-next.y)<6;
+  const secure=p.chapter===4||p.chapter===6,required=p.chapter===6?2:1.2;
+  if(secure)p.hold=close&&input?.scanHeld?Math.min(required,p.hold+dt):Math.max(0,p.hold-dt);
+  w.mission.waypoint=next;w.mission.objective=(secure&&close?'Hold scan to lock relay':'Follow signal')+' · '+(p.routeIndex+1)+'/3';
+  w.mission.operation.remaining=p.signalTime;w.mission.operation.detail=secure?'Acquire each relay with the scan control before the signal expires.':'Reach each relay before the signal expires.';
+  w.mission.operation.progress=(p.routeIndex+(secure?p.hold/required:0))/p.route.length;
+  if(close&&(!secure||p.hold>=required)){p.routeIndex++;p.hold=0;if(p.routeIndex>=p.route.length)finish(w,p,player,events,reward);}
   return true;
  }
  if(op.kind==='rescue'&&p.escort&&p.exit){
   if(p.hold===0){p.hold=1;comms(w,p,'The area is clear. Stay beside the witness and walk them to the evacuation marker.','escort');}
   const near=horizontal(player.position,p.escort)<=9&&Math.abs(player.position.y-p.escort.y)<=5;
+  const corridorLength=horizontal(site,p.exit);
+  // Later rescues have an authored mid-route ambush instead of a second identical walk.
+  if((p.chapter===3||p.chapter===5)&&p.wave===0&&horizontal(p.escort,p.exit)<=corridorLength*.6){
+   if(w.elapsedSec>=p.retryAt){
+    p.wave=1;
+    if(spawnWave(w,city,p,p.chapter===3?['brute','marksman']:['acrobat','enforcer'],spawn)){
+    p.retryAt=0;w.banner={title:'EVACUATION AMBUSH',subtitle:'Protect the witness before continuing',accent:'crimson',timer:3};
+    }else{p.wave=0;p.attempt++;p.retryAt=w.elapsedSec+1;}
+   }
+   w.mission.waypoint={...p.escort};w.mission.objective='Protect the witness · ambush';return true;
+  }
   p.escort=advanceEscort(city,p.escort,p.exit,player.position,dt);
   const remaining=horizontal(p.escort,p.exit);
   w.mission.waypoint=near?p.exit:p.escort;
