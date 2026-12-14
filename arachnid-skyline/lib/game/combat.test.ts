@@ -9,7 +9,7 @@ import { buildingsForTile, zipPointsForBuildings, tilesAround, MANHATTAN_SPAWN, 
 import { decodeTileBinary } from './vendor/nycroam/tileBinary';
 import test from 'node:test';
 import {bossPattern,bossAttackCrossed,bossRecoveryDamage} from './bossPatterns';
-import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite,chooseEvacuationExit,advanceEscort,SIGNAL_LIMIT,stepCampaignOperations,campaignGroundPoint,operationCompletion,PUZZLE_ORDER,guardSeesPlayer,canSilentTakedown,planPursuit,advancePursuit } from './campaignOperations';
+import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite,chooseEvacuationExit,advanceEscort,SIGNAL_LIMIT,stepCampaignOperations,campaignGroundPoint,operationCompletion,campaignPuzzleOrder,PUZZLE_ORDER,guardSeesPlayer,canSilentTakedown,planPursuit,advancePursuit } from './campaignOperations';
 import { normalizeCampaignCheckpoint } from './storage';
 import {SIDE_ACTIVITIES,NARRATIVE_SIDE_MISSIONS,CITY_ACTIVITIES,canStartSideActivity,resolveInteriorActivity,startSideActivity,tickSideActivity,sideSafePoint,sideMedal,recordSideResult,normalizeSideRecords,sideDistrict} from './sideActivities';
 import {appendRadioLine,bossPhaseLine,chapterBridgeLine,isBossEncounterLine,radioLineDuration,EPILOGUE_DURATION,epilogueLineAt} from './storyRadio';
@@ -615,7 +615,7 @@ test('phase 5: an active boss is held during preparatory operations and cannot s
  assert.ok(cp.site);p.position={...cp.site};
  stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
  for(const e of w.enemies){e.hp=0;e.aiState='ko';}
- for(let i=0;i<900&&!cp.finished;i++){p.position={...(cp.route[cp.routeIndex]??cp.site??p.position)};p.velocity={x:0,y:0,z:0};stepCombatAndAI(p,w,makeInput({scanHeld:true}),city,1/60,[]);}
+ for(let i=0;i<900&&!cp.finished;i++){p.position={...simulationOperationTarget(w,cp,cp.site??p.position)};p.velocity={x:0,y:0,z:0};stepCombatAndAI(p,w,makeInput({scanHeld:true}),city,1/60,[]);}
  assert.equal(cp.finished,true);
  p.position={x:boss.position.x+100,y:boss.position.y,z:boss.position.z};
  stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
@@ -908,7 +908,7 @@ test('release: Doom checkpoint resumes the final encounter without replaying Hul
 
 function simulationOperationTarget(w:ReturnType<typeof createInitialCombatWorld>,cp:ReturnType<typeof createCampaignProgress>,fallback:import('./types').Vec3){
  const kind=CAMPAIGN_OPERATIONS[cp.chapter][cp.index]?.kind;
- if(cp.stage==='active'&&kind==='puzzle')return cp.route[PUZZLE_ORDER[cp.routeIndex]]??cp.site??fallback;
+ if(cp.stage==='active'&&kind==='puzzle')return cp.route[campaignPuzzleOrder(cp.chapter)[cp.routeIndex]]??cp.site??fallback;
  if(cp.stage==='active'&&kind==='pursuit'&&cp.pursuit)return cp.pursuit.position;
  if(cp.stage==='active'&&kind==='stealth'){
   const g=w.enemies.find(e=>e.stealthGuard&&e.hp>0);
