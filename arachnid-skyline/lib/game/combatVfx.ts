@@ -2,6 +2,7 @@ import type {BossKind,CombatEvent,Projectile} from './types';
 export interface CombatFxStyle{primary:number;secondary:number;debris:number;sparks:number;speed:number;life:number;ring:number;arc:boolean;dust:number;lift:number}
 const style=(primary:number,secondary:number,debris:number,sparks:number,speed:number,life:number,ring=0,arc=false,dust=0,lift=1):CombatFxStyle=>({primary,secondary,debris,sparks,speed,life,ring,arc,dust,lift});
 export const BOSS_FX:Record<BossKind,CombatFxStyle>={
+ darkseid:style(0xf04444,0xffb4a2,0x5a464a,24,18,.55,12,true,4,.7),
  vulture:style(0xb9dbe2,0xe1c28c,0x8d9293,18,18,.44,6,true,2,.8),
  rhino:style(0xd8a77a,0xe1d3bd,0x8d8273,22,14,.58,8,true,5,.35),
  venom:style(0x484054,0x9280ae,0x39313f,20,13,.56,8,true,3,.8),
@@ -52,6 +53,7 @@ export function combatFxStyle(ev:CombatEvent):CombatFxStyle|null{
 }
 export function projectileFx(p:Pick<Projectile,'type'|'source'>):{color:number;length:number;width:number}{
  if(p.type==='bullet')return {color:0xf0d5a4,length:1.5,width:.075};
+ if(p.type==='plasma'&&p.source==='darkseid')return {color:0xff4b4b,length:1.8,width:.38};
  if(p.type==='plasma'&&p.source==='venom')return {color:0x8b749f,length:1.1,width:.32};
  if(p.type==='plasma')return {color:p.source==='hulkbuster'?0xb2e0ec:0x76c9a0,length:1.3,width:.3};
  if(p.type==='volt_bolt'||p.type==='electric_web')return {color:0xcbe1a5,length:1.1,width:.17};
