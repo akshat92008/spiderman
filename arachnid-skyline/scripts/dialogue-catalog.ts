@@ -13,7 +13,7 @@ function add(line:CommsMessage){
 }
 Object.values(STORY_COMMS).flat().forEach(add);EPILOGUE_LINES.forEach(add);
 for(const a of NARRATIVE_SIDE_MISSIONS){sideStoryLines(a,'brief').forEach(add);sideStoryLines(a,'complete').forEach(add);}
-for(const chapter of [1,2,3,4,5,6] as const){
+for(const chapter of [1,2,3,4,5,6,7] as const){
  add(chapterBridgeLine(chapter));add(operationHeroReply(chapter));
  for(const [i,op] of CAMPAIGN_OPERATIONS[chapter].entries()){
   const make=(suffix:string,text:string)=>add({id:'operation_'+chapter+'_'+i+'_'+suffix,...operationContact(chapter),text,duration:radioLineDuration(text)});
