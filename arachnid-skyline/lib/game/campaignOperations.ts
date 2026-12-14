@@ -45,7 +45,8 @@ for(const chapter of [2,3,4,5,6] as const){
  if(op?.waves)op.waves.push(reinforcementWaves[chapter]!);
 }
 export const TOTAL_CAMPAIGN_OPERATIONS=Object.values(CAMPAIGN_OPERATIONS).reduce((sum,ops)=>sum+ops.length,0);
-export interface CampaignProgress {chapter:StoryChapterId;index:number;stage:'travel'|'active';site:Vec3|null;wave:number;hold:number;route:Vec3[];routeIndex:number;completed:number;original:Pick<MissionState,'title'|'objective'|'waypoint'>|null;heldBoss:BossState|null;finished:boolean;retryAt:number;attempt:number;siteIds:Vec3[];escort:Vec3|null;exit:Vec3|null;signalTime:number;briefedIndex:number;deferredComms:CommsMessage[];defenseCharge:number;defenseAnnounced:boolean;stealthAlert:number;stealthTakedowns:number;puzzleNode:number;puzzleLatched:number;pursuit:PursuitRun|null}
+export interface FinaleRelay {nodes:Vec3[];index:number;hold:number;retryAt:number;guardSpawned:boolean}
+export interface CampaignProgress {finale?:FinaleRelay;chapter:StoryChapterId;index:number;stage:'travel'|'active';site:Vec3|null;wave:number;hold:number;route:Vec3[];routeIndex:number;completed:number;original:Pick<MissionState,'title'|'objective'|'waypoint'>|null;heldBoss:BossState|null;finished:boolean;retryAt:number;attempt:number;siteIds:Vec3[];escort:Vec3|null;exit:Vec3|null;signalTime:number;briefedIndex:number;deferredComms:CommsMessage[];defenseCharge:number;defenseAnnounced:boolean;stealthAlert:number;stealthTakedowns:number;puzzleNode:number;puzzleLatched:number;pursuit:PursuitRun|null}
 export function createCampaignProgress(chapter:StoryChapterId=1,index=0):CampaignProgress{
  const i=Math.max(0,Math.min(CAMPAIGN_OPERATIONS[chapter].length,Math.floor(index)||0));
  return {chapter,index:i,stage:'travel',site:null,wave:0,hold:0,route:[],routeIndex:0,completed:Object.values(CAMPAIGN_OPERATIONS).slice(0,chapter-1).reduce((sum,ops)=>sum+ops.length,0)+i,original:null,heldBoss:null,finished:i>=CAMPAIGN_OPERATIONS[chapter].length,retryAt:0,attempt:0,siteIds:[],escort:null,exit:null,signalTime:0,briefedIndex:-1,deferredComms:[],defenseCharge:0,defenseAnnounced:false,stealthAlert:0,stealthTakedowns:0,puzzleNode:-1,puzzleLatched:-1,pursuit:null};
@@ -312,10 +313,69 @@ export function finish(w:WorldCombatState,p:CampaignProgress,player:PlayerState,
   comms(w,p,'The target is confirmed. Proceed to the main encounter.','handoff');
  }
 }
+/** Hulk's liberation is not the last objective: Stark must disable the remaining
+ * control network before facing Doom. This is a checkpointed finale, not a new
+ * numbered operation, so existing saves and chapter totals remain compatible. */
+export function beginFinaleRelay(w:WorldCombatState):boolean{
+ const p=w.campaignProgress;
+ if(w.mode!=='campaign'||!p||p.chapter!==6||!p.finished||w.boss.kind!=='doom')return false;
+ p.finale={nodes:[],index:0,hold:0,retryAt:0,guardSpawned:false};
+ w.boss.active=false;w.boss.telegraphType='none';
+ w.mission.title='AFTERSHOCK · SHUT DOWN THE NETWORK';
+ w.mission.objective='Locate the remaining gamma relays';
+ w.mission.waypoint={...w.boss.position};
+ w.activeComms=null;w.activeCommsTimer=0;w.commsQueue=[];
+ w.commsQueue.push({id:'finale_relay_brief',speaker:'VERONICA',role:'STARK FIELD SUPPORT',portrait:'hulkbuster',text:'Banner is free, but the network is still active. Isolate the three emergency relays before Doom can use them again.',duration:7});
+ w.banner={title:'BANNER LIBERATED',subtitle:'Disable the gamma network before the final encounter',accent:'cyan',timer:4};
+ return true;
+}
+function stepFinaleRelay(w:WorldCombatState,p:CampaignProgress,player:PlayerState,city:CityLayout,dt:number,events:CombatEvent[],spawn:Spawn,reward:(w:WorldCombatState,xp:number)=>void,input?:InputState):boolean{
+ const f=p.finale!;const id='finale_relay_guard';
+ const center=w.boss.arenaCenter??w.boss.position;
+ w.mission.title='AFTERSHOCK · SHUT DOWN THE NETWORK';
+ w.mission.operation={index:CAMPAIGN_OPERATIONS[6].length,total:CAMPAIGN_OPERATIONS[6].length,completed:p.completed,totalCampaign:TOTAL_CAMPAIGN_OPERATIONS,kind:'puzzle',progress:(f.index+f.hold/2.5)/3};
+ if(f.nodes.length!==3){
+  w.mission.waypoint={...center};w.mission.objective='Approach the gamma control district';
+  if(horizontal(player.position,center)>100||w.elapsedSec<f.retryAt)return true;
+  f.retryAt=w.elapsedSec+1;
+  const points:Vec3[]=[];
+  for(let i=0;i<3;i++){const point=chooseCampaignSite(city,center,33+i+Math.floor(w.elapsedSec),points,32+i*10);if(!point)return true;points.push(point);}
+  f.nodes=points;f.retryAt=0;
+ }
+ const target=f.nodes[f.index];
+ if(!target)return true;
+ const close=horizontal(player.position,target)<5&&Math.abs(player.position.y-target.y)<4&&visibleBetween(city,player.position,target);
+ w.mission.waypoint={...target};w.mission.operation.detail='Gamma relay '+(f.index+1)+'/3';
+ if(f.index===1&&!f.guardSpawned){
+  w.mission.objective='Approach the guarded relay';
+  if(horizontal(player.position,target)<22&&w.elapsedSec>=f.retryAt){
+   const points:Vec3[]=[];const types:EnemyArchetype[]=['enforcer','marksman','brute'];
+   for(let i=0;i<types.length;i++){const point=chooseCampaignSite(city,target,57+i+Math.floor(w.elapsedSec),points,14+i*4);if(!point){f.retryAt=w.elapsedSec+1;return true;}points.push(point);}
+   w.enemies.push(...types.map((type,i)=>spawn(id+'_'+i,type,points[i],id)));
+   f.guardSpawned=true;w.banner={title:'LATVERIAN COUNTERATTACK',subtitle:'Clear the relay guards',accent:'crimson',timer:3};
+  }
+  return true;
+ }
+ const guards=w.enemies.filter(e=>e.crimeId===id&&e.hp>0&&e.aiState!=='ko');
+ if(f.index===1&&guards.length){f.hold=0;w.mission.objective='Defeat relay guards · '+guards.length;return true;}
+ f.hold=close&&input?.scanHeld?Math.min(2.5,f.hold+Math.max(0,dt)):0;
+ w.mission.objective=(close?'Hold scan to isolate relay':'Reach gamma relay')+' · '+(f.index+1)+'/3';
+ w.mission.operation.progress=(f.index+f.hold/2.5)/3;
+ if(f.hold<2.5)return true;
+ f.index++;f.hold=0;events.push({type:'crime_clear',position:{...target},intensity:.7});
+ if(f.index<3){w.banner={title:'RELAY ISOLATED',subtitle:f.index+'/3 · move to the next relay',accent:'cyan',timer:2};return true;}
+ delete p.finale;w.enemies=w.enemies.filter(e=>e.crimeId!==id);reward(w,300);
+ w.boss.active=true;w.boss.action='intro';w.boss.actionTimer=0;
+ w.mission.operation=undefined;w.mission.title='FINAL BOSS: DR. DOOM';w.mission.objective='The network is offline. Defeat Doom.';w.mission.waypoint={...w.boss.position};
+ w.activeComms=null;w.activeCommsTimer=0;w.commsQueue=[];
+ events.push({type:'boss_intro',position:{...w.boss.position},intensity:1.8});
+ return true;
+}
 /** Returns true while the extended operation owns the mission waypoint. Native story resumes afterward. */
 export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,city:CityLayout,dt:number,events:CombatEvent[],spawn:Spawn,reward:(w:WorldCombatState,xp:number)=>void,input?:InputState):boolean{
  let p=w.campaignProgress;if(!p||w.mode!=='campaign')return false;
  if(p.chapter!==w.mission.chapter){p=w.campaignProgress=createCampaignProgress(w.mission.chapter);}
+ if(p.finale)return stepFinaleRelay(w,p,player,city,dt,events,spawn,reward,input);
  if(p.finished){
   w.mission.operation=undefined;
   if(p.heldBoss){
