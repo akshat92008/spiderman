@@ -545,10 +545,10 @@ test('Street population uses actual tile road coordinates, excludes bridges and 
 });
 
 
-test('phase 5: 30 authored objectives across six chapters with seven gameplay types',()=>{
+test('phase 5: 35 authored objectives across seven chapters with seven gameplay types',()=>{
   const all=Object.values(CAMPAIGN_OPERATIONS).flat();
-  assert.equal(all.length,30);
-  assert.equal(new Set(all.map(o=>o.title)).size,30);
+  assert.equal(all.length,35);
+  assert.equal(new Set(all.map(o=>o.title)).size,35);
   assert.ok(Object.values(CAMPAIGN_OPERATIONS).every(ops=>ops.length===5));
   assert.equal(new Set(all.map(o=>o.kind)).size,7);
   assert.ok(all.filter(o=>o.kind==='combat').every(o=>o.waves!.length>=2));
@@ -578,7 +578,7 @@ test('phase 5: operation points reject water and invalid placement',()=>{
 
 
 test('phase 5: checkpoint validation protects old and malformed saves',()=>{
- assert.equal(normalizeCampaignCheckpoint({chapter:7,index:0}),null);
+ assert.equal(normalizeCampaignCheckpoint({chapter:8,index:0}),null);
  assert.equal(normalizeCampaignCheckpoint({chapter:3,index:6}),null);
  assert.equal(normalizeCampaignCheckpoint({chapter:1,index:1.2}),null);
  assert.deepEqual(normalizeCampaignCheckpoint({chapter:4,index:2}),{chapter:4,index:2});
@@ -832,7 +832,7 @@ test('phase 6: story radio cues are unique and bounded',()=>{
  assert.equal(line.portrait,'hulkbuster');
 });
 
-test('phase 7: twenty authored side activities across five gameplay categories',()=>{
+test('phase 7: twenty-two authored side activities across five gameplay categories',()=>{
  assert.equal(SIDE_ACTIVITIES.length,22);
  assert.equal(new Set(SIDE_ACTIVITIES.map(a=>a.id)).size,22);
  assert.equal(new Set(SIDE_ACTIVITIES.map(a=>a.kind)).size,5);
@@ -916,9 +916,9 @@ function simulationOperationTarget(w:ReturnType<typeof createInitialCombatWorld>
  }
  return cp.escort??cp.route[cp.routeIndex]??cp.site??fallback;
 }
-test('release: all 30 campaign operations can complete in a controlled progression simulation',()=>{
+test('release: all 35 campaign operations can complete in a controlled progression simulation',()=>{
  const city=generateCityLayout();city.buildings=[];
- for(const chapter of [1,2,3,4,5,6] as const){
+ for(const chapter of [1,2,3,4,5,6,7] as const){
   const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
   jumpToStoryChapter(w,p,city,chapter);w.enemies=[];
   w.campaignProgress=createCampaignProgress(chapter);const progress=w.campaignProgress;
@@ -973,7 +973,7 @@ function bundledOperationCity(){
 }
 test('polish: every campaign operation can find reachable ground objectives on bundled Manhattan geometry',()=>{
  const city=bundledOperationCity();
- for(const chapter of [1,2,3,4,5,6] as const){
+ for(const chapter of [1,2,3,4,5,6,7] as const){
   const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
   jumpToStoryChapter(w,p,city,chapter);w.enemies=[];
   const cp=w.campaignProgress=createCampaignProgress(chapter);
@@ -1030,9 +1030,9 @@ test('release: ending dialogue plays in order and leaves a final quiet beat',()=
  assert.equal(epilogueLineAt(EPILOGUE_DURATION-.25),null);
 });
 
-test('campaign polish: authored completion dialogue is distinct for all 30 operations',()=>{
- const lines=([1,2,3,4,5,6] as const).flatMap(chapter=>CAMPAIGN_OPERATIONS[chapter].map((_,i)=>operationCompletion(chapter,i)));
- assert.equal(new Set(lines).size,30);
+test('campaign polish: authored completion dialogue is distinct for all 35 operations',()=>{
+ const lines=([1,2,3,4,5,6,7] as const).flatMap(chapter=>CAMPAIGN_OPERATIONS[chapter].map((_,i)=>operationCompletion(chapter,i)));
+ assert.equal(new Set(lines).size,35);
 });
 test('campaign polish: multi-site investigation requires scanning both separated evidence points',()=>{
  const city=generateCityLayout();city.buildings=[];
