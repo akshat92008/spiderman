@@ -108,6 +108,7 @@ export class BossCinematicDirector {
   private duration = 4.6;
   private impactFired = false;
   private heroLandTime=0;
+  private indoor=false;
   private anchorPos: Vec3 = { x: 0, y: 0, z: 0 };
 
   private readonly outCamPos = new THREE.Vector3();
@@ -119,7 +120,8 @@ export class BossCinematicDirector {
     return this.active;
   }
 
-  public start(kind: BossKind, boss: BossState,groundY=0): void {
+  public start(kind: BossKind, boss: BossState,groundY=0,indoor=false): void {
+    this.indoor=indoor;
     const spec = BOSS_INTRO_SPECS[kind];
     this.active = true;
     this.kind = kind;
@@ -134,7 +136,7 @@ export class BossCinematicDirector {
     boss.action = 'intro';
     boss.actionTimer = 0;
     boss.actionDuration = this.duration;
-    boss.position.y = groundY+(kind==='rhino'||kind==='venom'?0:kind==='doom'?10:spec.dropStartHeight);
+    boss.position.y = groundY+(kind==='rhino'||kind==='venom'?0:kind==='doom'?10:indoor?Math.min(2.4,spec.dropStartHeight):spec.dropStartHeight);
     if(kind==='rhino')boss.position.z=this.anchorPos.z-14;
     if(kind==='venom')boss.position.z=this.anchorPos.z-5;
     boss.telegraphType = 'none';
@@ -243,7 +245,7 @@ export class BossCinematicDirector {
       const easedDrop =
         dropT * dropT * (this.kind === 'vulture' || this.kind === 'doom' ? 1 : dropT);
       const targetRestY = this.kind === 'vulture' ? 2.4 : this.kind === 'doom' ? 2.0 : 0;
-      boss.position.y = gy+THREE.MathUtils.lerp(spec.dropStartHeight, targetRestY, easedDrop);
+      boss.position.y = gy+THREE.MathUtils.lerp(this.indoor?Math.min(2.4,spec.dropStartHeight):spec.dropStartHeight, targetRestY, easedDrop);
 
       if (this.kind === 'vulture') {
         // Swooping corkscrew banking descent across Midtown Park!
@@ -290,7 +292,7 @@ export class BossCinematicDirector {
       boss.telegraphProgress = Math.max(0, 1 - postT * 2.4);
       if (postT > 0.42) boss.telegraphType = 'none';
 
-      const radius = this.kind==='venom'?6.2:this.kind==='rhino'||this.kind==='hulk'?8:7;
+      const radius = this.indoor?4.8:this.kind==='venom'?6.2:this.kind==='rhino'||this.kind==='hulk'?8:7;
       const eyeY = this.kind==='vulture'?3.8:this.kind==='doom'?3.3:this.kind==='hulk'||this.kind==='rhino'?2.8:1.85;
       const smooth = (v:number)=>v*v*(3-2*v);
       const portrait = (angle:number)=>shot(Math.sin(angle)*radius,eyeY*.78,Math.cos(angle)*radius);
@@ -310,12 +312,12 @@ export class BossCinematicDirector {
         this.outCamLook.copy(arrivalLook).lerp(bossLook,transition);
       } else if (postT < replyEnd) {
         const u=smooth(Math.min(1,(postT-revealEnd)*afterDuration/.8));
-        const twoShot=shot(Math.min(9,heroDistance*.55+3),3.2,heroDistance*.5);
+        const twoShot=shot(Math.min(this.indoor?4.8:9,heroDistance*.55+3),this.indoor?2.7:3.2,heroDistance*.5);
         this.outCamPos.copy(portrait(reduced?-.42:.38)).lerp(twoShot,u);
         this.outCamLook.copy(bossLook).lerp(heroLook,.42*u);
       } else {
         const u=smooth((postT-replyEnd)/(1-replyEnd));
-        const twoShot=shot(Math.min(9,heroDistance*.55+3),3.2,heroDistance*.5);
+        const twoShot=shot(Math.min(this.indoor?4.8:9,heroDistance*.55+3),this.indoor?2.7:3.2,heroDistance*.5);
         const behind=shot(0,player.position.y-gy+3.4,heroDistance+8.6);
         this.outCamPos.copy(twoShot).lerp(behind,u);
         const gameplayLook=shot(0,player.position.y-gy+1.8,heroDistance-2);
