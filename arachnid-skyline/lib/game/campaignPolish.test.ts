@@ -58,3 +58,32 @@ test('every cinematic plays the villain line and the appropriate hero response',
   assert.deepEqual([...heard],bossIntroDialogue(kind).map(l=>l.id));
  }
 });
+
+
+test('each chapter uses five distinct objective mechanics without changing save indexes',()=>{
+ assert.equal(TOTAL_CAMPAIGN_OPERATIONS,30);
+ for(const chapter of [1,2,3,4,5,6] as const){
+  const ops=CAMPAIGN_OPERATIONS[chapter];
+  assert.equal(ops.length,5);
+  assert.equal(new Set(ops.map(o=>o.kind)).size,5);
+ }
+});
+
+test('boss entrance camera and lens do not snap at the impact frame',()=>{
+ for(const kind of ['shocker','lizard','vulture','rhino','venom','hulk','doom'] as const){
+  const boss=createBossState(kind,{x:15,y:0,z:20}),player=createInitialPlayerState({x:23,y:0,z:24},0),director=new BossCinematicDirector();
+  boss.active=true;director.start(kind,boss);
+  let previous:ReturnType<BossCinematicDirector['update']>|null=null,checked=false;
+  for(let i=0;i<2000&&director.isActive();i++){
+   const frame=director.update(1/60,boss,player);
+   if(frame.impactJustTriggered&&previous){
+    assert.ok(frame.cameraPos.distanceTo(previous.cameraPos)<.5,kind+' position jump');
+    assert.ok(frame.cameraLook.distanceTo(previous.cameraLook)<1.5,kind+' aim jump');
+    assert.ok(Math.abs(frame.fov-previous.fov)<.5,kind+' lens jump');
+    checked=true;
+   }
+   previous={...frame,cameraPos:frame.cameraPos.clone(),cameraLook:frame.cameraLook.clone()};
+  }
+  assert.ok(checked);
+ }
+});
