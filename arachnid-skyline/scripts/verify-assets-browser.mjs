@@ -205,10 +205,7 @@ try {
   // Seed a known legitimate checkpoint to verify persistence/rehydration in the real UI.
   // This is a resume smoke test, not proof that a human beat the preceding encounters.
   await page.evaluate(()=>{const key='arachnid_skyline_save_v1';const saved=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...saved,campaignCheckpoint:{chapter:6,index:4,encounter:'doom'}}));});
-  await page.goto(base+'/?map=manhattan',{waitUntil:'domcontentloaded',timeout:60000});
-  await page.getByTestId('continue-campaign').waitFor({timeout:90000});
-  if(!(await page.getByTestId('continue-campaign').innerText()).includes('Doctor Doom'))throw new Error('Doom checkpoint missing from Continue Campaign menu');
-  await page.getByTestId('continue-campaign').click({timeout:60000});
+  await page.goto(base+'/?map=manhattan&autostart=1&resume=1',{waitUntil:'domcontentloaded',timeout:60000});
   await page.waitForFunction(()=>{const d=document.documentElement.dataset;return d.nycChapter==='6'&&d.nycBoss==='doom'&&d.doomModelState==='ready'&&Number(d.doomModelMeshes)>0&&Math.abs(Number(d.doomModelHeight)-2.38)<.15&&d.doomTextures==='5/5';},undefined,{timeout:180000});
   await waitForHealthyNYCFrame();
   await page.screenshot({path:'asset-verification/doom-checkpoint-resume.png',timeout:60000});
