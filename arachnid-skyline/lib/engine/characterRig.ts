@@ -1154,7 +1154,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       if(actions.webArms!==layer)actions.webArms?.stop();
       actions.webArms=layer;
     }
-    const locomotion=player.grounded&&groundLocomotionStates.has(player.animState)&&!player.attackState.active&&key!=='importedSlideExit'&&key!=='nativeWebShot'&&key!=='nativeWebPull'&&key!=='nativeFinisher'&&!key.startsWith('nativeIdle');
+    const locomotion=!player.cinematicPose&&player.grounded&&groundLocomotionStates.has(player.animState)&&!player.attackState.active&&key!=='importedSlideExit'&&key!=='nativeWebShot'&&key!=='nativeWebPull'&&key!=='nativeFinisher'&&!key.startsWith('nativeIdle');
     const v=Math.hypot(player.velocity.x,player.velocity.z);
     const gait=web&&!player.grounded?{[actions.importedAir?'importedAir':'stand']:1}:locomotion||web?directionalGaitWeights(player.velocity.x,player.velocity.z,player.yaw,Object.keys(actions)):{};
     const desired:Record<string,number>=Object.keys(gait).length?gait:{[key]:1};
@@ -2022,8 +2022,12 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       // Do not compress that sequence into the ordinary attack clock.
       if(visualState==='air_attack'&&available.nativeAirAttack)target.key='nativeAirAttack';
       if(visualState==='finisher'&&available.nativeFinisher&&available.nativeFinisher.getClip().duration<=Math.max(.4,player.attackState.duration)*1.8)target.key='nativeFinisher';
-      const useGesture=!!webGesture&&!!available[webGesture.key]&&!player.attackState.active&&!player.swing.active&&!player.wall.active&&player.hitReactTimer<=0;
+      const useGesture=!player.cinematicPose&&!!webGesture&&!!available[webGesture.key]&&!player.attackState.active&&!player.swing.active&&!player.wall.active&&player.hitReactTimer<=0;
       if(useGesture&&webGesture){groundJumpRun=null;target.key=webGesture.key;target.speed=clamp(available[target.key].getClip().duration/(target.key==='nativeWebShot'?.85:.65),.8,2.5);}
+      if(player.cinematicPose&&visualState==='idle'){
+        const key=player.cinematicPose.speaking?'nativeDialogueSpeak':'nativeDialogueIdle';
+        if(available[key]){target.key=key;target.speed=1;}
+      }
       const stateRestarted=useGesture?webGestureRestart:previousSpiderState!==visualState||player.animTime+.035<previousSpiderTime;
       if(useGesture)webGestureRestart=false;
       previousSpiderState=visualState;previousSpiderTime=player.animTime;

@@ -40,7 +40,7 @@ import { GRAVITY } from './physics';
 import { bossPattern,bossAttackCrossed,bossRecoveryDamage,bossPhaseHealthFloor } from './bossPatterns';
 import {attackContactFraction,shieldFacesAttacker,squadAttackAllowed,squadOrbit,sameElevation} from './combatPolish';
 import { planStreetPatrol, distanceXZ } from './streetPatrol';
-import { stepCampaignOperations,type CampaignProgress } from './campaignOperations';
+import { stepCampaignOperations,beginFinaleRelay,type CampaignProgress } from './campaignOperations';
 import {
   createInitialGadgetSlots,
   getHeroMeta,
@@ -1950,8 +1950,10 @@ function applyDamageToBoss(
       world.mission.title = 'FINAL BOSS: DR. DOOM';
       world.mission.objective = 'Hulk is free. Defeat the architect of the gamma rampage!';
       world.banner = { title: 'HULK FREED · DOOM ARRIVES', subtitle: 'Final encounter · Hulk is available as an ally again', accent: 'gold', timer: 5 };
-      queueStoryComms(world, 'chapter6_intro');
-      events.push({ type: 'boss_intro', position: { ...next.position }, intensity: 1.9 });
+      if(!beginFinaleRelay(world)){
+        queueStoryComms(world, 'chapter6_intro');
+        events.push({ type: 'boss_intro', position: { ...next.position }, intensity: 1.9 });
+      }
     } else if (hpRatio <= 0.15 && !boss.finisherReady) {
       boss.finisherReady = true;
       boss.action = 'staggered';
@@ -2035,7 +2037,7 @@ function applyDamageToBoss(
       }
       world.banner = {
         title: 'PHASE II — DOOMBOT LEGION',
-        subtitle: 'Dr. Doom recharged his Latverian Shield & deployed Doombots!',
+        subtitle: 'Destroy the Doombots to stop shield regeneration, then counter Doom.',
         accent: 'gold',
         timer: 4.5,
       };
@@ -2950,6 +2952,12 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
  }
  b.animTime+=dt;b.hitFlashTimer=Math.max(0,b.hitFlashTimer-dt);b.attackCooldown=Math.max(0,b.attackCooldown-dt);
  b.telegraphGroundY=baseY;
+ // Doom's second phase is a linked shield encounter. Defeating the support
+ // bots disables regeneration; an exposed boss never regains armor mid-counter.
+ if(b.kind==='doom'&&b.phase===2&&b.action!=='staggered'&&b.action!=='intro'&&b.action!=='phase_transition'){
+   const support=world.enemies.filter(e=>e.crimeId==='doom_legion'&&e.hp>0&&e.aiState!=='ko').length;
+   if(support>0&&b.armorShield>0)b.armorShield=Math.min(110,b.armorShield+dt*Math.min(10,support*5));
+ }
  if(b.action==='intro'||b.action==='phase_transition'){
    b.actionTimer+=dt;b.telegraphProgress=clamp(b.actionTimer/b.actionDuration,0,1);
    b.yaw=yawFromDir(dir.x,dir.z);

@@ -241,6 +241,7 @@ export interface PlayerState {
   grounded: boolean;
   isFlying: boolean;
   heroSpecialCooldown: number;
+  cinematicPose?: {speaking:boolean;progress:number};
   heavyPose?: {motion:'grab'|'throw'|'clap'|'cast'|'roar';remaining:number;duration:number};
   heldCrateId?: string;
   groundY: number;
@@ -650,7 +651,7 @@ export interface RunSummary {
   chapterReached?: StoryChapterId;
 }
 
-export interface CampaignCheckpoint {chapter:StoryChapterId;index:number;encounter?:'doom'}
+export interface CampaignCheckpoint {chapter:StoryChapterId;index:number;encounter?:'doom'|'doom_relay'}
 
 export interface SaveData {
   bestScore: number;
@@ -668,5 +669,6 @@ export interface SaveData {
   highestChapter: StoryChapterId;
   campaignCompleted?:boolean;
   campaignCheckpoint?:CampaignCheckpoint|null;
+  campaignPlaySeconds?:number;
   sideRecords?:import('./sideActivities').SideRecords;
 }

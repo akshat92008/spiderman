@@ -107,33 +107,36 @@ export class BossCinematicDirector {
   private waitTimer = 0;
   private duration = 4.6;
   private impactFired = false;
+  private heroLandTime=0;
+  private indoor=false;
   private anchorPos: Vec3 = { x: 0, y: 0, z: 0 };
 
   private readonly outCamPos = new THREE.Vector3();
   private readonly outCamLook = new THREE.Vector3();
 
-  public reset():void{this.active=false;this.timer=0;this.waitTimer=0;this.impactFired=false;}
+  public reset():void{this.active=false;this.timer=0;this.waitTimer=0;this.impactFired=false;this.heroLandTime=0;}
 
   public isActive(): boolean {
     return this.active;
   }
 
-  public start(kind: BossKind, boss: BossState,groundY=0): void {
+  public start(kind: BossKind, boss: BossState,groundY=0,indoor=false): void {
+    this.indoor=indoor;
     const spec = BOSS_INTRO_SPECS[kind];
     this.active = true;
     this.kind = kind;
     this.timer = 0;
     this.waitTimer = 0;
     const lines=bossIntroDialogue(kind);
-    this.duration=Math.max(spec.duration+2.8,(lines[0].duration+lines[1].duration+1.0)/(1-spec.impactProgress));
-    this.impactFired = false;
+    this.duration=Math.max(spec.duration+2.8,(lines[0].duration+lines[1].duration+2.0)/(1-spec.impactProgress));
+    this.impactFired = false;this.heroLandTime=0;
     this.anchorPos = { x: boss.position.x, y: groundY, z: boss.position.z };
 
     // Stage villain high in the sky for dramatic drop-in!
     boss.action = 'intro';
     boss.actionTimer = 0;
     boss.actionDuration = this.duration;
-    boss.position.y = groundY+(kind==='rhino'?0:kind==='venom'?0:spec.dropStartHeight);
+    boss.position.y = groundY+(kind==='rhino'||kind==='venom'?0:kind==='doom'?10:indoor?Math.min(2.4,spec.dropStartHeight):spec.dropStartHeight);
     if(kind==='rhino')boss.position.z=this.anchorPos.z-14;
     if(kind==='venom')boss.position.z=this.anchorPos.z-5;
     boss.telegraphType = 'none';
@@ -198,7 +201,7 @@ export class BossCinematicDirector {
     }
     const t = Math.min(1, this.timer / this.duration);
     boss.actionTimer=this.timer;
-    boss.animTime+=dt;
+    boss.animTime+=modelReady||this.waitTimer>=4?dt:0;
 
     let impactJustTriggered = false;
     const bx = this.anchorPos.x;
@@ -215,7 +218,22 @@ export class BossCinematicDirector {
     const dz = player.position.z - bz;
     boss.yaw = Math.atan2(-dx, -dz);
     player.yaw = Math.atan2(dx, dz);
-    player.animState = 'idle';
+    const frameDt=Math.max(0,dt),aboveGround=Number.isFinite(player.groundY)?player.position.y-player.groundY:0;
+    const lines=bossIntroDialogue(this.kind),speechTime=this.timer-this.duration*spec.impactProgress;
+    const speaking=speechTime>=lines[0].duration&&speechTime<lines[0].duration+lines[1].duration;
+    player.cinematicPose={speaking,progress:speaking?(speechTime-lines[0].duration)/lines[1].duration:0};
+    player.attackState.active=false;player.hitReactTimer=0;player.heavyPose=undefined;
+    player.isFlying=false;
+    let pose:PlayerState['animState']='idle';
+    if(aboveGround>.03){
+      player.position.y-=Math.min(aboveGround,frameDt*Math.max(3,aboveGround*4));
+      player.grounded=player.position.y-player.groundY<=.03;
+      if(player.grounded){player.position.y=player.groundY;this.heroLandTime=.35;}
+      pose=player.grounded?'land_hard':'fall';
+    }else if(this.heroLandTime>0){pose='land_hard';this.heroLandTime=Math.max(0,this.heroLandTime-frameDt);}
+    else player.grounded=true;
+    if(player.animState!==pose){player.animState=pose;player.animTime=0;}else player.animTime+=frameDt;
+    player.roll*=Math.exp(-10*frameDt);player.pitch*=Math.exp(-10*frameDt);
     player.velocity.x = 0;
     player.velocity.y = 0;
     player.velocity.z = 0;
@@ -227,7 +245,7 @@ export class BossCinematicDirector {
       const easedDrop =
         dropT * dropT * (this.kind === 'vulture' || this.kind === 'doom' ? 1 : dropT);
       const targetRestY = this.kind === 'vulture' ? 2.4 : this.kind === 'doom' ? 2.0 : 0;
-      boss.position.y = gy+THREE.MathUtils.lerp(spec.dropStartHeight, targetRestY, easedDrop);
+      boss.position.y = gy+THREE.MathUtils.lerp(this.indoor?Math.min(2.4,spec.dropStartHeight):spec.dropStartHeight, targetRestY, easedDrop);
 
       if (this.kind === 'vulture') {
         // Swooping corkscrew banking descent across Midtown Park!
@@ -239,7 +257,7 @@ export class BossCinematicDirector {
         boss.position.z=bz-(1-dropT)*(this.kind==='rhino'?14:5);
       } else if(this.kind==='doom'){
         boss.position.x=bx+Math.sin(dropT*Math.PI)*4;boss.position.z=bz;
-        boss.position.y=gy+THREE.MathUtils.lerp(10,2,dropT);
+        boss.position.y=gy+THREE.MathUtils.lerp(10,2,dropT*dropT*(3-2*dropT));
       } else {
         boss.position.x = bx;
         boss.position.z = bz;
@@ -274,42 +292,48 @@ export class BossCinematicDirector {
       boss.telegraphProgress = Math.max(0, 1 - postT * 2.4);
       if (postT > 0.42) boss.telegraphType = 'none';
 
-      const radius = this.kind==='venom'?6.2:this.kind==='rhino'||this.kind==='hulk'?8:7;
+      const radius = this.indoor?4.8:this.kind==='venom'?6.2:this.kind==='rhino'||this.kind==='hulk'?8:7;
       const eyeY = this.kind==='vulture'?3.8:this.kind==='doom'?3.3:this.kind==='hulk'||this.kind==='rhino'?2.8:1.85;
       const smooth = (v:number)=>v*v*(3-2*v);
       const portrait = (angle:number)=>shot(Math.sin(angle)*radius,eyeY*.78,Math.cos(angle)*radius);
       const heroLook=new THREE.Vector3(player.position.x,player.position.y+1.7,player.position.z);
       const bossLook=new THREE.Vector3(bx,gy+eyeY,bz);
       // Boss reveal, a two-character reaction shot, then gameplay-aligned handoff.
-      if (postT < .44) {
-        const u=smooth(postT/.44);
-        this.outCamPos.copy(portrait(THREE.MathUtils.lerp(-.42,.38,reduced?0:u)));
-        this.outCamLook.copy(bossLook);
-      } else if (postT < .72) {
-        const u=smooth((postT-.44)/.28);
-        const twoShot=shot(Math.min(9,heroDistance*.55+3),3.2,heroDistance*.5);
+      const afterDuration=this.duration*(1-spec.impactProgress);
+      const revealEnd=lines[0].duration/afterDuration;
+      const replyEnd=(lines[0].duration+lines[1].duration)/afterDuration;
+      if (postT < revealEnd) {
+        const u=smooth(postT/revealEnd);
+        // Match the exact final descent shot at impact, then move into the portrait.
+        const transition=smooth(Math.min(1,postT/.12));
+        const arrival=shot(this.kind==='rhino'?8:5.5,1.5,9.5);
+        const arrivalLook=new THREE.Vector3(bx,gy+(this.kind==='vulture'?2.4:this.kind==='doom'?2:0)+1.4,bz);
+        this.outCamPos.copy(arrival).lerp(portrait(THREE.MathUtils.lerp(-.42,.38,reduced?0:u)),transition);
+        this.outCamLook.copy(arrivalLook).lerp(bossLook,transition);
+      } else if (postT < replyEnd) {
+        const u=smooth(Math.min(1,(postT-revealEnd)*afterDuration/.8));
+        const twoShot=shot(Math.min(this.indoor?4.8:9,heroDistance*.55+3),this.indoor?2.7:3.2,heroDistance*.5);
         this.outCamPos.copy(portrait(reduced?-.42:.38)).lerp(twoShot,u);
         this.outCamLook.copy(bossLook).lerp(heroLook,.42*u);
       } else {
-        const u=smooth((postT-.72)/.28);
-        const twoShot=shot(Math.min(9,heroDistance*.55+3),3.2,heroDistance*.5);
+        const u=smooth((postT-replyEnd)/(1-replyEnd));
+        const twoShot=shot(Math.min(this.indoor?4.8:9,heroDistance*.55+3),this.indoor?2.7:3.2,heroDistance*.5);
         const behind=shot(0,player.position.y-gy+3.4,heroDistance+8.6);
         this.outCamPos.copy(twoShot).lerp(behind,u);
-        this.outCamLook.copy(bossLook).lerp(heroLook,.42+.18*u);
+        const gameplayLook=shot(0,player.position.y-gy+1.8,heroDistance-2);
+        this.outCamLook.copy(bossLook).lerp(heroLook,.42).lerp(gameplayLook,u);
       }
     }
 
-    const fov =
-      t < spec.impactProgress
-        ? 58
-        : t < 0.82
-        ? 46 // Cinematic tight telephoto lens during Villain Title Card!
-        : THREE.MathUtils.lerp(46, 62, (t - 0.82) / 0.18);
+    const smooth01=(v:number)=>{const u=THREE.MathUtils.clamp(v,0,1);return u*u*(3-2*u);};
+    const fov=t<.82
+      ? THREE.MathUtils.lerp(58,46,smooth01((t-spec.impactProgress)/.10))
+      : THREE.MathUtils.lerp(46,62,smooth01((t-.82)/.18));
 
     let finishedJustNow = false;
     if (this.timer >= this.duration) {
       this.active = false;
-      finishedJustNow = true;
+      finishedJustNow = true;player.cinematicPose=undefined;
       // Match skip and natural completion so the encounter starts from the same state.
       boss.position.y=gy+(this.kind==='vulture'?2.4:this.kind==='doom'?2:0);
       boss.action = 'stalk';

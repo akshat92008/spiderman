@@ -19,19 +19,19 @@ const puzzle=(title:string,brief:string):CampaignObjective=>({title,brief,kind:'
 const pursuit=(title:string,brief:string):CampaignObjective=>({title,brief,kind:'pursuit'});
 export const CAMPAIGN_OPERATIONS:Record<StoryChapterId,CampaignObjective[]>={
  1:[recon('A CITY ON EDGE','The convoy was a decoy. Scan the syndicate transmitter before they erase the evidence.'),combat('THE LOOKOUTS','The transmitter belongs to a lookout crew. Clear their position before they warn their supplier.',[['thug','thug','marksman'],['acrobat','enforcer','thug']]),intercept('FOLLOW THE SIGNAL','The lookout radio is still transmitting. Follow its relays before the signal goes dark.'),rescue('WITNESS PROTECTION','A transport driver saw the supplier. Get the witness out before the syndicate returns.')],
- 2:[recon('WINGS IN THE DARK','Compare two traces of stolen flight technology to identify the wing-rig supplier.',2),combat('GROUND CONTROL','The flight-rig batteries are being guarded. Stop the crew from moving them.',[['marksman','acrobat','thug'],['enforcer','marksman','acrobat']]),intercept('SKYLINE RELAY','The wing-rig is communicating with a moving relay. Follow it across Midtown.'),recon('TOOMES REVEALED','Cross-check the flight controller and its broadcast to confirm Toomes’ location.',2)],
+ 2:[recon('WINGS IN THE DARK','Compare two traces of stolen flight technology to identify the wing-rig supplier.',2),combat('GROUND CONTROL','The flight-rig batteries are being guarded. Stop the crew from moving them.',[['marksman','acrobat','thug'],['enforcer','marksman','acrobat']]),intercept('SKYLINE RELAY','The wing-rig is communicating with a moving relay. Follow it across Midtown.'),puzzle('TOOMES REVEALED','Decode the flight controller: isolate its signal, power and lockout terminals in the correct order to confirm Toomes’ location.')],
  3:[recon('THE ARMORED THREAT','Examine two impact sites along the transport route to identify Rhino’s armor.',2),combat('BREAK THE CONVOY','The syndicate is preparing another armored shipment. Break through its escort squads.',[['brute','thug','marksman'],['brute','enforcer','acrobat']]),rescue('CLEAR THE STREETS','Rhino’s rampage has cut off the evacuation route. Escort the stranded civilian out.'),intercept('RHINO ON THE MOVE','Follow the armor telemetry to intercept Rhino before he reaches another crowded street.')],
  4:[recon('HARBOR INTELLIGENCE','Scan the waterfront cargo records and find the hostage holding area.'),combat('THE DOCKYARD SIEGE','The guards have sealed off the waterfront. Clear their defenses to reach the workers.',[['marksman','enforcer','thug'],['brute','marksman','acrobat'],['enforcer','thug','thug']],6),rescue('EVACUATION CORRIDOR','A worker escaped the holding area. Escort them to the emergency rendezvous.'),intercept('THE BLACK SHIPMENT','The cargo was moved under a false manifest. Follow its tracking signal to the next transfer.')],
- 5:[recon('THE SYMBIOTE TRACE','Compare two corrupted transmissions to trace the source of the symbiote outbreak.',2),combat('INFESTATION','The infected squads are spreading through the area. Contain them before they reach civilians.',[['acrobat','brute','thug'],['brute','acrobat','enforcer'],['marksman','brute','acrobat']]),rescue('LAST SAFE HAVEN','One survivor is stranded near the corrupted zone. Bring them to safety.'),recon('EDDIE’S SIGNAL','Compare the symbiote residue and the final transmission to locate Eddie.',2)],
+ 5:[recon('THE SYMBIOTE TRACE','Compare two corrupted transmissions to trace the source of the symbiote outbreak.',2),combat('INFESTATION','The infected squads are spreading through the area. Contain them before they reach civilians.',[['acrobat','brute','thug'],['brute','acrobat','enforcer'],['marksman','brute','acrobat']]),rescue('LAST SAFE HAVEN','One survivor is stranded near the corrupted zone. Bring them to safety.'),stealth('EDDIE’S SIGNAL','Slip behind the infected sentries without sounding the alarm to recover Eddie’s broadcast coordinates.')],
  6:[recon('GAMMA DISTURBANCE','Scan two gamma-control signatures to find the source of Banner’s distress.',2),combat('LATVERIAN ADVANCE','Doom’s advance guard is protecting the control network. Break through their defenses.',[['enforcer','marksman','thug'],['brute','enforcer','marksman'],['enforcer','acrobat','marksman']],6),intercept('VERONICA LINK','Establish the Veronica uplink by linking three relays before the gamma signal overwhelms them.'),rescue('THE LAST EVACUATION','The gamma surge is growing. Get the last stranded civilian clear of the battle zone.')]
 };
 // Append new operations to preserve every existing operation ID and save index.
 CAMPAIGN_OPERATIONS[1].push(stealth('CUT THE SUPPLY LINE','The driver identified a second cache. Approach three syndicate sentries from behind and silently disable them before they can transmit a warning.'));
 CAMPAIGN_OPERATIONS[2].push(pursuit('RUNAWAY FLIGHT RIG','The flight controller is being moved in a getaway vehicle. Swing after the car, use three web restraints, and secure the stopped vehicle.'));
 CAMPAIGN_OPERATIONS[3].push(puzzle('ARMOR LOCKDOWN','Rhino’s handlers are restoring his armor link. Use the circuit diagram to isolate their control network at three labeled terminals.'));
-CAMPAIGN_OPERATIONS[4].push(rescue('THE MISSING TECHNICIAN','The false manifest lists a technician who witnessed the biological transfer. Clear the guards and escort the technician to safety.'));
-CAMPAIGN_OPERATIONS[5].push(combat('QUARANTINE BREACH','The corrupted broadcast has drawn infected enforcers toward an evacuation station. Defend the uplink and clear the attackers.',[['acrobat','thug','brute'],['enforcer','acrobat','brute']],5));
-CAMPAIGN_OPERATIONS[6].push(recon('BREAK THE GAMMA CHAIN','Find three gamma control repeaters and scan their signatures so Stark can isolate Doom’s control channel.',3));
+CAMPAIGN_OPERATIONS[4].push(stealth('THE MISSING TECHNICIAN','Silently disable the guards at the records cache to recover the missing technician’s testimony without alerting the syndicate.'));
+CAMPAIGN_OPERATIONS[5].push(pursuit('QUARANTINE BREACH','An infected courier is carrying the corrupted relay toward the evacuation station. Stop the transport with webs, repel its escorts and recover the relay.'));
+CAMPAIGN_OPERATIONS[6].push(puzzle('BREAK THE GAMMA CHAIN','Isolate Doom’s gamma control signal, power and lockout terminals in sequence so Stark can disable the network.'));
 // Extend authored encounters with reinforcement roles; retain operation IDs and the tutorial fight.
 const reinforcementWaves:Partial<Record<StoryChapterId,EnemyArchetype[]>>={
   2:['marksman','enforcer','thug','acrobat'],
@@ -45,7 +45,8 @@ for(const chapter of [2,3,4,5,6] as const){
  if(op?.waves)op.waves.push(reinforcementWaves[chapter]!);
 }
 export const TOTAL_CAMPAIGN_OPERATIONS=Object.values(CAMPAIGN_OPERATIONS).reduce((sum,ops)=>sum+ops.length,0);
-export interface CampaignProgress {chapter:StoryChapterId;index:number;stage:'travel'|'active';site:Vec3|null;wave:number;hold:number;route:Vec3[];routeIndex:number;completed:number;original:Pick<MissionState,'title'|'objective'|'waypoint'>|null;heldBoss:BossState|null;finished:boolean;retryAt:number;attempt:number;siteIds:Vec3[];escort:Vec3|null;exit:Vec3|null;signalTime:number;briefedIndex:number;deferredComms:CommsMessage[];defenseCharge:number;defenseAnnounced:boolean;stealthAlert:number;stealthTakedowns:number;puzzleNode:number;puzzleLatched:number;pursuit:PursuitRun|null}
+export interface FinaleRelay {nodes:Vec3[];index:number;hold:number;retryAt:number;guardSpawned:boolean}
+export interface CampaignProgress {finale?:FinaleRelay;chapter:StoryChapterId;index:number;stage:'travel'|'active';site:Vec3|null;wave:number;hold:number;route:Vec3[];routeIndex:number;completed:number;original:Pick<MissionState,'title'|'objective'|'waypoint'>|null;heldBoss:BossState|null;finished:boolean;retryAt:number;attempt:number;siteIds:Vec3[];escort:Vec3|null;exit:Vec3|null;signalTime:number;briefedIndex:number;deferredComms:CommsMessage[];defenseCharge:number;defenseAnnounced:boolean;stealthAlert:number;stealthTakedowns:number;puzzleNode:number;puzzleLatched:number;pursuit:PursuitRun|null}
 export function createCampaignProgress(chapter:StoryChapterId=1,index=0):CampaignProgress{
  const i=Math.max(0,Math.min(CAMPAIGN_OPERATIONS[chapter].length,Math.floor(index)||0));
  return {chapter,index:i,stage:'travel',site:null,wave:0,hold:0,route:[],routeIndex:0,completed:Object.values(CAMPAIGN_OPERATIONS).slice(0,chapter-1).reduce((sum,ops)=>sum+ops.length,0)+i,original:null,heldBoss:null,finished:i>=CAMPAIGN_OPERATIONS[chapter].length,retryAt:0,attempt:0,siteIds:[],escort:null,exit:null,signalTime:0,briefedIndex:-1,deferredComms:[],defenseCharge:0,defenseAnnounced:false,stealthAlert:0,stealthTakedowns:0,puzzleNode:-1,puzzleLatched:-1,pursuit:null};
@@ -56,6 +57,7 @@ export const SCAN_SECONDS=3;
 export const ESCORT_SPEED=2.7;
 export const STEALTH_GUARD_COUNT=3;
 export const PUZZLE_ORDER=[1,0,2] as const;
+export function campaignPuzzleOrder(chapter:StoryChapterId):readonly number[]{return chapter===2?[0,2,1]:chapter===6?[2,1,0]:PUZZLE_ORDER;}
 export const PUZZLE_LABELS=['A · POWER','B · SIGNAL','C · LOCKOUT'] as const;
 export const PUZZLE_HOLD=1.2;
 export const PURSUIT_LIMIT=55;
@@ -106,8 +108,8 @@ export function advanceEscort(city:CityLayout,current:Vec3,exit:Vec3,player:Vec3
  return campaignGroundPoint(city,x,z,.6)??current;
 }
 type Spawn=(id:string,archetype:EnemyArchetype,pos:Vec3,crimeId:string)=>EnemyState;
-function spawnWave(w:WorldCombatState,city:CityLayout,p:CampaignProgress,types:EnemyArchetype[],spawn:Spawn){
- const site=p.site!;const id='operation_'+p.chapter+'_'+p.index;
+function spawnWave(w:WorldCombatState,city:CityLayout,p:CampaignProgress,types:EnemyArchetype[],spawn:Spawn,center?:Vec3){
+ const site=center??p.site!;const id='operation_'+p.chapter+'_'+p.index;
  const points:Vec3[]=[];
  for(let i=0;i<types.length;i++){
   const seed=i+p.wave*7+p.attempt;
@@ -277,7 +279,7 @@ export const operationCompletionLines:Record<StoryChapterId,string[]>={
     "The transmissions share a biological interference pattern. The outbreak is connected to the cargo.",
     "The infected squads are contained. There is still a distress call nearby.",
     "The survivor is safe. They heard Eddie's voice on the corrupted broadcast.",
-    "The residue and transmission match. Eddie is close, and the symbiote knows we are coming."
+    "The recovered broadcast coordinates match Eddie’s signal. We can locate him without raising the alarm."
   ],
   "6": [
     "Both readings point to artificial gamma control. Someone is directing Banner's rampage.",
@@ -289,8 +291,8 @@ export const operationCompletionLines:Record<StoryChapterId,string[]>={
 operationCompletionLines[1].push("The inventory identifies the wing harness components. The syndicate cannot resupply its lookout crews.");
 operationCompletionLines[2].push("The recovered flight controller identifies Toomes’ final location. His getaway crew is in custody.");
 operationCompletionLines[3].push("The armor support network is offline. Rhino must fight without reinforcements.");
-operationCompletionLines[4].push("The technician is safe. Their testimony confirms the biological cargo was diverted deliberately.");
-operationCompletionLines[5].push("The evacuation station is secure. Eddie’s signal is isolated from civilian communications.");
+operationCompletionLines[4].push("The recovered testimony confirms the biological cargo was diverted deliberately.");
+operationCompletionLines[5].push("The courier is stopped. Eddie’s signal is isolated from civilian communications.");
 operationCompletionLines[6].push("Stark has isolated the gamma control channel. Veronica can engage Banner without risking the evacuation network.");
 export function operationCompletion(chapter:StoryChapterId,index:number):string{return operationCompletionLines[chapter][index]??completionLines[CAMPAIGN_OPERATIONS[chapter][index].kind];}
 export function finish(w:WorldCombatState,p:CampaignProgress,player:PlayerState,events:CombatEvent[],reward:(w:WorldCombatState,xp:number)=>void){
@@ -311,10 +313,69 @@ export function finish(w:WorldCombatState,p:CampaignProgress,player:PlayerState,
   comms(w,p,'The target is confirmed. Proceed to the main encounter.','handoff');
  }
 }
+/** Hulk's liberation is not the last objective: Stark must disable the remaining
+ * control network before facing Doom. This is a checkpointed finale, not a new
+ * numbered operation, so existing saves and chapter totals remain compatible. */
+export function beginFinaleRelay(w:WorldCombatState):boolean{
+ const p=w.campaignProgress;
+ if(w.mode!=='campaign'||!p||p.chapter!==6||!p.finished||w.boss.kind!=='doom')return false;
+ p.finale={nodes:[],index:0,hold:0,retryAt:0,guardSpawned:false};
+ w.boss.active=false;w.boss.telegraphType='none';
+ w.mission.title='AFTERSHOCK · SHUT DOWN THE NETWORK';
+ w.mission.objective='Locate the remaining gamma relays';
+ w.mission.waypoint={...w.boss.position};
+ w.activeComms=null;w.activeCommsTimer=0;w.commsQueue=[];
+ w.commsQueue.push({id:'finale_relay_brief',speaker:'VERONICA',role:'STARK FIELD SUPPORT',portrait:'hulkbuster',text:'Banner is free, but the network is still active. Isolate the three emergency relays before Doom can use them again.',duration:7});
+ w.banner={title:'BANNER LIBERATED',subtitle:'Disable the gamma network before the final encounter',accent:'cyan',timer:4};
+ return true;
+}
+function stepFinaleRelay(w:WorldCombatState,p:CampaignProgress,player:PlayerState,city:CityLayout,dt:number,events:CombatEvent[],spawn:Spawn,reward:(w:WorldCombatState,xp:number)=>void,input?:InputState):boolean{
+ const f=p.finale!;const id='finale_relay_guard';
+ const center=w.boss.arenaCenter??w.boss.position;
+ w.mission.title='AFTERSHOCK · SHUT DOWN THE NETWORK';
+ w.mission.operation={index:CAMPAIGN_OPERATIONS[6].length,total:CAMPAIGN_OPERATIONS[6].length,completed:p.completed,totalCampaign:TOTAL_CAMPAIGN_OPERATIONS,kind:'puzzle',progress:(f.index+f.hold/2.5)/3};
+ if(f.nodes.length!==3){
+  w.mission.waypoint={...center};w.mission.objective='Approach the gamma control district';
+  if(horizontal(player.position,center)>100||w.elapsedSec<f.retryAt)return true;
+  f.retryAt=w.elapsedSec+1;
+  const points:Vec3[]=[];
+  for(let i=0;i<3;i++){const point=chooseCampaignSite(city,center,33+i+Math.floor(w.elapsedSec),points,32+i*10);if(!point)return true;points.push(point);}
+  f.nodes=points;f.retryAt=0;
+ }
+ const target=f.nodes[f.index];
+ if(!target)return true;
+ const close=horizontal(player.position,target)<5&&Math.abs(player.position.y-target.y)<4&&visibleBetween(city,player.position,target);
+ w.mission.waypoint={...target};w.mission.operation.detail='Gamma relay '+(f.index+1)+'/3';
+ if(f.index===1&&!f.guardSpawned){
+  w.mission.objective='Approach the guarded relay';
+  if(horizontal(player.position,target)<22&&w.elapsedSec>=f.retryAt){
+   const points:Vec3[]=[];const types:EnemyArchetype[]=['enforcer','marksman','brute'];
+   for(let i=0;i<types.length;i++){const point=chooseCampaignSite(city,target,57+i+Math.floor(w.elapsedSec),points,14+i*4);if(!point){f.retryAt=w.elapsedSec+1;return true;}points.push(point);}
+   w.enemies.push(...types.map((type,i)=>spawn(id+'_'+i,type,points[i],id)));
+   f.guardSpawned=true;w.banner={title:'LATVERIAN COUNTERATTACK',subtitle:'Clear the relay guards',accent:'crimson',timer:3};
+  }
+  return true;
+ }
+ const guards=w.enemies.filter(e=>e.crimeId===id&&e.hp>0&&e.aiState!=='ko');
+ if(f.index===1&&guards.length){f.hold=0;w.mission.objective='Defeat relay guards · '+guards.length;return true;}
+ f.hold=close&&input?.scanHeld?Math.min(2.5,f.hold+Math.max(0,dt)):0;
+ w.mission.objective=(close?'Hold scan to isolate relay':'Reach gamma relay')+' · '+(f.index+1)+'/3';
+ w.mission.operation.progress=(f.index+f.hold/2.5)/3;
+ if(f.hold<2.5)return true;
+ f.index++;f.hold=0;events.push({type:'crime_clear',position:{...target},intensity:.7});
+ if(f.index<3){w.banner={title:'RELAY ISOLATED',subtitle:f.index+'/3 · move to the next relay',accent:'cyan',timer:2};return true;}
+ delete p.finale;w.enemies=w.enemies.filter(e=>e.crimeId!==id);reward(w,300);
+ w.boss.active=true;w.boss.action='intro';w.boss.actionTimer=0;
+ w.mission.operation=undefined;w.mission.title='FINAL BOSS: DR. DOOM';w.mission.objective='The network is offline. Defeat Doom.';w.mission.waypoint={...w.boss.position};
+ w.activeComms=null;w.activeCommsTimer=0;w.commsQueue=[];
+ events.push({type:'boss_intro',position:{...w.boss.position},intensity:1.8});
+ return true;
+}
 /** Returns true while the extended operation owns the mission waypoint. Native story resumes afterward. */
 export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,city:CityLayout,dt:number,events:CombatEvent[],spawn:Spawn,reward:(w:WorldCombatState,xp:number)=>void,input?:InputState):boolean{
  let p=w.campaignProgress;if(!p||w.mode!=='campaign')return false;
  if(p.chapter!==w.mission.chapter){p=w.campaignProgress=createCampaignProgress(w.mission.chapter);}
+ if(p.finale)return stepFinaleRelay(w,p,player,city,dt,events,spawn,reward,input);
  if(p.finished){
   w.mission.operation=undefined;
   if(p.heldBoss){
@@ -400,6 +461,25 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
    events.push({type:'web_shot',position:{...run.position},intensity:.65,label:'VEHICLE RESTRAINED '+run.webs+'/3'});
    w.banner={title:'VEHICLE RESTRAINED',subtitle:run.webs+'/3 web restraints',accent:'cyan',timer:1.5};
   }
+  if(run.stopped&&p.chapter===5){
+   // A stopped quarantine transport becomes a recovery set piece, not an automatic win.
+   if(p.wave===0&&distance<10&&vertical<5&&w.elapsedSec>=p.retryAt){
+    if(spawnWave(w,city,p,['acrobat','enforcer','brute'],spawn,run.position)){
+     p.wave=1;p.hold=0;w.banner={title:'QUARANTINE COUNTERATTACK',subtitle:'Secure the corrupted relay',accent:'crimson',timer:3};
+    }else{p.attempt++;p.retryAt=w.elapsedSec+1;}
+   }
+   if(p.wave>0){
+    const guards=w.enemies.filter(e=>e.crimeId===id&&e.hp>0&&e.aiState!=='ko');
+    const close=distance<6&&vertical<4&&visibleBetween(city,player.position,run.position);
+    p.hold=guards.length===0&&close&&input?.scanHeld?Math.min(3,p.hold+dt):0;
+    w.mission.waypoint={...run.position};w.mission.operation.progress=.75+.25*p.hold/3;
+    w.mission.objective=guards.length?'Protect the stopped transport · '+guards.length+' escorts':close?'Hold scan to recover the relay':'Return to the transport';
+    w.mission.operation.detail='Defeat the escorts and recover the corrupted relay. The vehicle cannot escape now.';
+    if(p.hold>=3)finish(w,p,player,events,reward);
+    return true;
+   }
+   w.mission.waypoint={...run.position};w.mission.operation.progress=.75;w.mission.objective='Approach the stopped transport';return true;
+  }
   if(run.stopped&&distance<6&&vertical<4){finish(w,p,player,events,reward);return true;}
   if(p.signalTime<=0||(run.distance>=run.route.length&&run.webs<3)||distance>150){
    p.stage='travel';p.site=null;p.pursuit=null;p.retryAt=w.elapsedSec+2;p.signalTime=PURSUIT_LIMIT;
@@ -451,15 +531,17 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
   if(!holding||nearest!==p.puzzleLatched)p.puzzleLatched=-1;
   if(!holding||nearest!==p.puzzleNode){p.hold=0;p.puzzleNode=holding?nearest:-1;}
   if(holding&&p.puzzleLatched!==nearest)p.hold=Math.min(PUZZLE_HOLD,p.hold+dt);
+  const order=campaignPuzzleOrder(p.chapter);
+  const clue=p.chapter===2?'Restore POWER first, open LOCKOUT, then trace SIGNAL.':p.chapter===6?'Engage LOCKOUT first, isolate SIGNAL, then disconnect POWER.':'Isolate SIGNAL before POWER; engage LOCKOUT last.';
   w.mission.waypoint=site;
   w.mission.objective=close?'Hold scan at '+PUZZLE_LABELS[nearest]:'Locate the three labeled circuit terminals';
-  w.mission.operation.detail='Circuit diagram: isolate SIGNAL before POWER; engage LOCKOUT last. '+p.routeIndex+'/3 accepted.';
+  w.mission.operation.detail='Circuit diagram: '+clue+' '+p.routeIndex+'/3 accepted.';
   w.mission.operation.progress=(p.routeIndex+(p.puzzleLatched===nearest?0:p.hold/PUZZLE_HOLD)*.25)/3;
   if(p.hold>=PUZZLE_HOLD){
    p.hold=0;p.puzzleLatched=nearest;
-   if(nearest===PUZZLE_ORDER[p.routeIndex]){
+   if(nearest===order[p.routeIndex]){
     p.routeIndex++;
-    if(p.routeIndex===PUZZLE_ORDER.length){finish(w,p,player,events,reward);return true;}
+    if(p.routeIndex===order.length){finish(w,p,player,events,reward);return true;}
     w.banner={title:'CIRCUIT LINKED',subtitle:PUZZLE_LABELS[nearest]+' isolated',accent:'cyan',timer:2};
    }else{
     p.routeIndex=0;w.banner={title:'CIRCUIT RESET',subtitle:'Incorrect order. Check the circuit diagram.',accent:'crimson',timer:2};
@@ -470,8 +552,17 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
  if(op.kind==='combat'||op.kind==='rescue'){
   const living=w.enemies.filter(e=>e.crimeId===id&&e.hp>0&&e.aiState!=='ko');
   if(living.length){
+   if(op.kind==='combat'&&op.defenseSeconds){
+    const near=horizontal(player.position,site)<10&&Math.abs(player.position.y-site.y)<5;
+    p.defenseCharge=near?Math.min(op.defenseSeconds,p.defenseCharge+dt):Math.max(0,p.defenseCharge-dt*.35);
+    w.mission.waypoint=site;
+    w.mission.objective='Defend uplink · '+living.length+' hostiles · '+Math.round(p.defenseCharge/op.defenseSeconds*100)+'%';
+    w.mission.operation.detail='Fight within 10 m of the terminal to synchronize it while under attack.';
+    w.mission.operation.progress=(p.wave+.65*(1-living.length/op.waves![p.wave].length)+.35*p.defenseCharge/op.defenseSeconds)/op.waves!.length;
+    return true;
+   }
    const nearest=living.reduce((a,b)=>horizontal(a.position,player.position)<=horizontal(b.position,player.position)?a:b);
-   w.mission.waypoint={...nearest.position};w.mission.objective=(op.kind==='rescue'?'Eliminate threats to the witness':'Wave '+(p.wave+1)+'/'+op.waves!.length)+' · '+living.length+' hostiles';
+   w.mission.waypoint={...nearest.position};w.mission.objective=(op.kind==='rescue'?(p.wave>0?'Repel the evacuation ambush':'Eliminate threats to the witness'):'Wave '+(p.wave+1)+'/'+op.waves!.length)+' · '+living.length+' hostiles';
    w.mission.operation.progress=op.kind==='combat'?(p.wave+(1-living.length/op.waves![p.wave].length)*(op.defenseSeconds?.65:1))/op.waves!.length:Math.max(0,(1-living.length/3)*.5);
    if(op.defenseSeconds)w.mission.operation.detail='Clear attackers before the uplink can synchronize.';
    return true;
@@ -496,16 +587,30 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
  }
  if(op.kind==='intercept'){
   p.signalTime=Math.max(0,p.signalTime-dt);
-  if(p.signalTime<=0){p.routeIndex=0;p.signalTime=SIGNAL_LIMIT;p.stage='travel';p.route=[];w.banner={title:'SIGNAL LOST',subtitle:'Return to the relay and reacquire the trace',accent:'crimson',timer:3};return true;}
-  const next=p.route[p.routeIndex];w.mission.waypoint=next;w.mission.objective='Follow signal · '+(p.routeIndex+1)+'/3';
-  w.mission.operation.remaining=p.signalTime;w.mission.operation.detail='Reach each relay before the signal expires.';
-  w.mission.operation.progress=p.routeIndex/3;
-  if(horizontal(player.position,next)<8&&Math.abs(player.position.y-next.y)<6){p.routeIndex++;if(p.routeIndex>=p.route.length)finish(w,p,player,events,reward);}
+  if(p.signalTime<=0){p.routeIndex=0;p.hold=0;p.signalTime=SIGNAL_LIMIT;p.stage='travel';p.route=[];w.banner={title:'SIGNAL LOST',subtitle:'Return to the relay and reacquire the trace',accent:'crimson',timer:3};return true;}
+  const next=p.route[p.routeIndex],close=horizontal(player.position,next)<8&&Math.abs(player.position.y-next.y)<6;
+  const secure=p.chapter===4||p.chapter===6,required=p.chapter===6?2:1.2;
+  if(secure)p.hold=close&&input?.scanHeld?Math.min(required,p.hold+dt):Math.max(0,p.hold-dt);
+  w.mission.waypoint=next;w.mission.objective=(secure&&close?'Hold scan to lock relay':'Follow signal')+' · '+(p.routeIndex+1)+'/3';
+  w.mission.operation.remaining=p.signalTime;w.mission.operation.detail=secure?'Acquire each relay with the scan control before the signal expires.':'Reach each relay before the signal expires.';
+  w.mission.operation.progress=(p.routeIndex+(secure?p.hold/required:0))/p.route.length;
+  if(close&&(!secure||p.hold>=required)){p.routeIndex++;p.hold=0;if(p.routeIndex>=p.route.length)finish(w,p,player,events,reward);}
   return true;
  }
  if(op.kind==='rescue'&&p.escort&&p.exit){
   if(p.hold===0){p.hold=1;comms(w,p,'The area is clear. Stay beside the witness and walk them to the evacuation marker.','escort');}
   const near=horizontal(player.position,p.escort)<=9&&Math.abs(player.position.y-p.escort.y)<=5;
+  const corridorLength=horizontal(site,p.exit);
+  // Later rescues have an authored mid-route ambush instead of a second identical walk.
+  if((p.chapter===3||p.chapter===5)&&p.wave===0&&horizontal(p.escort,p.exit)<=corridorLength*.6){
+   if(w.elapsedSec>=p.retryAt){
+    p.wave=1;
+    if(spawnWave(w,city,p,p.chapter===3?['brute','marksman']:['acrobat','enforcer'],spawn)){
+    p.retryAt=0;w.banner={title:'EVACUATION AMBUSH',subtitle:'Protect the witness before continuing',accent:'crimson',timer:3};
+    }else{p.wave=0;p.attempt++;p.retryAt=w.elapsedSec+1;}
+   }
+   w.mission.waypoint={...p.escort};w.mission.objective='Protect the witness · ambush';return true;
+  }
   p.escort=advanceEscort(city,p.escort,p.exit,player.position,dt);
   const remaining=horizontal(p.escort,p.exit);
   w.mission.waypoint=near?p.exit:p.escort;

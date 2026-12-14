@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HeavyMotionDriver } from './heavyHeroPlayback';
-import { villainMotion, resolveHeavyClip, isHeavyLoop, VULTURE_LANDING_PHASE } from '../game/heavyHeroMotion';
+import { villainMotion, resolveHeavyClip, isHeavyLoop, VULTURE_LANDING_PHASE, cinematicBossMotion } from '../game/heavyHeroMotion';
+import {bossIntroDialogue,BOSS_INTRO_SPECS} from './cinematicCutscene';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {
@@ -63,6 +64,7 @@ export interface ActorsVisualManager {
   root: THREE.Group;
   syncEnemies: (enemies: EnemyState[], elapsed: number, simDt?: number,viewer?:Vec3) => void;
   syncBoss: (boss: BossState, elapsed: number, dt?: number) => void;
+  preloadBoss: (kind:BossKind)=>void;
   isBossModelReady: (kind: BossKind) => boolean;
   syncCrates: (crates: ThrowCrate[], elapsed: number, held?:{id:string;position:Vec3}) => void;
   syncCivilians: (positions: Vec3[], savedFlags: boolean[], elapsed: number,viewer?:Vec3) => void;
@@ -432,9 +434,13 @@ export function createActorsVisualManager(
     return {model,mixer:null,clips:{},materials:[body,dark,trim]};
   };
   const sideBossAssetReady=new Set<BossKind>();
+  const bossLoadStarted=new Map<BossKind,number>(),bossRetryAt=new Map<BossKind,number>();
   const ensureBossModelLoaded = (kind: BossKind) => {
-    if (bossModelSlots[kind] || bossLoadingState[kind]) return;
+    const now=performance.now();
+    if (bossModelSlots[kind] || bossLoadingState[kind] || now<(bossRetryAt.get(kind)??0)) return;
+    if(!bossLoadStarted.has(kind))bossLoadStarted.set(kind,now);
     bossLoadingState[kind] = true;
+    document.documentElement.dataset[kind+'ModelState']='loading';
     const loaderPromise =
       kind==='shocker'||kind==='lizard'?loadSideBossModel(kind,castShadows):
       kind === 'vulture'
@@ -451,6 +457,11 @@ export function createActorsVisualManager(
       .then((bundle) => {
         if (disposed) return;
         bossModelSlots[kind] = bundle;
+        const bounds=new THREE.Box3().setFromObject(bundle.model),size=bounds.getSize(new THREE.Vector3());
+        let meshes=0;bundle.model.traverse(o=>{if((o as THREE.Mesh).isMesh&&(o as THREE.Mesh).geometry?.attributes.position?.count)meshes++;});
+        document.documentElement.dataset[kind+'ModelMeshes']=String(meshes);
+        document.documentElement.dataset[kind+'ModelHeight']=size.y.toFixed(3);
+        document.documentElement.dataset[kind+'ModelState']='ready';
         if(kind==='shocker'||kind==='lizard'){sideBossAssetReady.add(kind);document.documentElement.dataset[kind+'Asset']='supplied-model';document.documentElement.dataset[kind+'Clips']=String(Object.keys(bundle.clips).length);}
         bundle.model.visible = false;
         bossGroup.add(bundle.model);
@@ -468,7 +479,11 @@ export function createActorsVisualManager(
         if(kind==='shocker'||kind==='lizard'){
           console.error('Supplied side boss asset failed',kind,error);document.documentElement.dataset[kind+'Asset']='fallback-error';
           const bundle=makeSideBossPrototype(kind);bossModelSlots[kind]=bundle;bossGroup.add(bundle.model);bundle.model.visible=false;
-        }else bossLoadingState[kind] = false;
+        }else{
+          bossLoadingState[kind]=false;bossRetryAt.set(kind,performance.now()+5000);
+          document.documentElement.dataset[kind+'ModelState']='error';
+          console.error('Boss model failed to load',kind,error);
+        }
       });
   };
 
@@ -666,15 +681,17 @@ export function createActorsVisualManager(
       const b = bossModelSlots[k];
       if (b) b.model.visible = k === boss.kind;
     });
-    // Never show temporary fallback cube during a cinematic intro — hold off until real 3D villain streams in
-    fallbackBossGroup.visible = !activeBundle && boss.action !== 'intro';
+    // Do not leave an invisible opponent if the real model has failed or timed out.
+    const loadAge=performance.now()-(bossLoadStarted.get(boss.kind)??performance.now());
+    fallbackBossGroup.visible = !activeBundle && (boss.action!=='intro'||loadAge>=4000||bossRetryAt.has(boss.kind));
 
     // Drive Venom's skeletal animations (and any clips on Vulture/Rhino)
     if (activeBundle) {
+      const introPose=boss.action==='intro'?cinematicBossMotion(boss.kind,boss.actionTimer,boss.actionDuration,bossIntroDialogue(boss.kind)[0].duration,BOSS_INTRO_SPECS[boss.kind].impactProgress):null;
       if (activeBundle.mixer) {
         if(boss.kind==='shocker'||boss.kind==='lizard'){
           const clips=activeBundle.clips;
-          const desired=boss.action==='stalk'||boss.action==='overdrive_charge'||boss.action==='volt_blink'?'run':
+          const desired=introPose?(introPose.motion==='fall'||introPose.motion==='land'?'leap':introPose.motion==='cast'?'aim':introPose.motion==='roar'?'claw':introPose.motion==='run'?'run':'idle'):boss.action==='stalk'||boss.action==='overdrive_charge'||boss.action==='volt_blink'?'run':
             boss.action==='leap_slam'?'leap':boss.action==='claw_combo'?'claw':boss.action==='volt_storm'?'volley':
             boss.action==='hover_barrage'?'burst':boss.action==='staggered'?'hit':boss.action==='defeated'?'ko':'idle';
           const clipName=clips[desired]?desired:clips.aim&&['volley','burst','claw'].includes(desired)?'aim':clips.idle?'idle':Object.keys(clips)[0];
@@ -685,13 +702,14 @@ export function createActorsVisualManager(
           activeBundle.mixer.update(dt);
         }else{
         const progress=boss.actionDuration>0?boss.actionTimer/boss.actionDuration:0;
-        const motion=villainMotion(boss.kind,boss.action,progress);
-        const motionProgress=boss.kind==='vulture'&&boss.action==='leap_slam'
+        const motion=introPose?.motion??villainMotion(boss.kind,boss.action,progress);
+        const motionProgress=introPose?introPose.phase:boss.kind==='vulture'&&boss.action==='leap_slam'
           ? (progress<VULTURE_LANDING_PHASE?progress/VULTURE_LANDING_PHASE:(progress-VULTURE_LANDING_PHASE)/(1-VULTURE_LANDING_PHASE))
           : progress;
         const driver=bossDrivers[boss.kind];
         driver.step(activeBundle,motion,dt,1,motionProgress,isHeavyLoop(motion)?undefined:motionProgress);
         document.documentElement.dataset.bossAnimation=driver.currentClip??'none';
+        document.documentElement.dataset.bossMotion=motion;
         if(boss.kind==='hulk')document.documentElement.dataset.hulkBossAnimation=driver.currentClip??'none';
         }
       }
@@ -1106,6 +1124,7 @@ export function createActorsVisualManager(
     root,
     syncEnemies,
     syncBoss,
+    preloadBoss:ensureBossModelLoaded,
     isBossModelReady: (kind: BossKind) => kind==='shocker'||kind==='lizard'?sideBossAssetReady.has(kind):Boolean(bossModelSlots[kind]),
     syncCrates,
     syncCivilians,

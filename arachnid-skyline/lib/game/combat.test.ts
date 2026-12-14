@@ -9,7 +9,7 @@ import { buildingsForTile, zipPointsForBuildings, tilesAround, MANHATTAN_SPAWN, 
 import { decodeTileBinary } from './vendor/nycroam/tileBinary';
 import test from 'node:test';
 import {bossPattern,bossAttackCrossed,bossRecoveryDamage} from './bossPatterns';
-import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite,chooseEvacuationExit,advanceEscort,SIGNAL_LIMIT,stepCampaignOperations,campaignGroundPoint,operationCompletion,PUZZLE_ORDER,guardSeesPlayer,canSilentTakedown,planPursuit,advancePursuit } from './campaignOperations';
+import { CAMPAIGN_OPERATIONS,createCampaignProgress,chooseCampaignSite,chooseEvacuationExit,advanceEscort,SIGNAL_LIMIT,stepCampaignOperations,campaignGroundPoint,operationCompletion,campaignPuzzleOrder,beginFinaleRelay,PUZZLE_ORDER,guardSeesPlayer,canSilentTakedown,planPursuit,advancePursuit } from './campaignOperations';
 import { normalizeCampaignCheckpoint } from './storage';
 import {SIDE_ACTIVITIES,NARRATIVE_SIDE_MISSIONS,CITY_ACTIVITIES,canStartSideActivity,resolveInteriorActivity,startSideActivity,tickSideActivity,sideSafePoint,sideMedal,recordSideResult,normalizeSideRecords,sideDistrict} from './sideActivities';
 import {appendRadioLine,bossPhaseLine,chapterBridgeLine,isBossEncounterLine,radioLineDuration,EPILOGUE_DURATION,epilogueLineAt} from './storyRadio';
@@ -615,7 +615,7 @@ test('phase 5: an active boss is held during preparatory operations and cannot s
  assert.ok(cp.site);p.position={...cp.site};
  stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
  for(const e of w.enemies){e.hp=0;e.aiState='ko';}
- for(let i=0;i<900&&!cp.finished;i++){p.position={...(cp.route[cp.routeIndex]??cp.site??p.position)};p.velocity={x:0,y:0,z:0};stepCombatAndAI(p,w,makeInput({scanHeld:true}),city,1/60,[]);}
+ for(let i=0;i<900&&!cp.finished;i++){p.position={...simulationOperationTarget(w,cp,cp.site??p.position)};p.velocity={x:0,y:0,z:0};stepCombatAndAI(p,w,makeInput({scanHeld:true}),city,1/60,[]);}
  assert.equal(cp.finished,true);
  p.position={x:boss.position.x+100,y:boss.position.y,z:boss.position.z};
  stepCombatAndAI(p,w,makeInput(),city,1/60,[]);
@@ -908,7 +908,7 @@ test('release: Doom checkpoint resumes the final encounter without replaying Hul
 
 function simulationOperationTarget(w:ReturnType<typeof createInitialCombatWorld>,cp:ReturnType<typeof createCampaignProgress>,fallback:import('./types').Vec3){
  const kind=CAMPAIGN_OPERATIONS[cp.chapter][cp.index]?.kind;
- if(cp.stage==='active'&&kind==='puzzle')return cp.route[PUZZLE_ORDER[cp.routeIndex]]??cp.site??fallback;
+ if(cp.stage==='active'&&kind==='puzzle')return cp.route[campaignPuzzleOrder(cp.chapter)[cp.routeIndex]]??cp.site??fallback;
  if(cp.stage==='active'&&kind==='pursuit'&&cp.pursuit)return cp.pursuit.position;
  if(cp.stage==='active'&&kind==='stealth'){
   const g=w.enemies.find(e=>e.stealthGuard&&e.hp>0);
@@ -1300,4 +1300,51 @@ test('level 4: a web pin requires a real vertical wall behind the struck enemy',
  w.projectiles=[{id:'pin-web',fromEnemy:false,type:'web',position:{x:0,y:1,z:0},velocity:{x:0,y:0,z:-30},radius:.2,damage:0,life:1}];
  stepCombatAndAI(p,w,makeInput(),city,.05,events);
  assert.equal(e.walledToBuildingId,'pin-wall');assert.equal(e.hp,0);assert.ok(e.koTimer>7);
+});
+
+
+test('quarantine pursuit requires guarded relay recovery after stopping the vehicle',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
+ jumpToStoryChapter(w,p,city,5);w.enemies=[];const cp=w.campaignProgress=createCampaignProgress(5,4);
+ for(let i=0;i<40&&!cp.site;i++){p.position={...(cp.heldBoss?.position??w.mission.waypoint??p.position)};w.elapsedSec+=.1;stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput());}
+ assert.ok(cp.site);p.position={...cp.site};stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput());assert.ok(cp.pursuit);
+ for(let i=0;i<150&&cp.wave===0;i++){p.position={...cp.pursuit!.position};w.elapsedSec+=.1;stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({webAttackPressed:true}));}
+ assert.equal(cp.pursuit?.stopped,true);assert.equal(cp.wave,1);assert.equal(cp.finished,false);
+ assert.ok(w.enemies.some(e=>e.crimeId==='operation_5_4'&&e.hp>0));
+ for(let i=0;i<40;i++){p.position={...cp.pursuit!.position};stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({scanHeld:true}));}
+ assert.equal(cp.finished,false);
+ for(const e of w.enemies)if(e.crimeId==='operation_5_4'){e.hp=0;e.aiState='ko';}
+ for(let i=0;i<40&&!cp.finished;i++){p.position={...cp.pursuit!.position};stepCampaignOperations(w,p,city,.1,[],createEnemy,grantXp,makeInput({scanHeld:true}));}
+ assert.equal(cp.finished,true);
+});
+
+
+test('finale relays require three interactions and defeating the support squad before Doom enters',()=>{
+ const city=generateCityLayout();city.buildings=[];
+ const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
+ jumpToStoryChapter(w,p,city,6,'doom');w.enemies=[];
+ const cp=w.campaignProgress=createCampaignProgress(6,5);
+ assert.equal(beginFinaleRelay(w),true);assert.equal(w.boss.active,false);
+ p.position={...(w.boss.arenaCenter??w.boss.position)};
+ const events:CombatEvent[]=[];
+ for(let i=0;i<30&&!cp.finale!.nodes.length;i++){w.elapsedSec+=.1;stepCampaignOperations(w,p,city,.1,events,createEnemy,grantXp,makeInput());}
+ assert.equal(cp.finale?.nodes.length,3);
+ p.position={...cp.finale!.nodes[0]};
+ for(let i=0;i<30;i++)stepCampaignOperations(w,p,city,.1,events,createEnemy,grantXp,makeInput({scanHeld:true}));
+ assert.equal(cp.finale?.index,1);assert.equal(w.boss.active,false);
+ p.position={...cp.finale!.nodes[1]};
+ for(let i=0;i<40;i++){w.elapsedSec+=.1;stepCampaignOperations(w,p,city,.1,events,createEnemy,grantXp,makeInput({scanHeld:true}));}
+ assert.equal(cp.finale?.index,1);assert.ok(w.enemies.some(e=>e.crimeId==='finale_relay_guard'&&e.hp>0));
+ for(const e of w.enemies){e.hp=0;e.aiState='ko';}
+ for(let i=0;i<30;i++)stepCampaignOperations(w,p,city,.1,events,createEnemy,grantXp,makeInput({scanHeld:true}));
+ assert.equal(cp.finale?.index,2);
+ p.position={...cp.finale!.nodes[2]};
+ for(let i=0;i<30&&cp.finale;i++)stepCampaignOperations(w,p,city,.1,events,createEnemy,grantXp,makeInput({scanHeld:true}));
+ assert.equal(cp.finale,undefined);assert.equal(w.boss.active,true);assert.equal(w.boss.kind,'doom');
+ assert.equal(events.filter(e=>e.type==='boss_intro').length,1);assert.equal(cp.completed,30);
+});
+test('gamma finale checkpoint resumes without replaying Hulk or skipping the relays',()=>{
+ assert.deepEqual(normalizeCampaignCheckpoint({chapter:6,index:5,encounter:'doom_relay'}),{chapter:6,index:5,encounter:'doom_relay'});
+ assert.deepEqual(normalizeCampaignCheckpoint({chapter:6,index:3,encounter:'doom_relay'}),{chapter:6,index:3});
 });

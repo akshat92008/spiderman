@@ -41,6 +41,7 @@ export function normalizeCampaignCheckpoint(value:unknown):CampaignCheckpoint|nu
  if(!Number.isInteger(v.chapter)||!Number.isInteger(v.index)||v.chapter!<1||v.chapter!>6||v.index!<0||v.index!>CAMPAIGN_OPERATIONS[v.chapter!].length)return null;
  // Legacy Doom checkpoints already cleared Hulk; migrate old terminal index without replaying him.
  const end=CAMPAIGN_OPERATIONS[v.chapter!].length;
+ if(v.chapter===6&&v.encounter==='doom_relay'&&v.index===end)return {chapter:6,index:end,encounter:'doom_relay'};
  if(v.chapter===6&&v.encounter==='doom'&&(v.index===4||v.index===end))return {chapter:6,index:end,encounter:'doom'};
  return {chapter:v.chapter!,index:v.index!};
 }
@@ -67,6 +68,7 @@ export function loadSaveData(): SaveData {
     campaignCompleted:false,
     sideRecords:{},
     campaignCheckpoint:null,
+    campaignPlaySeconds:0,
   };
   if (typeof window === 'undefined') return fallback;
   try {
@@ -92,6 +94,7 @@ export function loadSaveData(): SaveData {
       campaignCompleted:parsed.campaignCompleted===true||(parsed.highestChapter===6&&parsed.highestMissionStage==='victory'),
       sideRecords:normalizeSideRecords(parsed.sideRecords),
       campaignCheckpoint:normalizeCampaignCheckpoint(parsed.campaignCheckpoint),
+      campaignPlaySeconds:finiteNonnegative(parsed.campaignPlaySeconds,0),
     };
   } catch {
     return fallback;
