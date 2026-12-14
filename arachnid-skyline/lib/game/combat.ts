@@ -40,7 +40,7 @@ import { GRAVITY } from './physics';
 import { bossPattern,bossAttackCrossed,bossRecoveryDamage,bossPhaseHealthFloor } from './bossPatterns';
 import {attackContactFraction,shieldFacesAttacker,squadAttackAllowed,squadOrbit,sameElevation} from './combatPolish';
 import { planStreetPatrol, distanceXZ } from './streetPatrol';
-import { stepCampaignOperations,beginFinaleRelay,type CampaignProgress } from './campaignOperations';
+import { stepCampaignOperations,beginFinaleRelay,createCampaignProgress,type CampaignProgress } from './campaignOperations';
 import {
   createInitialGadgetSlots,
   getHeroMeta,
@@ -144,6 +144,7 @@ export function createEnemy(
 }
 
 export function createBossState(kind: BossKind, arenaCenter: Vec3): BossState {
+ if(kind==='darkseid'){const base=createBossState('doom',arenaCenter);return {...base,kind,name:'DARKSEID',title:'LORD OF APOKOLIPS · OMEGA EFFECT',position:{...arenaCenter},hp:850,maxHp:850,armorShield:100,maxArmorShield:100};}
   if(kind==='shocker'||kind==='lizard'){
     const base=createBossState('rhino',arenaCenter),shocker=kind==='shocker';
     return {...base,kind,name:shocker?'SHOCKER':'LIZARD',title:shocker?'HERMAN SCHULTZ · VIBRO GAUNTLETS':'CURT CONNORS · UNSTABLE SERUM',
@@ -656,6 +657,13 @@ export function jumpToStoryChapter(
     };
     dest = { x: city.bossArenaCenter.x, y: 0.4, z: city.bossArenaCenter.z + 18 };
     queueStoryComms(world, 'chapter5_intro');
+  } else if(chapterId===7){
+    world.enemies=[];world.crimes=[];world.voltDefeated=true;
+    world.boss=createBossState('darkseid',parkCenter);Object.assign(world.boss,{active:true,introPlayed:true,phase:1,action:'intro',actionTimer:0,actionDuration:1.6});
+    world.mission.stage='boss_fight';world.mission.chapter=7;world.mission.chapterCode=STORY_CHAPTERS[6].code;world.mission.title='DARKSEID · THE OMEGA WAR';world.mission.objective='Close the dimensional breach and defeat Darkseid';world.mission.waypoint={...parkCenter};
+    world.banner={title:'CHAPTER 07 · THE OMEGA WAR',subtitle:'Doom’s reactor opened a dimensional breach',accent:'crimson',timer:5};
+    dest={x:parkCenter.x,y:parkCenter.y+.4,z:parkCenter.z+19};queueStoryComms(world,'chapter7_intro');
+    world.campaignProgress=createCampaignProgress(7);
   } else {
     // Chapter 6: Avengers Endgame Final Boss — DR. DOOM at Midtown Park Plaza!
     world.voltDefeated = true;
@@ -1972,9 +1980,21 @@ function applyDamageToBoss(
     return;
   }
 
+  if(boss.kind==='darkseid'){
+   if(boss.hp<=0){boss.active=false;boss.action='defeated';boss.telegraphType='none';boss.finisherReady=false;world.mission.stage='victory';world.mission.chapter=7;world.mission.chapterCode='OMEGA WAR COMPLETE';world.mission.title='DARKSEID DEFEATED';world.mission.objective='The dimensional breach is closed. Manhattan is safe.';world.score+=6000;grantXp(world,STORY_CHAPTERS[6].xpReward);world.outcome='victory';world.outcomeDelayTimer=1.1;world.banner={title:'OMEGA WAR COMPLETE',subtitle:'Apokolips invasion stopped',accent:'gold',timer:5};events.push({type:'victory',position:{...boss.position},intensity:2});return;}
+   const phase=boss.phase===1&&hpRatio<=.66?2:boss.phase===2&&hpRatio<=.33?3:0;
+   if(phase){boss.phase=phase;boss.armorShield=phase===2?90:65;boss.action='phase_transition';boss.actionTimer=0;boss.actionDuration=1.6;boss.telegraphType='ring';boss.telegraphRadius=phase===2?11:14;world.banner={title:phase===2?'PHASE II · OMEGA WRATH':'PHASE III · LAST JUDGMENT',subtitle:'Evade the Omega beams and counter during recovery',accent:'crimson',timer:4};events.push({type:'boss_phase',source:'darkseid',position:{...boss.position},intensity:1.8});}
+   else if(hpRatio<=.14&&!boss.finisherReady){boss.finisherReady=true;boss.action='staggered';boss.staggerTimer=5;boss.telegraphType='none';}
+   return;
+  }
   // --- DR. DOOM (CHAPTER 6 AVENGERS ENDGAME FINAL BOSS) 3-PHASE TRANSITIONS ---
   if (boss.kind === 'doom') {
     if (boss.hp <= 0) {
+      if(world.campaignProgress&&world.mode==='campaign'){
+        world.score+=5000;grantXp(world,STORY_CHAPTERS[5].xpReward);
+        jumpToStoryChapter(world,player,city,7);world.campaignProgress=createCampaignProgress(7);
+        world.projectiles=[];world.banner={title:'CHAPTER 07 · THE OMEGA WAR',subtitle:'Doom is down. The dimensional breach is opening.',accent:'crimson',timer:5};return;
+      }
       boss.action = 'defeated';
       boss.actionTimer = 0;
       boss.telegraphType = 'none';
