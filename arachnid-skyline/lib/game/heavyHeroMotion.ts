@@ -84,3 +84,21 @@ export function villainMotion(kind:string,action:string,progress:number):HeavyMo
  if(action==='volt_storm')return 'heavy';
  return 'idle';
 }
+
+
+/** Cinematic actions follow the arrival, impact, speech, and reply beats rather than stretching one clip across the entire scene. */
+export function cinematicBossMotion(kind:string,elapsed:number,duration:number,villainSpeechSeconds:number,impactFraction=.26):{motion:HeavyMotion;phase:number}{
+ const impact=duration*impactFraction,after=elapsed-impact;
+ const normalized=(value:number,length:number)=>Math.max(0,Math.min(1,value/Math.max(.001,length)));
+ if(after<0){
+  const arrival:HeavyMotion=kind==='doom'?'hover':kind==='vulture'?'flight':kind==='rhino'||kind==='venom'?'run':kind==='hulk'||kind==='lizard'?'fall':'idle';
+  return {motion:arrival,phase:normalized(elapsed,impact)};
+ }
+ const contactDuration=kind==='doom'||kind==='shocker'?0:.52;
+ if(after<contactDuration)return {motion:'land',phase:normalized(after,contactDuration)};
+ const gestureDuration=Math.max(.3,Math.min(2.2,villainSpeechSeconds-contactDuration));
+ if(after<contactDuration+gestureDuration){
+  return {motion:kind==='doom'||kind==='shocker'?'cast':'roar',phase:normalized(after-contactDuration,gestureDuration)};
+ }
+ return {motion:kind==='doom'||kind==='vulture'?'hover':'idle',phase:normalized(after-contactDuration-gestureDuration,duration-impact-contactDuration-gestureDuration)};
+}
