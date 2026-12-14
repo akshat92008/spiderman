@@ -40,7 +40,7 @@ import { GRAVITY } from './physics';
 import { bossPattern,bossAttackCrossed,bossRecoveryDamage,bossPhaseHealthFloor } from './bossPatterns';
 import {attackContactFraction,shieldFacesAttacker,squadAttackAllowed,squadOrbit,sameElevation} from './combatPolish';
 import { planStreetPatrol, distanceXZ } from './streetPatrol';
-import { stepCampaignOperations,type CampaignProgress } from './campaignOperations';
+import { stepCampaignOperations,beginFinaleRelay,type CampaignProgress } from './campaignOperations';
 import {
   createInitialGadgetSlots,
   getHeroMeta,
@@ -1950,8 +1950,10 @@ function applyDamageToBoss(
       world.mission.title = 'FINAL BOSS: DR. DOOM';
       world.mission.objective = 'Hulk is free. Defeat the architect of the gamma rampage!';
       world.banner = { title: 'HULK FREED · DOOM ARRIVES', subtitle: 'Final encounter · Hulk is available as an ally again', accent: 'gold', timer: 5 };
-      queueStoryComms(world, 'chapter6_intro');
-      events.push({ type: 'boss_intro', position: { ...next.position }, intensity: 1.9 });
+      if(!beginFinaleRelay(world)){
+        queueStoryComms(world, 'chapter6_intro');
+        events.push({ type: 'boss_intro', position: { ...next.position }, intensity: 1.9 });
+      }
     } else if (hpRatio <= 0.15 && !boss.finisherReady) {
       boss.finisherReady = true;
       boss.action = 'staggered';
