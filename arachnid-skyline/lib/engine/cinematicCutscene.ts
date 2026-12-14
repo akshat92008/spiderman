@@ -14,6 +14,7 @@ interface BossIntroSpec {
 }
 
 export const BOSS_INTRO_SPECS: Record<BossKind, BossIntroSpec> = {
+ darkseid:{title:'DARKSEID',alias:'LORD OF APOKOLIPS',subtitle:'OMEGA WAR · THE DIMENSIONAL BREACH',quote:'Your world stands between me and dominion. It will fall.',accent:'crimson',duration:5.2,dropStartHeight:3,impactProgress:.26},
   shocker:{title:'SHOCKER',alias:'HERMAN SCHULTZ',subtitle:'VIBRO GAUNTLETS · RESONANCE BREAKER',quote:'You found my equipment? Good. Now see what it can do.',accent:'amber',duration:4.4,dropStartHeight:0,impactProgress:.26},
   lizard:{title:'LIZARD',alias:'CURT CONNORS',subtitle:'UNSTABLE SERUM · THE LAST DOSE',quote:'Connors is gone. You cannot stop what comes next!',accent:'emerald',duration:4.6,dropStartHeight:5,impactProgress:.26},
   vulture: {
@@ -69,6 +70,7 @@ export const BOSS_INTRO_SPECS: Record<BossKind, BossIntroSpec> = {
 };
 
 const HERO_REPLIES:Record<BossKind,string>={
+ darkseid:'Wrong world. The people of Manhattan are not yours to conquer.',
  shocker:'Those gauntlets are going offline before anyone else gets hurt.',
  lizard:'Connors, I know you are still in there. Let me help you.',
  vulture:'You can keep the wings, Toomes. The stolen tech is coming with me.',
@@ -293,7 +295,7 @@ export class BossCinematicDirector {
       if (postT > 0.42) boss.telegraphType = 'none';
 
       const radius = this.indoor?4.8:this.kind==='venom'?6.2:this.kind==='rhino'||this.kind==='hulk'?8:7;
-      const eyeY = this.kind==='vulture'?3.8:this.kind==='doom'?3.3:this.kind==='hulk'||this.kind==='rhino'?2.8:1.85;
+      const eyeY = this.kind==='vulture'?3.8:this.kind==='doom'?3.3:this.kind==='hulk'||this.kind==='rhino'||this.kind==='darkseid'?2.8:1.85;
       const smooth = (v:number)=>v*v*(3-2*v);
       const portrait = (angle:number)=>shot(Math.sin(angle)*radius,eyeY*.78,Math.cos(angle)*radius);
       const heroLook=new THREE.Vector3(player.position.x,player.position.y+1.7,player.position.z);
