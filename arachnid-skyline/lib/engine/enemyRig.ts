@@ -406,6 +406,7 @@ export function createActorsVisualManager(
     shocker:false,lizard:false,darkseid:false,
   };
   const bossCurrentClips: Partial<Record<BossKind, string>> = {};
+  const bossBaseEmissive=new WeakMap<THREE.MeshStandardMaterial,{color:THREE.Color;intensity:number}>();
   const bossDrivers:Record<BossKind,HeavyMotionDriver>={hulk:new HeavyMotionDriver(),doom:new HeavyMotionDriver(),rhino:new HeavyMotionDriver(),vulture:new HeavyMotionDriver(),venom:new HeavyMotionDriver(),shocker:new HeavyMotionDriver(),lizard:new HeavyMotionDriver(),darkseid:new HeavyMotionDriver()};
 
   // Explicit prototype geometry until dedicated textured, rigged boss meshes are supplied.
@@ -458,6 +459,7 @@ export function createActorsVisualManager(
       .then((bundle) => {
         if (disposed) return;
         bossModelSlots[kind] = bundle;
+        for(const m of bundle.materials)bossBaseEmissive.set(m,{color:m.emissive.clone(),intensity:m.emissiveIntensity});
         const bounds=new THREE.Box3().setFromObject(bundle.model),size=bounds.getSize(new THREE.Vector3());
         let meshes=0;bundle.model.traverse(o=>{if((o as THREE.Mesh).isMesh&&(o as THREE.Mesh).geometry?.attributes.position?.count)meshes++;});
         document.documentElement.dataset[kind+'ModelMeshes']=String(meshes);
@@ -678,7 +680,7 @@ export function createActorsVisualManager(
     bossGroup.rotation.y = boss.yaw;
 
     const activeBundle = bossModelSlots[boss.kind];
-    (['vulture', 'rhino', 'venom', 'doom', 'hulk','shocker','lizard'] as BossKind[]).forEach((k) => {
+    (['vulture', 'rhino', 'venom', 'doom', 'hulk','shocker','lizard','darkseid'] as BossKind[]).forEach((k) => {
       const b = bossModelSlots[k];
       if (b) b.model.visible = k === boss.kind;
     });
@@ -690,7 +692,7 @@ export function createActorsVisualManager(
     if (activeBundle) {
       const introPose=boss.action==='intro'?cinematicBossMotion(boss.kind,boss.actionTimer,boss.actionDuration,bossIntroDialogue(boss.kind)[0].duration,BOSS_INTRO_SPECS[boss.kind].impactProgress):null;
       if (activeBundle.mixer) {
-        if(boss.kind==='shocker'||boss.kind==='lizard'||boss.kind==='darkseid'){
+        if(boss.kind==='shocker'||boss.kind==='lizard'){
           const clips=activeBundle.clips;
           const desired=introPose?(introPose.motion==='fall'||introPose.motion==='land'?'leap':introPose.motion==='cast'?'aim':introPose.motion==='roar'?'claw':introPose.motion==='run'?'run':'idle'):boss.action==='stalk'||boss.action==='overdrive_charge'||boss.action==='volt_blink'?'run':
             boss.action==='leap_slam'?'leap':boss.action==='claw_combo'?'claw':boss.action==='volt_storm'?'volley':
@@ -754,8 +756,9 @@ export function createActorsVisualManager(
           m.emissive.setHex(0xf97316);
           m.emissiveIntensity = 0.5;
         } else {
-          m.emissive.setRGB(0, 0, 0);
-          m.emissiveIntensity = 0;
+          const base=bossBaseEmissive.get(m);
+          if(base){m.emissive.copy(base.color);m.emissiveIntensity=base.intensity;}
+          else {m.emissive.setRGB(0,0,0);m.emissiveIntensity=0;}
         }
       }
     }
@@ -1135,7 +1138,7 @@ export function createActorsVisualManager(
       for(const entry of civGroups){entry.mixer?.stopAllAction();if(entry.mixer)entry.mixer.uncacheRoot(entry.mixer.getRoot());entry.model?.traverse(o=>{if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});}
       if(citizenTemplate)disposeCitizenAsset(citizenTemplate.group);
       enemyMap.forEach(entry => { entry.mixer?.stopAllAction(); entry.modelMaterials.forEach(m => m.dispose()); });
-      (['vulture', 'rhino', 'venom', 'doom', 'hulk','shocker','lizard'] as BossKind[]).forEach((k) => {
+      (['vulture', 'rhino', 'venom', 'doom', 'hulk','shocker','lizard','darkseid'] as BossKind[]).forEach((k) => {
         bossModelSlots[k]?.mixer?.stopAllAction();
         bossModelSlots[k]?.materials.forEach((m) => m.dispose());
       });
