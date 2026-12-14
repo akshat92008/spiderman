@@ -1,5 +1,5 @@
 import {generateCityLayout,refreshBuildingIndex,type CityLayout} from './cityData';
-import type {BuildingAABB} from './types';
+import type {BuildingAABB,BossState} from './types';
 export type InteriorKind='warehouse'|'laboratory'|'sewer'|'hideout';
 export const INTERIOR_NAMES:Record<InteriorKind,string>={warehouse:'Syndicate warehouse',laboratory:'Research laboratory',sewer:'Utility sewer',hideout:'Villain safehouse'};
 export function parseInterior(s:string|null):InteriorKind|null{return s==='warehouse'||s==='laboratory'||s==='sewer'||s==='hideout'?s:null;}
@@ -36,7 +36,8 @@ export function atInteriorExit(p:{x:number;y:number;z:number}):boolean{return Ma
 /** Campaign interiors have authored sequences; standalone encounter previews keep their original flow. */
 type InteriorSpawn=typeof INTERIOR_OBJECTIVES[InteriorKind]['spawns'][number];
 export interface InteriorBeat {
- kind:'scan'|'web'|'defend'|'extract';
+ kind:'scan'|'web'|'defend'|'boss'|'extract';
+ boss?:'shocker'|'lizard';
  label:string;
  target:{x:number;y:number;z:number};
  seconds:number;
@@ -54,11 +55,13 @@ export const CAMPAIGN_INTERIOR_BEATS:Record<InteriorKind,readonly InteriorBeat[]
  hideout:[
   {kind:'scan',label:'Copy the syndicate contact list',target:at(0,-19),seconds:2.5,requiresClear:true},
   {kind:'defend',label:'Protect the intelligence upload',target:at(0,-12),seconds:8,requiresClear:true,reinforcements:[{...at(-5,8),archetype:'thug'},{...at(5,12),archetype:'marksman'}]},
+  {kind:'boss',boss:'shocker',label:'Defeat Shocker and disable his resonance gauntlets',target:at(0,-7),seconds:0},
   {kind:'extract',label:'Escape with the intelligence',target:INTERIOR_EXIT,seconds:0},
  ],
  sewer:[
   {kind:'web',label:'Web shut the western contaminated conduit',target:at(-8,7),seconds:0},
   {kind:'web',label:'Web shut the eastern contaminated conduit',target:at(8,-9),seconds:0},
+  {kind:'boss',boss:'lizard',label:'Stop the Lizard before the contamination spreads',target:at(0,-14),seconds:0},
   {kind:'scan',label:'Trace the source of the underground transmission',target:at(0,-25),seconds:2.5,requiresClear:true},
   {kind:'extract',label:'Escape before the contaminated surge',target:INTERIOR_EXIT,seconds:0,deadlineSeconds:25,reinforcements:[{...at(-4,12),archetype:'acrobat'},{...at(4,19),archetype:'thug'}]},
  ],
@@ -69,9 +72,11 @@ export const CAMPAIGN_INTERIOR_BEATS:Record<InteriorKind,readonly InteriorBeat[]
   {kind:'extract',label:'Extract the controller data',target:INTERIOR_EXIT,seconds:0},
  ],
 };
+export function interiorBossComplete(beat:InteriorBeat,boss:Pick<BossState,'kind'|'action'|'hp'|'active'>):boolean{return beat.kind==='boss'&&beat.boss===boss.kind&&boss.action==='defeated'&&boss.hp<=0&&!boss.active;}
 export function interiorDeadline(beat:InteriorBeat,elapsed:number){return beat.deadlineSeconds===undefined?undefined:Math.max(0,beat.deadlineSeconds-elapsed);}
 export function advanceInteriorBeat(beat:InteriorBeat,progress:number,dt:number,distance:number,remaining:number,scanHeld:boolean,webPressed:boolean):{progress:number;complete:boolean}{
  const clear=!beat.requiresClear||remaining===0;
+ if(beat.kind==='boss')return {progress:0,complete:false};
  if(beat.kind==='extract')return {progress:0,complete:distance<=3.2&&scanHeld&&clear};
  if(beat.kind==='web')return {progress:0,complete:distance<=6&&webPressed&&clear};
  const nearby=distance<=(beat.kind==='defend'?7:3);
