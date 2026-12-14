@@ -4,7 +4,7 @@ import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {createOutdoorReflections} from './outdoorReflections';
 import {createCityRain} from './cityRain';
 import {buildInteriorScene} from './interiorScene';
-import {createInteriorLayout,INTERIOR_NAMES,INTERIOR_OBJECTIVES,interiorScanProgress,CAMPAIGN_INTERIOR_BEATS,advanceInteriorBeat,parseInterior,ROOM_CEILING,atInteriorExit,type InteriorKind} from '../game/interiorLayout';
+import {createInteriorLayout,INTERIOR_NAMES,INTERIOR_OBJECTIVES,interiorScanProgress,CAMPAIGN_INTERIOR_BEATS,advanceInteriorBeat,interiorDeadline,parseInterior,ROOM_CEILING,atInteriorExit,type InteriorKind} from '../game/interiorLayout';
 import type {
   CombatEvent,
   CampaignCheckpoint,
@@ -24,7 +24,7 @@ import type {
   WeatherMode,
 } from '../game/types';
 import {footprintContains} from '../game/buildingFootprints';
-import { generateCityLayout, raycastCity, type CityLayout } from '../game/cityData';
+import { generateCityLayout, nearbyBuildings, raycastCity, type CityLayout } from '../game/cityData';
 import { safeCameraPosition, gameplayFov,cameraFraming } from '../game/presentation';
 import {renderScaleStep,shadowCadence} from '../game/renderBudget';
 import {finisherView} from '../game/combatPolish';
@@ -186,6 +186,7 @@ export class GameEngine {
   private interiorEncounter=false;
   private interiorScan=0;
   private interiorBeat=0;
+  private interiorBeatTime=0;
   private interiorCleared=false;
   private interiorReentryAt=0;
   private campaignExterior:{city:CityLayout;scene:CitySceneHandle;world:WorldCombatState;returnAt:Vec3;hero:PlayableHeroId;hp:number}|null=null;
@@ -724,6 +725,7 @@ export class GameEngine {
       this.combatWorld.boss.active &&
       !skipIntro
     ) {
+      this.prepareCinematicGround();
       this.cinematic.start(this.combatWorld.boss.kind, this.combatWorld.boss,this.city.groundHeightAt?.(this.combatWorld.boss.position.x,this.combatWorld.boss.position.z)??0);
       this.actorsMgr.preloadBoss(this.combatWorld.boss.kind);
       const firstFrame = this.cinematic.update(0.016, this.combatWorld.boss, this.player,this.actorsMgr.isBossModelReady(this.combatWorld.boss.kind));
@@ -743,6 +745,15 @@ export class GameEngine {
     this.emitHud();
   }
 
+  private prepareCinematicGround():void{
+    const p=this.player,pos=p.position;
+    let support=this.city.groundHeightAt?.(pos.x,pos.z)??0;
+    for(const b of nearbyBuildings(this.city.buildings,pos.x,pos.z,2)){
+      if(pos.x<b.minX||pos.x>b.maxX||pos.z<b.minZ||pos.z>b.maxZ||b.maxY>pos.y+.05)continue;
+      if(!b.footprint||footprintContains(pos.x,pos.z,b.footprint))support=Math.max(support,b.maxY);
+    }
+    p.groundY=Math.min(pos.y,support);
+  }
   public skipCinematicIntro(): void {
     if (!this.cinematic.isActive()) return;
     this.cinematic.skip(this.combatWorld.boss);
@@ -808,7 +819,7 @@ export class GameEngine {
   private createWorld(mode: GameMode): WorldCombatState {
     this.vfx.clearDecals();
     const world = createInitialCombatWorld(this.city, mode);
-    if(this.interior){world.enemies=[];world.crimes=[];world.crates=[];world.mission.title=INTERIOR_NAMES[this.interior].toUpperCase();world.mission.objective=this.sideRun?'Complete the story objective. Use the exit link after extraction.':'Explore the interior. Press O or hold X at the exit to return.';world.mission.waypoint=null;world.mission.crimesRequired=0;this.interiorScan=0;this.interiorBeat=0;this.interiorCleared=false;if(this.interiorEncounter){const op=INTERIOR_OBJECTIVES[this.interior];world.enemies=op.spawns.map((s,i)=>createEnemy('interior_'+i,s.archetype,{x:s.x,y:s.y,z:s.z},'interior_encounter'));world.mission.title=op.title.toUpperCase();world.mission.objective='Clear the guards, then scan the evidence. O: exit / retry.';world.mission.waypoint={...op.target};}return world;}
+    if(this.interior){world.enemies=[];world.crimes=[];world.crates=[];world.mission.title=INTERIOR_NAMES[this.interior].toUpperCase();world.mission.objective=this.sideRun?'Complete the story objective. Use the exit link after extraction.':'Explore the interior. Press O or hold X at the exit to return.';world.mission.waypoint=null;world.mission.crimesRequired=0;this.interiorScan=0;this.interiorBeat=0;this.interiorBeatTime=0;this.interiorCleared=false;if(this.interiorEncounter){const op=INTERIOR_OBJECTIVES[this.interior];world.enemies=op.spawns.map((s,i)=>createEnemy('interior_'+i,s.archetype,{x:s.x,y:s.y,z:s.z},'interior_encounter'));world.mission.title=op.title.toUpperCase();world.mission.objective='Clear the guards, then scan the evidence. O: exit / retry.';world.mission.waypoint={...op.target};}return world;}
     if(this.city.mapKind==='manhattan-preview'&&mode==='campaign')world.campaignProgress=createCampaignProgress();
     if(this.city.mapKind==='manhattan-preview'&&mode==='freeswing'){
       world.mission.title='MANHATTAN · FREE PATROL';
@@ -1484,18 +1495,30 @@ export class GameEngine {
     if(!beat||w.outcome!=='none')return false;
     const remaining=w.enemies.filter(e=>e.hp>0&&e.aiState!=='ko').length;
     const distance=Math.hypot(this.player.position.x-beat.target.x,this.player.position.y-beat.target.y,this.player.position.z-beat.target.z);
-    const next=advanceInteriorBeat(beat,this.interiorScan,dt,distance,remaining,Boolean(input.scanHeld),Boolean(input.webAttackPressed));
+    this.interiorBeatTime+=Math.max(0,dt);
+    const timeLeft=interiorDeadline(beat,this.interiorBeatTime);
+    if(timeLeft!==undefined&&timeLeft<=0){
+      this.interiorBeat=Math.max(0,this.interiorBeat-1);this.interiorBeatTime=0;this.interiorScan=0;
+      w.mission.waypoint={...beats[this.interiorBeat].target};
+      w.banner={title:'SURGE BLOCKED THE EXIT',subtitle:'Reacquire the relay signal to open the next escape window',accent:'crimson',timer:4};
+      return false;
+    }
+    const webAim={x:beat.target.x-this.player.position.x,y:beat.target.y-this.player.position.y,z:beat.target.z-this.player.position.z};
+    const planar=Math.hypot(webAim.x,webAim.z);
+    const facing=planar<.75||(-Math.sin(input.cameraYaw)*webAim.x-Math.cos(input.cameraYaw)*webAim.z)/planar>.45;
+    const clearSight=distance<.1||!raycastCity({...this.player.position,y:this.player.position.y+1.2},normalizeVec3(webAim),this.city.buildings,distance);
+    const next=advanceInteriorBeat(beat,this.interiorScan,dt,distance,remaining,Boolean(input.scanHeld),Boolean(input.webAttackPressed)&&facing&&clearSight);
     this.interiorScan=next.progress;
     const blocked=beat.requiresClear&&remaining>0;
-    const prompt=beat.kind==='web'?'Use web attack within 6 m':beat.kind==='defend'?'Stay within 7 m and defend the upload':beat.kind==='extract'?'Reach the exit and hold scan':'Hold scan within 3 m';
+    const prompt=beat.kind==='web'?'Aim toward the marked relay and use web attack within 6 m':beat.kind==='defend'?'Stay within 7 m and defend the upload':beat.kind==='extract'?'Reach the exit and hold scan':'Hold scan within 3 m';
     w.mission.waypoint={...beat.target};
     w.mission.objective=beat.label+' · '+(blocked&&beat.kind==='scan'?'Clear guards: '+remaining:prompt)+(beat.seconds?' · '+Math.floor(next.progress/beat.seconds*100)+'%':'')+(beat.kind==='defend'?' · '+remaining+' attackers':'')+' · O: retreat';
-    if(w.mission.operation){w.mission.operation.progress=(this.interiorBeat+(beat.seconds?next.progress/beat.seconds:0))/beats.length;w.mission.operation.detail='Sequence '+(this.interiorBeat+1)+'/'+beats.length+' · '+beat.kind;}
+    if(w.mission.operation){w.mission.operation.progress=(this.interiorBeat+(beat.seconds?next.progress/beat.seconds:0))/beats.length;w.mission.operation.detail='Sequence '+(this.interiorBeat+1)+'/'+beats.length+' · '+beat.kind;w.mission.operation.remaining=timeLeft;}
     document.documentElement.dataset.interiorEnemies=String(remaining);
     document.documentElement.dataset.interiorScan=String(this.interiorScan);
     document.documentElement.dataset.interiorBeat=String(this.interiorBeat+1)+'/'+beats.length;
     if(!next.complete)return false;
-    this.interiorBeat++;this.interiorScan=0;
+    this.interiorBeat++;this.interiorScan=0;this.interiorBeatTime=0;
     if(this.interiorBeat>=beats.length){
       this.interiorCleared=true;document.documentElement.dataset.interiorObjective='complete';
       this.leaveCampaignInterior(true);return true;
@@ -1505,6 +1528,7 @@ export class GameEngine {
     w.banner={title:'OBJECTIVE UPDATED',subtitle:upcoming.label,accent:'cyan',timer:3};
     if(upcoming.reinforcements){
       w.enemies=w.enemies.filter(e=>e.hp>0&&e.aiState!=='ko');
+      w.enemies=w.enemies.filter(e=>!e.id.startsWith('interior_beat_'+this.interiorBeat+'_'));
       w.enemies.push(...upcoming.reinforcements.map((s,i)=>createEnemy('interior_beat_'+this.interiorBeat+'_'+i,s.archetype,{x:s.x,y:s.y,z:s.z},'interior_encounter')));
     }
     return false;
@@ -1702,6 +1726,7 @@ export class GameEngine {
       const ev = this._events[i];
       if (ev.type === 'boss_intro' && this.combatWorld.boss.active && !this.cinematic.isActive()) {
         if (this.combatWorld.boss.kind === 'hulk' && this.combatWorld.boss.active) this.setPlayableHero('hulkbuster', false);
+        this.prepareCinematicGround();
         this.cinematic.start(this.combatWorld.boss.kind, this.combatWorld.boss,this.city.groundHeightAt?.(this.combatWorld.boss.position.x,this.combatWorld.boss.position.z)??0);
         this.syncMusicForState();
       }
