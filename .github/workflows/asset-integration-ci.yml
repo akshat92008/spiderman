@@ -56,6 +56,17 @@ jobs:
         if: steps.serve.outcome == 'success'
         timeout-minutes: 5
         run: node scripts/verify-startup.mjs
+      - name: Verify Hulk and Doom independently in gameplay
+        if: always() && steps.serve.outcome == 'success'
+        timeout-minutes: 12
+        run: node scripts/verify-final-bosses.mjs
+      - name: Upload final boss evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-boss-captures
+          path: arachnid-skyline/asset-verification/final-bosses/
+          if-no-files-found: ignore
       - name: Verify original side boss models
         if: steps.serve.outcome == 'success'
         timeout-minutes: 10
