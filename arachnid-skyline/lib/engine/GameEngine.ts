@@ -4,7 +4,7 @@ import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {createOutdoorReflections} from './outdoorReflections';
 import {createCityRain} from './cityRain';
 import {buildInteriorScene} from './interiorScene';
-import {createInteriorLayout,INTERIOR_NAMES,INTERIOR_OBJECTIVES,interiorScanProgress,parseInterior,ROOM_CEILING,atInteriorExit,type InteriorKind} from '../game/interiorLayout';
+import {createInteriorLayout,INTERIOR_NAMES,INTERIOR_OBJECTIVES,interiorScanProgress,CAMPAIGN_INTERIOR_BEATS,advanceInteriorBeat,parseInterior,ROOM_CEILING,atInteriorExit,type InteriorKind} from '../game/interiorLayout';
 import type {
   CombatEvent,
   CampaignCheckpoint,
@@ -185,6 +185,7 @@ export class GameEngine {
   private interior:InteriorKind|null=null;
   private interiorEncounter=false;
   private interiorScan=0;
+  private interiorBeat=0;
   private interiorCleared=false;
   private interiorReentryAt=0;
   private campaignExterior:{city:CityLayout;scene:CitySceneHandle;world:WorldCombatState;returnAt:Vec3;hero:PlayableHeroId;hp:number}|null=null;
@@ -803,7 +804,7 @@ export class GameEngine {
   private createWorld(mode: GameMode): WorldCombatState {
     this.vfx.clearDecals();
     const world = createInitialCombatWorld(this.city, mode);
-    if(this.interior){world.enemies=[];world.crimes=[];world.crates=[];world.mission.title=INTERIOR_NAMES[this.interior].toUpperCase();world.mission.objective=this.sideRun?'Complete the story objective. Use the exit link after extraction.':'Explore the interior. Press O or hold X at the exit to return.';world.mission.waypoint=null;world.mission.crimesRequired=0;this.interiorScan=0;this.interiorCleared=false;if(this.interiorEncounter){const op=INTERIOR_OBJECTIVES[this.interior];world.enemies=op.spawns.map((s,i)=>createEnemy('interior_'+i,s.archetype,{x:s.x,y:s.y,z:s.z},'interior_encounter'));world.mission.title=op.title.toUpperCase();world.mission.objective='Clear the guards, then scan the evidence. O: exit / retry.';world.mission.waypoint={...op.target};}return world;}
+    if(this.interior){world.enemies=[];world.crimes=[];world.crates=[];world.mission.title=INTERIOR_NAMES[this.interior].toUpperCase();world.mission.objective=this.sideRun?'Complete the story objective. Use the exit link after extraction.':'Explore the interior. Press O or hold X at the exit to return.';world.mission.waypoint=null;world.mission.crimesRequired=0;this.interiorScan=0;this.interiorBeat=0;this.interiorCleared=false;if(this.interiorEncounter){const op=INTERIOR_OBJECTIVES[this.interior];world.enemies=op.spawns.map((s,i)=>createEnemy('interior_'+i,s.archetype,{x:s.x,y:s.y,z:s.z},'interior_encounter'));world.mission.title=op.title.toUpperCase();world.mission.objective='Clear the guards, then scan the evidence. O: exit / retry.';world.mission.waypoint={...op.target};}return world;}
     if(this.city.mapKind==='manhattan-preview'&&mode==='campaign')world.campaignProgress=createCampaignProgress();
     if(this.city.mapKind==='manhattan-preview'&&mode==='freeswing'){
       world.mission.title='MANHATTAN · FREE PATROL';
@@ -1446,6 +1447,7 @@ export class GameEngine {
     const indoor=this.combatWorld;applyProgressionToWorld(indoor,this.player,{xp:w.xp,skillPoints:w.skillPoints,unlockedSkills:w.unlockedSkills,activeSuit:w.activeSuit});
     this.player.hp=Math.min(this.player.maxHp,player.hp);this.heroRig.setHero('spiderman');
     indoor.mission.chapter=w.mission.chapter;indoor.mission.chapterCode=w.mission.chapterCode;indoor.mission.operation={index:w.campaignProgress.index+1,total:CAMPAIGN_OPERATIONS[w.campaignProgress.chapter].length,completed:w.campaignProgress.completed,totalCampaign:TOTAL_CAMPAIGN_OPERATIONS,kind:'recon',progress:0};
+    const first=CAMPAIGN_INTERIOR_BEATS[kind][0];indoor.mission.waypoint={...first.target};indoor.mission.objective=first.label;
     this.applyWeatherPreset(this.weatherMode,false);this.clearInputs();this.camYaw=0;this.camPitch=.2;this.camPos.set(0,3.4,29);this.camLook.set(0,1.8,20);this.camera.position.copy(this.camPos);this.camera.lookAt(this.camLook);
     document.documentElement.dataset.campaignInterior=kind;document.documentElement.dataset.interiorObjective='active';this.syncVisuals(0);this.emitHud();
   }
@@ -1467,6 +1469,38 @@ export class GameEngine {
     this.skyDome.visible=true;this.sunLight.castShadow=this.highQuality;this.applyWeatherPreset(this.weatherMode,false);
     this.clearInputs();const pos=this.player.position;this.camYaw=this.city.spawnYaw;this.camPitch=.2;this.camPos.set(pos.x,pos.y+3.4,pos.z+8);this.camLook.set(pos.x,pos.y+1.8,pos.z-4);this.camera.position.copy(this.camPos);this.camera.lookAt(this.camLook);
     document.documentElement.dataset.campaignInterior=complete?'complete':'exterior';this.syncVisuals(0);this.emitHud();
+  }
+  /** Real campaign sequences require completion of every beat and physical extraction. */
+  private stepCampaignInterior(input:InputState,dt:number):boolean{
+    if(!this.interior||!this.campaignExterior)return false;
+    const w=this.combatWorld,beats=CAMPAIGN_INTERIOR_BEATS[this.interior],beat=beats[this.interiorBeat];
+    if(!beat||w.outcome!=='none')return false;
+    const remaining=w.enemies.filter(e=>e.hp>0&&e.aiState!=='ko').length;
+    const distance=Math.hypot(this.player.position.x-beat.target.x,this.player.position.y-beat.target.y,this.player.position.z-beat.target.z);
+    const next=advanceInteriorBeat(beat,this.interiorScan,dt,distance,remaining,Boolean(input.scanHeld),Boolean(input.webAttackPressed));
+    this.interiorScan=next.progress;
+    const blocked=beat.requiresClear&&remaining>0;
+    const prompt=beat.kind==='web'?'Use web attack within 6 m':beat.kind==='defend'?'Stay within 7 m and defend the upload':beat.kind==='extract'?'Reach the exit and hold scan':'Hold scan within 3 m';
+    w.mission.waypoint={...beat.target};
+    w.mission.objective=beat.label+' · '+(blocked&&beat.kind==='scan'?'Clear guards: '+remaining:prompt)+(beat.seconds?' · '+Math.floor(next.progress/beat.seconds*100)+'%':'')+(beat.kind==='defend'?' · '+remaining+' attackers':'')+' · O: retreat';
+    if(w.mission.operation){w.mission.operation.progress=(this.interiorBeat+(beat.seconds?next.progress/beat.seconds:0))/beats.length;w.mission.operation.detail='Sequence '+(this.interiorBeat+1)+'/'+beats.length+' · '+beat.kind;}
+    document.documentElement.dataset.interiorEnemies=String(remaining);
+    document.documentElement.dataset.interiorScan=String(this.interiorScan);
+    document.documentElement.dataset.interiorBeat=String(this.interiorBeat+1)+'/'+beats.length;
+    if(!next.complete)return false;
+    this.interiorBeat++;this.interiorScan=0;
+    if(this.interiorBeat>=beats.length){
+      this.interiorCleared=true;document.documentElement.dataset.interiorObjective='complete';
+      this.leaveCampaignInterior(true);return true;
+    }
+    const upcoming=beats[this.interiorBeat];
+    w.mission.waypoint={...upcoming.target};
+    w.banner={title:'OBJECTIVE UPDATED',subtitle:upcoming.label,accent:'cyan',timer:3};
+    if(upcoming.reinforcements){
+      w.enemies=w.enemies.filter(e=>e.hp>0&&e.aiState!=='ko');
+      w.enemies.push(...upcoming.reinforcements.map((s,i)=>createEnemy('interior_beat_'+this.interiorBeat+'_'+i,s.archetype,{x:s.x,y:s.y,z:s.z},'interior_encounter')));
+    }
+    return false;
   }
   private stepPlayingFrame(dt: number): void {
     this._events.length = 0;
@@ -1628,10 +1662,11 @@ export class GameEngine {
       const progress=this.combatWorld.campaignProgress;
       if(!this.interior&&this.interiorReentryAt===Infinity&&(!progress?.site||horizDistVec3(this.player.position,progress.site)>12))this.interiorReentryAt=0;
       if(!this.interior&&this.elapsed>=this.interiorReentryAt&&this.mode==='campaign'&&this.combatWorld.outcome==='none'&&progress&&!progress.finished&&progress.stage==='active'&&progress.site){const kind=campaignInteriorFor(progress.chapter,progress.index);if(kind&&Math.hypot(this.player.position.x-progress.site.x,this.player.position.z-progress.site.z)<8){this.enterCampaignInterior(kind,progress.site);return;}}
-      if(this.interior&&input.scanHeld&&atInteriorExit(this.player.position)){
+      if(this.interior&&!this.campaignExterior&&input.scanHeld&&atInteriorExit(this.player.position)){
         this.exitInterior();return;
       }
-      if(this.interior&&this.interiorEncounter&&!this.interiorCleared&&this.combatWorld.outcome==='none'){
+      if(this.campaignExterior){if(this.stepCampaignInterior(input,simDt))return;}
+      else if(this.interior&&this.interiorEncounter&&!this.interiorCleared&&this.combatWorld.outcome==='none'){
         const w=this.combatWorld,op=INTERIOR_OBJECTIVES[this.interior],remaining=w.enemies.filter(e=>e.hp>0&&e.aiState!=='ko').length;
         const distance=Math.hypot(this.player.position.x-op.target.x,this.player.position.y-op.target.y,this.player.position.z-op.target.z);
         this.interiorScan=interiorScanProgress(this.interiorScan,simDt,Boolean(input.scanHeld),remaining,distance);
