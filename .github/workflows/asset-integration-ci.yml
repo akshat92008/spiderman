@@ -4,6 +4,9 @@ on:
     branches: [main, 'phase/asset-integration-hulk', 'fix/campaign-cinematics-variety']
   pull_request:
     branches: [main]
+concurrency:
+  group: asset-verification-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -17,7 +20,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun x tsc --noEmit
-      - run: bun test lib/game/physics.test.ts lib/game/combat.test.ts lib/game/campaignPolish.test.ts lib/game/architectureLayout.test.ts lib/game/urbanInfill.test.ts lib/game/crossingTraffic.test.ts lib/game/interiorLayout.test.ts lib/game/roadSurfaceIndex.test.ts lib/game/campaignInterior.test.ts lib/game/detailedBuildingFit.test.ts
+      - run: bun test lib/game/physics.test.ts lib/game/combat.test.ts lib/game/campaignPolish.test.ts lib/game/mobileInput.test.ts lib/game/architectureLayout.test.ts lib/game/urbanInfill.test.ts lib/game/crossingTraffic.test.ts lib/game/interiorLayout.test.ts lib/game/roadSurfaceIndex.test.ts lib/game/campaignInterior.test.ts lib/game/detailedBuildingFit.test.ts
       - run: bun run build
         env:
           REQUIRE_FULL_MANHATTAN: '1'
@@ -57,6 +60,17 @@ jobs:
         if: steps.serve.outcome == 'success'
         timeout-minutes: 5
         run: node scripts/verify-startup.mjs
+      - name: Verify mobile multitouch controls
+        if: steps.serve.outcome == 'success'
+        timeout-minutes: 7
+        run: node scripts/verify-mobile.mjs
+      - name: Upload mobile evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-controls-evidence
+          path: arachnid-skyline/asset-verification/mobile/
+          if-no-files-found: ignore
       - name: Verify Hulk and Doom independently in gameplay
         if: always() && steps.serve.outcome == 'success'
         timeout-minutes: 12
