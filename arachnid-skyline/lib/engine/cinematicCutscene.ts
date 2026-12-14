@@ -14,7 +14,7 @@ interface BossIntroSpec {
 }
 
 export const BOSS_INTRO_SPECS: Record<BossKind, BossIntroSpec> = {
- darkseid:{title:'DARKSEID',alias:'LORD OF APOKOLIPS',subtitle:'OMEGA WAR · THE DIMENSIONAL BREACH',quote:'Your world stands between me and dominion. It will fall.',accent:'crimson',duration:5.2,dropStartHeight:3,impactProgress:.26},
+ darkseid:{title:'DARKSEID',alias:'LORD OF APOKOLIPS',subtitle:'OMEGA WAR · THE DIMENSIONAL BREACH',quote:'Your world stands between me and dominion. It will fall.',accent:'violet',duration:5.2,dropStartHeight:3,impactProgress:.26},
   shocker:{title:'SHOCKER',alias:'HERMAN SCHULTZ',subtitle:'VIBRO GAUNTLETS · RESONANCE BREAKER',quote:'You found my equipment? Good. Now see what it can do.',accent:'amber',duration:4.4,dropStartHeight:0,impactProgress:.26},
   lizard:{title:'LIZARD',alias:'CURT CONNORS',subtitle:'UNSTABLE SERUM · THE LAST DOSE',quote:'Connors is gone. You cannot stop what comes next!',accent:'emerald',duration:4.6,dropStartHeight:5,impactProgress:.26},
   vulture: {
