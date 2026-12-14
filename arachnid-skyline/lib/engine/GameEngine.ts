@@ -233,6 +233,7 @@ export class GameEngine {
 
   // Input tracking (held vs single-frame justPressed edges)
   private touchInput=new MobileInput();
+  private mobileControls=false;
   private keysDown = new Set<string>();
   private justPressedKeys = new Set<string>();
   private mouseLeftDown = false;
@@ -304,7 +305,7 @@ export class GameEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
-    const mobile=window.matchMedia('(pointer:coarse)').matches;
+    const mobile=window.matchMedia('(pointer:coarse)').matches;this.mobileControls=mobile||new URLSearchParams(window.location.search).get('touch')==='1';
     this.maxRenderScale = Math.min(window.devicePixelRatio || 1, this.highQuality ? (quality==='high'?1.25:1.0) : mobile?.72:.9);
     document.documentElement.dataset.mobileProfile=mobile?'touch-performance':'desktop';
     this.renderScale = this.isSoftwareGl ? 0.75 : this.maxRenderScale;
@@ -1288,7 +1289,7 @@ export class GameEngine {
     jumpHeld||=touch.down('jump');jumpPressed||=touch.pressed('jump');sprintHeld||=touch.down('sprint');
     swingHeld||=touch.down('swing');swingPressed||=touch.pressed('swing');attackHeld||=touch.down('attack');attackPressed||=touch.pressed('attack');
     webZipPressed||=touch.pressed('zip');webAttackPressed||=touch.pressed('web');finisherPressed||=touch.pressed('finisher');diveHeld||=touch.down('dive');dodgePressed||=touch.pressed('dodge');scanHeld||=touch.down('scan');
-    if(window.matchMedia('(pointer:coarse)').matches||new URLSearchParams(location.search).get('touch')==='1')document.documentElement.dataset.touchInput=JSON.stringify({moveX:touch.moveX,moveZ:touch.moveZ,swing:touch.down('swing'),attack:touch.down('attack'),scan:touch.down('scan')});
+    if(this.mobileControls)document.documentElement.dataset.touchInput=JSON.stringify({moveX:touch.moveX,moveZ:touch.moveZ,swing:touch.down('swing'),attack:touch.down('attack'),scan:touch.down('scan')});
     touch.consume();
     // Optional Gamepad Controller Support
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
