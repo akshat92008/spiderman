@@ -325,7 +325,7 @@ export default function SpiderGameShell() {
 
       {interiorMode&&(screen==='playing'||screen==='paused')&&<div className="fixed left-1/2 top-24 -translate-x-1/2 z-[110] flex flex-col items-center gap-1 pointer-events-none"><button type="button" data-testid="interior-exit" onClick={()=>engineRef.current?.exitInterior()} className="pointer-events-auto rounded border border-emerald-400 bg-slate-950/95 px-4 py-2 text-xs font-bold text-emerald-200 shadow-lg hover:bg-emerald-950">RETURN TO MANHATTAN [O]</button><span className="rounded bg-slate-950/80 px-2 py-1 text-[10px] text-white">Or hold X at the green exit door</span></div>}
 
-      {screen==='playing'&&hud&&!hud.cinematicIntro?.active&&!hud.gadgetWheelOpen&&<MobileControls hero={hud.activeHero} onMove={(x,z)=>engineRef.current?.setTouchMove(x,z)} onLook={(x,y)=>engineRef.current?.touchLook(x,y)} onAction={(action,down)=>engineRef.current?.setTouchAction(action,down)} onReset={()=>engineRef.current?.resetTouchInput()}/>}
+      {screen==='playing'&&hud&&!hud.cinematicIntro?.active&&!hud.gadgetWheelOpen&&<MobileControls hero={hud.activeHero} onMove={(x,z)=>engineRef.current?.setTouchMove(x,z)} onLook={(x,y)=>engineRef.current?.touchLook(x,y)} onAction={(action,down)=>engineRef.current?.setTouchAction(action,down)} onReset={()=>engineRef.current?.resetTouchInput()} onGadget={handleOpenWheel}/>}
 
       {/* Slow-Motion Radial Spider-Gadget Wheel */}
       {screen === 'playing' && hud && hud.gadgetWheelOpen && !hud.cinematicIntro?.active && (
