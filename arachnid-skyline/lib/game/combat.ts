@@ -906,6 +906,14 @@ export function stepCombatAndAI(
   stepProjectiles(player, world, city, dt, events);
   stepThrowCrates(player, world, city, dt, events);
 
+  // Advance only the full campaign; classic encounter previews keep their original victory.
+  if((world.outcome as WorldCombatState['outcome'])==='victory'&&world.mission.chapter===6&&world.campaignProgress){
+    jumpToStoryChapter(world,player,city,7);
+    events.splice(0,events.length,...events.filter(e=>e.type!=='victory'));
+    return;
+  }
+  if(world.outcome!=='none')return;
+
   // --- 5. STEP ENEMIES (5 Distinct Archetype Policies + Attack Token Pool) ---
   stepEnemiesAI(player, world, city, dt, events);
 
@@ -1990,11 +1998,6 @@ function applyDamageToBoss(
   // --- DR. DOOM (CHAPTER 6 AVENGERS ENDGAME FINAL BOSS) 3-PHASE TRANSITIONS ---
   if (boss.kind === 'doom') {
     if (boss.hp <= 0) {
-      if(world.campaignProgress&&world.mode==='campaign'){
-        world.score+=5000;grantXp(world,STORY_CHAPTERS[5].xpReward);
-        jumpToStoryChapter(world,player,city,7);world.campaignProgress=createCampaignProgress(7);
-        world.projectiles=[];world.banner={title:'CHAPTER 07 · THE OMEGA WAR',subtitle:'Doom is down. The dimensional breach is opening.',accent:'crimson',timer:5};return;
-      }
       boss.action = 'defeated';
       boss.actionTimer = 0;
       boss.telegraphType = 'none';
