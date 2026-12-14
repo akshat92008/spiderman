@@ -984,18 +984,28 @@ export async function loadIronManArmorModel(castShadows:boolean):Promise<BossMod
  catch(error){releaseUploadedModel(scene);throw error;}
 }
 const ABOMINATION_BONES:Record<string,string>={bonearmature:'hips',bone001armature:'spine',bone002armature:'spine1',bone003armature:'neck',bone004armature:'head',bone005armature:'leftshoulder',bone006armature:'leftarm',bone007armature:'leftforearm',bone008armature:'lefthand',bone031armature:'rightshoulder',bone032armature:'rightarm',bone033armature:'rightforearm',bone034armature:'righthand',bone028armature:'leftupleg',bone029armature:'leftleg',bone030armature:'leftfoot',bone054armature:'rightupleg',bone055armature:'rightleg',bone056armature:'rightfoot'};
-export async function loadDec13OpponentBundle(id:'punisher'|'abomination',castShadows:boolean):Promise<BossModelBundle>{
- const {scene}=await loadDec13Model(id);
+export async function loadDec13OpponentBundle(id:'punisher'|'abomination'|'magneto'|'darkseid',castShadows:boolean):Promise<BossModelBundle>{
+ const {scene,animations}=await loadDec13Model(id);
  try{
   if(id==='punisher')scene.traverse(o=>{if(o instanceof THREE.Bone&&/^(Head_0525|Hand_L_047|Hand_R_0106)$/.test(o.name))o.name='socket_'+o.name;});
   if(id==='abomination')scene.traverse(o=>{if(o instanceof THREE.Bone){const name=ABOMINATION_BONES[o.name.toLowerCase().replace(/[^a-z0-9]/g,'')];if(name)o.name=name;}});
   cacheImportedTargetPose(scene);
   const clips:Record<string,THREE.AnimationClip>={};
+  if(id==='magneto'||id==='darkseid'){
+   // Native animation tracks bind to this exact original skeleton. Do not
+   // remap native villain motion to a Spider-Man skeleton unless needed.
+   const rules:Record<string,RegExp>={idle:/(?:idle|stand|wait)(?:[_ -]?loop)?$/i,walk:/(?:walk|move[_ -]?forward)(?:[_ -]?loop)?$/i,run:/(?:run|sprint)(?:[_ -]?loop)?$/i,melee:/(?:melee|attack|atk|punch|strike|skill)[_ -]?(?:0?1|a)?$/i,aim:/(?:aim|cast|shoot|blast|ranged|skill)[_ -]?(?:0?1|a)?$/i,hit:/(?:hit|hit[_ -]?react|stagger|damage)$/i,ko:/(?:die|death|defeat|knockout|ko)$/i};
+   for(const [key,rule] of Object.entries(rules)){
+    const source=animations.find(a=>a.duration>0&&Number.isFinite(a.duration)&&rule.test(a.name)&&a.tracks.some(t=>t.name.endsWith('.quaternion')));
+    if(source){const native=stripRootHorizontalMotion(source);native.name=key;clips[key]=native;}
+   }
+   if(typeof document!=='undefined')document.documentElement.dataset[id+'NativeClips']=Object.keys(clips).join(',');
+  }
   const idle=await loadFbxAsync('/models/npcs/animations/idle.fbx');
-  try{if(idle.animations[0]){const c=retargetUploadedClip(idle.animations[0],idle,scene);if(c){c.name='idle';clips.idle=c;}}}finally{releaseUploadedModel(idle);}
+  try{if(idle.animations[0]){const c=retargetUploadedClip(idle.animations[0],idle,scene);if(c&&!clips.idle){c.name='idle';clips.idle=c;}}}finally{releaseUploadedModel(idle);}
   await addPolishClips(scene,clips,{walk:'walk',run:'run',hit:'hit',ko:'defeat',melee:'melee',aim:id==='punisher'?'aim':'melee',cover:'cover',coverWalk:'coverWalk'});
   if(!clips.idle||!clips.walk||!clips.aim||!clips.melee)throw Error('Opponent rig incompatible: '+id+' bound '+Object.keys(clips).join(','));
-  const materials=standardizeHeavyMaterials(scene,castShadows);const model=normalizeCharacterModel(scene,id==='abomination'?2.38:1.88,Math.PI);model.name=id==='abomination'?'Abomination':'Punisher';
+  const materials=standardizeHeavyMaterials(scene,castShadows);const model=normalizeCharacterModel(scene,id==='darkseid'?2.6:id==='abomination'?2.38:id==='magneto'?1.96:1.88,Math.PI);model.name=id==='darkseid'?'Darkseid':id==='magneto'?'Magneto':id==='abomination'?'Abomination':'Punisher';
   return {model,mixer:new THREE.AnimationMixer(model),clips,materials};
  }catch(error){releaseUploadedModel(scene);throw error;}
 }
@@ -1254,7 +1264,7 @@ export async function loadSpiderManSuitModel(
   suitId: SuitId,
   castShadows: boolean
 ): Promise<SpiderSuitModelBundle | null> {
-  const uploadedId=suitId==='brand_new_day'?'brand-new-day':suitId==='official_spider'?'spider-man-official':suitId==='friendly_neighborhood'?'friendly-neighborhood-game':null;
+  const uploadedId=suitId==='brand_new_day'?'brand-new-day':suitId==='official_spider'?'spider-man-official':suitId==='friendly_neighborhood'?'friendly-neighborhood-game':suitId==='brand_new_day_mff'?'brand-new-day-mff':suitId==='spider_man_mcu'?'spider-man-mcu':null;
   if(uploadedId){
     let candidate:THREE.Group|undefined;
     try{
@@ -1633,8 +1643,8 @@ export async function loadWarehouseProp(name: string, height: number): Promise<T
 }
 
 // Same-character donors for tactical/quilted. Brawler has no matching rig in the source tree; use a guarded humanoid transfer.
-export async function loadMeshyEnemyTemplate(kind:'tactical'|'quilted'|'brawler'|'punisher'|'abomination',castShadows:boolean):Promise<EnemyTemplateAsset>{
-  if(kind==='punisher'||kind==='abomination'){const bundle=await loadDec13OpponentBundle(kind,castShadows);return {template:bundle.model,clips:bundle.clips,cloneInstance:()=>{const group=SkeletonUtils.clone(bundle.model) as THREE.Group;const materials:THREE.MeshStandardMaterial[]=[];group.traverse(o=>{if(o instanceof THREE.Mesh){const clone=(mat:THREE.Material)=>{const next=mat.clone();if(next instanceof THREE.MeshStandardMaterial)materials.push(next);return next;};o.material=Array.isArray(o.material)?o.material.map(clone):clone(o.material);}});return {group,materials};}};}
+export async function loadMeshyEnemyTemplate(kind:'tactical'|'quilted'|'brawler'|'punisher'|'abomination'|'magneto'|'darkseid',castShadows:boolean):Promise<EnemyTemplateAsset>{
+  if(kind==='punisher'||kind==='abomination'||kind==='magneto'||kind==='darkseid'){const bundle=await loadDec13OpponentBundle(kind,castShadows);return {template:bundle.model,clips:bundle.clips,cloneInstance:()=>{const group=SkeletonUtils.clone(bundle.model) as THREE.Group;const materials:THREE.MeshStandardMaterial[]=[];group.traverse(o=>{if(o instanceof THREE.Mesh){const clone=(mat:THREE.Material)=>{const next=mat.clone();if(next instanceof THREE.MeshStandardMaterial)materials.push(next);return next;};o.material=Array.isArray(o.material)?o.material.map(clone):clone(o.material);}});return {group,materials};}};}
   const base='/models/enemies/'+kind+'/';
   const donorPath=kind==='brawler'?'/models/enemies/tactical/rig.fbx':base+'rig.fbx';
   const [donor,surface]=await Promise.all([loadFbxAsync(donorPath),loadFbxAsync(base+'surface.fbx')]);
