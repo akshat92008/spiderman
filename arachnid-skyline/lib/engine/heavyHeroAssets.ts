@@ -2,15 +2,15 @@ import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 
 export const BRAND_NEW_DAY_DIR='/models/hulk/brand-new-day/';
-const textureNames=new Set(['hero_hulk01_S09_01.png','hero_hulk01_S09_01_sp.png','hero_hulk01_S09_02.png','hero_hulk01_S09_02_sp.png','hero_hulk01_S09_03.png','hero_hulk01_S09_03_sp.png','hero_hulk01_S09_04.png','hero_hulk01_S09_04_sp.png','kingpin_wp03.png'].map(n=>n.toLowerCase()));
+const textureNames=new Map(['hero_hulk01_S09_01.png','hero_hulk01_S09_01_sp.png','hero_hulk01_S09_02.png','hero_hulk01_S09_02_sp.png','hero_hulk01_S09_03.png','hero_hulk01_S09_03_sp.png','hero_hulk01_S09_04.png','hero_hulk01_S09_04_sp.png','kingpin_wp03.png'].map(n=>[n.toLowerCase(),n]));
 export function brandNewDayTextureURL(url:string):string{
  if(url.startsWith('data:')||url.startsWith('blob:'))return url;
  let base=url.replace(/\\/g,'/').split('/').pop()??'';
  try{base=decodeURIComponent(base);}catch{}
  // Original archive contains these exact nine names. Never request author's external paths.
- const known=[...textureNames].find(n=>n===base.toLowerCase());
+ const known=textureNames.get(base.toLowerCase());
  if(!known)return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
- return BRAND_NEW_DAY_DIR+base.replace(/^hero_hulk01_s09/i,'hero_hulk01_S09');
+ return BRAND_NEW_DAY_DIR+known;
 }
 export function parseBrandNewDay(bytes:ArrayBuffer):THREE.Group{
  const manager=new THREE.LoadingManager();
