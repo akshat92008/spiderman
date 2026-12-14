@@ -1301,3 +1301,22 @@ test('level 4: a web pin requires a real vertical wall behind the struck enemy',
  stepCombatAndAI(p,w,makeInput(),city,.05,events);
  assert.equal(e.walledToBuildingId,'pin-wall');assert.equal(e.hp,0);assert.ok(e.koTimer>7);
 });
+
+
+test('Dec 14 optional encounters spawn the supplied named opponent models',()=>{
+ for(const id of ['magneto','darkseid'] as const){
+  const city=generateCityLayout();city.buildings=[];
+  const world=createInitialCombatWorld(city,'freeswing');
+  const a=SIDE_ACTIVITIES.find(a=>a.id==='encounter_'+id)!;
+  assert.ok(a);assert.equal(canStartSideActivity(a,{},false),true);
+  const p=createInitialPlayerState(sideDistrict(city,a.region),0),run=startSideActivity(a);
+  tickSideActivity(world,run,p,city,1/60,createEnemy);assert.ok(run.site);
+  p.position={...run.site};tickSideActivity(world,run,p,city,1/60,createEnemy);
+  assert.equal(run.stage,'active');
+  const enemies=world.enemies.filter(e=>e.crimeId==='side_'+a.id);
+  assert.equal(enemies.length,1);assert.equal(enemies[0].visualModel,id);
+  enemies[0].hp=0;enemies[0].aiState='ko';
+  tickSideActivity(world,run,p,city,1/60,createEnemy);
+  assert.equal(run.stage,'completed');
+ }
+});
