@@ -726,7 +726,8 @@ export async function loadHulkHeroModel(castShadows: boolean): Promise<BossModel
     if(response.ok&&(await response.json()).installed===true){
       const scene=parseBrandNewDay(await modelBytes(BRAND_NEW_DAY_DIR+'hulk.fbx','fbx'));
       const clips=nativeHeavyClips(scene.animations,scene);
-      if(!meshCount(scene)||!resolveHeavyClip(Object.keys(clips),'idle')||!resolveHeavyClip(Object.keys(clips),'punch'))throw Error('Missing native Hulk renderable mesh or core clips');
+      const idleKey=resolveHeavyClip(Object.keys(clips),'idle'),punchKey=resolveHeavyClip(Object.keys(clips),'punch');
+       if(!meshCount(scene)||!idleKey||!punchKey||idleKey===punchKey){releaseUploadedModel(scene);throw Error('Missing distinct native Hulk idle and attack clips');}
       const materials=standardizeHeavyMaterials(scene,castShadows);
       await supplementHulkMotions(scene,clips);
       const model=normalizeBossModel(scene,2.68);
@@ -747,7 +748,7 @@ export async function loadHulkHeroModel(castShadows: boolean): Promise<BossModel
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const m of mats) {
         if (m instanceof THREE.MeshStandardMaterial) {
-          m.roughness = Math.min(m.roughness, 0.56);
+          // Preserve the original GLB PBR values rather than making Hulk's skin artificially glossy.
           materials.push(m);
         }
       }
@@ -1019,8 +1020,8 @@ export async function loadDec13OpponentBundle(id:'punisher'|'abomination'|'magne
   try{if(idle.animations[0]){const c=retargetUploadedClip(idle.animations[0],idle,scene);if(c&&!clips.idle){c.name='idle';clips.idle=c;}}}finally{releaseUploadedModel(idle);}
   await addPolishClips(scene,clips,{walk:'walk',run:'run',hit:'hit',ko:'defeat',melee:'melee',aim:id==='punisher'?'aim':'melee',cover:'cover',coverWalk:'coverWalk'});
   if(!clips.idle||!clips.walk||!clips.aim||!clips.melee)throw Error('Opponent rig incompatible: '+id+' bound '+Object.keys(clips).join(','));
-  const materials=standardizeHeavyMaterials(scene,castShadows);const model=normalizeCharacterModel(scene,id==='darkseid'?2.6:id==='abomination'?2.38:id==='magneto'?1.96:1.88,Math.PI);model.name=id==='darkseid'?'Darkseid':id==='magneto'?'Magneto':id==='abomination'?'Abomination':'Punisher';
-  return {model,mixer:new THREE.AnimationMixer(model),clips,materials};
+  const materials=standardizeHeavyMaterials(scene,castShadows);const model=id==='darkseid'?normalizeBossModel(scene,2.6):normalizeCharacterModel(scene,id==='abomination'?2.38:id==='magneto'?1.96:1.88,Math.PI);model.name=id==='darkseid'?'Darkseid':id==='magneto'?'Magneto':id==='abomination'?'Abomination':'Punisher';
+  return {model,mixer:new THREE.AnimationMixer(id==='darkseid'?scene:model),clips,materials};
  }catch(error){releaseUploadedModel(scene);throw error;}
 }
 export async function loadDec13NativePreview(id:'iron-spider'|'iron-man-native'|'fortnite-iron-man',castShadows:boolean):Promise<BossModelBundle>{
@@ -1108,7 +1109,7 @@ export async function loadDrDoomModel(castShadows: boolean): Promise<BossModelBu
       // Preserve material slots: FBX mesh names alone do not identify a cape
       // when body and cloth are submeshes of a shared skinned mesh.
       const convert=(source:THREE.Material)=>{
-        const isCape=/cape|cloak|cloth/i.test(obj.name+' '+source.name);
+        const isCape=/cape|cloak|cloth|1901/i.test(obj.name+' '+source.name);
         const mat=new THREE.MeshStandardMaterial({
           name:source.name,
           map:isCape?capeD:mapD,
@@ -1127,9 +1128,12 @@ export async function loadDrDoomModel(castShadows: boolean): Promise<BossModelBu
     }
   });
 
-  const clips: Record<string, THREE.AnimationClip> = {};
-  if (fbx.animations && fbx.animations.length > 0) {
-    clips.idle = stripRootHorizontalMotion(fbx.animations[0]);
+  const clips: Record<string, THREE.AnimationClip> = nativeHeavyClips(fbx.animations??[],fbx);
+  const nativeIdle=resolveHeavyClip(Object.keys(clips),'idle');
+  if(nativeIdle)clips.idle=clips[nativeIdle];
+  else {
+    const donor=await loadFbxAsync('/models/npcs/animations/idle.fbx').catch(()=>null);
+    if(donor){try{const source=donor.animations[0];const idle=source?prepareRetargetSource(source,donor)(fbx,true):null;if(idle){idle.name='idle';clips.idle=idle;}}finally{releaseUploadedModel(donor);}}
   }
   await addPolishClips(fbx,clips,{run:'run',hit:'hit',defeat:'defeat',cast:'cast',area:'area',block:'block'},true);
   const model = normalizeBossModel(fbx,2.38);
