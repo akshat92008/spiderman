@@ -31,3 +31,49 @@ export function interiorScanProgress(current:number,dt:number,held:boolean,remai
 
 export const INTERIOR_EXIT={x:0,y:0,z:27};
 export function atInteriorExit(p:{x:number;y:number;z:number}):boolean{return Math.hypot(p.x-INTERIOR_EXIT.x,p.z-INTERIOR_EXIT.z)<3.2&&Math.abs(p.y-INTERIOR_EXIT.y)<1.8;}
+
+
+/** Campaign interiors have authored sequences; standalone encounter previews keep their original flow. */
+type InteriorSpawn=typeof INTERIOR_OBJECTIVES[InteriorKind]['spawns'][number];
+export interface InteriorBeat {
+ kind:'scan'|'web'|'defend'|'extract';
+ label:string;
+ target:{x:number;y:number;z:number};
+ seconds:number;
+ requiresClear?:boolean;
+ reinforcements?:InteriorSpawn[];
+}
+const at=(x:number,z:number)=>({x,y:0,z});
+export const CAMPAIGN_INTERIOR_BEATS:Record<InteriorKind,readonly InteriorBeat[]>={
+ warehouse:[
+  {kind:'scan',label:'Recover the shipping manifest',target:at(0,-24),seconds:2.5,requiresClear:true},
+  {kind:'scan',label:'Cross-check the hidden cargo inventory',target:at(-5,-10),seconds:2.5},
+  {kind:'extract',label:'Carry the evidence back to the street',target:INTERIOR_EXIT,seconds:0},
+ ],
+ hideout:[
+  {kind:'scan',label:'Copy the syndicate contact list',target:at(0,-19),seconds:2.5,requiresClear:true},
+  {kind:'defend',label:'Protect the intelligence upload',target:at(0,-12),seconds:8,requiresClear:true,reinforcements:[{...at(-5,8),archetype:'thug'},{...at(5,12),archetype:'marksman'}]},
+  {kind:'extract',label:'Escape with the intelligence',target:INTERIOR_EXIT,seconds:0},
+ ],
+ sewer:[
+  {kind:'web',label:'Web shut the western contaminated conduit',target:at(-8,7),seconds:0},
+  {kind:'web',label:'Web shut the eastern contaminated conduit',target:at(8,-9),seconds:0},
+  {kind:'scan',label:'Trace the source of the underground transmission',target:at(0,-25),seconds:2.5,requiresClear:true},
+  {kind:'extract',label:'Return to the surface before the next surge',target:INTERIOR_EXIT,seconds:0},
+ ],
+ laboratory:[
+  {kind:'scan',label:'Identify the gamma controller',target:at(0,-16),seconds:2.5,requiresClear:true},
+  {kind:'web',label:'Jam the backup power relay with a web shot',target:at(5,-8),seconds:0},
+  {kind:'defend',label:'Keep the controller isolated until Stark finishes the transfer',target:at(0,-24),seconds:10,requiresClear:true,reinforcements:[{...at(-4,7),archetype:'enforcer'},{...at(4,12),archetype:'acrobat'},{...at(0,17),archetype:'marksman'}]},
+  {kind:'extract',label:'Extract the controller data',target:INTERIOR_EXIT,seconds:0},
+ ],
+};
+export function advanceInteriorBeat(beat:InteriorBeat,progress:number,dt:number,distance:number,remaining:number,scanHeld:boolean,webPressed:boolean):{progress:number;complete:boolean}{
+ const clear=!beat.requiresClear||remaining===0;
+ if(beat.kind==='extract')return {progress:0,complete:distance<=3.2&&scanHeld&&clear};
+ if(beat.kind==='web')return {progress:0,complete:distance<=6&&webPressed&&clear};
+ const nearby=distance<=(beat.kind==='defend'?7:3);
+ const active=nearby&&(beat.kind==='defend'||(scanHeld&&clear));
+ const next=active?Math.min(beat.seconds,progress+Math.max(0,dt)):beat.kind==='defend'?Math.max(0,progress-Math.max(0,dt)*.5):0;
+ return {progress:next,complete:next>=beat.seconds&&clear};
+}
