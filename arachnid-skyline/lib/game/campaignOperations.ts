@@ -19,19 +19,19 @@ const puzzle=(title:string,brief:string):CampaignObjective=>({title,brief,kind:'
 const pursuit=(title:string,brief:string):CampaignObjective=>({title,brief,kind:'pursuit'});
 export const CAMPAIGN_OPERATIONS:Record<StoryChapterId,CampaignObjective[]>={
  1:[recon('A CITY ON EDGE','The convoy was a decoy. Scan the syndicate transmitter before they erase the evidence.'),combat('THE LOOKOUTS','The transmitter belongs to a lookout crew. Clear their position before they warn their supplier.',[['thug','thug','marksman'],['acrobat','enforcer','thug']]),intercept('FOLLOW THE SIGNAL','The lookout radio is still transmitting. Follow its relays before the signal goes dark.'),rescue('WITNESS PROTECTION','A transport driver saw the supplier. Get the witness out before the syndicate returns.')],
- 2:[recon('WINGS IN THE DARK','Compare two traces of stolen flight technology to identify the wing-rig supplier.',2),combat('GROUND CONTROL','The flight-rig batteries are being guarded. Stop the crew from moving them.',[['marksman','acrobat','thug'],['enforcer','marksman','acrobat']]),intercept('SKYLINE RELAY','The wing-rig is communicating with a moving relay. Follow it across Midtown.'),recon('TOOMES REVEALED','Cross-check the flight controller and its broadcast to confirm Toomes’ location.',2)],
+ 2:[recon('WINGS IN THE DARK','Compare two traces of stolen flight technology to identify the wing-rig supplier.',2),combat('GROUND CONTROL','The flight-rig batteries are being guarded. Stop the crew from moving them.',[['marksman','acrobat','thug'],['enforcer','marksman','acrobat']]),intercept('SKYLINE RELAY','The wing-rig is communicating with a moving relay. Follow it across Midtown.'),puzzle('TOOMES REVEALED','Decode the flight controller: isolate its signal, power and lockout terminals in the correct order to confirm Toomes’ location.')],
  3:[recon('THE ARMORED THREAT','Examine two impact sites along the transport route to identify Rhino’s armor.',2),combat('BREAK THE CONVOY','The syndicate is preparing another armored shipment. Break through its escort squads.',[['brute','thug','marksman'],['brute','enforcer','acrobat']]),rescue('CLEAR THE STREETS','Rhino’s rampage has cut off the evacuation route. Escort the stranded civilian out.'),intercept('RHINO ON THE MOVE','Follow the armor telemetry to intercept Rhino before he reaches another crowded street.')],
  4:[recon('HARBOR INTELLIGENCE','Scan the waterfront cargo records and find the hostage holding area.'),combat('THE DOCKYARD SIEGE','The guards have sealed off the waterfront. Clear their defenses to reach the workers.',[['marksman','enforcer','thug'],['brute','marksman','acrobat'],['enforcer','thug','thug']],6),rescue('EVACUATION CORRIDOR','A worker escaped the holding area. Escort them to the emergency rendezvous.'),intercept('THE BLACK SHIPMENT','The cargo was moved under a false manifest. Follow its tracking signal to the next transfer.')],
- 5:[recon('THE SYMBIOTE TRACE','Compare two corrupted transmissions to trace the source of the symbiote outbreak.',2),combat('INFESTATION','The infected squads are spreading through the area. Contain them before they reach civilians.',[['acrobat','brute','thug'],['brute','acrobat','enforcer'],['marksman','brute','acrobat']]),rescue('LAST SAFE HAVEN','One survivor is stranded near the corrupted zone. Bring them to safety.'),recon('EDDIE’S SIGNAL','Compare the symbiote residue and the final transmission to locate Eddie.',2)],
+ 5:[recon('THE SYMBIOTE TRACE','Compare two corrupted transmissions to trace the source of the symbiote outbreak.',2),combat('INFESTATION','The infected squads are spreading through the area. Contain them before they reach civilians.',[['acrobat','brute','thug'],['brute','acrobat','enforcer'],['marksman','brute','acrobat']]),rescue('LAST SAFE HAVEN','One survivor is stranded near the corrupted zone. Bring them to safety.'),stealth('EDDIE’S SIGNAL','Slip behind the infected sentries without sounding the alarm to recover Eddie’s broadcast coordinates.')],
  6:[recon('GAMMA DISTURBANCE','Scan two gamma-control signatures to find the source of Banner’s distress.',2),combat('LATVERIAN ADVANCE','Doom’s advance guard is protecting the control network. Break through their defenses.',[['enforcer','marksman','thug'],['brute','enforcer','marksman'],['enforcer','acrobat','marksman']],6),intercept('VERONICA LINK','Establish the Veronica uplink by linking three relays before the gamma signal overwhelms them.'),rescue('THE LAST EVACUATION','The gamma surge is growing. Get the last stranded civilian clear of the battle zone.')]
 };
 // Append new operations to preserve every existing operation ID and save index.
 CAMPAIGN_OPERATIONS[1].push(stealth('CUT THE SUPPLY LINE','The driver identified a second cache. Approach three syndicate sentries from behind and silently disable them before they can transmit a warning.'));
 CAMPAIGN_OPERATIONS[2].push(pursuit('RUNAWAY FLIGHT RIG','The flight controller is being moved in a getaway vehicle. Swing after the car, use three web restraints, and secure the stopped vehicle.'));
 CAMPAIGN_OPERATIONS[3].push(puzzle('ARMOR LOCKDOWN','Rhino’s handlers are restoring his armor link. Use the circuit diagram to isolate their control network at three labeled terminals.'));
-CAMPAIGN_OPERATIONS[4].push(rescue('THE MISSING TECHNICIAN','The false manifest lists a technician who witnessed the biological transfer. Clear the guards and escort the technician to safety.'));
-CAMPAIGN_OPERATIONS[5].push(combat('QUARANTINE BREACH','The corrupted broadcast has drawn infected enforcers toward an evacuation station. Defend the uplink and clear the attackers.',[['acrobat','thug','brute'],['enforcer','acrobat','brute']],5));
-CAMPAIGN_OPERATIONS[6].push(recon('BREAK THE GAMMA CHAIN','Find three gamma control repeaters and scan their signatures so Stark can isolate Doom’s control channel.',3));
+CAMPAIGN_OPERATIONS[4].push(stealth('THE MISSING TECHNICIAN','Silently disable the guards at the records cache to recover the missing technician’s testimony without alerting the syndicate.'));
+CAMPAIGN_OPERATIONS[5].push(pursuit('QUARANTINE BREACH','An infected courier is carrying the corrupted relay toward the evacuation station. Restrain the moving transport with webs before it escapes.'));
+CAMPAIGN_OPERATIONS[6].push(puzzle('BREAK THE GAMMA CHAIN','Isolate Doom’s gamma control signal, power and lockout terminals in sequence so Stark can disable the network.'));
 // Extend authored encounters with reinforcement roles; retain operation IDs and the tutorial fight.
 const reinforcementWaves:Partial<Record<StoryChapterId,EnemyArchetype[]>>={
   2:['marksman','enforcer','thug','acrobat'],
@@ -277,7 +277,7 @@ export const operationCompletionLines:Record<StoryChapterId,string[]>={
     "The transmissions share a biological interference pattern. The outbreak is connected to the cargo.",
     "The infected squads are contained. There is still a distress call nearby.",
     "The survivor is safe. They heard Eddie's voice on the corrupted broadcast.",
-    "The residue and transmission match. Eddie is close, and the symbiote knows we are coming."
+    "The recovered broadcast coordinates match Eddie’s signal. We can locate him without raising the alarm."
   ],
   "6": [
     "Both readings point to artificial gamma control. Someone is directing Banner's rampage.",
@@ -289,8 +289,8 @@ export const operationCompletionLines:Record<StoryChapterId,string[]>={
 operationCompletionLines[1].push("The inventory identifies the wing harness components. The syndicate cannot resupply its lookout crews.");
 operationCompletionLines[2].push("The recovered flight controller identifies Toomes’ final location. His getaway crew is in custody.");
 operationCompletionLines[3].push("The armor support network is offline. Rhino must fight without reinforcements.");
-operationCompletionLines[4].push("The technician is safe. Their testimony confirms the biological cargo was diverted deliberately.");
-operationCompletionLines[5].push("The evacuation station is secure. Eddie’s signal is isolated from civilian communications.");
+operationCompletionLines[4].push("The recovered testimony confirms the biological cargo was diverted deliberately.");
+operationCompletionLines[5].push("The courier is stopped. Eddie’s signal is isolated from civilian communications.");
 operationCompletionLines[6].push("Stark has isolated the gamma control channel. Veronica can engage Banner without risking the evacuation network.");
 export function operationCompletion(chapter:StoryChapterId,index:number):string{return operationCompletionLines[chapter][index]??completionLines[CAMPAIGN_OPERATIONS[chapter][index].kind];}
 export function finish(w:WorldCombatState,p:CampaignProgress,player:PlayerState,events:CombatEvent[],reward:(w:WorldCombatState,xp:number)=>void){
@@ -470,6 +470,15 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
  if(op.kind==='combat'||op.kind==='rescue'){
   const living=w.enemies.filter(e=>e.crimeId===id&&e.hp>0&&e.aiState!=='ko');
   if(living.length){
+   if(op.kind==='combat'&&op.defenseSeconds){
+    const near=horizontal(player.position,site)<10&&Math.abs(player.position.y-site.y)<5;
+    p.defenseCharge=near?Math.min(op.defenseSeconds,p.defenseCharge+dt):Math.max(0,p.defenseCharge-dt*.35);
+    w.mission.waypoint=site;
+    w.mission.objective='Defend uplink · '+living.length+' hostiles · '+Math.round(p.defenseCharge/op.defenseSeconds*100)+'%';
+    w.mission.operation.detail='Fight within 10 m of the terminal to synchronize it while under attack.';
+    w.mission.operation.progress=(p.wave+.65*(1-living.length/op.waves![p.wave].length)+.35*p.defenseCharge/op.defenseSeconds)/op.waves!.length;
+    return true;
+   }
    const nearest=living.reduce((a,b)=>horizontal(a.position,player.position)<=horizontal(b.position,player.position)?a:b);
    w.mission.waypoint={...nearest.position};w.mission.objective=(op.kind==='rescue'?'Eliminate threats to the witness':'Wave '+(p.wave+1)+'/'+op.waves!.length)+' · '+living.length+' hostiles';
    w.mission.operation.progress=op.kind==='combat'?(p.wave+(1-living.length/op.waves![p.wave].length)*(op.defenseSeconds?.65:1))/op.waves!.length:Math.max(0,(1-living.length/3)*.5);
