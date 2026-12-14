@@ -587,7 +587,7 @@ export class GameEngine {
 
   public setPlayableHero(heroId: PlayableHeroId, announce = true): void {
     if(this.interior&&heroId!=='spiderman')return;
-    if (this.combatWorld.boss.active && this.combatWorld.boss.kind === 'hulk' && heroId !== 'hulkbuster') return;
+    if ((this.combatWorld.boss.active && this.combatWorld.boss.kind === 'hulk'||this.combatWorld.campaignProgress?.finale) && heroId !== 'hulkbuster') return;
     if (this.player.activeHero === heroId) return;
     const prevRatio = this.player.maxHp > 0 ? this.player.hp / this.player.maxHp : 1;
     const held=this.combatWorld.crates.find(c=>c.id===this.player.heldCrateId);
@@ -727,7 +727,7 @@ export class GameEngine {
       !skipIntro
     ) {
       this.prepareCinematicGround();
-      this.cinematic.start(this.combatWorld.boss.kind, this.combatWorld.boss,this.city.groundHeightAt?.(this.combatWorld.boss.position.x,this.combatWorld.boss.position.z)??0);
+      this.cinematic.start(this.combatWorld.boss.kind, this.combatWorld.boss,this.city.groundHeightAt?.(this.combatWorld.boss.position.x,this.combatWorld.boss.position.z)??0,Boolean(this.interior));
       this.actorsMgr.preloadBoss(this.combatWorld.boss.kind);
       const firstFrame = this.cinematic.update(0.016, this.combatWorld.boss, this.player,this.actorsMgr.isBossModelReady(this.combatWorld.boss.kind));
       this.camPos.copy(firstFrame.cameraPos);
@@ -1625,6 +1625,7 @@ export class GameEngine {
         if(obstruction)this.camPos.copy(this.camLook).addScaledVector(ray,Math.max(.5,obstruction.distance-.5));
       }
       this.camPos.y=Math.max(this.camPos.y,(this.city.groundHeightAt?.(this.camPos.x,this.camPos.z)??0)+.85);
+      if(this.interior){this.camPos.x=clamp(this.camPos.x,-17.5,17.5);this.camPos.z=clamp(this.camPos.z,-29.5,29.5);this.camPos.y=clamp(this.camPos.y,.85,ROOM_CEILING-.5);}
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
       const shake = this.combatWorld.cameraTrauma * this.combatWorld.cameraTrauma;
@@ -1734,7 +1735,7 @@ export class GameEngine {
       if (ev.type === 'boss_intro' && this.combatWorld.boss.active && !this.cinematic.isActive()) {
         if (this.combatWorld.boss.kind === 'hulk' && this.combatWorld.boss.active) this.setPlayableHero('hulkbuster', false);
         this.prepareCinematicGround();
-        this.cinematic.start(this.combatWorld.boss.kind, this.combatWorld.boss,this.city.groundHeightAt?.(this.combatWorld.boss.position.x,this.combatWorld.boss.position.z)??0);
+        this.cinematic.start(this.combatWorld.boss.kind, this.combatWorld.boss,this.city.groundHeightAt?.(this.combatWorld.boss.position.x,this.combatWorld.boss.position.z)??0,Boolean(this.interior));
         this.syncMusicForState();
       }
       if(ev.type==='boss_phase'&&this.combatWorld.boss.active){const b=this.combatWorld.boss;appendRadioLine(this.combatWorld.commsQueue,this.combatWorld.activeComms,bossPhaseLine(b.kind,b.phase),this.radioSeen);}
@@ -1997,7 +1998,7 @@ export class GameEngine {
     }
     if(this.sideRun?.stage==='active'&&this.sideRun.activity.kind==='rescue'&&this.sideRun.site){civPositions.push(this.sideRun.escort??this.sideRun.site);civSaved.push(false);}
     const operation=this.combatWorld.campaignProgress;
-    this.vfx.updatePuzzleMarkers(operation?.stage==='active'&&this.combatWorld.mission.operation?.kind==='puzzle'?operation.route:[],operation?.routeIndex??0,operation?campaignPuzzleOrder(operation.chapter):undefined);
+    this.vfx.updatePuzzleMarkers(operation?.finale?operation.finale.nodes:operation?.stage==='active'&&this.combatWorld.mission.operation?.kind==='puzzle'?operation.route:[],operation?.finale?.index??operation?.routeIndex??0,operation?.finale?[0,1,2]:operation?campaignPuzzleOrder(operation.chapter):undefined);
     this.vfx.updatePursuitTarget(operation?.stage==='active'&&this.combatWorld.mission.operation?.kind==='pursuit'?operation.pursuit:null,this._wristPos);
     if(operation?.site&&!operation.finished&&this.combatWorld.mission.operation?.kind==='rescue'){civPositions.push(operation.escort??operation.site);civSaved.push(false);}
     this.actorsMgr.syncCivilians(civPositions, civSaved, this.elapsed,this.player.position);
