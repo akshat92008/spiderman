@@ -118,7 +118,7 @@ export default function TitleScreen({
         </div>
 
         <div className="title-actions flex flex-col gap-3 max-w-[300px]">
-          {!legacyMap&&checkpoint&&<button type="button" data-testid="continue-campaign" onClick={()=>onStart('campaign',true)} className="px-5 py-3 bg-slate-100 hover:bg-white text-slate-950 text-left font-semibold uppercase">Continue campaign <span className="block text-xs normal-case font-normal">Chapter {checkpoint.chapter} · {checkpoint.encounter==='doom'?'Doctor Doom':checkpoint.index>=5?'Main encounter':`Operation ${checkpoint.index+1}`}</span></button>}
+          {!legacyMap&&checkpoint&&<button type="button" data-testid="continue-campaign" onClick={()=>onStart('campaign',true)} className="px-5 py-3 bg-slate-100 hover:bg-white text-slate-950 text-left font-semibold uppercase">Continue campaign <span className="block text-xs normal-case font-normal">Chapter {checkpoint.chapter} · {checkpoint.encounter==='doom_relay'?'Gamma network':checkpoint.encounter==='doom'?'Doctor Doom':checkpoint.index>=5?'Main encounter':`Operation ${checkpoint.index+1}`}</span></button>}
           <button
             type="button"
             data-start="true"
