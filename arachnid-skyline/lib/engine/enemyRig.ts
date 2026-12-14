@@ -432,9 +432,13 @@ export function createActorsVisualManager(
     return {model,mixer:null,clips:{},materials:[body,dark,trim]};
   };
   const sideBossAssetReady=new Set<BossKind>();
+  const bossLoadStarted=new Map<BossKind,number>(),bossRetryAt=new Map<BossKind,number>();
   const ensureBossModelLoaded = (kind: BossKind) => {
-    if (bossModelSlots[kind] || bossLoadingState[kind]) return;
+    const now=performance.now();
+    if (bossModelSlots[kind] || bossLoadingState[kind] || now<(bossRetryAt.get(kind)??0)) return;
+    if(!bossLoadStarted.has(kind))bossLoadStarted.set(kind,now);
     bossLoadingState[kind] = true;
+    document.documentElement.dataset[kind+'ModelState']='loading';
     const loaderPromise =
       kind==='shocker'||kind==='lizard'?loadSideBossModel(kind,castShadows):
       kind === 'vulture'
@@ -451,6 +455,7 @@ export function createActorsVisualManager(
       .then((bundle) => {
         if (disposed) return;
         bossModelSlots[kind] = bundle;
+        document.documentElement.dataset[kind+'ModelState']='ready';
         if(kind==='shocker'||kind==='lizard'){sideBossAssetReady.add(kind);document.documentElement.dataset[kind+'Asset']='supplied-model';document.documentElement.dataset[kind+'Clips']=String(Object.keys(bundle.clips).length);}
         bundle.model.visible = false;
         bossGroup.add(bundle.model);
@@ -468,7 +473,11 @@ export function createActorsVisualManager(
         if(kind==='shocker'||kind==='lizard'){
           console.error('Supplied side boss asset failed',kind,error);document.documentElement.dataset[kind+'Asset']='fallback-error';
           const bundle=makeSideBossPrototype(kind);bossModelSlots[kind]=bundle;bossGroup.add(bundle.model);bundle.model.visible=false;
-        }else bossLoadingState[kind] = false;
+        }else{
+          bossLoadingState[kind]=false;bossRetryAt.set(kind,performance.now()+5000);
+          document.documentElement.dataset[kind+'ModelState']='error';
+          console.error('Boss model failed to load',kind,error);
+        }
       });
   };
 
@@ -666,8 +675,9 @@ export function createActorsVisualManager(
       const b = bossModelSlots[k];
       if (b) b.model.visible = k === boss.kind;
     });
-    // Never show temporary fallback cube during a cinematic intro — hold off until real 3D villain streams in
-    fallbackBossGroup.visible = !activeBundle && boss.action !== 'intro';
+    // Do not leave an invisible opponent if the real model has failed or timed out.
+    const loadAge=performance.now()-(bossLoadStarted.get(boss.kind)??performance.now());
+    fallbackBossGroup.visible = !activeBundle && (boss.action!=='intro'||loadAge>=4000||bossRetryAt.has(boss.kind));
 
     // Drive Venom's skeletal animations (and any clips on Vulture/Rhino)
     if (activeBundle) {
