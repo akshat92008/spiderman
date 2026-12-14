@@ -34,7 +34,7 @@ export interface VfxSystem {
     player: PlayerState,
     elapsed: number
   ) => void;
-  updatePuzzleMarkers:(points:Vec3[],progress:number)=>void;
+  updatePuzzleMarkers:(points:Vec3[],progress:number,order?:readonly number[])=>void;
   updatePursuitTarget:(run:PursuitRun|null,wrist:THREE.Vector3)=>void;
   spawnFromEvent: (ev: CombatEvent,ground?:Vec3|null) => void;
   clearDecals:()=>void;
@@ -165,8 +165,8 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
     pursuitRing.material.color.setHex(run.stopped?0x4ade80:0xf6b45d);
     if(run.flash>0){_a.set(run.position.x,run.position.y+1.1,run.position.z);orientCylinder(pursuitTether,wrist,_a);}
   };
-  const updatePuzzleMarkers=(points:Vec3[],progress:number)=>{
-    const linked=[1,0,2].slice(0,progress);
+  const updatePuzzleMarkers=(points:Vec3[],progress:number,order:readonly number[]=[1,0,2])=>{
+    const linked=order.slice(0,progress);
     for(const [i,terminal] of puzzleTerminals.entries()){
      const pos=points[i];terminal.group.visible=Boolean(pos);
      if(!pos)continue;terminal.group.position.set(pos.x,pos.y,pos.z);
