@@ -456,6 +456,10 @@ export function createActorsVisualManager(
       .then((bundle) => {
         if (disposed) return;
         bossModelSlots[kind] = bundle;
+        const bounds=new THREE.Box3().setFromObject(bundle.model),size=bounds.getSize(new THREE.Vector3());
+        let meshes=0;bundle.model.traverse(o=>{if((o as THREE.Mesh).isMesh&&(o as THREE.Mesh).geometry?.attributes.position?.count)meshes++;});
+        document.documentElement.dataset[kind+'ModelMeshes']=String(meshes);
+        document.documentElement.dataset[kind+'ModelHeight']=size.y.toFixed(3);
         document.documentElement.dataset[kind+'ModelState']='ready';
         if(kind==='shocker'||kind==='lizard'){sideBossAssetReady.add(kind);document.documentElement.dataset[kind+'Asset']='supplied-model';document.documentElement.dataset[kind+'Clips']=String(Object.keys(bundle.clips).length);}
         bundle.model.visible = false;
