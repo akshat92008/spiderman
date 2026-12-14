@@ -53,7 +53,7 @@ import {
 } from '../game/gadgetsAndStory';
 import { clamp, damp, horizDistVec3, normalizeVec3, subVec3 } from '../game/math';
 import { loadKeyBindings, loadSaveData, saveProgress } from '../game/storage';
-import { createCampaignProgress,campaignInteriorFor,campaignPuzzleOrder,TOTAL_CAMPAIGN_OPERATIONS,CAMPAIGN_OPERATIONS,finish as finishCampaignOperation } from '../game/campaignOperations';
+import { createCampaignProgress,beginFinaleRelay,campaignInteriorFor,campaignPuzzleOrder,TOTAL_CAMPAIGN_OPERATIONS,CAMPAIGN_OPERATIONS,finish as finishCampaignOperation } from '../game/campaignOperations';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures';
 import { buildCityScene, type CitySceneHandle } from './cityBuilder';
 import { buildManhattanPreviewScene } from './manhattanPreview';
@@ -1584,7 +1584,7 @@ export class GameEngine {
       this.mapWorldInitialized=true;
       document.documentElement.dataset.manhattanCampaign=this.mode==='campaign'?'ready':'explore';
       if(this.queuedChapter){const q=this.queuedChapter;this.queuedChapter=null;this.resumeCheckpoint=null;this.jumpToChapter(q.id,q.skipIntro);return;}
-      if(this.resumeCheckpoint){const cp=this.resumeCheckpoint;this.resumeCheckpoint=null;this.jumpToChapter(cp.chapter,true,cp.encounter);this.combatWorld.campaignProgress=createCampaignProgress(cp.chapter,cp.index);this.lastCheckpointKey=cp.chapter+':'+cp.index+':'+(cp.encounter??'');return;}
+      if(this.resumeCheckpoint){const cp=this.resumeCheckpoint;this.resumeCheckpoint=null;this.jumpToChapter(cp.chapter,true,cp.encounter?'doom':undefined);this.combatWorld.campaignProgress=createCampaignProgress(cp.chapter,cp.index);if(cp.encounter==='doom_relay')beginFinaleRelay(this.combatWorld);this.lastCheckpointKey=cp.chapter+':'+cp.index+':'+(cp.encounter??'');return;}
     }
 
     if(this.combatWorld.outcome==='victory'&&this.mode==='campaign'){this.stepEpilogue(dt);return;}
@@ -1808,7 +1808,7 @@ export class GameEngine {
   private persistCampaignCheckpoint():void{
     const w=this.campaignExterior?.world??this.combatWorld,p=w.campaignProgress;
     if(!p||w.mode!=='campaign')return;
-    const encounter=p.chapter===6&&p.finished&&w.boss.kind==='doom'?'doom' as const:undefined;
+    const encounter=p.chapter===6&&p.finished&&w.boss.kind==='doom'?(p.finale?'doom_relay' as const:'doom' as const):undefined;
     const key=p.chapter+':'+p.index+':'+(encounter??'');
     if(key===this.lastCheckpointKey&&this.runActiveSeconds-this.lastClockSave<15)return;
     this.lastCheckpointKey=key;this.lastClockSave=this.runActiveSeconds;
@@ -1980,6 +1980,7 @@ export class GameEngine {
     this.actorsMgr.syncEnemies(this.combatWorld.enemies, this.elapsed, dt,this.city.mapKind==='manhattan-preview'?this.player.position:undefined);
     const pendingBoss=(this.campaignExterior?.world??this.combatWorld).campaignProgress?.heldBoss;
     if(pendingBoss)this.actorsMgr.preloadBoss(pendingBoss.kind);
+    if(this.combatWorld.campaignProgress?.finale)this.actorsMgr.preloadBoss('doom');
     if(this.combatWorld.boss.active&&this.combatWorld.boss.kind==='hulk'&&this.actorsMgr.isBossModelReady('hulk'))this.actorsMgr.preloadBoss('doom');
     this.actorsMgr.syncBoss(this.combatWorld.boss, this.elapsed, dt);
     const heldId=this.player.activeHero==='hulk'?this.player.heldCrateId:undefined;
