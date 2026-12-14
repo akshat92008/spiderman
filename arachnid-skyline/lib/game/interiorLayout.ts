@@ -40,6 +40,7 @@ export interface InteriorBeat {
  label:string;
  target:{x:number;y:number;z:number};
  seconds:number;
+ deadlineSeconds?:number;
  requiresClear?:boolean;
  reinforcements?:InteriorSpawn[];
 }
@@ -59,7 +60,7 @@ export const CAMPAIGN_INTERIOR_BEATS:Record<InteriorKind,readonly InteriorBeat[]
   {kind:'web',label:'Web shut the western contaminated conduit',target:at(-8,7),seconds:0},
   {kind:'web',label:'Web shut the eastern contaminated conduit',target:at(8,-9),seconds:0},
   {kind:'scan',label:'Trace the source of the underground transmission',target:at(0,-25),seconds:2.5,requiresClear:true},
-  {kind:'extract',label:'Return to the surface before the next surge',target:INTERIOR_EXIT,seconds:0},
+  {kind:'extract',label:'Escape before the contaminated surge',target:INTERIOR_EXIT,seconds:0,deadlineSeconds:25,reinforcements:[{...at(-4,12),archetype:'acrobat'},{...at(4,19),archetype:'thug'}]},
  ],
  laboratory:[
   {kind:'scan',label:'Identify the gamma controller',target:at(0,-16),seconds:2.5,requiresClear:true},
@@ -68,6 +69,7 @@ export const CAMPAIGN_INTERIOR_BEATS:Record<InteriorKind,readonly InteriorBeat[]
   {kind:'extract',label:'Extract the controller data',target:INTERIOR_EXIT,seconds:0},
  ],
 };
+export function interiorDeadline(beat:InteriorBeat,elapsed:number){return beat.deadlineSeconds===undefined?undefined:Math.max(0,beat.deadlineSeconds-elapsed);}
 export function advanceInteriorBeat(beat:InteriorBeat,progress:number,dt:number,distance:number,remaining:number,scanHeld:boolean,webPressed:boolean):{progress:number;complete:boolean}{
  const clear=!beat.requiresClear||remaining===0;
  if(beat.kind==='extract')return {progress:0,complete:distance<=3.2&&scanHeld&&clear};
