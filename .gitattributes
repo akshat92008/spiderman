@@ -5,3 +5,4 @@ models/characters/renderpeople_free_rigged_people_FBX/rp_claudia_rigged_002_FBX.
 models/characters/spider-man_brand_new_day__spider-man.glb filter=lfs diff=lfs merge=lfs -text
 models/characters/renderpeople_free_animated_people_FBX/rp_nathan_animated_003_walking_FBX.zip filter=lfs diff=lfs merge=lfs -text
 models/characters/renderpeople_free_animated_people_FBX/rp_manuel_animated_001_dancing_FBX.zip filter=lfs diff=lfs merge=lfs -text
+models/characters/magneto-marvel-rivals/source/Magneto_Animated_PBR.glb filter=lfs diff=lfs merge=lfs -text
