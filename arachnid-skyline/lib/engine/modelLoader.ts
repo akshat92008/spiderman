@@ -1006,7 +1006,16 @@ export async function loadDec13OpponentBundle(id:'punisher'|'abomination'|'magne
   if(id==='abomination')scene.traverse(o=>{if(o instanceof THREE.Bone){const name=ABOMINATION_BONES[o.name.toLowerCase().replace(/[^a-z0-9]/g,'')];if(name)o.name=name;}});
   cacheImportedTargetPose(scene);
   const clips:Record<string,THREE.AnimationClip>={};
-  if(id==='magneto'||id==='darkseid'){
+  if(id==='darkseid'){
+   // Exact names from the staged GLB's verified animation inventory. Generic
+   // humanoid regexes never matched IDLE002, MOVE001, ATTACK001 or SKILL004.
+   const native=nativeHeavyClips(animations,scene);
+   const mapping:Record<string,string>={idle:'IDLE002',walk:'MOVE001',run:'MOVE001',melee:'ATTACK001',punch:'ATTACK001',punch2:'ATTACK002',heavy:'ATTACK003',aim:'SKILL004',cast:'SKILL004',area:'SKILL005_Combo',hit:'DAMAGE001',ko:'DIE001',defeat:'DIE001',roar:'DETECT001',transform:'DETECT001',dodge:'AVOID001',grab:'GRAB001'};
+   for(const [key,source] of Object.entries(mapping)){
+    if(native[source]){const clip=native[source].clone();clip.name=key;clips[key]=clip;}
+   }
+   if(typeof document!=='undefined')document.documentElement.dataset.darkseidNativeClips=Object.keys(clips).join(',');
+  }else if(id==='magneto'){
    // Native animation tracks bind to this exact original skeleton. Do not
    // remap native villain motion to a Spider-Man skeleton unless needed.
    const rules:Record<string,RegExp>={idle:/(?:idle|stand|wait)(?:[_ -]?loop)?$/i,walk:/(?:walk|move[_ -]?forward)(?:[_ -]?loop)?$/i,run:/(?:run|sprint)(?:[_ -]?loop)?$/i,melee:/(?:melee|attack|atk|punch|strike|skill)[_ -]?(?:0?1|a)?$/i,aim:/(?:aim|cast|shoot|blast|ranged|skill)[_ -]?(?:0?1|a)?$/i,hit:/(?:hit|hit[_ -]?react|stagger|damage)$/i,ko:/(?:die|death|defeat|knockout|ko)$/i};
@@ -1016,9 +1025,11 @@ export async function loadDec13OpponentBundle(id:'punisher'|'abomination'|'magne
    }
    if(typeof document!=='undefined')document.documentElement.dataset[id+'NativeClips']=Object.keys(clips).join(',');
   }
+  if(id!=='darkseid'){
   const idle=await loadFbxAsync('/models/npcs/animations/idle.fbx');
   try{if(idle.animations[0]){const c=retargetUploadedClip(idle.animations[0],idle,scene);if(c&&!clips.idle){c.name='idle';clips.idle=c;}}}finally{releaseUploadedModel(idle);}
   await addPolishClips(scene,clips,{walk:'walk',run:'run',hit:'hit',ko:'defeat',melee:'melee',aim:id==='punisher'?'aim':'melee',cover:'cover',coverWalk:'coverWalk'});
+  }
   if(!clips.idle||!clips.walk||!clips.aim||!clips.melee)throw Error('Opponent rig incompatible: '+id+' bound '+Object.keys(clips).join(','));
   const materials=standardizeHeavyMaterials(scene,castShadows);const model=id==='darkseid'?normalizeBossModel(scene,2.6):normalizeCharacterModel(scene,id==='abomination'?2.38:id==='magneto'?1.96:1.88,Math.PI);model.name=id==='darkseid'?'Darkseid':id==='magneto'?'Magneto':id==='abomination'?'Abomination':'Punisher';
   return {model,mixer:new THREE.AnimationMixer(id==='darkseid'?scene:model),clips,materials};
