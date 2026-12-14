@@ -1288,6 +1288,7 @@ export class GameEngine {
     jumpHeld||=touch.down('jump');jumpPressed||=touch.pressed('jump');sprintHeld||=touch.down('sprint');
     swingHeld||=touch.down('swing');swingPressed||=touch.pressed('swing');attackHeld||=touch.down('attack');attackPressed||=touch.pressed('attack');
     webZipPressed||=touch.pressed('zip');webAttackPressed||=touch.pressed('web');finisherPressed||=touch.pressed('finisher');diveHeld||=touch.down('dive');dodgePressed||=touch.pressed('dodge');scanHeld||=touch.down('scan');
+    if(window.matchMedia('(pointer:coarse)').matches||new URLSearchParams(location.search).get('touch')==='1')document.documentElement.dataset.touchInput=JSON.stringify({moveX:touch.moveX,moveZ:touch.moveZ,swing:touch.down('swing'),attack:touch.down('attack'),scan:touch.down('scan')});
     touch.consume();
     // Optional Gamepad Controller Support
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
