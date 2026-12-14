@@ -341,7 +341,10 @@ export const STORY_CHAPTERS: StoryChapterInfo[] = [
   },
 ];
 
+STORY_CHAPTERS.push({id:7,code:'CHAPTER 07',title:'The Omega War',subtitle:'Darkseid · Apokolips invasion',district:'Midtown · Boom Tube breach',objectiveSummary:'Evacuate civilians, sever the Omega network and defeat Darkseid before the breach consumes Manhattan.',xpReward:3000});
+
 export const STORY_COMMS: Record<string, CommsMessage[]> = {
+ chapter7_intro:[{id:'c7_1',speaker:'MJ WATSON',role:'FIELD SUPPORT',portrait:'maya',text:'Doom is defeated, but his reactor opened a dimensional breach. Something is coming through. Get civilians out and trace the energy network.',duration:9}],
   chapter6_hulk: [{ id: 'c6_gamma', speaker: 'CAPT. YURI WATANABE', role: 'NYPD', portrait: 'captain', text: 'Doom has turned Banner against us. Stark is deploying Hulkbuster. Keep the fight away from civilians, break the gamma control, and bring Banner back.', duration: 8 }],
   chapter1_start: [
     {
