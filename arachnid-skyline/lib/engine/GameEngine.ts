@@ -743,6 +743,7 @@ export class GameEngine {
   public skipCinematicIntro(): void {
     if (!this.cinematic.isActive()) return;
     this.cinematic.skip(this.combatWorld.boss);
+    this.player.cinematicPose=undefined;
     this.clearInputs();this.syncMusicForState();
     this.camFov = 63;
     this.camera.fov = 63;
@@ -1552,7 +1553,7 @@ export class GameEngine {
     if(this.combatWorld.outcome==='victory'&&this.mode==='campaign'){this.stepEpilogue(dt);return;}
 
     // Never leave a stale cinematic holding the HUD after an encounter disappears.
-    if(this.cinematic.isActive()&&!this.combatWorld.boss.active){this.cinematic.reset();this.clearInputs();this.syncMusicForState();}
+    if(this.cinematic.isActive()&&!this.combatWorld.boss.active){this.cinematic.reset();this.player.cinematicPose=undefined;this.clearInputs();this.syncMusicForState();}
     if (this.cinematic.isActive() && this.combatWorld.boss.active) {
       const bossReady = this.actorsMgr.isBossModelReady(this.combatWorld.boss.kind);
       const cut = this.cinematic.update(dt, this.combatWorld.boss, this.player, bossReady);
