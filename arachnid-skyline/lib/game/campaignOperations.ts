@@ -30,7 +30,7 @@ CAMPAIGN_OPERATIONS[1].push(stealth('CUT THE SUPPLY LINE','The driver identified
 CAMPAIGN_OPERATIONS[2].push(pursuit('RUNAWAY FLIGHT RIG','The flight controller is being moved in a getaway vehicle. Swing after the car, use three web restraints, and secure the stopped vehicle.'));
 CAMPAIGN_OPERATIONS[3].push(puzzle('ARMOR LOCKDOWN','Rhino’s handlers are restoring his armor link. Use the circuit diagram to isolate their control network at three labeled terminals.'));
 CAMPAIGN_OPERATIONS[4].push(stealth('THE MISSING TECHNICIAN','Silently disable the guards at the records cache to recover the missing technician’s testimony without alerting the syndicate.'));
-CAMPAIGN_OPERATIONS[5].push(pursuit('QUARANTINE BREACH','An infected courier is carrying the corrupted relay toward the evacuation station. Restrain the moving transport with webs before it escapes.'));
+CAMPAIGN_OPERATIONS[5].push(pursuit('QUARANTINE BREACH','An infected courier is carrying the corrupted relay toward the evacuation station. Stop the transport with webs, repel its escorts and recover the relay.'));
 CAMPAIGN_OPERATIONS[6].push(puzzle('BREAK THE GAMMA CHAIN','Isolate Doom’s gamma control signal, power and lockout terminals in sequence so Stark can disable the network.'));
 // Extend authored encounters with reinforcement roles; retain operation IDs and the tutorial fight.
 const reinforcementWaves:Partial<Record<StoryChapterId,EnemyArchetype[]>>={
@@ -107,8 +107,8 @@ export function advanceEscort(city:CityLayout,current:Vec3,exit:Vec3,player:Vec3
  return campaignGroundPoint(city,x,z,.6)??current;
 }
 type Spawn=(id:string,archetype:EnemyArchetype,pos:Vec3,crimeId:string)=>EnemyState;
-function spawnWave(w:WorldCombatState,city:CityLayout,p:CampaignProgress,types:EnemyArchetype[],spawn:Spawn){
- const site=p.site!;const id='operation_'+p.chapter+'_'+p.index;
+function spawnWave(w:WorldCombatState,city:CityLayout,p:CampaignProgress,types:EnemyArchetype[],spawn:Spawn,center?:Vec3){
+ const site=center??p.site!;const id='operation_'+p.chapter+'_'+p.index;
  const points:Vec3[]=[];
  for(let i=0;i<types.length;i++){
   const seed=i+p.wave*7+p.attempt;
@@ -400,6 +400,25 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
    run.webs++;run.cooldown=.75;run.flash=.25;
    events.push({type:'web_shot',position:{...run.position},intensity:.65,label:'VEHICLE RESTRAINED '+run.webs+'/3'});
    w.banner={title:'VEHICLE RESTRAINED',subtitle:run.webs+'/3 web restraints',accent:'cyan',timer:1.5};
+  }
+  if(run.stopped&&p.chapter===5){
+   // A stopped quarantine transport becomes a recovery set piece, not an automatic win.
+   if(p.wave===0&&distance<10&&vertical<5&&w.elapsedSec>=p.retryAt){
+    if(spawnWave(w,city,p,['acrobat','enforcer','brute'],spawn,run.position)){
+     p.wave=1;p.hold=0;w.banner={title:'QUARANTINE COUNTERATTACK',subtitle:'Secure the corrupted relay',accent:'crimson',timer:3};
+    }else{p.attempt++;p.retryAt=w.elapsedSec+1;}
+   }
+   if(p.wave>0){
+    const guards=w.enemies.filter(e=>e.crimeId===id&&e.hp>0&&e.aiState!=='ko');
+    const close=distance<6&&vertical<4&&visibleBetween(city,player.position,run.position);
+    p.hold=guards.length===0&&close&&input?.scanHeld?Math.min(3,p.hold+dt):0;
+    w.mission.waypoint={...run.position};w.mission.operation.progress=.75+.25*p.hold/3;
+    w.mission.objective=guards.length?'Protect the stopped transport · '+guards.length+' escorts':close?'Hold scan to recover the relay':'Return to the transport';
+    w.mission.operation.detail='Defeat the escorts and recover the corrupted relay. The vehicle cannot escape now.';
+    if(p.hold>=3)finish(w,p,player,events,reward);
+    return true;
+   }
+   w.mission.waypoint={...run.position};w.mission.operation.progress=.75;w.mission.objective='Approach the stopped transport';return true;
   }
   if(run.stopped&&distance<6&&vertical<4){finish(w,p,player,events,reward);return true;}
   if(p.signalTime<=0||(run.distance>=run.route.length&&run.webs<3)||distance>150){
