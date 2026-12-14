@@ -1095,20 +1095,25 @@ export async function loadDrDoomModel(castShadows: boolean): Promise<BossModelBu
       obj.castShadow = castShadows;
       obj.receiveShadow = true;
       obj.frustumCulled = false;
-      const isCape = /cape|cloak|cloth/i.test(obj.name);
-      const mat = new THREE.MeshStandardMaterial({
-        map: isCape ? capeD : mapD,
-        color: (isCape?capeD:mapD)?0xffffff:isCape?0x244d31:0x8a9298,
-        normalMap: isCape ? capeN : mapN,
-        roughnessMap: isCape ? null : mapS,
-        side: isCape?THREE.DoubleSide:THREE.FrontSide,
-        metalness: isCape ? 0.12 : 0.78,
-        roughness: isCape ? 0.72 : 0.32,
-        emissive: new THREE.Color(isCape ? 0x052e16 : 0x022c22),
-        emissiveIntensity: 0.28,
-      });
-      obj.material = mat;
-      materials.push(mat);
+      // Preserve material slots: FBX mesh names alone do not identify a cape
+      // when body and cloth are submeshes of a shared skinned mesh.
+      const convert=(source:THREE.Material)=>{
+        const isCape=/cape|cloak|cloth/i.test(obj.name+' '+source.name);
+        const mat=new THREE.MeshStandardMaterial({
+          name:source.name,
+          map:isCape?capeD:mapD,
+          color:(isCape?capeD:mapD)?0xffffff:isCape?0x244d31:0x8a9298,
+          normalMap:isCape?capeN:mapN,
+          // The supplied S map is specular, not a roughness channel.
+          side:isCape?THREE.DoubleSide:source.side,
+          metalness:isCape?.05:.55,
+          roughness:isCape?.8:.46,
+          emissive:new THREE.Color(isCape?0x052e16:0x022c22),
+          emissiveIntensity:.12,
+        });
+        materials.push(mat);return mat;
+      };
+      obj.material=Array.isArray(obj.material)?obj.material.map(convert):convert(obj.material);
     }
   });
 
