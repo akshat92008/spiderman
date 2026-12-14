@@ -1537,11 +1537,13 @@ export class GameEngine {
       this.syncVisuals(dt);
 
       if (Math.abs(this.camera.fov - cut.fov) > 0.05) {
-        this.camera.fov = cut.fov;
+        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov,cut.fov,1-Math.exp(-10*Math.max(0,dt)));
         this.camera.updateProjectionMatrix();
       }
-      this.camPos.copy(cut.cameraPos);
-      this.camLook.copy(cut.cameraLook);
+      // Ease from the current gameplay camera rather than teleporting into the first shot.
+      const cinematicBlend=1-Math.exp(-10*Math.max(0,dt));
+      this.camPos.lerp(cut.cameraPos,cinematicBlend);
+      this.camLook.lerp(cut.cameraLook,cinematicBlend);
       const floor=this.city.groundHeightAt?.(this.camPos.x,this.camPos.z)??0;
       this.camPos.y=Math.max(floor+.85,this.camPos.y);
       const delta=this.camPos.clone().sub(this.camLook),dist=delta.length();
@@ -1558,7 +1560,7 @@ export class GameEngine {
       this.camera.rotation.x += Math.cos(this.elapsed * 42) * 0.016 * shake;
       if(cut.finishedJustNow){
         const p=this.player.position,b=this.combatWorld.boss.position;
-        this.camYaw=Math.atan2(p.x-b.x,p.z-b.z);this.camPitch=.22;this.camFov=cut.fov;
+        this.camYaw=Math.atan2(p.x-b.x,p.z-b.z);this.camPitch=.22;this.camFov=this.camera.fov;
         this.clearInputs();this.syncMusicForState();
       }
 
