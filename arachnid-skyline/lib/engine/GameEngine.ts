@@ -52,7 +52,7 @@ import {
 } from '../game/gadgetsAndStory';
 import { clamp, damp, horizDistVec3, normalizeVec3, subVec3 } from '../game/math';
 import { loadKeyBindings, loadSaveData, saveProgress } from '../game/storage';
-import { createCampaignProgress,campaignInteriorFor,TOTAL_CAMPAIGN_OPERATIONS,CAMPAIGN_OPERATIONS,finish as finishCampaignOperation } from '../game/campaignOperations';
+import { createCampaignProgress,campaignInteriorFor,campaignPuzzleOrder,TOTAL_CAMPAIGN_OPERATIONS,CAMPAIGN_OPERATIONS,finish as finishCampaignOperation } from '../game/campaignOperations';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures';
 import { buildCityScene, type CitySceneHandle } from './cityBuilder';
 import { buildManhattanPreviewScene } from './manhattanPreview';
@@ -1918,7 +1918,7 @@ export class GameEngine {
     }
     if(this.sideRun?.stage==='active'&&this.sideRun.activity.kind==='rescue'&&this.sideRun.site){civPositions.push(this.sideRun.escort??this.sideRun.site);civSaved.push(false);}
     const operation=this.combatWorld.campaignProgress;
-    this.vfx.updatePuzzleMarkers(operation?.stage==='active'&&this.combatWorld.mission.operation?.kind==='puzzle'?operation.route:[],operation?.routeIndex??0);
+    this.vfx.updatePuzzleMarkers(operation?.stage==='active'&&this.combatWorld.mission.operation?.kind==='puzzle'?operation.route:[],operation?.routeIndex??0,operation?campaignPuzzleOrder(operation.chapter):undefined);
     this.vfx.updatePursuitTarget(operation?.stage==='active'&&this.combatWorld.mission.operation?.kind==='pursuit'?operation.pursuit:null,this._wristPos);
     if(operation?.site&&!operation.finished&&this.combatWorld.mission.operation?.kind==='rescue'){civPositions.push(operation.escort??operation.site);civSaved.push(false);}
     this.actorsMgr.syncCivilians(civPositions, civSaved, this.elapsed,this.player.position);
