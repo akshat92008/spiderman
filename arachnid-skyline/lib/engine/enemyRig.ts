@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HeavyMotionDriver } from './heavyHeroPlayback';
-import { villainMotion, resolveHeavyClip, isHeavyLoop, VULTURE_LANDING_PHASE } from '../game/heavyHeroMotion';
+import { villainMotion, resolveHeavyClip, isHeavyLoop, VULTURE_LANDING_PHASE, cinematicBossMotion } from '../game/heavyHeroMotion';
+import {bossIntroDialogue,BOSS_INTRO_SPECS} from './cinematicCutscene';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {
@@ -681,10 +682,11 @@ export function createActorsVisualManager(
 
     // Drive Venom's skeletal animations (and any clips on Vulture/Rhino)
     if (activeBundle) {
+      const introPose=boss.action==='intro'?cinematicBossMotion(boss.kind,boss.actionTimer,boss.actionDuration,bossIntroDialogue(boss.kind)[0].duration,BOSS_INTRO_SPECS[boss.kind].impactProgress):null;
       if (activeBundle.mixer) {
         if(boss.kind==='shocker'||boss.kind==='lizard'){
           const clips=activeBundle.clips;
-          const desired=boss.action==='stalk'||boss.action==='overdrive_charge'||boss.action==='volt_blink'?'run':
+          const desired=introPose?(introPose.motion==='fall'||introPose.motion==='land'?'leap':introPose.motion==='cast'?'aim':introPose.motion==='roar'?'claw':introPose.motion==='run'?'run':'idle'):boss.action==='stalk'||boss.action==='overdrive_charge'||boss.action==='volt_blink'?'run':
             boss.action==='leap_slam'?'leap':boss.action==='claw_combo'?'claw':boss.action==='volt_storm'?'volley':
             boss.action==='hover_barrage'?'burst':boss.action==='staggered'?'hit':boss.action==='defeated'?'ko':'idle';
           const clipName=clips[desired]?desired:clips.aim&&['volley','burst','claw'].includes(desired)?'aim':clips.idle?'idle':Object.keys(clips)[0];
@@ -695,13 +697,14 @@ export function createActorsVisualManager(
           activeBundle.mixer.update(dt);
         }else{
         const progress=boss.actionDuration>0?boss.actionTimer/boss.actionDuration:0;
-        const motion=villainMotion(boss.kind,boss.action,progress);
-        const motionProgress=boss.kind==='vulture'&&boss.action==='leap_slam'
+        const motion=introPose?.motion??villainMotion(boss.kind,boss.action,progress);
+        const motionProgress=introPose?introPose.phase:boss.kind==='vulture'&&boss.action==='leap_slam'
           ? (progress<VULTURE_LANDING_PHASE?progress/VULTURE_LANDING_PHASE:(progress-VULTURE_LANDING_PHASE)/(1-VULTURE_LANDING_PHASE))
           : progress;
         const driver=bossDrivers[boss.kind];
         driver.step(activeBundle,motion,dt,1,motionProgress,isHeavyLoop(motion)?undefined:motionProgress);
         document.documentElement.dataset.bossAnimation=driver.currentClip??'none';
+        document.documentElement.dataset.bossMotion=motion;
         if(boss.kind==='hulk')document.documentElement.dataset.hulkBossAnimation=driver.currentClip??'none';
         }
       }
