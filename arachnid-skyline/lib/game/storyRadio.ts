@@ -1,6 +1,7 @@
 import type { BossKind,CommsMessage,StoryChapterId } from './types';
 
 const bossLines:Record<BossKind,string[]> = {
+ darkseid:['His Omega energy is intensifying. Evade the beam before countering.','The breach is collapsing. Stay outside the shockwave and finish the fight.'],
  shocker:['The gauntlets are overcharging. Jump the resonance wave and counter after his volley.','His resonator is failing. Finish the fight.'],
  lizard:['Connors is regenerating. Keep him webbed and stay outside the leap marker.','The serum is collapsing. Dodge the lunge and create an opening for the antidote.'],
  vulture:['His wing rig is losing stability. Catch him when he drops.','The turbines are failing. Stay out of his flight path.'],
@@ -15,7 +16,8 @@ const chapterLines:Record<StoryChapterId,string>={
  3:'We intercepted a harbor manifest. The syndicate is moving something more dangerous than armor.',
  4:'The workers are safe. The shipment points to a biological weapon.',
  5:'The symbiote is only part of the plan. A gamma-control signal is originating nearby.',
- 6:'The control network is collapsing. Finish the fight and secure the city.'
+ 6:'Doom’s reactor has opened a dimensional breach. Find the source before it spreads.',
+ 7:'The Omega network is offline. Manhattan is safe.'
 };
 export function bossPhaseLine(kind:BossKind,phase:number):CommsMessage{
  const speaker=kind==='hulk'?'VERONICA':'MJ WATSON';
@@ -33,7 +35,7 @@ export function appendRadioLine(queue:CommsMessage[],active:CommsMessage|null,li
 }
 
 export function isBossEncounterLine(line:CommsMessage,kind:BossKind):boolean{
- const ids:Record<BossKind,string[]>={vulture:['c2_1','c2_2'],rhino:['c3_1','c3_2'],venom:['c5_1','c5_2'],hulk:['c6_gamma'],doom:['c6_1','c6_2'],shocker:[],lizard:[]};
+ const ids:Record<BossKind,string[]>={vulture:['c2_1','c2_2'],rhino:['c3_1','c3_2'],venom:['c5_1','c5_2'],hulk:['c6_gamma'],doom:['c6_1','c6_2'],shocker:[],lizard:[],darkseid:[]};
  return ids[kind].includes(line.id);
 }
 /** Long lines need enough subtitle and playback time; do not cut off the last sentence. */
