@@ -62,8 +62,8 @@ try {
     if (await page.getByTestId('equip-suit-' + removed).count()) throw new Error('Removed suit is still selectable: ' + removed);
   }
   const suits=['advanced_suit','stealth_noir','iron_arachnid','brand_new_day','official_spider','advanced_scarlet'];
-  suits.splice(suits.length-1,0,'friendly_neighborhood');
-  const expected={advanced_suit:'UV/PBR skin transfer',stealth_noir:'UV/PBR skin transfer',iron_arachnid:'Infinity War Iron Spider',brand_new_day:'Dec13 brand-new-day',official_spider:'Dec13 spider-man-official',friendly_neighborhood:'Dec13 friendly-neighborhood-game',advanced_scarlet:'original Stark FBX rig'};
+  suits.splice(suits.length-1,0,'friendly_neighborhood','brand_new_day_mff','spider_man_mcu');
+  const expected={advanced_suit:'UV/PBR skin transfer',stealth_noir:'UV/PBR skin transfer',iron_arachnid:'Infinity War Iron Spider',brand_new_day:'Dec13 brand-new-day',official_spider:'Dec13 spider-man-official',friendly_neighborhood:'Dec13 friendly-neighborhood-game',brand_new_day_mff:'Dec13 brand-new-day-mff',spider_man_mcu:'Dec13 spider-man-mcu',advanced_scarlet:'original Stark FBX rig'};
   for (const suit of suits) {
     await page.getByTestId('equip-suit-' + suit).click({ timeout: 30000 });
     await page.waitForFunction(({id,source}) => {
@@ -139,9 +139,11 @@ try {
   await page.waitForFunction(()=>{const raw=document.documentElement.dataset.nycVisualDetail;if(!raw)return false;const v=JSON.parse(raw);return v.facades===6&&v.storefronts===2&&v.lamps>0&&v.leafClusters>0&&v.roofDetails>0;},undefined,{timeout:90000});
   await page.waitForFunction(()=>Number(document.documentElement.dataset.nycGroundScans)===9&&Number(document.documentElement.dataset.nycFacadeScans)===6,undefined,{timeout:120000});
   console.log('NYC PHOTOGRAPHIC MATERIALS VERIFIED',await page.evaluate(()=>({ground:document.documentElement.dataset.nycGroundScans,facades:document.documentElement.dataset.nycFacadeScans})));
+  await page.getByRole('button',{name:'Open missions'}).click({timeout:60000});
   const missionSelect=page.getByTestId('side-mission-select');await missionSelect.waitFor({timeout:60000});
   await missionSelect.selectOption('story_shocker_2');if(!(await page.getByTestId('side-accept').isDisabled()))throw Error('Side story prerequisite not enforced');
   await missionSelect.selectOption('story_shocker_1');if(await page.getByTestId('side-accept').isDisabled())throw Error('First story mission locked unexpectedly');
+  for(const id of ['encounter_magneto','encounter_darkseid']){await missionSelect.selectOption(id);if(await page.getByTestId('side-accept').isDisabled())throw Error(id+' not selectable');}
   await missionSelect.selectOption('cache_midtown');
   console.log('NYC ARCHITECTURAL DETAIL VERIFIED',await page.locator('html').getAttribute('data-nyc-visual-detail'));
   console.log('NYC STREET POPULATION VERIFIED',await page.evaluate(()=>({vehicles:document.documentElement.dataset.nycVehicles,pedestrians:document.documentElement.dataset.nycPedestrians})));
@@ -152,6 +154,8 @@ try {
   console.log('PHASE 7 SIDE ACTIVITY ACCEPTED',await page.getByTestId('side-activity').innerText());
   await page.screenshot({path:'asset-verification/side-activity.png',timeout:60000});
   await page.getByTestId('side-accept').click({timeout:60000});
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>document.body.dataset.state==='playing',undefined,{timeout:60000});
   const before=JSON.parse(await page.locator('html').getAttribute('data-nyc-position'));
   await page.keyboard.down('KeyW');
   try{await page.waitForFunction(p=>{const q=JSON.parse(document.documentElement.dataset.nycPosition||'null');return q&&Math.hypot(q.x-p.x,q.z-p.z)>1;},before,{timeout:30000});}finally{await page.keyboard.up('KeyW');}
