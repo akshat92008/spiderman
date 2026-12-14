@@ -58,3 +58,60 @@ test('every cinematic plays the villain line and the appropriate hero response',
   assert.deepEqual([...heard],bossIntroDialogue(kind).map(l=>l.id));
  }
 });
+
+
+test('each chapter uses five distinct objective mechanics without changing save indexes',()=>{
+ assert.equal(TOTAL_CAMPAIGN_OPERATIONS,30);
+ for(const chapter of [1,2,3,4,5,6] as const){
+  const ops=CAMPAIGN_OPERATIONS[chapter];
+  assert.equal(ops.length,5);
+  assert.equal(new Set(ops.map(o=>o.kind)).size,5);
+ }
+});
+
+test('boss entrance camera and lens do not snap at the impact frame',()=>{
+ for(const kind of ['shocker','lizard','vulture','rhino','venom','hulk','doom'] as const){
+  const boss=createBossState(kind,{x:15,y:0,z:20}),player=createInitialPlayerState({x:23,y:0,z:24},0),director=new BossCinematicDirector();
+  boss.active=true;director.start(kind,boss);
+  let previous:ReturnType<BossCinematicDirector['update']>|null=null,checked=false;
+  for(let i=0;i<2000&&director.isActive();i++){
+   const frame=director.update(1/60,boss,player);
+   if(frame.impactJustTriggered&&previous){
+    assert.ok(frame.cameraPos.distanceTo(previous.cameraPos)<.5,kind+' position jump');
+    assert.ok(frame.cameraLook.distanceTo(previous.cameraLook)<1.5,kind+' aim jump');
+    assert.ok(Math.abs(frame.fov-previous.fov)<.5,kind+' lens jump');
+    checked=true;
+   }
+   previous={...frame,cameraPos:frame.cameraPos.clone(),cameraLook:frame.cameraLook.clone()};
+  }
+  assert.ok(checked);
+ }
+});
+
+
+import {campaignPuzzleOrder} from './campaignOperations';
+import {cinematicBossMotion} from './heavyHeroMotion';
+import {brandNewDayTextureURL} from '../engine/heavyHeroAssets';
+test('three circuit missions have unique valid solutions',()=>{
+ const orders=([2,3,6] as const).map(c=>campaignPuzzleOrder(c));
+ assert.equal(new Set(orders.map(a=>a.join(','))).size,3);
+ for(const order of orders)assert.deepEqual([...order].sort(),[0,1,2]);
+});
+test('boss intro motion separates arrivals, contacts and speech instead of stretching one clip',()=>{
+ assert.equal(cinematicBossMotion('hulk',.5,10,4).motion,'fall');
+ assert.equal(cinematicBossMotion('hulk',2.7,10,4).motion,'land');
+ assert.equal(cinematicBossMotion('hulk',3.5,10,4).motion,'roar');
+ assert.equal(cinematicBossMotion('hulk',8,10,4).motion,'idle');
+ assert.equal(cinematicBossMotion('doom',.5,10,4).motion,'hover');
+ assert.equal(cinematicBossMotion('doom',3.5,10,4).motion,'cast');
+ assert.equal(cinematicBossMotion('doom',8,10,4).motion,'hover');
+});
+test('Hulk texture resolution preserves exact archive filename case',()=>{
+ assert.equal(brandNewDayTextureURL('C:\\export\\HERO_HULK01_S09_01_SP.PNG'),'/models/hulk/brand-new-day/hero_hulk01_S09_01_sp.png');
+});
+test('cinematic hero descends safely and does not retain a speaking pose at handoff',()=>{
+ const boss=createBossState('hulk',{x:15,y:0,z:20}),player=createInitialPlayerState({x:23,y:8,z:24},0),director=new BossCinematicDirector();
+ boss.active=true;player.groundY=0;player.grounded=false;director.start('hulk',boss);let speaks=false;
+ for(let i=0;i<2000&&director.isActive();i++){director.update(1/60,boss,player);assert.ok(player.position.y>=0);speaks ||= Boolean(player.cinematicPose?.speaking);}
+ assert.equal(player.position.y,0);assert.ok(player.grounded);assert.ok(speaks);assert.equal(player.cinematicPose,undefined);
+});
