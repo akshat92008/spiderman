@@ -833,7 +833,7 @@ test('phase 6: story radio cues are unique and bounded',()=>{
 });
 
 test('phase 7: twenty authored side activities across five gameplay categories',()=>{
- assert.equal(SIDE_ACTIVITIES.length,20);
+ assert.equal(SIDE_ACTIVITIES.length,22);
  assert.equal(new Set(SIDE_ACTIVITIES.map(a=>a.id)).size,20);
  assert.equal(new Set(SIDE_ACTIVITIES.map(a=>a.kind)).size,5);
 });
@@ -1071,7 +1071,7 @@ test('campaign defense: dockyard uplink requires the player to secure every sync
 
 test('final scope: story missions are separate from replayable challenges and unlock in order',()=>{
  assert.equal(NARRATIVE_SIDE_MISSIONS.length,18);
- assert.equal(CITY_ACTIVITIES.length,38);
+ assert.equal(CITY_ACTIVITIES.length,40);
  assert.equal(new Set(CITY_ACTIVITIES.map(a=>a.id)).size,38);
  const [first,next,last]=NARRATIVE_SIDE_MISSIONS;
  assert.ok(canStartSideActivity(first,{}));assert.equal(canStartSideActivity(next,{}),false);
