@@ -15,11 +15,18 @@ import {
   Save,
   Shield,
   SlidersHorizontal,
+  Smartphone,
   Sun,
   Trash2,
   Upload,
   Zap,
 } from 'lucide-react';
+import {
+  getTouchControlsMode,
+  setTouchControlsMode,
+  subscribeTouchControls,
+  type TouchControlsMode,
+} from '@/lib/game/mobileInput';
 import type {
   GameMode,
   HudSnapshot,
@@ -103,6 +110,12 @@ export default function PauseModal({
   onAudioSettings,
 }: PauseModalProps) {
   const [tab, setTab] = useState<PauseTab>(initialTab);
+  const [touchMode, setTouchMode] = useState<TouchControlsMode>('auto');
+  useEffect(() => {
+    const sync = () => setTouchMode(getTouchControlsMode());
+    sync();
+    return subscribeTouchControls(sync);
+  }, []);
   const [audio,setAudio]=useState<AudioSettings>(DEFAULT_AUDIO_SETTINGS);
   useEffect(()=>{setAudio(loadAudioSettings());},[]);
   function applyAudio(next:AudioSettings){const saved=saveAudioSettings(next);setAudio(saved);onAudioSettings?.(saved);}
@@ -640,6 +653,34 @@ export default function PauseModal({
 
           {tab === 'controls' && (
             <div>
+              <div className="mb-3 p-3 border border-slate-800 bg-slate-950/75 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 text-slate-200">
+                  <Smartphone className="w-4 h-4 text-sky-400 shrink-0" />
+                  <div>
+                    <div className="font-semibold">Mobile Touch Controls</div>
+                    <div className="text-[11px] text-slate-400">
+                      Left thumbstick: Move · Drag screen: Camera · Right cluster: Swing, Attack, Web &amp; Gadgets
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1" data-testid="toggle-touch-controls">
+                  {(['auto', 'on', 'off'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      data-testid={`touch-mode-${mode}`}
+                      onClick={() => setTouchControlsMode(mode)}
+                      className={`px-2.5 py-1 text-[11px] font-bold uppercase border cursor-pointer ${
+                        touchMode === mode
+                          ? 'bg-sky-600 border-sky-300 text-white'
+                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                      }`}
+                    >
+                      {mode === 'auto' ? 'Auto' : mode === 'on' ? 'Always On' : 'Off'}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="mb-3 text-xs text-slate-300 flex items-center gap-2">
                 <SlidersHorizontal className="w-4 h-4 text-sky-400 shrink-0" />
                 <span>

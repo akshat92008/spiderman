@@ -11,10 +11,16 @@ import {
   Radio,
   RotateCcw,
   Shield,
+  Smartphone,
   Volume2,
   VolumeX,
   Zap,
 } from 'lucide-react';
+import {
+  setTouchControlsMode,
+  shouldShowTouchControls,
+  subscribeTouchControls,
+} from '@/lib/game/mobileInput';
 import type {
   BuildingAABB,
   HudSnapshot,
@@ -60,11 +66,9 @@ export default function GameHUD({
   const [ghostHp, setGhostHp] = useState(hud.hp);
   const [touchActive, setTouchActive] = useState(false);
   useEffect(() => {
-    const q = window.matchMedia('(pointer: coarse)');
-    const refresh = () => setTouchActive(q.matches || new URLSearchParams(window.location.search).get('touch') === '1');
+    const refresh = () => setTouchActive(shouldShowTouchControls());
     refresh();
-    q.addEventListener('change', refresh);
-    return () => q.removeEventListener('change', refresh);
+    return subscribeTouchControls(refresh);
   }, []);
   const bannerKey=hud.banner?hud.banner.title+'|'+hud.banner.subtitle:'';
   const [showBanner,setShowBanner]=useState(false);
@@ -466,6 +470,27 @@ export default function GameHUD({
           >
             <Shield className="w-4 h-4 text-sky-400" />
             <span className="inline">{touchActive ? 'Suits' : 'Switch Suit [U]'}</span>
+          </button>
+
+          <button
+            type="button"
+            tabIndex={-1}
+            data-testid="hud-touch-toggle"
+            aria-label={touchActive ? 'Hide Mobile Touch Controls' : 'Show Mobile Touch Controls'}
+            aria-pressed={touchActive}
+            title={touchActive ? 'Hide Touch Controls' : 'Show Mobile Touch Controls'}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              setTouchControlsMode(touchActive ? 'off' : 'on');
+            }}
+            className={`h-9 sm:h-10 px-2 flex items-center gap-1 border text-xs font-semibold transition-colors cursor-pointer ${
+              touchActive
+                ? 'bg-sky-900/80 border-sky-400 text-sky-100 hover:bg-sky-800'
+                : 'bg-[#0b101b]/88 border-slate-700 text-slate-300 hover:bg-[#182238] hover:text-white'
+            }`}
+          >
+            <Smartphone className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{touchActive ? 'Touch On' : 'Touch'}</span>
           </button>
 
           <button

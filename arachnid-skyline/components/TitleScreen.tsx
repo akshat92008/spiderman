@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Compass, Play, SlidersHorizontal, Info, Volume2, VolumeX } from 'lucide-react';
 import type { GameMode, KeyBindings } from '@/lib/game/types';
 import { formatKeyCode,loadSaveData } from '@/lib/game/storage';
+import { shouldShowTouchControls, subscribeTouchControls } from '@/lib/game/mobileInput';
 
 interface TitleScreenProps {
   bestScore: number;
@@ -24,7 +25,13 @@ export default function TitleScreen({
   onOpenControls,onOpenCredits,musicOn,onToggleMusic,
 }: TitleScreenProps) {
   const [checkpoint,setCheckpoint]=useState<ReturnType<typeof loadSaveData>['campaignCheckpoint']>(null);
-  useEffect(()=>{setCheckpoint(loadSaveData().campaignCheckpoint);},[]);
+  const [touchControls, setTouchControls] = useState(false);
+  useEffect(()=>{
+    setCheckpoint(loadSaveData().campaignCheckpoint);
+    const refresh = () => setTouchControls(shouldShowTouchControls());
+    refresh();
+    return subscribeTouchControls(refresh);
+  },[]);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if((e.target as HTMLElement)?.closest?.('input,select,textarea,button,[contenteditable=true]')||document.querySelector('[aria-modal="true"]'))return;
@@ -171,8 +178,9 @@ export default function TitleScreen({
 
       {/* Single Flat Borderless Control Hint Line in Bottom Safe Margin */}
       <div className="title-footer relative z-10 text-xs sm:text-sm text-slate-200/90 font-medium tracking-wide hud-stroke">
-        WASD Move · Right-Click / {formatKeyCode(bindings.altSwing)} Web Swing ·{' '}
-        {formatKeyCode(bindings.sprint)} Boost · Left-Click Attack · {formatKeyCode(bindings.webAttack)} Gadget · Tab Wheel · V Suit Power · U Armory · N City Map
+        {touchControls
+          ? 'Touch Controls Ready · Left Thumbstick: Move · Drag Screen: Camera · Right Buttons: Swing, Attack, Jump, Dodge, Web & Gadgets'
+          : `WASD Move · Right-Click / ${formatKeyCode(bindings.altSwing)} Web Swing · ${formatKeyCode(bindings.sprint)} Boost · Left-Click Attack · ${formatKeyCode(bindings.webAttack)} Gadget · Tab Wheel · V Suit Power · U Armory · N City Map`}
       </div>
       <style jsx>{`
         .title-backdrop{animation:menu-fade .8s ease both}

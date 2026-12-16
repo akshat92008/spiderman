@@ -1,4 +1,4 @@
-import {MobileInput,type TouchAction} from '../game/mobileInput';
+import {MobileInput,shouldShowTouchControls,subscribeTouchControls,type TouchAction} from '../game/mobileInput';
 import {summarizeFrameTimes} from '../game/frameMetrics';
 import * as THREE from 'three';
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
@@ -234,6 +234,7 @@ export class GameEngine {
   // Input tracking (held vs single-frame justPressed edges)
   private touchInput=new MobileInput();
   private mobileControls=false;
+  private unsubTouchControls: (() => void) | null = null;
   private keysDown = new Set<string>();
   private justPressedKeys = new Set<string>();
   private mouseLeftDown = false;
@@ -306,7 +307,7 @@ export class GameEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
-    const mobile=window.matchMedia('(pointer:coarse)').matches;this.mobileControls=mobile||new URLSearchParams(window.location.search).get('touch')==='1';
+    const mobile=window.matchMedia('(pointer:coarse)').matches;this.mobileControls=shouldShowTouchControls();
     this.maxRenderScale = Math.min(window.devicePixelRatio || 1, this.highQuality ? (quality==='high'?1.25:1.0) : mobile?.72:.9);
     document.documentElement.dataset.mobileProfile=mobile?'touch-performance':'desktop';
     this.renderScale = this.isSoftwareGl ? 0.75 : this.maxRenderScale;
@@ -1015,6 +1016,9 @@ export class GameEngine {
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(this.container);
     window.addEventListener('resize', this.handleResize);
+    this.unsubTouchControls = subscribeTouchControls(() => {
+      this.mobileControls = shouldShowTouchControls();
+    });
   }
 
   private unbindEvents(): void {
@@ -1034,6 +1038,8 @@ export class GameEngine {
 
     this.resizeObserver?.disconnect();
     window.removeEventListener('resize', this.handleResize);
+    this.unsubTouchControls?.();
+    this.unsubTouchControls = null;
   }
 
   private renderScene(): void {
