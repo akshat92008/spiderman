@@ -167,15 +167,24 @@ export function transferArmorSurfaces(donor:THREE.Group,armor:THREE.Group,maxRms
    p.fromBufferAttribute(pos,i);
    const x=Math.abs(p.x)/height,y=p.y/height,side=p.x<0?'Left':'Right';
    const shoulder=joints.get(side+'Arm'),elbow=joints.get(side+'ForeArm');
-   const outer=bulky?y>.34&&y<.98&&x>Math.max(.18,.44-.38*y)
+   const outer=bulky?y>.30&&y<.58&&x>.27
      :y>.44&&y<.89&&x>Math.max(.098,.238-.192*y);
    if(outer&&shoulder!==undefined&&elbow!==undefined){
-     const blend=THREE.MathUtils.smoothstep(y,bulky?.62:.63,bulky?.74:.71);
+     const blend=THREE.MathUtils.smoothstep(y,bulky?.46:.63,bulky?.58:.71);
      indices.set([shoulder,elbow,0,0],i*4);
      weights.set([blend,1-blend,0,0],i*4);
      continue;
    }
-   const j=nearest(kd,p).index;indices.set([di.getX(j),di.getY(j),di.getZ(j),di.getW(j)],i*4);const w=[dw.getX(j),dw.getY(j),dw.getZ(j),dw.getW(j)],sum=w.reduce((a,b)=>a+b,0);weights.set(sum>0?w.map(x=>x/sum):[1,0,0,0],i*4);}
+   const neighbors=nearestMany(kd,p,4),exact=neighbors.find(n=>n.distance<1e-10),accumulated=new Map<number,number>();
+   for(const match of exact?[exact]:neighbors){
+     const j=match.index,blend=exact?1:1/Math.sqrt(Math.max(match.distance,1e-10));
+     for(const [bone,value] of [[di.getX(j),dw.getX(j)],[di.getY(j),dw.getY(j)],[di.getZ(j),dw.getZ(j)],[di.getW(j),dw.getW(j)]] as const){
+       if(value>0)accumulated.set(bone,(accumulated.get(bone)??0)+blend*value);
+     }
+   }
+   const best=[...accumulated.entries()].sort((a,b)=>b[1]-a[1]).slice(0,4),sum=best.reduce((a,b)=>a+b[1],0);
+   if(sum<=0){const j=nearest(kd,p).index;indices.set([di.getX(j),di.getY(j),di.getZ(j),di.getW(j)],i*4);weights.set([1,0,0,0],i*4);}
+   else best.forEach(([bone,value],slot)=>{indices[i*4+slot]=bone;weights[i*4+slot]=value/sum;});}
  geo.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(indices,4));geo.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));geo.applyMatrix4(inverse);geo.computeBoundingSphere();
  const part=new THREE.SkinnedMesh(geo,mesh.material);part.name='Rigged armor '+mesh.name;part.position.copy(skin.position);part.quaternion.copy(skin.quaternion);part.scale.copy(skin.scale);part.bindMode=skin.bindMode;part.bind(skin.skeleton,skin.bindMatrix);part.frustumCulled=false;part.castShadow=mesh.castShadow;part.receiveShadow=true;built.push(part);
  }

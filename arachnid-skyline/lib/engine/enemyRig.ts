@@ -605,34 +605,33 @@ export function createActorsVisualManager(
   bossShieldMesh.visible = false;
   bossGroup.add(bossShieldMesh);
 
-  // 4. Dr. Doom Signature Rotating Emerald Arcane Mystic Sigil Rings!
+  // 4. Dr. Doom subtle low arcane ground sigil (avoids large floating rings cutting across the silhouette)
   const doomRingsGroup = new THREE.Group();
   const doomRingMat = tm(
     new THREE.MeshBasicMaterial({
       color: 0x10b981,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.34,
       side: THREE.DoubleSide,
       depthWrite: false,
     })
   );
   const doomGoldRingMat = tm(
     new THREE.MeshBasicMaterial({
-      color: 0xfacc15,
+      color: 0xd97706,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.28,
       side: THREE.DoubleSide,
       depthWrite: false,
     })
   );
-  const doomOuterRing = new THREE.Mesh(tg(new THREE.TorusGeometry(2.1, 0.045, 8, 36)), doomRingMat);
-  doomOuterRing.rotation.x = Math.PI / 2;
-  doomOuterRing.position.y = 0.25;
-  const doomInnerRing = new THREE.Mesh(tg(new THREE.TorusGeometry(1.45, 0.035, 8, 28)), doomGoldRingMat);
-  doomInnerRing.position.y = 1.55;
-  const doomHaloRing = new THREE.Mesh(tg(new THREE.TorusGeometry(1.8, 0.04, 8, 32)), doomRingMat);
-  doomHaloRing.position.y = 1.55;
-  doomRingsGroup.add(doomOuterRing, doomInnerRing, doomHaloRing);
+  const doomOuterRing = new THREE.Mesh(tg(new THREE.RingGeometry(1.45, 1.56, 40)), doomRingMat);
+  doomOuterRing.rotation.x = -Math.PI / 2;
+  doomOuterRing.position.y = 0.08;
+  const doomInnerRing = new THREE.Mesh(tg(new THREE.RingGeometry(0.95, 1.03, 32)), doomGoldRingMat);
+  doomInnerRing.rotation.x = -Math.PI / 2;
+  doomInnerRing.position.y = 0.09;
+  doomRingsGroup.add(doomOuterRing, doomInnerRing);
   doomRingsGroup.visible = false;
   bossGroup.add(doomRingsGroup);
 
@@ -822,11 +821,8 @@ export function createActorsVisualManager(
 
     doomRingsGroup.visible = boss.kind === 'doom' && boss.action !== 'defeated' && (boss.telegraphType!=='none'||boss.action==='phase_transition'||boss.action==='intro');
     if (doomRingsGroup.visible) {
-      doomOuterRing.rotation.z = elapsed * 1.4;
-      doomInnerRing.rotation.y = -elapsed * 2.2;
-      doomInnerRing.rotation.x = Math.PI * 0.35 + Math.sin(elapsed * 2.0) * 0.25;
-      doomHaloRing.rotation.y = elapsed * 1.6;
-      doomHaloRing.rotation.x = -Math.PI * 0.28 + Math.cos(elapsed * 1.7) * 0.22;
+      doomOuterRing.rotation.z = elapsed * 1.1;
+      doomInnerRing.rotation.z = -elapsed * 1.6;
     }
 
     const hasShield =

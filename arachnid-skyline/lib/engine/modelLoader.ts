@@ -12,7 +12,7 @@ import type { SuitId } from '../game/types';
 import {DEC13_MODELS,uploadUrl} from './dec13Assets';
 import { transferTexturedSurface,transferArmorSurfaces } from './suitSkinTransfer';
 import { markSpiderRig, mirrorSwingSource, inheritTraversalPose, cacheBipedTraversalPose, cacheImportedTargetPose, inspectBipedRig, isUploadedClip, retargetUploadedToSuit, retargetUploadedClip, prepareRetargetSource, importedBoneKey, UPLOADED_FBX, UPLOADED_UAL2 } from './uploadedTraversal';
-import { BRAND_NEW_DAY_DIR, parseBrandNewDay, nativeHeavyClips, standardizeHeavyMaterials } from './heavyHeroAssets';
+import { BRAND_NEW_DAY_DIR, parseBrandNewDay, nativeHeavyClips, bindHeavyClipToAllCopies, standardizeHeavyMaterials } from './heavyHeroAssets';
 import { resolveHeavyClip } from '../game/heavyHeroMotion';
 import { NYC_GLB_OFFSET_X, NYC_GLB_OFFSET_Z } from '../game/nycBuildingsData';
 
@@ -702,8 +702,9 @@ async function supplementHulkMotions(target:THREE.Object3D,clips:Record<string,T
    }catch(e){console.warn('Supplemental Hulk motions unavailable',e);}return out;
  })());
  const spec={jump:'Jump_Start_C',fall:'Jump_Falling_C',land:'Jump_Land_C',slam:'101291_Jump_Attack_Land',grab:'101197_PickUp_End',throw:'101199_Throw_End',clap:'101221_GammaLightning',heavy:'Smashing'};
- for(const [key,name] of Object.entries(spec)){const clip=donors.get(name)?.(target,true);if(clip){clip.name=key;clips[key]=clip;}}
+ for(const [key,name] of Object.entries(spec)){const clip=donors.get(name)?.(target,true);if(clip){clip.name=key;clips[key]=bindHeavyClipToAllCopies(clip,target);}}
  await addPolishClips(target,clips,{jump:'jump',land:'land'},true);
+ for(const k of Object.keys(clips))bindHeavyClipToAllCopies(clips[k],target);
  if(typeof document!=='undefined')document.documentElement.dataset.hulkSupplementalClips=Object.keys(spec).filter(k=>clips[k]).join(',');
 }
 /** Keep normalization on a parent that native animation tracks cannot overwrite. */
@@ -1082,8 +1083,8 @@ export async function loadHulkbusterHeroModel(castShadows: boolean): Promise<Bos
         normalMap: mapN,
         roughnessMap: mapR,
         metalnessMap: mapM,
-        metalness: 0.82,
-        roughness: 0.28,
+        metalness: 0.45,
+        roughness: 0.42,
       });
       obj.material = mat;
       materials.push(mat);
@@ -1105,14 +1106,11 @@ export async function loadDrDoomModel(castShadows: boolean): Promise<BossModelBu
   const optionalTexture=async(url:string,color:boolean)=>loadVerifiedTexture(url,color).catch(error=>{
     console.warn('Doom texture unavailable:',url,error);return null;
   });
-  const [mapD,mapN,mapS,capeD,capeN]=await Promise.all([
+  const [mapD,capeD]=await Promise.all([
     optionalTexture('/models/doom/drdoom_d.png',true),
-    optionalTexture('/models/doom/drdoom_n.png',false),
-    optionalTexture('/models/doom/drdoom_s.png',false),
     optionalTexture('/models/doom/1901_cape_d.png',true),
-    optionalTexture('/models/doom/1901_cape_n.png',false),
   ]);
-  if(typeof document!=='undefined')document.documentElement.dataset.doomTextures=[mapD,mapN,mapS,capeD,capeN].filter(Boolean).length+'/5';
+  if(typeof document!=='undefined')document.documentElement.dataset.doomTextures=[mapD,capeD].filter(Boolean).length+'/2';
 
   const materials: THREE.MeshStandardMaterial[] = [];
   fbx.traverse((obj) => {
@@ -1127,14 +1125,13 @@ export async function loadDrDoomModel(castShadows: boolean): Promise<BossModelBu
         const mat=new THREE.MeshStandardMaterial({
           name:source.name,
           map:isCape?capeD:mapD,
-          color:(isCape?capeD:mapD)?0xffffff:isCape?0x244d31:0x8a9298,
-          normalMap:isCape?capeN:mapN,
-          // The supplied S map is specular, not a roughness channel.
+          color:(isCape?capeD:mapD)?0xffffff:isCape?0x1f472c:0x6b7280,
+          // Omit drdoom_n.png and 1901_cape_n.png (XY green-encoded maps without tangent Z).
           side:isCape?THREE.DoubleSide:source.side,
-          metalness:isCape?.05:.55,
-          roughness:isCape?.8:.46,
-          emissive:new THREE.Color(isCape?0x052e16:0x022c22),
-          emissiveIntensity:.12,
+          metalness:isCape?.04:.22,
+          roughness:isCape?.84:.54,
+          emissive:new THREE.Color(0x000000),
+          emissiveIntensity:0,
         });
         materials.push(mat);return mat;
       };

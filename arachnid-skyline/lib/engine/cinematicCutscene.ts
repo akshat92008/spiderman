@@ -265,9 +265,10 @@ export class BossCinematicDirector {
         boss.position.z = bz;
       }
 
-      // Dramatic upward-tilted camera looking up at the descending villain!
-      const camLift = THREE.MathUtils.lerp(2.2, 1.5, dropT);
-      this.outCamPos.copy(shot(this.kind==='rhino'?8:5.5,camLift,12.5-dropT*3));
+      // Keep the camera between the boss and player during arrival & reveal so tall armor never blocks the villain.
+      const camLift = THREE.MathUtils.lerp(2.2, 1.65, dropT);
+      const arrivalDist = Math.min(5.8, Math.max(3.8, heroDistance * 0.45));
+      this.outCamPos.copy(shot(this.kind==='rhino'?5.2:3.4,camLift,arrivalDist));
       this.outCamLook.set(boss.position.x, boss.position.y + 1.4, boss.position.z);
     } else {
       // Trigger dramatic impact shockwave once!
@@ -294,8 +295,8 @@ export class BossCinematicDirector {
       boss.telegraphProgress = Math.max(0, 1 - postT * 2.4);
       if (postT > 0.42) boss.telegraphType = 'none';
 
-      const radius = this.indoor?4.8:this.kind==='venom'?6.2:this.kind==='rhino'||this.kind==='hulk'?8:7;
-      const eyeY = this.kind==='vulture'?3.8:this.kind==='doom'?3.3:this.kind==='hulk'||this.kind==='rhino'||this.kind==='darkseid'?2.8:1.85;
+      const radius = this.indoor?4.4:Math.min(5.6,Math.max(4.2,heroDistance*0.46));
+      const eyeY = this.kind==='vulture'?3.8:this.kind==='doom'?3.15:this.kind==='hulk'||this.kind==='rhino'||this.kind==='darkseid'?2.65:1.85;
       const smooth = (v:number)=>v*v*(3-2*v);
       const portrait = (angle:number)=>shot(Math.sin(angle)*radius,eyeY*.78,Math.cos(angle)*radius);
       const heroLook=new THREE.Vector3(player.position.x,player.position.y+1.7,player.position.z);
@@ -308,7 +309,7 @@ export class BossCinematicDirector {
         const u=smooth(postT/revealEnd);
         // Match the exact final descent shot at impact, then move into the portrait.
         const transition=smooth(Math.min(1,postT/.12));
-        const arrival=shot(this.kind==='rhino'?8:5.5,1.5,9.5);
+        const arrival=shot(this.kind==='rhino'?5.2:3.4,1.65,Math.min(5.8,Math.max(3.8,heroDistance*0.45)));
         const arrivalLook=new THREE.Vector3(bx,gy+(this.kind==='vulture'?2.4:this.kind==='doom'?2:0)+1.4,bz);
         this.outCamPos.copy(arrival).lerp(portrait(THREE.MathUtils.lerp(-.42,.38,reduced?0:u)),transition);
         this.outCamLook.copy(arrivalLook).lerp(bossLook,transition);
