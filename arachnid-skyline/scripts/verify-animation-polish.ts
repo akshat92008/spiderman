@@ -25,7 +25,7 @@ const specs:Record<string,{file:string;motions:string[]}>={
  gangster:{file:'gangster/gangster.fbx',motions:['cover','coverWalk','hit','melee']},
  tactical:{file:'enemies/tactical/rig.fbx',motions:['cover','coverWalk','hit','melee']},
  quilted:{file:'enemies/quilted/rig.fbx',motions:['cover','coverWalk','hit','melee']},
- doom:{file:'doom/drdoom.fbx',motions:['cast','area','block','run','hit','defeat']},
+ doom:{file:'doom/drdoom.glb',motions:['cast','area','block','run','hit','defeat']},
  rhino:{file:'rhino/rhino.fbx',motions:['run','jump','land','melee','hit','defeat']},
  vulture:{file:'vulture/vulture.fbx',motions:['run','melee','hit','defeat']},
  citizen1:{file:'npcs/citizen_1.glb',motions:['run']},citizen2:{file:'npcs/citizen_2.glb',motions:['run']},

@@ -1126,63 +1126,31 @@ export async function loadHulkbusterHeroModel(castShadows: boolean): Promise<Bos
 }
 
 /**
- * Chapter 06 Final Boss: Real 3D Doctor Doom (Victor Von Doom) with steel armor & emerald cape PBR maps.
+ * Chapter 06 Boss: Rigged Meshy AI Doctor Doom (Victor Von Doom) GLB with 1024px PBR maps
+ * (albedo, tangent normal, metallic/roughness) and 17 native Pro Magic Pack animations.
  */
 export async function loadDrDoomModel(castShadows: boolean): Promise<BossModelBundle> {
-  const fbx = await loadFbxAsync('/models/doom/drdoom.fbx');
-  const optionalTexture=async(url:string,color:boolean)=>loadVerifiedTexture(url,color).catch(error=>{
-    console.warn('Doom texture unavailable:',url,error);return null;
-  });
-  const [mapD,capeD]=await Promise.all([
-    optionalTexture('/models/doom/drdoom_d.png',true),
-    optionalTexture('/models/doom/1901_cape_d.png',true),
-  ]);
-  if(typeof document!=='undefined')document.documentElement.dataset.doomTextures=[mapD,capeD].filter(Boolean).length+'/2';
-
-  const materials: THREE.MeshStandardMaterial[] = [];
-  fbx.traverse((obj) => {
-    if (obj instanceof THREE.Mesh) {
-      obj.castShadow = castShadows;
-      obj.receiveShadow = true;
-      obj.frustumCulled = false;
-      // Preserve material slots: FBX mesh names alone do not identify a cape
-      // when body and cloth are submeshes of a shared skinned mesh.
-      const convert=(source:THREE.Material)=>{
-        const isCape=/cape|cloak|cloth|1901|17402/i.test(obj.name+' '+source.name);
-        const mat=new THREE.MeshStandardMaterial({
-          name:source.name,
-          map:isCape?capeD:mapD,
-          color:(isCape?capeD:mapD)?0xffffff:isCape?0x1f472c:0x6b7280,
-          // Omit drdoom_n.png and 1901_cape_n.png (XY green-encoded maps without tangent Z).
-          side:isCape?THREE.DoubleSide:source.side,
-          metalness:isCape?.04:.22,
-          roughness:isCape?.84:.54,
-          emissive:new THREE.Color(0x000000),
-          emissiveIntensity:0,
-        });
-        materials.push(mat);return mat;
-      };
-      obj.material=Array.isArray(obj.material)?obj.material.map(convert):convert(obj.material);
-    }
-  });
-
-  const clips: Record<string, THREE.AnimationClip> = nativeHeavyClips(fbx.animations??[],fbx);
-  const doomNativeAliases:Record<string,string>={
-    idle:'idle',walk:'walk',run:'fly_fast',hover:'fly_idle',flight:'fly_fast',
-    punch:'attack_light1',punch2:'attack_light2',heavy:'attack_heavy1',
-    cast:'power_2_boss',area:'power_10_boss',block:'blocking',
-    hit:'pain_blocking',defeat:'victim1',roar:'menu_action',transform:'power_5_boss',
-    jump:'jump_start',land:'fly_slow'
-  };
-  for(const [slot,nativeName] of Object.entries(doomNativeAliases)){
-    if(!clips[slot]&&clips[nativeName])clips[slot]=clips[nativeName];
+  const { scene, animations } = await loadGltfAsync('/models/doom/drdoom.glb');
+  if (!meshCount(scene)) throw new Error('Doctor Doom GLB has no renderable mesh');
+  const materials = standardizeHeavyMaterials(scene, castShadows);
+  let hasAlbedo = false, hasNormal = false, hasRoughMetal = false;
+  for (const m of materials) {
+    m.roughness = Math.max(m.roughness, 0.42);
+    if (m.map) hasAlbedo = true;
+    if (m.normalMap) hasNormal = true;
+    if (m.roughnessMap || m.metalnessMap) hasRoughMetal = true;
   }
-  const nativeIdle=resolveHeavyClip(Object.keys(clips),'idle');
-  if(nativeIdle)clips.idle=clips[nativeIdle];
-  // Use Dr. Doom's 58 native Bip01 clips exclusively; Mixamo retargets twist the lower cape bones.
-  // Dr. Doom's FBX faces +X in bind/idle pose (cape 17402 at -X); rotate +90deg to face -Z toward the player.
-  const model = normalizeBossModel(fbx,2.38,Math.PI/2);
-  const mixer = Object.keys(clips).length > 0 ? new THREE.AnimationMixer(fbx) : null;
+  const decodedCount = (materials.length > 0 ? 1 : 0) + (hasAlbedo ? 2 : 0) + (hasNormal ? 1 : 0) + (hasRoughMetal ? 1 : 0);
+  if (typeof document !== 'undefined') document.documentElement.dataset.doomTextures = `${decodedCount}/5`;
+
+  const clips: Record<string, THREE.AnimationClip> = nativeHeavyClips(animations ?? [], scene);
+  const nativeIdle = resolveHeavyClip(Object.keys(clips), 'idle');
+  if (nativeIdle) clips.idle = clips[nativeIdle];
+  if (typeof document !== 'undefined') document.documentElement.dataset.doomNativeClips = Object.keys(clips).join(',');
+
+  const model = normalizeBossModel(scene, 2.38, Math.PI);
+  model.name = 'Doctor Doom (PBR + Pro Magic Rig)';
+  const mixer = Object.keys(clips).length > 0 ? new THREE.AnimationMixer(scene) : null;
   return { model, mixer, clips, materials };
 }
 

@@ -260,7 +260,7 @@ export function createBossState(kind: BossKind, arenaCenter: Vec3): BossState {
       introPlayed: false,
       name: 'DR. DOOM',
       title: 'VICTOR VON DOOM · SOVEREIGN OF LATVERIA',
-      position: { x: arenaCenter.x, y: arenaCenter.y+2.2, z: arenaCenter.z + 5 },
+      position: { x: arenaCenter.x, y: arenaCenter.y, z: arenaCenter.z + 5 },
       velocity: vec3(),
       yaw: Math.PI,
       hp: 760,
@@ -3133,7 +3133,7 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
    b.actionTimer+=dt;const t=clamp(b.actionTimer/b.actionDuration,0,1);
    b.telegraphProgress=t<.38?t/.38:0;
    if(t<.28){b.yaw=yawFromDir(dir.x,dir.z);b.targetPos={...player.position};}
-   b.position.y=damp(b.position.y,baseY+(b.kind==='shocker'?0:b.kind==='vulture'?5:2.5),5,dt);
+   b.position.y=damp(b.position.y,baseY+(b.kind==='shocker'||b.kind==='doom'?0:b.kind==='vulture'?5:2.5),5,dt);
    const shots=b.phase>=3?5:4;
    for(let i=0;i<shots;i++){
      const at=.42+i*.36/Math.max(1,shots-1);
@@ -3149,7 +3149,7 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
  }
  // Keep the encounter in its authored arena and give the player recovery windows.
  b.yaw=yawFromDir(dir.x,dir.z);
- const fly=b.kind==='vulture'?5.2+Math.sin(b.animTime*2.4):b.kind==='doom'?2.4:0;
+ const fly=b.kind==='vulture'?5.2+Math.sin(b.animTime*2.4):0;
  b.position.y=damp(b.position.y,baseY+fly,6,dt);
  if(horizDistVec3(player.position,arena)>43){
    const home=normalizeVec3(subVec3(arena,b.position));move(b.position.x+home.x*8*dt,b.position.z+home.z*8*dt);return;

@@ -162,7 +162,7 @@ export class BossCinematicDirector {
     this.timer = this.duration;
     boss.position.x = this.anchorPos.x;
     boss.position.z = this.anchorPos.z;
-    boss.position.y = this.anchorPos.y+(this.kind === 'vulture' ? 2.4 : this.kind === 'doom' ? 2.0 : 0);
+    boss.position.y = this.anchorPos.y+(this.kind === 'vulture' ? 2.4 : 0);
     boss.action = 'stalk';
     boss.actionTimer = 0;
     boss.attackCooldown = 1.25;
@@ -257,7 +257,7 @@ export class BossCinematicDirector {
       const dropT = t / spec.impactProgress;
       const easedDrop =
         dropT * dropT * (this.kind === 'vulture' || this.kind === 'doom' ? 1 : dropT);
-      const targetRestY = this.kind === 'vulture' ? 2.4 : this.kind === 'doom' ? 2.0 : 0;
+      const targetRestY = this.kind === 'vulture' ? 2.4 : 0;
       boss.position.y = gy+THREE.MathUtils.lerp(this.indoor?Math.min(2.4,spec.dropStartHeight):spec.dropStartHeight, targetRestY, easedDrop);
 
       if (this.kind === 'vulture') {
@@ -269,8 +269,8 @@ export class BossCinematicDirector {
         boss.position.x=bx;boss.position.y=gy;
         boss.position.z=bz-(1-dropT)*(this.kind==='rhino'?14:5);
       } else if(this.kind==='doom'){
-        boss.position.x=bx+Math.sin(dropT*Math.PI)*4;boss.position.z=bz;
-        boss.position.y=gy+THREE.MathUtils.lerp(10,2,dropT*dropT*(3-2*dropT));
+        boss.position.x=bx+Math.sin(dropT*Math.PI)*3;boss.position.z=bz;
+        boss.position.y=gy+THREE.MathUtils.lerp(12,0,dropT*dropT*(3-2*dropT));
       } else {
         boss.position.x = bx;
         boss.position.z = bz;
@@ -288,7 +288,7 @@ export class BossCinematicDirector {
         impactJustTriggered = true;
         boss.position.x = bx;
         boss.position.z = bz;
-        boss.position.y = gy+(this.kind === 'vulture' ? 2.4 : this.kind === 'doom' ? 2.0 : 0);
+        boss.position.y = gy+(this.kind === 'vulture' ? 2.4 : 0);
         boss.telegraphType = 'ring';
         boss.telegraphRadius = this.kind === 'venom' || this.kind === 'doom' || this.kind === 'abomination' ? 13 : 10;
       }
@@ -298,8 +298,6 @@ export class BossCinematicDirector {
       boss.position.y = gy+(
         this.kind === 'vulture'
           ? 2.4 + Math.sin(this.timer * 4.5) * 0.35
-          : this.kind === 'doom'
-          ? 2.0 + Math.sin(this.timer * 3.2) * 0.25
           : 0);
 
       const postT = (t - spec.impactProgress) / (1 - spec.impactProgress);
@@ -307,7 +305,7 @@ export class BossCinematicDirector {
       if (postT > 0.42) boss.telegraphType = 'none';
 
       const radius = this.indoor?4.4:Math.min(5.6,Math.max(4.2,heroDistance*0.46));
-      const eyeY = this.kind==='vulture'?3.8:this.kind==='doom'?3.15:this.kind==='hulk'||this.kind==='rhino'||this.kind==='darkseid'||this.kind==='abomination'?2.7:1.85;
+      const eyeY = this.kind==='vulture'?3.8:this.kind==='doom'||this.kind==='hulk'||this.kind==='rhino'||this.kind==='darkseid'||this.kind==='abomination'?2.55:1.85;
       const smooth = (v:number)=>v*v*(3-2*v);
       const portrait = (angle:number)=>shot(Math.sin(angle)*radius,eyeY*.78,Math.cos(angle)*radius);
       const heroLook=new THREE.Vector3(player.position.x,player.position.y+1.7,player.position.z);
@@ -321,7 +319,7 @@ export class BossCinematicDirector {
         // Match the exact final descent shot at impact, then move into the portrait.
         const transition=smooth(Math.min(1,postT/.12));
         const arrival=shot(this.kind==='rhino'?5.2:3.4,1.65,Math.min(5.8,Math.max(3.8,heroDistance*0.45)));
-        const arrivalLook=new THREE.Vector3(bx,gy+(this.kind==='vulture'?2.4:this.kind==='doom'?2:0)+1.4,bz);
+        const arrivalLook=new THREE.Vector3(bx,gy+(this.kind==='vulture'?2.4:0)+1.4,bz);
         this.outCamPos.copy(arrival).lerp(portrait(THREE.MathUtils.lerp(-.42,.38,reduced?0:u)),transition);
         this.outCamLook.copy(arrivalLook).lerp(bossLook,transition);
       } else if (postT < replyEnd) {
@@ -349,7 +347,7 @@ export class BossCinematicDirector {
       this.active = false;
       finishedJustNow = true;player.cinematicPose=undefined;
       // Match skip and natural completion so the encounter starts from the same state.
-      boss.position.y=gy+(this.kind==='vulture'?2.4:this.kind==='doom'?2:0);
+      boss.position.y=gy+(this.kind==='vulture'?2.4:0);
       boss.action = 'stalk';
       boss.actionTimer = 0;
       boss.attackCooldown = 1.25;
