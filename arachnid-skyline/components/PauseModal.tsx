@@ -342,8 +342,36 @@ export default function PauseModal({
                     }}
                     className="flex items-center justify-between px-4 py-2.5 bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/60 text-emerald-200 text-sm font-semibold cursor-pointer"
                   >
-                    <span>Ch.6 Final Boss: DR. DOOM (3D PBR)</span>
+                    <span>Ch.6 Boss: DR. DOOM (3D PBR)</span>
                     <Zap className="w-4 h-4 text-amber-400" />
+                  </button>
+                )}
+
+                {mode === 'campaign' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onJumpToChapter(7);
+                      onResume();
+                    }}
+                    className="flex items-center justify-between px-4 py-2.5 bg-rose-950/80 hover:bg-rose-900 border border-rose-500/60 text-rose-200 text-sm font-semibold cursor-pointer"
+                  >
+                    <span>Ch.7 Boss: DARKSEID (Omega War)</span>
+                    <Zap className="w-4 h-4 text-rose-400" />
+                  </button>
+                )}
+
+                {mode === 'campaign' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onJumpToChapter(8);
+                      onResume();
+                    }}
+                    className="flex items-center justify-between px-4 py-2.5 bg-lime-950/80 hover:bg-lime-900 border border-lime-500/60 text-lime-200 text-sm font-semibold cursor-pointer"
+                  >
+                    <span>Ch.8 Finale: ABOMINATION (Gamma)</span>
+                    <Shield className="w-4 h-4 text-lime-400" />
                   </button>
                 )}
               </div>
@@ -374,7 +402,7 @@ export default function PauseModal({
               <div className="flex items-center justify-between text-xs text-slate-300">
                 <span className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-sky-300">
                   <BookOpen className="w-4 h-4" />
-                  Campaign: Sinister & Latverian Siege — Vulture, Rhino, Venom & Dr. Doom (6 Chapters)
+                  Campaign: Full 8-Chapter Saga — Vulture, Rhino, Venom, Doom, Darkseid & Abomination
                 </span>
                 <span>Select any chapter to deploy immediately</span>
               </div>

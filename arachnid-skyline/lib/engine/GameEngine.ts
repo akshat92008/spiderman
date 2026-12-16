@@ -113,56 +113,56 @@ interface WeatherPreset {
 const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
   sunset: {
     bg: 0xc9a384,
-    fogColor: 0xa7acb5,
-    fogDensity: 0.00082,
-    topColor: 0x528bbd,
-    midColor: 0x9fc5de,
-    horizonColor: 0xe1cbb2,
-    sunDir: [0.55, 0.42, 0.35],
-    hemiSky: 0xb8d1e5,
-    hemiGround: 0x77726b,
-    hemiIntensity: 0.70,
-    sunColor: 0xffdab2,
-    sunIntensity: 2.35,
-    rimColor: 0xb7cce0,
-    rimIntensity: 0.2,
-    exposure: 0.95,
-    bloomStrength: 0.16,
+    fogColor: 0xb8b2ad,
+    fogDensity: 0.00072,
+    topColor: 0x3b78b3,
+    midColor: 0x92bddb,
+    horizonColor: 0xf0cfa8,
+    sunDir: [0.55, 0.39, 0.35],
+    hemiSky: 0xbcd6eb,
+    hemiGround: 0x6f675e,
+    hemiIntensity: 0.72,
+    sunColor: 0xffd7a8,
+    sunIntensity: 2.55,
+    rimColor: 0xaad0f5,
+    rimIntensity: 0.42,
+    exposure: 0.98,
+    bloomStrength: 0.18,
   },
   night: {
     bg: 0x0b1224,
-    fogColor: 0x0e1830,
-    fogDensity: 0.0027,
-    topColor: 0x040712,
-    midColor: 0x0f1d3a,
-    horizonColor: 0x26395e,
+    fogColor: 0x0d1730,
+    fogDensity: 0.0023,
+    topColor: 0x030611,
+    midColor: 0x0e1d3b,
+    horizonColor: 0x29416b,
     sunDir: [-0.4, 0.65, -0.35],
-    hemiSky: 0x4c79c9,
-    hemiGround: 0x414b61,
-    hemiIntensity: 0.70,
-    sunColor: 0x99b7df,
-    sunIntensity: 0.42,
-    rimColor: 0x8ba9ca,
-    rimIntensity: 0.24,
-    exposure: 1.13,
+    hemiSky: 0x5281d4,
+    hemiGround: 0x394359,
+    hemiIntensity: 0.72,
+    sunColor: 0xa6c5ef,
+    sunIntensity: 0.56,
+    rimColor: 0x7cb3f2,
+    rimIntensity: 0.48,
+    exposure: 1.16,
     bloomStrength: 0.24,
   },
   rain: {
     bg: 0x1b2434,
     fogColor: 0x202b3d,
-    fogDensity: 0.0034,
-    topColor: 0x0d1421,
-    midColor: 0x1f2b3f,
-    horizonColor: 0x3b4a62,
+    fogDensity: 0.0030,
+    topColor: 0x0c1320,
+    midColor: 0x1e2c42,
+    horizonColor: 0x3d4e68,
     sunDir: [-0.2, 0.75, 0.25],
-    hemiSky: 0x7c97b8,
-    hemiGround: 0x1e2532,
-    hemiIntensity: 0.52,
-    sunColor: 0xcbd5e1,
-    sunIntensity: 0.72,
-    rimColor: 0x9aafbf,
-    rimIntensity: 0.14,
-    exposure: 0.99,
+    hemiSky: 0x84a0c4,
+    hemiGround: 0x1d2432,
+    hemiIntensity: 0.56,
+    sunColor: 0xd5e0ec,
+    sunIntensity: 0.85,
+    rimColor: 0x8fb5d6,
+    rimIntensity: 0.34,
+    exposure: 1.03,
     bloomStrength: 0.22,
   },
 };
@@ -351,8 +351,9 @@ export class GameEngine {
     this.sunLight = new THREE.DirectionalLight(0xffe0b2, 2.15);
     this.sunLight.position.set(110, 135, 75);
     this.sunLight.castShadow = this.highQuality;
-    this.sunLight.shadow.mapSize.width = this.highQuality?1536:1024;
-    this.sunLight.shadow.mapSize.height = this.highQuality?1536:1024;
+    const shadowSize = this.highQuality && !this.isSoftwareGl ? 2048 : this.highQuality ? 1536 : 1024;
+    this.sunLight.shadow.mapSize.width = shadowSize;
+    this.sunLight.shadow.mapSize.height = shadowSize;
     this.sunLight.shadow.camera.near = 15;
     this.sunLight.shadow.camera.far = 400;
     const d = 78;
@@ -360,8 +361,8 @@ export class GameEngine {
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.025;
+    this.sunLight.shadow.bias = -0.00035;
+    this.sunLight.shadow.normalBias = 0.02;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
@@ -472,8 +473,11 @@ export class GameEngine {
           float cover=smoothstep(1.-cloudCover,1.-cloudCover+.16,clouds)*smoothstep(.025,.16,h);
           col=mix(col,cloudTint*(.76+.24*clouds),cover*.68);
           float sunDot = max(dot(dir, sunDir), 0.0);
-          col += vec3(1.0, 0.86, 0.69) * pow(sunDot, 120.0) * 0.48 * sunStrength;
-          col += vec3(1.0, 0.82, 0.64) * pow(sunDot, 12.0) * 0.08 * sunStrength;
+          col += vec3(1.0, 0.88, 0.72) * pow(sunDot, 160.0) * 0.62 * sunStrength;
+          col += vec3(1.0, 0.78, 0.56) * pow(sunDot, 10.0) * 0.14 * sunStrength;
+          col += horizonColor * (1.0 - smoothstep(0.0, 0.14, h)) * 0.12;
+          float stars = smoothstep(0.9965, 0.9998, hash(floor(dir.xz / max(0.18, h + 0.25) * 420.0))) * smoothstep(0.15, 0.55, h);
+          col += vec3(0.85, 0.92, 1.0) * stars * (1.0 - sunStrength) * 0.75;
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -487,7 +491,7 @@ export class GameEngine {
     try{const r=await fetch('/models/city/detail/manifest.json');if(!r.ok)return;const records=await r.json() as {name:string;ready:boolean;file?:string}[];const record=records.find(a=>a.name==='sunsetHDR'&&a.ready);if(!record?.file||this.disposed)return;
       const t=await new RGBELoader().loadAsync('/models/city/detail/'+record.file);if(this.disposed){t.dispose();return;}
       const pmrem=new THREE.PMREMGenerator(this.renderer);this.photographicEnvironment=pmrem.fromEquirectangular(t);t.dispose();pmrem.dispose();document.documentElement.dataset.nycHDRI='ready';
-      if(!this.interior&&this.weatherMode==='sunset'){this.scene.environment=this.photographicEnvironment.texture;this.scene.environmentIntensity=.85;}
+      if(!this.interior&&this.weatherMode==='sunset'){this.scene.environment=this.photographicEnvironment.texture;this.scene.environmentIntensity=.94;}
     }catch(e){console.warn('Photographic lighting fallback',e);}
   }
   private applyWeatherPreset(mode: WeatherMode, persist: boolean): void {
@@ -1775,7 +1779,7 @@ export class GameEngine {
       this.handleAudioEvent(ev);
     }
     if(this.mode==='campaign'&&this.combatWorld.mission.chapter!==this.radioChapter){
-      if(this.combatWorld.mission.chapter===7)this.setPlayableHero('spiderman',false);
+      if(this.combatWorld.mission.chapter===7||this.combatWorld.mission.chapter===8)this.setPlayableHero('spiderman',false);
       appendRadioLine(this.combatWorld.commsQueue,this.combatWorld.activeComms,chapterBridgeLine(this.radioChapter),this.radioSeen);
       this.radioChapter=this.combatWorld.mission.chapter;
     }

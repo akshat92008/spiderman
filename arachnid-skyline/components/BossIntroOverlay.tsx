@@ -39,6 +39,13 @@ const ACCENT_STYLES = {
     badgeBg: 'bg-emerald-950/95 border-amber-400/80 text-amber-200',
     slash: 'linear-gradient(112deg, rgba(2,44,34,0.96) 0%, rgba(16,185,129,0.9) 46%, rgba(217,119,6,0.55) 78%, rgba(2,44,34,0) 100%)',
   },
+  lime: {
+    bar: '#84cc16',
+    glow: 'rgba(132, 204, 22, 0.72)',
+    text: 'text-lime-300',
+    badgeBg: 'bg-lime-950/95 border-lime-400/80 text-lime-200',
+    slash: 'linear-gradient(112deg, rgba(26,46,5,0.96) 0%, rgba(132,204,22,0.88) 48%, rgba(250,204,21,0.45) 80%, rgba(26,46,5,0) 100%)',
+  },
 } as const;
 
 export default function BossIntroOverlay({ intro, onSkip }: BossIntroOverlayProps) {
@@ -90,7 +97,7 @@ export default function BossIntroOverlay({ intro, onSkip }: BossIntroOverlayProp
             aria-hidden="true"
             className="absolute -inset-x-8 -inset-y-3 -skew-x-12"
             style={{
-              background: 'linear-gradient(90deg, rgba(0,0,0,.76), rgba(0,0,0,0))',
+              background: style.slash,
             }}
           />
 

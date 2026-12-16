@@ -123,7 +123,7 @@ export default function SpiderGameShell() {
         engine.setPlayableHero(heroParam, false);
       }
       const chapParam = Number(params.get('chapter'));
-      if (chapParam >= 1 && chapParam <= 7) {
+      if (chapParam >= 1 && chapParam <= 8) {
         const skipIntro = params.get('skipintro') === '1';
         engine.jumpToChapter(chapParam as StoryChapterId, skipIntro);
       }

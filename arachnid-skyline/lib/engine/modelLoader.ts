@@ -1039,6 +1039,25 @@ export async function loadDec13OpponentBundle(id:'punisher'|'abomination'|'magne
   return {model,mixer:new THREE.AnimationMixer(id==='darkseid'?scene:model),clips,materials};
  }catch(error){releaseUploadedModel(scene);throw error;}
 }
+export async function loadAbominationBossModel(castShadows:boolean):Promise<BossModelBundle>{
+ const {scene}=await loadDec13Model('abomination');
+ try{
+  scene.traverse(o=>{if(o instanceof THREE.Bone){const name=ABOMINATION_BONES[o.name.toLowerCase().replace(/[^a-z0-9]/g,'')];if(name)o.name=name;}});
+  cacheImportedTargetPose(scene);
+  const clips:Record<string,THREE.AnimationClip>={};
+  const idle=await loadFbxAsync('/models/npcs/animations/idle.fbx');
+  try{if(idle.animations[0]){const c=retargetUploadedClip(idle.animations[0],idle,scene);if(c){c.name='idle';clips.idle=c;}}}finally{releaseUploadedModel(idle);}
+  await addPolishClips(scene,clips,{walk:'walk',run:'run',jump:'jump',land:'land',hit:'hit',defeat:'defeat',melee:'melee',punch:'melee'});
+  await supplementHulkMotions(scene,clips);
+  clips.punch??=clips.melee;clips.heavy??=clips.melee;clips.roar??=clips.heavy??clips.idle;
+  const materials=standardizeHeavyMaterials(scene,castShadows);
+  for(const m of materials){m.roughness=Math.max(m.roughness,0.52);m.metalness=Math.min(m.metalness,0.08);}
+  const model=normalizeBossModel(scene,2.78,Math.PI);
+  model.name='Abomination (Emil Blonsky)';
+  if(typeof document!=='undefined')document.documentElement.dataset.abominationBossClips=Object.keys(clips).join(',');
+  return {model,mixer:new THREE.AnimationMixer(scene),clips,materials};
+ }catch(error){releaseUploadedModel(scene);throw error;}
+}
 export async function loadDec13NativePreview(id:'iron-spider'|'iron-man-native'|'fortnite-iron-man',castShadows:boolean):Promise<BossModelBundle>{
  const {scene,animations}=await loadDec13Model(id);
  const clips=id==='iron-spider'?ironSpiderNativeClips(scene,animations):nativeHeavyClips(animations,scene);

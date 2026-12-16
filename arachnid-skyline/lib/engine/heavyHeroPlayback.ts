@@ -18,7 +18,7 @@ export class HeavyMotionDriver {
    const restarted=!loop&&phase!==undefined&&phase+.03<this.lastPhase;
    const action=mixer.clipAction(clip);
    if(changed||restarted){
-     const fade=motion==='cast'||motion==='takeoff'?.06:.16;
+     const fade=motion==='cast'||motion==='takeoff'||motion==='dodge'||motion==='hit'?.08:isHeavyLoop(motion)?.21:.14;
      if(this.key&&this.key!==key&&bundle.clips[this.key])mixer.clipAction(bundle.clips[this.key]).fadeOut(fade);
      action.reset().setLoop(loop?THREE.LoopRepeat:THREE.LoopOnce,loop?Infinity:1);
      action.clampWhenFinished=!loop;

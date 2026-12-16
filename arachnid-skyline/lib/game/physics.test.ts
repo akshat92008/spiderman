@@ -548,8 +548,8 @@ test('audio channels clamp invalid settings and preserve independent volume and 
 });
 
 import {BOSS_FX,combatFxStyle,projectileFx,combatFxBudget} from './combatVfx';
-test('combat FX profiles distinguish all eight villains and use the actual damage radius',()=>{
- const colors=Object.values(BOSS_FX).map(s=>s.primary);assert.equal(colors.length,8);assert.equal(new Set(colors).size,8);
+test('combat FX profiles distinguish all nine villains and use the actual damage radius',()=>{
+ const colors=Object.values(BOSS_FX).map(s=>s.primary);assert.equal(colors.length,9);assert.equal(new Set(colors).size,9);
  for(const source of ['vulture','rhino','venom','hulk','doom','shocker','lizard'] as const){
   const fx=combatFxStyle({type:'boss_slam',source,position:{x:0,y:0,z:0},radius:11});
   assert.equal(fx?.primary,BOSS_FX[source].primary);assert.equal(fx?.ring,11);

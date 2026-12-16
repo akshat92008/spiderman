@@ -545,10 +545,10 @@ test('Street population uses actual tile road coordinates, excludes bridges and 
 });
 
 
-test('phase 5: 35 authored objectives across seven chapters with seven gameplay types',()=>{
+test('phase 5: 40 authored objectives across eight chapters with seven gameplay types',()=>{
   const all=Object.values(CAMPAIGN_OPERATIONS).flat();
-  assert.equal(all.length,35);
-  assert.equal(new Set(all.map(o=>o.title)).size,35);
+  assert.equal(all.length,40);
+  assert.equal(new Set(all.map(o=>o.title)).size,40);
   assert.ok(Object.values(CAMPAIGN_OPERATIONS).every(ops=>ops.length===5));
   assert.equal(new Set(all.map(o=>o.kind)).size,7);
   assert.ok(all.filter(o=>o.kind==='combat').every(o=>o.waves!.length>=2));
@@ -578,7 +578,7 @@ test('phase 5: operation points reject water and invalid placement',()=>{
 
 
 test('phase 5: checkpoint validation protects old and malformed saves',()=>{
- assert.equal(normalizeCampaignCheckpoint({chapter:8,index:0}),null);
+ assert.equal(normalizeCampaignCheckpoint({chapter:9,index:0}),null);
  assert.equal(normalizeCampaignCheckpoint({chapter:3,index:6}),null);
  assert.equal(normalizeCampaignCheckpoint({chapter:1,index:1.2}),null);
  assert.deepEqual(normalizeCampaignCheckpoint({chapter:4,index:2}),{chapter:4,index:2});
@@ -916,9 +916,9 @@ function simulationOperationTarget(w:ReturnType<typeof createInitialCombatWorld>
  }
  return cp.escort??cp.route[cp.routeIndex]??cp.site??fallback;
 }
-test('release: all 35 campaign operations can complete in a controlled progression simulation',()=>{
+test('release: all 40 campaign operations can complete in a controlled progression simulation',()=>{
  const city=generateCityLayout();city.buildings=[];
- for(const chapter of [1,2,3,4,5,6,7] as const){
+ for(const chapter of [1,2,3,4,5,6,7,8] as const){
   const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
   jumpToStoryChapter(w,p,city,chapter);w.enemies=[];
   w.campaignProgress=createCampaignProgress(chapter);const progress=w.campaignProgress;
@@ -973,7 +973,7 @@ function bundledOperationCity(){
 }
 test('polish: every campaign operation can find reachable ground objectives on bundled Manhattan geometry',()=>{
  const city=bundledOperationCity();
- for(const chapter of [1,2,3,4,5,6,7] as const){
+ for(const chapter of [1,2,3,4,5,6,7,8] as const){
   const w=createInitialCombatWorld(city,'campaign'),p=createInitialPlayerState(city.spawnPos,0);
   jumpToStoryChapter(w,p,city,chapter);w.enemies=[];
   const cp=w.campaignProgress=createCampaignProgress(chapter);
@@ -1030,9 +1030,9 @@ test('release: ending dialogue plays in order and leaves a final quiet beat',()=
  assert.equal(epilogueLineAt(EPILOGUE_DURATION-.25),null);
 });
 
-test('campaign polish: authored completion dialogue is distinct for all 35 operations',()=>{
- const lines=([1,2,3,4,5,6,7] as const).flatMap(chapter=>CAMPAIGN_OPERATIONS[chapter].map((_,i)=>operationCompletion(chapter,i)));
- assert.equal(new Set(lines).size,35);
+test('campaign polish: authored completion dialogue is distinct for all 40 operations',()=>{
+ const lines=([1,2,3,4,5,6,7,8] as const).flatMap(chapter=>CAMPAIGN_OPERATIONS[chapter].map((_,i)=>operationCompletion(chapter,i)));
+ assert.equal(new Set(lines).size,40);
 });
 test('campaign polish: multi-site investigation requires scanning both separated evidence points',()=>{
  const city=generateCityLayout();city.buildings=[];
@@ -1369,23 +1369,38 @@ test('gamma finale checkpoint resumes without replaying Hulk or skipping the rel
 });
 
 
-test('chapter seven is a distinct campaign encounter with five objectives and a three-phase Darkseid',()=>{
+test('chapter seven Darkseid transitions into chapter eight three-phase Abomination finale',()=>{
  const city=generateCityLayout();city.buildings=[];
  const world=createInitialCombatWorld(city,'campaign'),player=createInitialPlayerState(city.spawnPos,0);
  jumpToStoryChapter(world,player,city,7);
  assert.equal(world.mission.chapter,7);assert.equal(world.boss.kind,'darkseid');assert.equal(world.boss.maxPhases,3);
  assert.equal(world.campaignProgress?.chapter,7);assert.equal(world.campaignProgress?.completed,30);
  assert.equal(CAMPAIGN_OPERATIONS[7].length,5);
+ assert.equal(CAMPAIGN_OPERATIONS[8].length,5);
  assert.equal(bossPattern('darkseid',1,0).label,'OMEGA BEAMS');
  assert.equal(bossPattern('darkseid',2,1).label,'APOKOLIPS SHOCKWAVE');
+ assert.equal(bossPattern('abomination',1,0).label,'GAMMA METEOR');
  assert.deepEqual(normalizeCampaignCheckpoint({chapter:7,index:5}),{chapter:7,index:5});
+ assert.deepEqual(normalizeCampaignCheckpoint({chapter:8,index:5}),{chapter:8,index:5});
  // Clear preparation objectives only in this isolated combat regression.
  world.campaignProgress=createCampaignProgress(7,5);world.enemies=[];
- const phases=new Set<number>();const events:CombatEvent[]=[];
- for(let i=0;i<4200&&world.outcome==='none';i++){
+ const phases7=new Set<number>();const events:CombatEvent[]=[];
+ for(let i=0;i<4200&&world.boss.kind==='darkseid';i++){
   player.hp=player.maxHp;player.invulnTimer=1;player.position={x:world.boss.position.x,y:world.boss.position.y,z:world.boss.position.z+2.4};
-  player.attackBufferTimer=.14;phases.add(world.boss.phase);
+  player.attackBufferTimer=.14;phases7.add(world.boss.phase);
   stepCombatAndAI(player,world,makeInput({finisherPressed:world.boss.finisherReady}),city,1/30,events);
  }
- assert.ok(phases.has(2)&&phases.has(3));assert.equal(world.boss.action,'defeated');assert.equal(world.outcome,'victory');
+ assert.ok(phases7.has(2)&&phases7.has(3));
+ assert.equal(world.mission.chapter,8);assert.equal(world.boss.kind,'abomination');assert.equal(world.outcome,'none');
+ if(world.campaignProgress?.heldBoss){world.boss=world.campaignProgress.heldBoss;}
+ world.boss.active=true;
+ world.campaignProgress=createCampaignProgress(8,5);
+ player.attackState.active=false;
+ const phases8=new Set<number>();
+ for(let i=0;i<6000&&world.outcome==='none';i++){
+  player.hp=player.maxHp;player.invulnTimer=1;player.position={x:world.boss.position.x,y:0,z:world.boss.position.z+2.4};player.grounded=true;player.velocity={x:0,y:0,z:0};
+  player.attackBufferTimer=.14;phases8.add(world.boss.phase);
+  stepCombatAndAI(player,world,makeInput({finisherPressed:world.boss.finisherReady}),city,1/30,events);
+ }
+ assert.ok(phases8.has(2)&&phases8.has(3),`phases8=${[...phases8].join(',')} hp=${world.boss.hp} act=${world.boss.action} active=${world.boss.active} bPos=${JSON.stringify(world.boss.position)} pAtk=${JSON.stringify(player.attackState)} outcome=${world.outcome}`);assert.equal(world.boss.action,'defeated');assert.equal(world.outcome,'victory');
 });

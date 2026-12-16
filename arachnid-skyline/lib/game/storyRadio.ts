@@ -8,7 +8,8 @@ const bossLines:Record<BossKind,string[]> = {
  rhino:['His armor cannot take another impact. Use the buildings against him.','Keep the streets clear. Wait for him to overcommit.'],
  venom:['The symbiote is calling for help. Clear the swarm and disrupt its guard.','The bond is weakening. Use the opening after the lunge.'],
  hulk:['Gamma readings are climbing. Rise above the shockwave, then counter.','Banner is still in there. Keep him safe; disable the control signal.'],
- doom:['Doom has deployed reinforcements. Break the shield and clear the bots.','The reactor is overloaded. Survive the barrage and strike when exposed.']
+ doom:['Doom has deployed reinforcements. Break the shield and clear the bots.','The reactor is overloaded. Survive the barrage and strike when exposed.'],
+ abomination:['Blonsky’s gamma levels just spiked off the charts! Dodge his leap shockwaves and break his guard!','He is completely enraged! Watch the stampede lane, web-bind him, and end the reckoning!']
 };
 const chapterLines:Record<StoryChapterId,string>={
  1:'The convoy records connect the attack to stolen Oscorp technology. We need the source of the rooftop signal.',
@@ -17,7 +18,8 @@ const chapterLines:Record<StoryChapterId,string>={
  4:'The workers are safe. The shipment points to a biological weapon.',
  5:'The symbiote is only part of the plan. A gamma-control signal is originating nearby.',
  6:'Doom’s reactor has opened a dimensional breach. Find the source before it spreads.',
- 7:'The Omega network is offline. Manhattan is safe.'
+ 7:'The Boom Tube collapsed—but the seismic tremor cracked Oscorp’s deep containment vault. Emil Blonsky is loose!',
+ 8:'Every syndicate cell and supervillain threat in Manhattan has been neutralized. Manhattan is safe.'
 };
 export function bossPhaseLine(kind:BossKind,phase:number):CommsMessage{
  const speaker=kind==='hulk'?'VERONICA':'MJ WATSON';
@@ -35,7 +37,7 @@ export function appendRadioLine(queue:CommsMessage[],active:CommsMessage|null,li
 }
 
 export function isBossEncounterLine(line:CommsMessage,kind:BossKind):boolean{
- const ids:Record<BossKind,string[]>={vulture:['c2_1','c2_2'],rhino:['c3_1','c3_2'],venom:['c5_1','c5_2'],hulk:['c6_gamma'],doom:['c6_1','c6_2'],shocker:[],lizard:[],darkseid:[]};
+ const ids:Record<BossKind,string[]>={vulture:['c2_1','c2_2'],rhino:['c3_1','c3_2'],venom:['c5_1','c5_2'],hulk:['c6_gamma'],doom:['c6_1','c6_2'],shocker:[],lizard:[],darkseid:[],abomination:['c8_1','c8_2']};
  return ids[kind].includes(line.id);
 }
 /** Long lines need enough subtitle and playback time; do not cut off the last sentence. */

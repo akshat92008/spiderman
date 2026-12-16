@@ -20,7 +20,12 @@ const patterns:Record<BossKind,BossPattern[][]>={
  [p('hover_barrage','GAMMA THUNDERCLAP',1.4,15,'ring',1.7,25),p('overdrive_charge','RAMPAGE CHARGE',1.7,5.5,'charge',1.8,29),p('leap_slam','GAMMA LEAP',1.5,11,'ring',1.7,30),p('claw_combo','GAMMA COMBO',1.4,5.5,'ring',1.3,24)]],
  doom:[[p('plasma_sweep','ARCANE VOLLEY',2.3,5,'beam',1.6,15),p('volt_blink','MYSTIC DASH',1.5,4.5,'charge',1.5,20)],
  [p('hover_barrage','LATVERIAN SHOCKWAVE',1.8,11,'ring',1.6,22),p('plasma_sweep','ARCANE VOLLEY',2.2,5,'beam',1.4,17),p('volt_blink','MYSTIC DASH',1.4,4.5,'charge',1.4,23)],
- [p('plasma_sweep','SOVEREIGN BARRAGE',2.1,5,'beam',1.2,19),p('leap_slam','ARCANE METEOR',1.65,10,'ring',1.5,28),p('hover_barrage','LATVERIAN SHOCKWAVE',1.6,14,'ring',1.4,26),p('volt_blink','MYSTIC DASH',1.25,4.8,'charge',1.3,25)]]
+ [p('plasma_sweep','SOVEREIGN BARRAGE',2.1,5,'beam',1.2,19),p('leap_slam','ARCANE METEOR',1.65,10,'ring',1.5,28),p('hover_barrage','LATVERIAN SHOCKWAVE',1.6,14,'ring',1.4,26),p('volt_blink','MYSTIC DASH',1.25,4.8,'charge',1.3,25)]],
+ abomination:[
+  [p('leap_slam','GAMMA METEOR',1.75,9,'ring',1.8,26),p('claw_combo','SAVAGE CLAWS',1.45,5.5,'ring',1.5,22),p('hover_barrage','RADIATION CLAP',1.65,12,'ring',1.7,24)],
+  [p('overdrive_charge','MONSTER STAMPEDE',1.6,5.5,'charge',1.8,29),p('leap_slam','GAMMA CRATER',1.55,11,'ring',1.7,29),p('hover_barrage','MUTAGEN SHOCKWAVE',1.5,14,'ring',1.6,27)],
+  [p('leap_slam','APOCALYPSE LEAP',1.45,13,'ring',1.65,33),p('overdrive_charge','GAMMA RAMPAGE',1.45,6,'charge',1.7,32),p('claw_combo','ABOMINATION FRENZY',1.3,6,'ring',1.4,28),p('hover_barrage','GAMMA NOVA',1.4,15,'ring',1.6,31)]
+ ]
 };
 export function bossPattern(kind:BossKind,phase:number,index:number):BossPattern {
  const set=patterns[kind][clamp(phase-1,0,patterns[kind].length-1)];
@@ -31,7 +36,7 @@ export function bossChargeEnd(start:Vec3,yaw:number,distance:number):Vec3{
  return {x:start.x-Math.sin(yaw)*distance,y:start.y,z:start.z-Math.cos(yaw)*distance};
 }
 export function bossRecoveryDamage(kind:BossKind,staggered:boolean,heavy:boolean):number{
- if(staggered)return kind==='hulk'?1.75:1.45;
+ if(staggered)return kind==='hulk'||kind==='abomination'?1.75:1.45;
  return kind==='hulk'?(heavy?.85:.65):1;
 }
 

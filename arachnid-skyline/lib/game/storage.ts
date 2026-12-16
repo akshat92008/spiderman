@@ -38,7 +38,7 @@ export function resetKeyBindings(): KeyBindings {
 export function normalizeCampaignCheckpoint(value:unknown):CampaignCheckpoint|null{
  if(!value||typeof value!=='object')return null;
  const v=value as Partial<CampaignCheckpoint>;
- if(!Number.isInteger(v.chapter)||!Number.isInteger(v.index)||v.chapter!<1||v.chapter!>7||v.index!<0||v.index!>CAMPAIGN_OPERATIONS[v.chapter!].length)return null;
+ if(!Number.isInteger(v.chapter)||!Number.isInteger(v.index)||v.chapter!<1||v.chapter!>8||v.index!<0||v.index!>CAMPAIGN_OPERATIONS[v.chapter!].length)return null;
  // Legacy Doom checkpoints already cleared Hulk; migrate old terminal index without replaying him.
  const end=CAMPAIGN_OPERATIONS[v.chapter!].length;
  if(v.chapter===6&&v.encounter==='doom_relay'&&v.index===end)return {chapter:6,index:end,encounter:'doom_relay'};
@@ -85,13 +85,13 @@ export function loadSaveData(): SaveData {
       savedAt:integer(parsed.savedAt,0),
       xp:integer(parsed.xp,0),
       skillPoints:integer(parsed.skillPoints,2),
-      highestChapter:Math.min(7,Math.max(1,integer(parsed.highestChapter,1))) as SaveData['highestChapter'],
+      highestChapter:Math.min(8,Math.max(1,integer(parsed.highestChapter,1))) as SaveData['highestChapter'],
       highestMissionStage:validStages.includes(parsed.highestMissionStage!)?parsed.highestMissionStage!:fallback.highestMissionStage,
       activeHero:parsed.activeHero==='hulk'||parsed.activeHero==='hulkbuster'?parsed.activeHero:'spiderman',
       weatherMode:parsed.weatherMode==='night'||parsed.weatherMode==='rain'?parsed.weatherMode:'sunset',
       activeSuit: (['advanced_scarlet', 'advanced_suit', 'stealth_noir', 'iron_arachnid', 'brand_new_day', 'official_spider', 'friendly_neighborhood', 'brand_new_day_mff', 'spider_man_mcu', 'ps4_advanced'] as const).some(id => id === parsed.activeSuit) ? parsed.activeSuit! : fallback.activeSuit,
       unlockedSkills: Array.isArray(parsed.unlockedSkills) ? [...new Set(parsed.unlockedSkills.filter(s=>validSkills.includes(s)))] : [],
-      campaignCompleted:parsed.campaignCompleted===true||(parsed.highestChapter===7&&parsed.highestMissionStage==='victory'),
+      campaignCompleted:parsed.campaignCompleted===true||(parsed.highestChapter===8&&parsed.highestMissionStage==='victory'),
       sideRecords:normalizeSideRecords(parsed.sideRecords),
       campaignCheckpoint:normalizeCampaignCheckpoint(parsed.campaignCheckpoint)??(parsed.highestChapter===6&&parsed.campaignCompleted===true?{chapter:7,index:0}:null),
       campaignPlaySeconds:finiteNonnegative(parsed.campaignPlaySeconds,0),
@@ -112,7 +112,7 @@ export function saveProgress(update: Partial<SaveData>): SaveData {
     bossDefeatedCount:Math.max(existing.bossDefeatedCount,integer(update.bossDefeatedCount,0)),
     topSpeedMph:Math.max(existing.topSpeedMph,finiteNonnegative(update.topSpeedMph,0)),
     xp:Math.max(existing.xp??0,integer(update.xp,0)),
-    highestChapter:Math.min(7,Math.max(existing.highestChapter??1,integer(update.highestChapter,1))) as SaveData['highestChapter'],
+    highestChapter:Math.min(8,Math.max(existing.highestChapter??1,integer(update.highestChapter,1))) as SaveData['highestChapter'],
     campaignCompleted:existing.campaignCompleted===true||update.campaignCompleted===true,
     savedAt: Date.now(),
   };

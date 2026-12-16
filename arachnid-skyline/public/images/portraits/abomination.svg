@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#3f6212"/>
+      <stop offset="55%" stop-color="#1a2e05"/>
+      <stop offset="100%" stop-color="#0a1204"/>
+    </radialGradient>
+    <linearGradient id="skin" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#84cc16"/>
+      <stop offset="55%" stop-color="#4d7c0f"/>
+      <stop offset="100%" stop-color="#2c4a08"/>
+    </linearGradient>
+    <linearGradient id="spine" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#d9f99d"/>
+      <stop offset="100%" stop-color="#65a30d"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" fill="url(#bg)"/>
+  <circle cx="64" cy="58" r="52" fill="none" stroke="#a3e635" stroke-opacity="0.28" stroke-width="2"/>
+  <!-- Broad traps and shoulder plates -->
+  <path d="M12 128 L24 88 L46 78 L82 78 L104 88 L116 128 Z" fill="#365314" stroke="#65a30d" stroke-width="2"/>
+  <!-- Spinal crest horns -->
+  <path d="M56 16 L64 4 L72 16 Z" fill="url(#spine)"/>
+  <path d="M40 28 L34 14 L50 24 Z" fill="url(#spine)"/>
+  <path d="M88 28 L94 14 L78 24 Z" fill="url(#spine)"/>
+  <!-- Sculpted skull & brow -->
+  <path d="M36 40 C36 22 92 22 92 40 L94 74 C94 94 78 104 64 104 C50 104 34 94 34 74 Z" fill="url(#skin)" stroke="#1a2e05" stroke-width="2.5"/>
+  <!-- Heavy brow ridge & finned ears -->
+  <path d="M24 44 L36 38 L36 62 L24 54 Z" fill="#65a30d" stroke="#1a2e05" stroke-width="1.5"/>
+  <path d="M104 44 L92 38 L92 62 L104 54 Z" fill="#65a30d" stroke="#1a2e05" stroke-width="1.5"/>
+  <path d="M36 44 Q64 56 92 44 L90 54 Q64 62 38 54 Z" fill="#2c4a08"/>
+  <!-- Glowing gamma eyes -->
+  <polygon points="41,51 57,55 54,60 40,57" fill="#fef08a"/>
+  <polygon points="87,51 71,55 74,60 88,57" fill="#fef08a"/>
+  <!-- Snarling jaw & fangs -->
+  <path d="M44 76 Q64 70 84 76 L80 90 Q64 94 48 90 Z" fill="#141e07"/>
+  <polygon points="48,77 52,85 55,77" fill="#ecfccb"/>
+  <polygon points="73,77 76,85 80,77" fill="#ecfccb"/>
+  <polygon points="57,89 60,82 63,89" fill="#ecfccb"/>
+  <polygon points="65,89 68,82 71,89" fill="#ecfccb"/>
+</svg>

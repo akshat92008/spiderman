@@ -9,7 +9,8 @@ export const BOSS_FX:Record<BossKind,CombatFxStyle>={
  hulk:style(0xa1c487,0xd9d9b8,0x807b60,25,17,.6,10,true,6,.35),
  doom:style(0x64c4a0,0xe5c88a,0x63766b,22,16,.52,9,true,3,1),
  shocker:style(0xe3b669,0xf1dbaf,0x9f896a,22,18,.48,9,true,3,.55),
- lizard:style(0x72935a,0xb2c58b,0x626b4c,18,15,.45,7,true,4,.5)
+ lizard:style(0x72935a,0xb2c58b,0x626b4c,18,15,.45,7,true,4,.5),
+ abomination:style(0x9ee84b,0xdcf79e,0x4b5c34,28,17,.58,12,true,6,.4)
 };
 const HERO_FX={
  spiderman:style(0xe4e9ec,0xe7b483,0xaaa29b,13,12,.28,0,true,0,1),
@@ -55,6 +56,7 @@ export function projectileFx(p:Pick<Projectile,'type'|'source'>):{color:number;l
  if(p.type==='bullet')return {color:0xf0d5a4,length:1.5,width:.075};
  if(p.type==='plasma'&&p.source==='darkseid')return {color:0xff4b4b,length:1.8,width:.38};
  if(p.type==='plasma'&&p.source==='venom')return {color:0x8b749f,length:1.1,width:.32};
+ if(p.type==='plasma'&&p.source==='abomination')return {color:0x84cc16,length:1.4,width:.36};
  if(p.type==='plasma')return {color:p.source==='hulkbuster'?0xb2e0ec:0x76c9a0,length:1.3,width:.3};
  if(p.type==='volt_bolt'||p.type==='electric_web')return {color:0xcbe1a5,length:1.1,width:.17};
  if(p.type==='web_bomb')return {color:0xe6e3d8,length:.6,width:.32};

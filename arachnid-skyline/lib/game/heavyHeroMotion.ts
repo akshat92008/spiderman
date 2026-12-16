@@ -60,7 +60,7 @@ export function heavyBossMotion(action:string,progress:number):HeavyMotion{
 }
 
 export function villainMotion(kind:string,action:string,progress:number):HeavyMotion{
- if(kind==='hulk')return heavyBossMotion(action,progress);
+ if(kind==='hulk'||kind==='abomination')return heavyBossMotion(action,progress);
  if(action==='defeated')return 'defeat';
  if(action==='staggered')return 'hit';
  if(action==='intro')return kind==='vulture'||kind==='rhino'?'roar':'transform';
@@ -91,7 +91,7 @@ export function cinematicBossMotion(kind:string,elapsed:number,duration:number,v
  const impact=duration*impactFraction,after=elapsed-impact;
  const normalized=(value:number,length:number)=>Math.max(0,Math.min(1,value/Math.max(.001,length)));
  if(after<0){
-  const arrival:HeavyMotion=kind==='doom'?'hover':kind==='vulture'?'flight':kind==='rhino'||kind==='venom'?'run':kind==='hulk'||kind==='lizard'?'fall':'idle';
+  const arrival:HeavyMotion=kind==='doom'?'hover':kind==='vulture'?'flight':kind==='rhino'||kind==='venom'?'run':kind==='hulk'||kind==='lizard'||kind==='abomination'?'fall':'idle';
   return {motion:arrival,phase:normalized(elapsed,impact)};
  }
  const contactDuration=kind==='doom'||kind==='shocker'?0:.52;

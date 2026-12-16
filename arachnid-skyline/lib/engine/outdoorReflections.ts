@@ -14,7 +14,7 @@ export function createOutdoorReflections(renderer:THREE.WebGLRenderer){
     for(let x=0;x<512;){const w=5+Math.floor(rand()*11),height=5+rand()*27;ctx.fillStyle=hex(p.building);ctx.globalAlpha=.42+rand()*.5;ctx.fillRect(x,132-height,w,18+height);
       if(mode==='night'){ctx.globalAlpha=.4;ctx.fillStyle='#a89979';for(let yy=134-height;yy<130;yy+=4)for(let xx=x+1;xx<x+w-1;xx+=3)if(rand()<.24)ctx.fillRect(xx,yy,1,1);}
       x+=w+1;}
-    ctx.globalAlpha=1;const glow=ctx.createRadialGradient(328,91,1,328,91,mode==='sunset'?48:26);glow.addColorStop(0,hex(p.sun));glow.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=glow;ctx.fillRect(270,32,116,116);
+    ctx.globalAlpha=1;const glow=ctx.createRadialGradient(328,91,1,328,91,mode==='sunset'?64:32);glow.addColorStop(0,hex(p.sun));glow.addColorStop(.55,hex(p.horizon));glow.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=glow;ctx.fillRect(260,24,136,136);
     const texture=new THREE.CanvasTexture(c);texture.mapping=THREE.EquirectangularReflectionMapping;texture.colorSpace=THREE.SRGBColorSpace;
     const gen=new THREE.PMREMGenerator(renderer),target=gen.fromEquirectangular(texture);texture.dispose();gen.dispose();cache.set(mode,target);return target.texture;
   }

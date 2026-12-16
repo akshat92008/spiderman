@@ -10,13 +10,14 @@ test('burst damage cannot skip authored boss phases',()=>{
  assert.equal(bossPhaseHealthFloor({hp:340,maxHp:340,phase:1,maxPhases:2}),170);
 });
 test('reinforcements extend later combat without changing checkpoint indexes',()=>{
- assert.equal(TOTAL_CAMPAIGN_OPERATIONS,35);
+ assert.equal(TOTAL_CAMPAIGN_OPERATIONS,40);
  assert.equal(CAMPAIGN_OPERATIONS[1][1].waves?.length,2);
  for(const chapter of [2,3,4,5,6] as const){
   const waves=CAMPAIGN_OPERATIONS[chapter].find(o=>o.kind==='combat')?.waves;
   assert.ok(waves && waves.length>=3);
   assert.equal(waves[waves.length-1]?.length,4);
  }
+ assert.equal(CAMPAIGN_OPERATIONS[8].find(o=>o.kind==='combat')?.waves?.length,4);
 });
 
 import {BossCinematicDirector,bossIntroDialogue} from '../engine/cinematicCutscene';
@@ -26,7 +27,7 @@ import {generateCityLayout} from './cityData';
 import type {InputState} from './types';
 
 test('boss entrances finish and skip at equivalent encounter positions',()=>{
- for(const kind of ['shocker','lizard','vulture','rhino','venom','hulk','doom','darkseid'] as const){
+ for(const kind of ['shocker','lizard','vulture','rhino','venom','hulk','doom','darkseid','abomination'] as const){
   const boss=createBossState(kind,{x:15,y:0,z:20});boss.active=true;
   const copy=createBossState(kind,{x:15,y:0,z:20});copy.active=true;
   const player=createInitialPlayerState({x:23,y:0,z:24},0);
@@ -49,7 +50,7 @@ test('terminal combat states cannot award further simulation time or mutate enco
 });
 
 test('every cinematic plays the villain line and the appropriate hero response',()=>{
- for(const kind of ['shocker','lizard','vulture','rhino','venom','hulk','doom','darkseid'] as const){
+ for(const kind of ['shocker','lizard','vulture','rhino','venom','hulk','doom','darkseid','abomination'] as const){
   const boss=createBossState(kind,{x:15,y:0,z:20}),player=createInitialPlayerState({x:23,y:0,z:24},0),director=new BossCinematicDirector();
   boss.active=true;director.start(kind,boss);const heard=new Set<string>();
   for(let i=0;i<2000&&director.isActive();i++){
@@ -61,8 +62,8 @@ test('every cinematic plays the villain line and the appropriate hero response',
 
 
 test('each chapter uses five distinct objective mechanics without changing save indexes',()=>{
- assert.equal(TOTAL_CAMPAIGN_OPERATIONS,35);
- for(const chapter of [1,2,3,4,5,6,7] as const){
+ assert.equal(TOTAL_CAMPAIGN_OPERATIONS,40);
+ for(const chapter of [1,2,3,4,5,6,7,8] as const){
   const ops=CAMPAIGN_OPERATIONS[chapter];
   assert.equal(ops.length,5);
   assert.equal(new Set(ops.map(o=>o.kind)).size,5);
@@ -70,7 +71,7 @@ test('each chapter uses five distinct objective mechanics without changing save 
 });
 
 test('boss entrance camera and lens do not snap at the impact frame',()=>{
- for(const kind of ['shocker','lizard','vulture','rhino','venom','hulk','doom','darkseid'] as const){
+ for(const kind of ['shocker','lizard','vulture','rhino','venom','hulk','doom','darkseid','abomination'] as const){
   const boss=createBossState(kind,{x:15,y:0,z:20}),player=createInitialPlayerState({x:23,y:0,z:24},0),director=new BossCinematicDirector();
   boss.active=true;director.start(kind,boss);
   let previous:ReturnType<BossCinematicDirector['update']>|null=null,checked=false;

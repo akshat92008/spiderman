@@ -1214,7 +1214,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
     const weighted:{action:THREE.AnimationAction;weight:number;target:number}[]=[];
     let total=0;
     const traversalTransition=traversalBlendClips.has(key)||traversalBlendClips.has(previousKey);
-    const blendRate=player.attackState.active?42:key===FULL_GROUND_JUMP?24:traversalTransition?10:oneShots.has(key)?24:15;
+    const blendRate=player.attackState.active?38:key===FULL_GROUND_JUMP?22:traversalTransition?11.5:oneShots.has(key)?20:14;
     for(const [k,action] of Object.entries(actions)){
       if(action===layer||!action.isScheduled())continue;
       const target=desired[k]??0;

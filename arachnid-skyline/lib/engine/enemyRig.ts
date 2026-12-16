@@ -27,6 +27,7 @@ import {
   loadMeshyEnemyTemplate,
   loadSideBossModel,
   loadDec13OpponentBundle,
+  loadAbominationBossModel,
   loadHulkHeroModel,
   loadRhinoModel,
   loadVenomModel,
@@ -395,7 +396,7 @@ export function createActorsVisualManager(
     venom: null,
     doom: null,
     hulk: null,
-    shocker:null,lizard:null,darkseid:null,
+    shocker:null,lizard:null,darkseid:null,abomination:null,
   };
   const bossLoadingState: Record<BossKind, boolean> = {
     vulture: false,
@@ -403,11 +404,11 @@ export function createActorsVisualManager(
     venom: false,
     doom: false,
     hulk: false,
-    shocker:false,lizard:false,darkseid:false,
+    shocker:false,lizard:false,darkseid:false,abomination:false,
   };
   const bossCurrentClips: Partial<Record<BossKind, string>> = {};
   const bossBaseEmissive=new WeakMap<THREE.MeshStandardMaterial,{color:THREE.Color;intensity:number}>();
-  const bossDrivers:Record<BossKind,HeavyMotionDriver>={hulk:new HeavyMotionDriver(),doom:new HeavyMotionDriver(),rhino:new HeavyMotionDriver(),vulture:new HeavyMotionDriver(),venom:new HeavyMotionDriver(),shocker:new HeavyMotionDriver(),lizard:new HeavyMotionDriver(),darkseid:new HeavyMotionDriver()};
+  const bossDrivers:Record<BossKind,HeavyMotionDriver>={hulk:new HeavyMotionDriver(),doom:new HeavyMotionDriver(),rhino:new HeavyMotionDriver(),vulture:new HeavyMotionDriver(),venom:new HeavyMotionDriver(),shocker:new HeavyMotionDriver(),lizard:new HeavyMotionDriver(),darkseid:new HeavyMotionDriver(),abomination:new HeavyMotionDriver()};
 
   // Explicit prototype geometry until dedicated textured, rigged boss meshes are supplied.
   // Distinct silhouettes keep combat telegraphs readable; these are not final production assets.
@@ -444,7 +445,7 @@ export function createActorsVisualManager(
     bossLoadingState[kind] = true;
     document.documentElement.dataset[kind+'ModelState']='loading';
     const loaderPromise =
-      kind==='darkseid'?loadDec13OpponentBundle('darkseid',castShadows):kind==='shocker'||kind==='lizard'?loadSideBossModel(kind,castShadows):
+      kind==='abomination'?loadAbominationBossModel(castShadows):kind==='darkseid'?loadDec13OpponentBundle('darkseid',castShadows):kind==='shocker'||kind==='lizard'?loadSideBossModel(kind,castShadows):
       kind === 'vulture'
         ? loadVultureModel(castShadows)
         : kind === 'rhino'
@@ -678,7 +679,7 @@ export function createActorsVisualManager(
     bossGroup.rotation.y = boss.yaw;
 
     const activeBundle = bossModelSlots[boss.kind];
-    (['vulture', 'rhino', 'venom', 'doom', 'hulk','shocker','lizard','darkseid'] as BossKind[]).forEach((k) => {
+    (['vulture', 'rhino', 'venom', 'doom', 'hulk','shocker','lizard','darkseid','abomination'] as BossKind[]).forEach((k) => {
       const b = bossModelSlots[k];
       if (b) b.model.visible = k === boss.kind;
     });
@@ -764,7 +765,9 @@ export function createActorsVisualManager(
     // Telegraph shockwave ring color matched to villain
     const ringMat = bossTelegraphRing.material as THREE.MeshBasicMaterial;
     ringMat.color.setHex(
-      boss.kind === 'vulture'
+      boss.kind === 'abomination'
+        ? 0x84cc16
+        : boss.kind === 'vulture'
         ? 0x22c55e
         : boss.kind === 'rhino'
         ? 0xf59e0b
@@ -818,8 +821,11 @@ export function createActorsVisualManager(
       vultureJetsGroup.scale.set(1, thrust, 1);
     }
 
-    doomRingsGroup.visible = boss.kind === 'doom' && boss.action !== 'defeated' && (boss.telegraphType!=='none'||boss.action==='phase_transition'||boss.action==='intro');
+    doomRingsGroup.visible = (boss.kind === 'doom' || boss.kind === 'abomination') && boss.action !== 'defeated' && (boss.telegraphType!=='none'||boss.action==='phase_transition'||boss.action==='intro');
     if (doomRingsGroup.visible) {
+      const abom = boss.kind === 'abomination';
+      doomRingMat.color.setHex(abom ? 0x84cc16 : 0x10b981);
+      doomGoldRingMat.color.setHex(abom ? 0xd9f99d : 0xd97706);
       doomOuterRing.rotation.z = elapsed * 1.1;
       doomInnerRing.rotation.z = -elapsed * 1.6;
     }
@@ -832,7 +838,7 @@ export function createActorsVisualManager(
     bossShieldMesh.visible = hasShield;
     if (hasShield) {
       bossShieldMat.color.setHex(
-        boss.kind === 'rhino' ? 0xf59e0b : boss.kind === 'doom' ? 0x10b981 : 0xa855f7
+        boss.kind === 'abomination' ? 0x84cc16 : boss.kind === 'rhino' ? 0xf59e0b : boss.kind === 'doom' ? 0x10b981 : 0xa855f7
       );
       bossShieldMat.opacity = 0.085 + Math.sin(elapsed * 3.4) * 0.025;
       bossShieldMesh.rotation.y = elapsed * 0.9;
@@ -1133,7 +1139,7 @@ export function createActorsVisualManager(
       for(const entry of civGroups){entry.mixer?.stopAllAction();if(entry.mixer)entry.mixer.uncacheRoot(entry.mixer.getRoot());entry.model?.traverse(o=>{if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});}
       if(citizenTemplate)disposeCitizenAsset(citizenTemplate.group);
       enemyMap.forEach(entry => { entry.mixer?.stopAllAction(); entry.modelMaterials.forEach(m => m.dispose()); });
-      (['vulture', 'rhino', 'venom', 'doom', 'hulk','shocker','lizard','darkseid'] as BossKind[]).forEach((k) => {
+      (['vulture', 'rhino', 'venom', 'doom', 'hulk','shocker','lizard','darkseid','abomination'] as BossKind[]).forEach((k) => {
         bossModelSlots[k]?.mixer?.stopAllAction();
         bossModelSlots[k]?.materials.forEach((m) => m.dispose());
       });

@@ -4,7 +4,7 @@ import Image from 'next/image';
 import type {CommsMessage} from '@/lib/game/types';
 type Portrait=CommsMessage['portrait'];
 const portraits:Record<Portrait,[string,string,string]>={
- hero:['spiderman.jpg','Spider-Man','#d84b53'],hulk:['hulk.jpg','Hulk','#71bd70'],hulkbuster:['hulkbuster.jpg','Hulkbuster','#d4a253'],maya:['mj.svg','MJ Watson','#c77b69'],captain:['yuri.svg','Captain Yuri Watanabe','#7f9fc4'],vulture:['vulture.jpg','Vulture','#75a38d'],rhino:['rhino.jpg','Rhino','#c0a578'],venom:['venom.jpg','Venom','#a2a1bc'],doom:['doom.jpg','Doctor Doom','#7bab91'],shocker:['shocker.jpg','Shocker','#d1a551'],lizard:['lizard.jpg','Lizard','#78aa79'],darkseid:['darkseid.svg','Darkseid','#e65c61'],tony:['tony.jpg','Tony Stark','#89a9cb']
+ hero:['spiderman.jpg','Spider-Man','#d84b53'],hulk:['hulk.jpg','Hulk','#71bd70'],hulkbuster:['hulkbuster.jpg','Hulkbuster','#d4a253'],maya:['mj.svg','MJ Watson','#c77b69'],captain:['yuri.svg','Captain Yuri Watanabe','#7f9fc4'],vulture:['vulture.jpg','Vulture','#75a38d'],rhino:['rhino.jpg','Rhino','#c0a578'],venom:['venom.jpg','Venom','#a2a1bc'],doom:['doom.jpg','Doctor Doom','#7bab91'],shocker:['shocker.jpg','Shocker','#d1a551'],lizard:['lizard.jpg','Lizard','#78aa79'],darkseid:['darkseid.svg','Darkseid','#e65c61'],abomination:['abomination.svg','Abomination','#84cc16'],tony:['tony.jpg','Tony Stark','#89a9cb']
 };
 export const portraitFile=(id:Portrait)=>portraits[id][0];
 interface Props {portrait:Portrait;size?:number;className?:string}

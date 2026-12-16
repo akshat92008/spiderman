@@ -7,7 +7,7 @@ interface BossIntroSpec {
   alias: string;
   subtitle: string;
   quote: string;
-  accent: 'emerald' | 'amber' | 'violet' | 'doom';
+  accent: 'emerald' | 'amber' | 'violet' | 'doom' | 'lime';
   duration: number;
   dropStartHeight: number;
   impactProgress: number;
@@ -67,6 +67,16 @@ export const BOSS_INTRO_SPECS: Record<BossKind, BossIntroSpec> = {
     dropStartHeight: 26,
     impactProgress: 0.26,
   },
+  abomination: {
+    title: 'ABOMINATION',
+    alias: 'EMIL BLONSKY',
+    subtitle: 'GAMMA RECKONING · CHAPTER 08',
+    quote: '“You buried me under Midtown in chains! Now every street chokes on gamma wrath!”',
+    accent: 'lime',
+    duration: 5.0,
+    dropStartHeight: 26,
+    impactProgress: 0.26,
+  },
 };
 
 const HERO_REPLIES:Record<BossKind,string>={
@@ -77,7 +87,8 @@ const HERO_REPLIES:Record<BossKind,string>={
  rhino:'The park is full of people, Aleksei. This ends here.',
  venom:'Eddie, listen to me. We can stop this before it spreads.',
  hulk:'Banner, hang on. I am shutting down the control signal.',
- doom:'You used Banner and put this city in danger. No more.'
+ doom:'You used Banner and put this city in danger. No more.',
+ abomination:'You are done smashing my city, Blonsky. Time to go back into containment.'
 };
 export function bossIntroDialogue(kind:BossKind):[CommsMessage,CommsMessage]{
  const spec=BOSS_INTRO_SPECS[kind],reply=HERO_REPLIES[kind];
@@ -279,7 +290,7 @@ export class BossCinematicDirector {
         boss.position.z = bz;
         boss.position.y = gy+(this.kind === 'vulture' ? 2.4 : this.kind === 'doom' ? 2.0 : 0);
         boss.telegraphType = 'ring';
-        boss.telegraphRadius = this.kind === 'venom' || this.kind === 'doom' ? 12 : 10;
+        boss.telegraphRadius = this.kind === 'venom' || this.kind === 'doom' || this.kind === 'abomination' ? 13 : 10;
       }
 
       boss.position.x = bx;
@@ -296,7 +307,7 @@ export class BossCinematicDirector {
       if (postT > 0.42) boss.telegraphType = 'none';
 
       const radius = this.indoor?4.4:Math.min(5.6,Math.max(4.2,heroDistance*0.46));
-      const eyeY = this.kind==='vulture'?3.8:this.kind==='doom'?3.15:this.kind==='hulk'||this.kind==='rhino'||this.kind==='darkseid'?2.65:1.85;
+      const eyeY = this.kind==='vulture'?3.8:this.kind==='doom'?3.15:this.kind==='hulk'||this.kind==='rhino'||this.kind==='darkseid'||this.kind==='abomination'?2.7:1.85;
       const smooth = (v:number)=>v*v*(3-2*v);
       const portrait = (angle:number)=>shot(Math.sin(angle)*radius,eyeY*.78,Math.cos(angle)*radius);
       const heroLook=new THREE.Vector3(player.position.x,player.position.y+1.7,player.position.z);
@@ -330,8 +341,8 @@ export class BossCinematicDirector {
 
     const smooth01=(v:number)=>{const u=THREE.MathUtils.clamp(v,0,1);return u*u*(3-2*u);};
     const fov=t<.82
-      ? THREE.MathUtils.lerp(58,46,smooth01((t-spec.impactProgress)/.10))
-      : THREE.MathUtils.lerp(46,62,smooth01((t-.82)/.18));
+      ? THREE.MathUtils.lerp(58,44,smooth01((t-spec.impactProgress)/.12))
+      : THREE.MathUtils.lerp(44,62,smooth01((t-.82)/.18));
 
     let finishedJustNow = false;
     if (this.timer >= this.duration) {

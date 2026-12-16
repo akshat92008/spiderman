@@ -350,8 +350,10 @@ export const STORY_CHAPTERS: StoryChapterInfo[] = [
 ];
 
 STORY_CHAPTERS.push({id:7,code:'CHAPTER 07',title:'The Omega War',subtitle:'Darkseid · Apokolips invasion',district:'Midtown · Boom Tube breach',objectiveSummary:'Evacuate civilians, sever the Omega network and defeat Darkseid before the breach consumes Manhattan.',xpReward:3000});
+STORY_CHAPTERS.push({id:8,code:'CHAPTER 08',title:'Gamma Reckoning',subtitle:'Boss Battle: ABOMINATION (Emil Blonsky)',district:'Midtown Bio-Vault & Plaza',objectiveSummary:'Contain the escaped bio-vault gamma monster Emil Blonsky (Abomination) in the three-phase Manhattan finale!',xpReward:3500});
 
 export const STORY_COMMS: Record<string, CommsMessage[]> = {
+ chapter8_intro:[{id:'c8_1',speaker:'TONY STARK',role:'STARK BIO-INTEL',portrait:'tony',text:'Darkseid’s Boom Tube quake cracked Oscorp’s deep gamma vault. Emil Blonsky—Abomination—just tore into Midtown!',duration:7},{id:'c8_2',speaker:'ABOMINATION',role:'EMIL BLONSKY · GAMMA TITAN',portrait:'abomination',text:'You caged a monster beneath steel and glass! Now Manhattan burns in gamma fire!',duration:6.5}],
  chapter7_intro:[{id:'c7_1',speaker:'MJ WATSON',role:'FIELD SUPPORT',portrait:'maya',text:'Doom is defeated, but his reactor opened a dimensional breach. Something is coming through. Get civilians out and trace the energy network.',duration:9}],
   chapter6_hulk: [{ id: 'c6_gamma', speaker: 'CAPT. YURI WATANABE', role: 'NYPD', portrait: 'captain', text: 'Doom has turned Banner against us. Stark is deploying Hulkbuster. Keep the fight away from civilians, break the gamma control, and bring Banner back.', duration: 8 }],
   chapter1_start: [
@@ -468,7 +470,7 @@ export const STORY_COMMS: Record<string, CommsMessage[]> = {
       speaker: 'CAPT. YURI WATANABE',
       role: 'NYPD · MIDTOWN PRECINCT',
       portrait: 'captain',
-      text: 'Vulture, Rhino, Venom, and Doctor Doom have all been defeated! Manhattan stands victorious tonight!',
+      text: 'Vulture, Rhino, Venom, Doctor Doom, Darkseid, and Abomination have all been stopped! Manhattan stands victorious tonight!',
       duration: 5.8,
     },
   ],

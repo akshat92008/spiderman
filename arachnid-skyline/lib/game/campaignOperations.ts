@@ -24,7 +24,8 @@ export const CAMPAIGN_OPERATIONS:Record<StoryChapterId,CampaignObjective[]>={
  4:[recon('HARBOR INTELLIGENCE','Scan the waterfront cargo records and find the hostage holding area.'),combat('THE DOCKYARD SIEGE','The guards have sealed off the waterfront. Clear their defenses to reach the workers.',[['marksman','enforcer','thug'],['brute','marksman','acrobat'],['enforcer','thug','thug']],6),rescue('EVACUATION CORRIDOR','A worker escaped the holding area. Escort them to the emergency rendezvous.'),intercept('THE BLACK SHIPMENT','The cargo was moved under a false manifest. Follow its tracking signal to the next transfer.')],
  5:[recon('THE SYMBIOTE TRACE','Compare two corrupted transmissions to trace the source of the symbiote outbreak.',2),combat('INFESTATION','The infected squads are spreading through the area. Contain them before they reach civilians.',[['acrobat','brute','thug'],['brute','acrobat','enforcer'],['marksman','brute','acrobat']]),rescue('LAST SAFE HAVEN','One survivor is stranded near the corrupted zone. Bring them to safety.'),stealth('EDDIE’S SIGNAL','Slip behind the infected sentries without sounding the alarm to recover Eddie’s broadcast coordinates.')],
  6:[recon('GAMMA DISTURBANCE','Scan two gamma-control signatures to find the source of Banner’s distress.',2),combat('LATVERIAN ADVANCE','Doom’s advance guard is protecting the control network. Break through their defenses.',[['enforcer','marksman','thug'],['brute','enforcer','marksman'],['enforcer','acrobat','marksman']],6),intercept('VERONICA LINK','Establish the Veronica uplink by linking three relays before the gamma signal overwhelms them.'),rescue('THE LAST EVACUATION','The gamma surge is growing. Get the last stranded civilian clear of the battle zone.')],
- 7:[recon('AFTER THE BREACH','Scan two Omega energy traces left by the dimensional breach.',2),rescue('APOKOLIPS EVACUATION','Escort the stranded emergency technician away from the breach.'),combat('PARADEMON VANGUARD','Protect the emergency shutdown uplink while the invasion squad attacks.',[['enforcer','acrobat','marksman'],['brute','enforcer','acrobat'],['brute','marksman','enforcer']],8),intercept('OMEGA TRANSMISSION','Acquire the three emergency relays before the network goes dark.'),puzzle('CLOSE THE BOOM TUBE','Isolate the dimensional network at its three control terminals.')]
+ 7:[recon('AFTER THE BREACH','Scan two Omega energy traces left by the dimensional breach.',2),rescue('APOKOLIPS EVACUATION','Escort the stranded emergency technician away from the breach.'),combat('PARADEMON VANGUARD','Protect the emergency shutdown uplink while the invasion squad attacks.',[['enforcer','acrobat','marksman'],['brute','enforcer','acrobat'],['brute','marksman','enforcer']],8),intercept('OMEGA TRANSMISSION','Acquire the three emergency relays before the network goes dark.'),puzzle('CLOSE THE BOOM TUBE','Isolate the dimensional network at its three control terminals.')],
+ 8:[recon('GAMMA BREACH','Scan two mutagenic gamma fractures torn open near the Oscorp bio-vault.',2),rescue('HAZMAT EVACUATION','Escort the injured Oscorp bio-engineer out of the gamma blast radius.'),combat('VAULT SECURITY SWEEP','Hold off Blonsky’s rogue mercenary squads while Stark’s bio-scanners lock his trail.',[['brute','enforcer','marksman'],['acrobat','brute','enforcer'],['marksman','brute','enforcer'],['brute','enforcer','acrobat','marksman']],8),stealth('CUT THE MUTAGEN FEED','Slip past Blonsky’s perimeter sentries undetected to shut down the mutagen stabilizer pumps.'),puzzle('LOCK THE BIO-VAULT','Isolate the power, signal and containment terminals in sequence before Abomination breaks loose.')]
 };
 // Append new operations to preserve every existing operation ID and save index.
 CAMPAIGN_OPERATIONS[1].push(stealth('CUT THE SUPPLY LINE','The driver identified a second cache. Approach three syndicate sentries from behind and silently disable them before they can transmit a warning.'));
@@ -58,7 +59,7 @@ export const SCAN_SECONDS=3;
 export const ESCORT_SPEED=2.7;
 export const STEALTH_GUARD_COUNT=3;
 export const PUZZLE_ORDER=[1,0,2] as const;
-export function campaignPuzzleOrder(chapter:StoryChapterId):readonly number[]{return chapter===2?[0,2,1]:chapter===6?[2,1,0]:PUZZLE_ORDER;}
+export function campaignPuzzleOrder(chapter:StoryChapterId):readonly number[]{return chapter===2?[0,2,1]:chapter===6?[2,1,0]:chapter===8?[1,2,0]:PUZZLE_ORDER;}
 export const PUZZLE_LABELS=['A · POWER','B · SIGNAL','C · LOCKOUT'] as const;
 export const PUZZLE_HOLD=1.2;
 export const PURSUIT_LIMIT=55;
@@ -232,7 +233,7 @@ function moveStealthGuard(e:EnemyState,city:CityLayout,dt:number){
  if(next){e.position=next;e.yaw=yawFromDir(dx*s.direction,dz*s.direction);e.velocity={x:dx/distance*s.direction*.85,y:0,z:dz/distance*s.direction*.85};}
 }
 export function operationContact(chapter:StoryChapterId):Pick<CommsMessage,'speaker'|'role'|'portrait'>{return chapter===6?{speaker:'TONY STARK',role:'STARK FIELD SUPPORT',portrait:'tony'}:{speaker:'MJ WATSON',role:'FIELD SUPPORT',portrait:'maya'};}
-const chapterReplies:Record<StoryChapterId,string>={1:'I will follow the evidence. Nobody else needs to get hurt.',2:'If those parts are in the wrong hands, I need to move quickly.',3:'I will keep the armored crew away from civilians.',4:'Find me a route in. I will bring the workers out.',5:'I know Eddie. I will stop the spread and find him.',6:'Keep Veronica ready, Tony. I will clear the streets first.',7:'Keep the evacuation routes clear. I am shutting down the breach.'};
+const chapterReplies:Record<StoryChapterId,string>={1:'I will follow the evidence. Nobody else needs to get hurt.',2:'If those parts are in the wrong hands, I need to move quickly.',3:'I will keep the armored crew away from civilians.',4:'Find me a route in. I will bring the workers out.',5:'I know Eddie. I will stop the spread and find him.',6:'Keep Veronica ready, Tony. I will clear the streets first.',7:'Keep the evacuation routes clear. I am shutting down the breach.',8:'If Blonsky is loose in Midtown, I am stopping him before anyone gets hurt.'};
 export function operationHeroReply(chapter:StoryChapterId):CommsMessage{const text=chapterReplies[chapter];return {id:'operation_'+chapter+'_0_hero_reply',speaker:'SPIDER-MAN',role:'PETER PARKER',portrait:'hero',text,duration:radioLineDuration(text)};}
 function comms(w:WorldCombatState,p:CampaignProgress,text:string,beat:'brief'|'complete'|'handoff'|'escort'='brief'){
  // Preserve the recorded handoff ID across campaign expansions.
@@ -288,7 +289,8 @@ export const operationCompletionLines:Record<StoryChapterId,string[]>={
     "The uplink is stable. Hulkbuster is ready, but the civilians need to clear the area.",
     "Emergency crews have the last civilian. The battle zone is clear. Bring Banner home."
   ],
-  7:['The Omega signatures identify the breach. A technician has the evacuation coordinates.','The technician is safe. Protect the emergency shutdown uplink.','The uplink is protected. Follow the emergency signal.','The relays reveal the Boom Tube controller.','The breach is isolated. Darkseid can no longer call reinforcements.']
+  7:['The Omega signatures identify the breach. A technician has the evacuation coordinates.','The technician is safe. Protect the emergency shutdown uplink.','The uplink is protected. Follow the emergency signal.','The relays reveal the Boom Tube controller.','The breach is isolated. Darkseid can no longer call reinforcements.'],
+  8:['Those fractures match Blonsky’s cellular signature. Evacuate the lab lead first.','The bio-engineer is clear. Neutralize Blonsky’s mercenary perimeter.','The mercenaries are down. Disable the mutagen pumps before they feed his strength.','The stabilizers are offline. One final vault lockout will trap him in Midtown Plaza.','The containment grid is locked. Brace yourself—Abomination is breaching the surface!']
 };
 operationCompletionLines[1].push("The inventory identifies the wing harness components. The syndicate cannot resupply its lookout crews.");
 operationCompletionLines[2].push("The recovered flight controller identifies Toomes’ final location. His getaway crew is in custody.");
@@ -397,7 +399,7 @@ export function stepCampaignOperations(w:WorldCombatState,player:PlayerState,cit
   if(w.boss.active){p.heldBoss=w.boss;w.boss={...w.boss,active:false};for(let i=events.length-1;i>=0;i--)if(events[i].type==='boss_intro')events.splice(i,1);}
  }
  // A chapter can already have queued villain dialogue before its preparation operations begin.
- const pendingBoss=p.heldBoss?.kind??({2:'vulture',3:'rhino',5:'venom',6:'hulk',7:'darkseid'} as Partial<Record<StoryChapterId,import('./types').BossKind>>)[p.chapter];
+ const pendingBoss=p.heldBoss?.kind??({2:'vulture',3:'rhino',5:'venom',6:'hulk',7:'darkseid',8:'abomination'} as Partial<Record<StoryChapterId,import('./types').BossKind>>)[p.chapter];
  if(pendingBoss){
   if(w.activeComms&&isBossEncounterLine(w.activeComms,pendingBoss)){if(!p.deferredComms.some(q=>q.id===w.activeComms!.id))p.deferredComms.push(w.activeComms);w.activeComms=null;w.activeCommsTimer=0;}
   w.commsQueue=w.commsQueue.filter(q=>{if(!isBossEncounterLine(q,pendingBoss))return true;if(!p.deferredComms.some(d=>d.id===q.id))p.deferredComms.push(q);return false;});

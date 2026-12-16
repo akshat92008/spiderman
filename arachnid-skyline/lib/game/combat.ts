@@ -144,6 +144,38 @@ export function createEnemy(
 }
 
 export function createBossState(kind: BossKind, arenaCenter: Vec3): BossState {
+  if(kind==='abomination'){
+    return {
+      active: false,
+      arenaCenter:{...arenaCenter},
+      kind: 'abomination',
+      introPlayed: false,
+      name: 'ABOMINATION',
+      title: 'EMIL BLONSKY · GAMMA RECKONING',
+      position: { x: arenaCenter.x, y: arenaCenter.y, z: arenaCenter.z + 6 },
+      velocity: vec3(),
+      yaw: Math.PI,
+      hp: 780,
+      maxHp: 780,
+      armorShield: 110,
+      maxArmorShield: 110,
+      phase: 0,
+      maxPhases: 3,
+      action: 'idle',
+      actionTimer: 0,
+      actionDuration: 1.1,
+      telegraphProgress: 0,
+      telegraphType: 'none',
+      telegraphRadius: 9.0,
+      targetPos: { ...arenaCenter },
+      webbedAmount: 0,
+      staggerTimer: 0,
+      hitFlashTimer: 0,
+      finisherReady: false,
+      attackCooldown: 1.05,
+      animTime: 0,
+    };
+  }
  if(kind==='darkseid'){const base=createBossState('doom',arenaCenter);return {...base,kind,name:'DARKSEID',title:'LORD OF APOKOLIPS · OMEGA EFFECT',position:{...arenaCenter},hp:850,maxHp:850,armorShield:100,maxArmorShield:100};}
   if(kind==='shocker'||kind==='lizard'){
     const base=createBossState('rhino',arenaCenter),shocker=kind==='shocker';
@@ -657,6 +689,13 @@ export function jumpToStoryChapter(
     };
     dest = { x: city.bossArenaCenter.x, y: 0.4, z: city.bossArenaCenter.z + 18 };
     queueStoryComms(world, 'chapter5_intro');
+  } else if(chapterId===8){
+    world.enemies=[];world.crimes=[];world.voltDefeated=true;
+    world.boss=createBossState('abomination',parkCenter);Object.assign(world.boss,{active:true,introPlayed:true,phase:1,action:'intro',actionTimer:0,actionDuration:1.6});
+    world.mission.stage='boss_fight';world.mission.chapter=8;world.mission.chapterCode=STORY_CHAPTERS[7].code;world.mission.title='FINAL BOSS: ABOMINATION';world.mission.objective='Evade Abomination’s seismic leaps & shatter his gamma armor!';world.mission.waypoint={...parkCenter};
+    world.banner={title:'CHAPTER 08 · GAMMA RECKONING',subtitle:'Emil Blonsky broke free beneath Midtown — Contain Abomination!',accent:'crimson',timer:5};
+    dest={x:parkCenter.x,y:parkCenter.y+.4,z:parkCenter.z+19};queueStoryComms(world,'chapter8_intro');
+    world.campaignProgress=createCampaignProgress(8);
   } else if(chapterId===7){
     world.enemies=[];world.crimes=[];world.voltDefeated=true;
     world.boss=createBossState('darkseid',parkCenter);Object.assign(world.boss,{active:true,introPlayed:true,phase:1,action:'intro',actionTimer:0,actionDuration:1.6});
@@ -1825,6 +1864,10 @@ function applyDamageToBoss(
             ? 'LATVERIAN SHIELD SHATTERED!'
             : boss.kind === 'venom'
             ? 'SYMBIOTE SHIELD BROKEN!'
+            : boss.kind === 'abomination'
+            ? 'GAMMA CARAPACE SHATTERED!'
+            : boss.kind === 'darkseid'
+            ? 'OMEGA SHIELD SHATTERED!'
             : boss.kind==='shocker'?'GAUNTLET SHIELD DISABLED!':'RHINO ARMOR SHATTERED!',
       });
     } else {
@@ -1988,8 +2031,41 @@ function applyDamageToBoss(
     return;
   }
 
+  if(boss.kind==='abomination'){
+    if(boss.hp<=0){
+      boss.active=false;boss.action='defeated';boss.telegraphType='none';boss.finisherReady=false;
+      world.mission.stage='victory';world.mission.chapter=8;world.mission.chapterCode='GAMMA RECKONING COMPLETE';
+      world.mission.title='ABOMINATION CONTAINED';world.mission.objective='Emil Blonsky is down and Manhattan is secure.';
+      world.score+=7500;grantXp(world,STORY_CHAPTERS[7].xpReward);world.outcome='victory';world.outcomeDelayTimer=1.2;
+      world.banner={title:'MANHATTAN SAVED · CHAPTER 08 COMPLETE',subtitle:'Abomination contained · Full Campaign Victory!',accent:'gold',timer:5};
+      queueStoryComms(world,'victory_epilogue');events.push({type:'victory',position:{...boss.position},intensity:2});return;
+    }
+    const phase=boss.phase===1&&hpRatio<=.66?2:boss.phase===2&&hpRatio<=.33?3:0;
+    if(phase){
+      boss.phase=phase;boss.armorShield=phase===2?95:70;boss.action='phase_transition';boss.actionTimer=0;boss.actionDuration=1.5;boss.telegraphType='ring';boss.telegraphRadius=phase===2?12:14.5;
+      world.cameraTrauma=Math.min(1,world.cameraTrauma+(phase===3?.9:.75));world.hitstopTimer=0.04;
+      world.banner={title:phase===2?'PHASE II · GAMMA MUTATION':'PHASE III · FINAL RECKONING',subtitle:'Abomination is surging with mutagenic fury — Dodge & counter!',accent:'crimson',timer:4.4};
+      events.push({type:'boss_phase',source:'abomination',position:{...boss.position},intensity:1.9});
+    } else if(hpRatio<=.14&&!boss.finisherReady){
+      boss.finisherReady=true;boss.action='staggered';boss.staggerTimer=5;boss.telegraphType='none';
+      world.banner={title:'MUTAGENIC CORE CRITICAL',subtitle:'Press [F] for Final Takedown on ABOMINATION!',accent:'gold',timer:4.0};
+    }
+    return;
+  }
+
   if(boss.kind==='darkseid'){
-   if(boss.hp<=0){boss.active=false;boss.action='defeated';boss.telegraphType='none';boss.finisherReady=false;world.mission.stage='victory';world.mission.chapter=7;world.mission.chapterCode='OMEGA WAR COMPLETE';world.mission.title='DARKSEID DEFEATED';world.mission.objective='The dimensional breach is closed. Manhattan is safe.';world.score+=6000;grantXp(world,STORY_CHAPTERS[6].xpReward);world.outcome='victory';world.outcomeDelayTimer=1.1;world.banner={title:'OMEGA WAR COMPLETE',subtitle:'Apokolips invasion stopped',accent:'gold',timer:5};events.push({type:'victory',position:{...boss.position},intensity:2});return;}
+   if(boss.hp<=0){
+    boss.active=false;boss.action='defeated';boss.telegraphType='none';boss.finisherReady=false;
+    world.score+=5000;grantXp(world,STORY_CHAPTERS[6].xpReward);player.hp=Math.min(player.maxHp,player.hp+50);
+    world.projectiles=world.projectiles.filter(p=>!p.fromEnemy||p.source!==boss.kind);
+    const next=createBossState('abomination',boss.arenaCenter??{...boss.position,y:0});
+    Object.assign(next,{active:true,introPlayed:true,phase:1,action:'intro',actionTimer:0,actionDuration:1.6});
+    world.boss=next;world.mission.stage='boss_fight';world.mission.chapter=8;world.mission.chapterCode=STORY_CHAPTERS[7].code;
+    world.mission.title='FINAL BOSS: ABOMINATION';world.mission.objective='The Boom Tube quake freed Emil Blonsky — defeat Abomination!';world.mission.waypoint={...next.position};
+    world.campaignProgress=createCampaignProgress(8);
+    world.banner={title:'OMEGA WAR COMPLETE · GAMMA BREACH!',subtitle:'Chapter 08 Unlocked: Emil Blonsky (Abomination) escaped below Midtown!',accent:'crimson',timer:5};
+    queueStoryComms(world,'chapter8_intro');events.push({type:'boss_intro',position:{...next.position},intensity:2.0});return;
+   }
    const phase=boss.phase===1&&hpRatio<=.66?2:boss.phase===2&&hpRatio<=.33?3:0;
    if(phase){boss.phase=phase;boss.armorShield=phase===2?90:65;boss.action='phase_transition';boss.actionTimer=0;boss.actionDuration=1.6;boss.telegraphType='ring';boss.telegraphRadius=phase===2?11:14;world.banner={title:phase===2?'PHASE II · OMEGA WRATH':'PHASE III · LAST JUDGMENT',subtitle:'Evade the Omega beams and counter during recovery',accent:'crimson',timer:4};events.push({type:'boss_phase',source:'darkseid',position:{...boss.position},intensity:1.8});}
    else if(hpRatio<=.14&&!boss.finisherReady){boss.finisherReady=true;boss.action='staggered';boss.staggerTimer=5;boss.telegraphType='none';}
@@ -2997,8 +3073,9 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
  const before=b.actionTimer/Math.max(.001,b.actionDuration);
  const damage=b.attackDamage??20;
  const impact=(pos:Vec3,radius:number,amount:number,altitude=2.8)=>{
-   events.push({type:b.kind==='hulk'?(b.action==='hover_barrage'?'hulk_clap':'hulk_smash'):'boss_slam',source:b.kind,position:{...pos},radius,intensity:1.5,label:b.attackLabel});
-   world.cameraTrauma=Math.min(1,world.cameraTrauma+.55);
+   events.push({type:b.kind==='hulk'||b.kind==='abomination'?(b.action==='hover_barrage'?'hulk_clap':'hulk_smash'):'boss_slam',source:b.kind,position:{...pos},radius,intensity:1.5,label:b.attackLabel});
+   world.cameraTrauma=Math.min(1,world.cameraTrauma+.6);
+   world.hitstopTimer=Math.max(world.hitstopTimer,.032);
    if(horizDistVec3(player.position,pos)<radius&&player.position.y-ground(player.position.x,player.position.z)<altitude)hit(amount);
  };
  if(b.action==='leap_slam'){
@@ -3043,7 +3120,7 @@ function stepBossAI(player:PlayerState,world:WorldCombatState,city:CityLayout,dt
    else if(t<.84){
      if(bossAttackCrossed(before,t,.38))events.push({type:'boss_charge',source:b.kind,position:{...b.position},direction:forwardFromYaw(b.yaw),intensity:1.2,label:b.attackLabel});
      if(b.kind==='vulture')b.position.y=damp(b.position.y,baseY+.6,18,dt);
-     b.telegraphProgress=0;const f=forwardFromYaw(b.yaw),speed=b.action==='volt_blink'?33:b.kind==='hulk'?26:29;
+     b.telegraphProgress=0;const f=forwardFromYaw(b.yaw),speed=b.action==='volt_blink'?33:b.kind==='abomination'?28:b.kind==='hulk'?26:29;
      if(!move(b.position.x+f.x*speed*dt,b.position.z+f.z*speed*dt)){
        if(b.kind==='rhino')b.armorShield=Math.max(0,b.armorShield-55);
        events.push({type:'boss_slam',source:b.kind,position:{...b.position,y:ground(b.position.x,b.position.z)},radius:3.2,intensity:1.5,label:'COLLISION — COUNTER!'});recover(true,2.8);return;

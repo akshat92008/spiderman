@@ -5,8 +5,8 @@ import {STORY_COMMS} from './gadgetsAndStory';
 import {EPILOGUE_LINES} from './storyRadio';
 import type {CommsMessage} from './types';
 
-test('all thirteen character portraits are packaged and every scripted speaker is mapped',()=>{
- const portraitFiles:Record<CommsMessage['portrait'],string>={hero:'spiderman.jpg',hulk:'hulk.jpg',hulkbuster:'hulkbuster.jpg',maya:'mj.svg',captain:'yuri.svg',vulture:'vulture.jpg',rhino:'rhino.jpg',venom:'venom.jpg',doom:'doom.jpg',shocker:'shocker.jpg',lizard:'lizard.jpg',darkseid:'darkseid.svg',tony:'tony.jpg'};
+test('all fourteen character portraits are packaged and every scripted speaker is mapped',()=>{
+ const portraitFiles:Record<CommsMessage['portrait'],string>={hero:'spiderman.jpg',hulk:'hulk.jpg',hulkbuster:'hulkbuster.jpg',maya:'mj.svg',captain:'yuri.svg',vulture:'vulture.jpg',rhino:'rhino.jpg',venom:'venom.jpg',doom:'doom.jpg',shocker:'shocker.jpg',lizard:'lizard.jpg',darkseid:'darkseid.svg',abomination:'abomination.svg',tony:'tony.jpg'};
  const component=readFileSync(new URL('../../components/CharacterPortrait.tsx',import.meta.url),'utf8');
  for(const [id,file] of Object.entries(portraitFiles)){
   assert.ok(component.includes(id+":['"+file+"'"),id+' mapping');

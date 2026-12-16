@@ -4,7 +4,7 @@ export const MUSIC_CUES = {
  night:['night_patrol'],rain:['rain_exploration'],sunset:['manhattan','sunset','dawn','manhattan_alt_1','manhattan_alt_2','manhattan_alt_3'],
  combat:['street_combat'],pursuit:['pursuit'],rescue:['rescue'],recon:['stealth'],
  vulture:['talon'],rhino:['shockwave'],venom:['symbiosis'],hulk:['colossus'],shocker:['shockwave','pursuit'],lizard:['symbiosis','street_combat'],
- doom:['sovereign','doom','doom_alt_1','doom_alt_2'],darkseid:['final_stand','boss'],final:['final_stand','boss'],
+ doom:['sovereign','doom','doom_alt_1','doom_alt_2'],darkseid:['final_stand','boss'],abomination:['colossus','boss'],final:['final_stand','boss'],
 } as const;
 export type MusicCue=keyof typeof MUSIC_CUES|'none';
 export interface MusicContext {playing:boolean;boss:BossKind|null;bossPhase:number;bossMaxPhases:number;cinematic:boolean;threat:boolean;weather:WeatherMode;swinging:boolean;objective?:'recon'|'combat'|'intercept'|'rescue'|'stealth'|'puzzle'|'pursuit'}
