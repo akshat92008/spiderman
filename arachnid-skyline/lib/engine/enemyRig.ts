@@ -590,17 +590,16 @@ export function createActorsVisualManager(
   vultureJetsGroup.visible = false;
   bossGroup.add(vultureJetsGroup);
 
-  // 3. Boss Armor / Symbiote Shield Energy Shell (visible when Rhino Armor or Venom Symbiote Shield > 0!)
+  // 3. Boss Armor / Symbiote Shield Energy Shell (subtle translucent sphere without wireframe clutter)
   const bossShieldMat = tm(
     new THREE.MeshBasicMaterial({
       color: 0xa855f7,
       transparent: true,
-      opacity: 0.22,
-      wireframe: true,
+      opacity: 0.08,
       depthWrite: false,
     })
   );
-  const bossShieldMesh = new THREE.Mesh(tg(new THREE.IcosahedronGeometry(1.95, 1)), bossShieldMat);
+  const bossShieldMesh = new THREE.Mesh(tg(new THREE.SphereGeometry(1.75, 20, 16)), bossShieldMat);
   bossShieldMesh.position.y = 1.65;
   bossShieldMesh.visible = false;
   bossGroup.add(bossShieldMesh);

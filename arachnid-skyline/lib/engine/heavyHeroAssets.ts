@@ -64,11 +64,11 @@ export function standardizeHeavyMaterials(root:THREE.Object3D,castShadows:boolea
   }
   const transform=(old:THREE.Material)=>{
    const cached=converted.get(old);if(cached)return cached;
-   const keepTransparent=old.opacity<0.99||Boolean((old as THREE.MeshPhongMaterial).alphaMap)||old.alphaTest>0||/transparent|glass|hair|lash|brow|cornea|tear|lens|visor|wing/i.test(old.name+' '+mesh.name);
+   const keepTransparent=old.opacity<0.99||old.alphaTest>0||/transparent|glass|hair|lash|brow|cornea|tear|lens|visor|wing/i.test(old.name+' '+mesh.name);
    if(old instanceof THREE.MeshStandardMaterial){if(old.transparent&&!keepTransparent)old.transparent=false;converted.set(old,old);return old;}
    const src=old as THREE.MeshPhongMaterial;
    if(src.map)src.map.colorSpace=THREE.SRGBColorSpace;
-   const material=new THREE.MeshStandardMaterial({name:old.name,map:src.map??null,normalMap:src.normalMap??null,aoMap:src.aoMap??null,alphaMap:src.alphaMap??null,color:src.color??new THREE.Color(0xffffff),roughness:.64,metalness:0,side:old.side,transparent:keepTransparent&&old.transparent,opacity:old.opacity,alphaTest:old.alphaTest});
+   const material=new THREE.MeshStandardMaterial({name:old.name,map:src.map??null,normalMap:src.normalMap??null,aoMap:src.aoMap??null,alphaMap:keepTransparent?(src.alphaMap??null):null,color:src.color??new THREE.Color(0xffffff),roughness:.64,metalness:0,side:old.side,transparent:keepTransparent&&old.transparent,opacity:old.opacity,alphaTest:old.alphaTest});
    converted.set(old,material);return material;
   };
   mesh.material=Array.isArray(mesh.material)?mesh.material.map(transform):transform(mesh.material);

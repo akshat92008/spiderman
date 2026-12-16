@@ -1062,8 +1062,9 @@ export async function loadHulkbusterHeroModel(castShadows: boolean): Promise<Bos
       return {model,mixer:new THREE.AnimationMixer(scene),clips,materials};
     }
   }catch(error){console.warn('Animated Hulkbuster unavailable; preserving original armor',error);}
+  let usingRuntimeGlb = true;
   const fbx = await loadGltfAsync('/models/runtime/buster.glb').then(g=>g.scene)
-    .catch(()=>loadFbxAsync('/models/hulkbuster/hulkbuster.fbx'));
+    .catch(()=>{usingRuntimeGlb=false;return loadFbxAsync('/models/hulkbuster/hulkbuster.fbx');});
   if (!meshCount(fbx)) throw new Error('Hulkbuster FBX has no renderable mesh');
   const [mapD, mapN, mapR, mapM] = await Promise.all([
     loadVerifiedTexture('/models/hulkbuster/d_original.png', true),
@@ -1071,6 +1072,13 @@ export async function loadHulkbusterHeroModel(castShadows: boolean): Promise<Bos
     loadVerifiedTexture('/models/hulkbuster/r_original.png', false),
     loadVerifiedTexture('/models/hulkbuster/m_original.png', false),
   ]);
+  if (usingRuntimeGlb) {
+    // runtime/buster.glb stores glTF V-coordinates (1 - FBX V), matching flipY = false.
+    for (const tex of [mapD, mapN, mapR, mapM]) {
+      tex.flipY = false;
+      tex.needsUpdate = true;
+    }
+  }
 
   const materials: THREE.MeshStandardMaterial[] = [];
   fbx.traverse((obj) => {
@@ -1143,7 +1151,7 @@ export async function loadDrDoomModel(castShadows: boolean): Promise<BossModelBu
   const doomNativeAliases:Record<string,string>={
     idle:'idle',walk:'walk',run:'fly_fast',hover:'fly_idle',flight:'fly_fast',
     punch:'attack_light1',punch2:'attack_light2',heavy:'attack_heavy1',
-    cast:'power_1_boss',area:'power_10_boss',block:'blocking',
+    cast:'power_2_boss',area:'power_10_boss',block:'blocking',
     hit:'pain_blocking',defeat:'victim1',roar:'menu_action',transform:'power_5_boss',
     jump:'jump_start',land:'fly_slow'
   };
@@ -1152,11 +1160,7 @@ export async function loadDrDoomModel(castShadows: boolean): Promise<BossModelBu
   }
   const nativeIdle=resolveHeavyClip(Object.keys(clips),'idle');
   if(nativeIdle)clips.idle=clips[nativeIdle];
-  else {
-    const donor=await loadFbxAsync('/models/npcs/animations/idle.fbx').catch(()=>null);
-    if(donor){try{const source=donor.animations[0];const idle=source?prepareRetargetSource(source,donor)(fbx,true):null;if(idle){idle.name='idle';clips.idle=idle;}}finally{releaseUploadedModel(donor);}}
-  }
-  await addPolishClips(fbx,clips,{run:'run',hit:'hit',defeat:'defeat',cast:'cast',area:'area',block:'block'},true);
+  // Use Dr. Doom's 58 native Bip01 clips exclusively; Mixamo retargets twist the lower cape bones.
   // Dr. Doom's FBX faces +X in bind/idle pose (cape 17402 at -X); rotate +90deg to face -Z toward the player.
   const model = normalizeBossModel(fbx,2.38,Math.PI/2);
   const mixer = Object.keys(clips).length > 0 ? new THREE.AnimationMixer(fbx) : null;

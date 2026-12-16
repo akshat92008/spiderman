@@ -450,6 +450,10 @@ export default function GameHUD({
             <div className="text-xs opacity-90">{hud.banner.subtitle}</div>
           </div>
         )}
+        {bearing&&target&&!hud.boss?.active&&<div className="max-w-full bg-slate-950/80 border border-sky-600/50 px-3 py-1 flex items-center gap-2 text-white rounded pointer-events-none" data-testid="navigation-guidance">
+          <span className="inline-block text-sky-300 text-lg" style={{transform:'rotate('+bearing.degrees+'deg)'}}>↑</span>
+          <div className="min-w-0"><div className="truncate text-[11px] font-semibold">{target.label}</div><div className="text-[10px] text-slate-300">{bearing.distance<25?'Destination nearby':bearing.distance>=1000?(bearing.distance/1000).toFixed(1)+' km':Math.round(bearing.distance)+' m'} · {bearing.direction}</div></div>
+        </div>}
       </div>
 
       {/* TOP-RIGHT: Compact Utility Bar (Armory [U], Mute [M], Restart [R], Pause [Esc]) */}
@@ -611,10 +615,6 @@ export default function GameHUD({
         )}
       </div>
 
-      {bearing&&target&&<div className={`fixed ${hud.boss?.active||hud.mode==='campaign'?'top-[92px] sm:top-[108px]':'top-4'} left-1/2 -translate-x-1/2 max-w-[48vw] bg-slate-950/80 border border-sky-600/50 px-3 py-1 flex items-center gap-2 text-white rounded pointer-events-none`} data-testid="navigation-guidance">
-        <span className="inline-block text-sky-300 text-lg" style={{transform:'rotate('+bearing.degrees+'deg)'}}>↑</span>
-        <div className="min-w-0"><div className="truncate text-[11px] font-semibold">{target.label}</div><div className="text-[10px] text-slate-300">{bearing.distance<25?'Destination nearby':bearing.distance>=1000?(bearing.distance/1000).toFixed(1)+' km':Math.round(bearing.distance)+' m'} · {bearing.direction}</div></div>
-      </div>}
       {/* BOTTOM-LEFT: Real-Geometry Midtown Harbor Radar Minimap */}
       <div className="fixed bottom-5 left-4 sm:bottom-7 sm:left-6 hidden sm:block">
         <div className="p-1.5 bg-slate-950/65 border border-slate-700/80">
