@@ -52,7 +52,7 @@ import {
   HERO_CATALOG,
   SKILL_CATALOG,
 } from '../game/gadgetsAndStory';
-import { clamp, damp, horizDistVec3, normalizeVec3, subVec3 } from '../game/math';
+import { clamp, damp, dampAngle, horizDistVec3, normalizeVec3, subVec3 } from '../game/math';
 import { loadKeyBindings, loadSaveData, saveProgress } from '../game/storage';
 import { createCampaignProgress,beginFinaleRelay,campaignInteriorFor,campaignPuzzleOrder,TOTAL_CAMPAIGN_OPERATIONS,CAMPAIGN_OPERATIONS,finish as finishCampaignOperation } from '../game/campaignOperations';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures';
@@ -253,6 +253,7 @@ export class GameEngine {
   private camLook = new THREE.Vector3(0, 2, 42);
   private camFov = 64;
   private camRoll = 0;
+  private lastTouchLookAt = -Infinity;
 
   // Loop & timing state
   private disposed = false;
@@ -982,7 +983,7 @@ export class GameEngine {
 
   public setTouchMove(x:number,z:number):void{if(this.screen==='playing'&&!this.cinematic.isActive()&&!this.gadgetWheelOpen)this.touchInput.setMove(x,z);else this.touchInput.setMove(0,0);}
   public setTouchAction(action:TouchAction,down:boolean):void{if(!down){this.touchInput.set(action,false);return;}if(this.screen==='playing'&&!this.cinematic.isActive()&&!this.gadgetWheelOpen){this.audio.unlock();this.touchInput.set(action,true);}}
-  public touchLook(dx:number,dy:number):void{if(this.screen==='playing'&&!this.cinematic.isActive()&&!this.gadgetWheelOpen){this.camYaw-=clamp(dx,-100,100)*.005;this.camPitch=clamp(this.camPitch+clamp(dy,-100,100)*.004,-.58,1.05);}}
+  public touchLook(dx:number,dy:number):void{if(this.screen==='playing'&&!this.cinematic.isActive()&&!this.gadgetWheelOpen){if(Math.abs(dx)+Math.abs(dy)>0.2)this.lastTouchLookAt=this.elapsed;this.camYaw-=clamp(dx,-100,100)*.005;this.camPitch=clamp(this.camPitch+clamp(dy,-100,100)*.004,-.58,1.05);}}
   public resetTouchInput():void{this.touchInput.reset();}
   private clearInputs(): void {
     this.touchInput.reset();
@@ -2060,6 +2061,15 @@ export class GameEngine {
     const isSwinging = this.player.swing.active;
     const isDiving = this.player.diving;
     const inCombat=isBoss||this.player.attackState.active||this.combatWorld.comboTimer>0;
+    if (
+      this.mobileControls &&
+      !this.draggingLook &&
+      this.elapsed - this.lastTouchLookAt > 1.2 &&
+      (isSwinging || this.player.isFlying || (speedMph > 12 && !inCombat))
+    ) {
+      const followRate = isSwinging || this.player.isFlying ? 2.4 : 1.7;
+      this.camYaw = dampAngle(this.camYaw, this.player.yaw, followRate, dt);
+    }
 
     const isLargeHero = this.player.activeHero !== 'spiderman';
     const framing=cameraFraming(isLargeHero,isSwinging||this.player.isFlying,isDiving,isBoss,this.player.wall.active,speedMph);

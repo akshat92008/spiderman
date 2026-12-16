@@ -1491,6 +1491,13 @@ export async function loadPursuitVehicle():Promise<THREE.Group>{
  scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=true;o.receiveShadow=true;}});
  return normalizeVehicleMesh(scene,4.7);
 }
+function isMobilePerfMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia('(pointer:coarse)').matches ||
+    new URLSearchParams(window.location.search).get('quality') === 'low'
+  );
+}
 export async function loadVehicleTemplates(castShadows: boolean): Promise<VehicleTemplateSet> {
   const templates: THREE.Group[] = [];
   let taxiTemplate: THREE.Group | null = null;
@@ -1554,18 +1561,23 @@ export async function loadVehicleTemplates(castShadows: boolean): Promise<Vehicl
     // Non-fatal fallback to remaining vehicles
   }
 
-  // 2. Load the 4 civilian Manhattan 3D vehicles (Retro Car, Sport Sedan, Muscle Coupe, Luxury SUV)
+  // 2. Load civilian Manhattan 3D vehicles (compact core set on mobile/low-quality to save RAM & bandwidth)
+  const mobilePerf = isMobilePerfMode();
   const urls = [
     { url: '/models/vehicles/retro_car.glb', len: 4.5 },
     { url: '/models/vehicles/sport_sedan.glb', len: 4.7 },
     { url: '/models/vehicles/muscle_coupe.glb', len: 4.75 },
     { url: '/models/vehicles/luxury_suv.glb', len: 5.05 },
-    { url: '/models/vehicles/boxy-off-roader.glb', len: 4.85 },
-    { url: '/models/vehicles/electric-fastback.glb', len: 4.65 },
-    { url: '/models/vehicles/executive-sedan.glb', len: 4.95 },
-    { url: '/models/vehicles/hot-hatchback.glb', len: 4.1 },
-    { url: '/models/vehicles/grand-tourer.glb', len: 4.9 },
-    { url: '/models/vehicles/luxury-limousine.glb', len: 6.0 },
+    ...(mobilePerf
+      ? []
+      : [
+          { url: '/models/vehicles/boxy-off-roader.glb', len: 4.85 },
+          { url: '/models/vehicles/electric-fastback.glb', len: 4.65 },
+          { url: '/models/vehicles/executive-sedan.glb', len: 4.95 },
+          { url: '/models/vehicles/hot-hatchback.glb', len: 4.1 },
+          { url: '/models/vehicles/grand-tourer.glb', len: 4.9 },
+          { url: '/models/vehicles/luxury-limousine.glb', len: 6.0 },
+        ]),
   ];
 
   for (let i = 0; i < urls.length; i++) {
@@ -1586,7 +1598,8 @@ export async function loadVehicleTemplates(castShadows: boolean): Promise<Vehicl
     }
   }
   let ambulanceTemplate:THREE.Group|null=null;
-  for(const id of ['police-cruiser','ambulance']){try{const {scene}=id==='police-cruiser'?await loadGltfAsync('/models/runtime/police-cruiser.glb'):await loadDec13Model(id);const stats=uploadedModelStats(scene);if(!stats.meshes||stats.triangles>180000){releaseUploadedModel(scene);continue;}scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=false;o.receiveShadow=true;}});const model=normalizeVehicleMesh(scene,id==='ambulance'?5.7:4.95);model.name='Dec13 '+id;templates.push(model);if(id==='police-cruiser')policeTemplate=model;else ambulanceTemplate=model;}catch(error){console.warn('New vehicle unavailable:',id,error);}}
+  const emergencyIds = mobilePerf ? ['police-cruiser'] : ['police-cruiser', 'ambulance'];
+  for(const id of emergencyIds){try{const {scene}=id==='police-cruiser'?await loadGltfAsync('/models/runtime/police-cruiser.glb'):await loadDec13Model(id);const stats=uploadedModelStats(scene);if(!stats.meshes||stats.triangles>180000){releaseUploadedModel(scene);continue;}scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=false;o.receiveShadow=true;}});const model=normalizeVehicleMesh(scene,id==='ambulance'?5.7:4.95);model.name='Dec13 '+id;templates.push(model);if(id==='police-cruiser')policeTemplate=model;else ambulanceTemplate=model;}catch(error){console.warn('New vehicle unavailable:',id,error);}}
   return { templates, taxiTemplate, policeTemplate, ambulanceTemplate };
 }
 
@@ -1629,12 +1642,15 @@ const validNpcMotion=(c:THREE.AnimationClip)=>Number.isFinite(c.duration)&&c.dur
 const forwardNpcWalk=(c:THREE.AnimationClip)=>validNpcMotion(c)&&/walk/i.test(c.name)&&!/back|strafe|left|right|turn|start|stop|end|transition/i.test(c.name);
 const idleNpcMotion=(c:THREE.AnimationClip)=>validNpcMotion(c)&&/idle|stand/i.test(c.name)&&!/fight|combat|aim|death|hit|start|end|transition/i.test(c.name);
 export async function loadNpcTemplates(castShadows: boolean): Promise<NpcTemplateItem[]> {
+  const mobilePerf = isMobilePerfMode();
   const specs: { kind: 'police' | 'citizen'; url: string; upload?:string }[] = [
     { kind: 'police', url: '/models/npcs/police_officer.glb' },
     { kind: 'citizen', url: '/models/npcs/citizen_1.glb' },
     { kind: 'citizen', url: '/models/npcs/citizen_2.glb' },
     { kind: 'citizen', url: '/models/npcs/fire-captain.glb' },
-    ...DEC13_MODELS.filter(x=>x.status==='staged'&&(x.role==='citizen'||x.role==='police')&&['business-man','female-officer','talking-man'].includes(x.id)).map(x=>({kind:x.role as 'citizen'|'police',url:'/models/runtime/'+x.id+'.glb',upload:x.id})),
+    ...(mobilePerf
+      ? []
+      : DEC13_MODELS.filter(x=>x.status==='staged'&&(x.role==='citizen'||x.role==='police')&&['business-man','female-officer','talking-man'].includes(x.id)).map(x=>({kind:x.role as 'citizen'|'police',url:'/models/runtime/'+x.id+'.glb',upload:x.id}))),
   ];
   const out: NpcTemplateItem[] = [];
   const reports:{id:string;status:string;triangles?:number}[]=[];

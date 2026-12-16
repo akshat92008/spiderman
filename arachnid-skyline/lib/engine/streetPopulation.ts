@@ -83,12 +83,12 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       const civilian=vehicles.templates.filter(g=>g!==vehicles.taxiTemplate&&g!==vehicles.policeTemplate&&g!==vehicles.ambulanceTemplate);
       const fleet=civilian.length?civilian:vehicles.templates;
       document.documentElement.dataset.nycVehicleTemplates=String(vehicles.templates.length);
-      if(fleet.length)for(let i=0,count=highQuality?40:24;i<count;i++){
+      if(fleet.length)for(let i=0,count=highQuality?40:16;i<count;i++){
         const tpl=(i%13===0?vehicles.ambulanceTemplate:i%5===0?vehicles.taxiTemplate:i%11===0?vehicles.policeTemplate:null)??fleet[i%fleet.length];make(tpl,cars,count,i,undefined,undefined,tpl===vehicles.policeTemplate||tpl===vehicles.ambulanceTemplate);
       }
       const walkers=npcs.filter(n=>n.walkClip);
       const population=walkers.length?walkers:npcs;
-      if(population.length)for(let i=0,count=highQuality?64:36;i<count;i++){
+      if(population.length)for(let i=0,count=highQuality?64:24;i<count;i++){
         const n=population[i%population.length];make(n.group,peds,count,i,n.walkClip,n.idleClip,n.kind==='police',n.runClip,n.hitClip,n.socialClip);
       }
       ready=cars.length+peds.length>0;lastRefresh=-Infinity;
