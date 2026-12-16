@@ -101,9 +101,9 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
   const ownedTextures:THREE.Texture[]=[];
   const normalized=(source:THREE.Texture)=>{const t=source.clone();t.repeat.set(1,1);t.needsUpdate=true;ownedTextures.push(t);return t;};
   const streetTextureLoader=new THREE.TextureLoader();
-  const surface=(name:string,color:boolean)=>{const t=streetTextureLoader.load('/textures/nyc/'+name+'.jpg');t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=4;ownedTextures.push(t);return t;};
+  const surface=(name:string,color:boolean)=>{const t=streetTextureLoader.load('/textures/nyc/'+name+'.jpg');t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=castShadows?8:4;ownedTextures.push(t);return t;};
   let scansLoaded=0;
-  const scan=(name:string,color:boolean)=>{const t=streetTextureLoader.load('/textures/nyc-scans/'+name+'.png',()=>{document.documentElement.dataset.nycGroundScans=String(++scansLoaded);},undefined,error=>console.warn('NYC scan load failed',name,error));t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=castShadows?4:2;ownedTextures.push(t);return t;};
+  const scan=(name:string,color:boolean)=>{const t=streetTextureLoader.load('/textures/nyc-scans/'+name+'.png',()=>{document.documentElement.dataset.nycGroundScans=String(++scansLoaded);},undefined,error=>console.warn('NYC scan load failed',name,error));t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=castShadows?8:4;ownedTextures.push(t);return t;};
   function scanMaterial(base:string,color:number,normalStrength:number,vertexColors=false){
     const orm=scan(base+'-orm',false);
     return new THREE.MeshStandardMaterial({color,map:scan(base+'-color',true),normalMap:scan(base+'-normal',false),normalScale:new THREE.Vector2(normalStrength,normalStrength),roughnessMap:orm,roughness:1,metalness:0,side:THREE.DoubleSide,vertexColors});
@@ -515,58 +515,66 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     return ready&&known.has(key)&&indexedTilesAround(pos.x,pos.z,1,known).every(k=>residents.has(k));
   }
   function traversalReadyAt(pos:Vec3){return ready&&traversalTilesReady(pos.x,pos.z,known,residents);}
+  let lastStreamCellX = NaN, lastStreamCellZ = NaN, lastWanted: string[] = [];
   function updateDynamicCity(_dt:number,_elapsed:number,pos?:Vec3,velocity?:Vec3){
     detailKit.updateSignals(_elapsed);
     if(disposed||!ready||!pos)return;
     riverNormal.offset.set((_elapsed*.008)%1,(_elapsed*.004)%1);
     landmarks.update(pos.x,pos.z);updateDressing(pos);
-    const wanted=prioritizedCityTiles(indexedTilesAround(pos.x,pos.z,2,known),pos.x,pos.z,velocity?.x??0,velocity?.z??0),keep=retainedCityTiles(wanted,residents.keys(),pos.x,pos.z,castShadows?6:4);
-    const context=indexedTilesAround(pos.x,pos.z,3,known);
-    const contextSet=new Set(context);
-    for(const key of distant.keys())if(!contextSet.has(key)||residents.has(key))removeDistant(key);
-    for(const key of distantEmpty)if(!contextSet.has(key))distantEmpty.delete(key);
-    const neededFiles=new Set(context.map(k=>spans.get(k)!.file));
-    for(const [key,record] of residents)if(!keep.has(key))removeTile(key,record);
-    for(const key of wanted)requestRegion(spans.get(key)!.file);
-    for(const key of context)requestRegion(spans.get(key)!.file);
-    // While playing, spread noncritical geometry construction across frames instead of batching it.
-    let budget=streamingBuildBudget(traversalReadyAt(pos),castShadows);
-    const started=performance.now();
-    for(const key of wanted){
-      if(!budget||(budget<2&&performance.now()-started>4))break;
-      if(residents.has(key)||Date.now()<(tileFailures.get(key)??0))continue;
-      const span=spans.get(key)!,bytes=regions.get(span.file);if(!bytes)continue;
-      budget--;
-      const tileStarted=performance.now();
-      try{
-        if(span.offset+span.length>bytes.byteLength)throw new Error('Invalid tile slice');
-        const tile=decodeTileBinary(bytes.slice(span.offset,span.offset+span.length));
-        if(key!==`${tile.x}_${tile.z}`)throw new Error('Incorrect tile coordinates');
-        addTile(key,tile);tileFailures.delete(key);
-      }catch(e){tileFailures.set(key,Date.now()+5000);reportAsset('city','error',String(e));}
-      finally{streamBuildMs+=performance.now()-tileStarted;streamBuildCount++;}
+    const cellX = Math.floor(pos.x / 24), cellZ = Math.floor(pos.z / 24);
+    const cellChanged = cellX !== lastStreamCellX || cellZ !== lastStreamCellZ;
+    const needsStreamWork = cellChanged || dirty || pending.size > 0 || lastWanted.some(k => !residents.has(k));
+    if (needsStreamWork) {
+      lastStreamCellX = cellX; lastStreamCellZ = cellZ;
+      const wanted=prioritizedCityTiles(indexedTilesAround(pos.x,pos.z,2,known),pos.x,pos.z,velocity?.x??0,velocity?.z??0),keep=retainedCityTiles(wanted,residents.keys(),pos.x,pos.z,castShadows?6:4);
+      lastWanted = wanted;
+      const context=indexedTilesAround(pos.x,pos.z,3,known);
+      const contextSet=new Set(context);
+      for(const key of distant.keys())if(!contextSet.has(key)||residents.has(key))removeDistant(key);
+      for(const key of distantEmpty)if(!contextSet.has(key))distantEmpty.delete(key);
+      const neededFiles=new Set(context.map(k=>spans.get(k)!.file));
+      for(const [key,record] of residents)if(!keep.has(key))removeTile(key,record);
+      for(const key of wanted)requestRegion(spans.get(key)!.file);
+      for(const key of context)requestRegion(spans.get(key)!.file);
+      // While playing, spread noncritical geometry construction across frames instead of batching it.
+      let budget=streamingBuildBudget(traversalReadyAt(pos),castShadows);
+      const started=performance.now();
+      for(const key of wanted){
+        if(!budget||(budget<2&&performance.now()-started>4))break;
+        if(residents.has(key)||Date.now()<(tileFailures.get(key)??0))continue;
+        const span=spans.get(key)!,bytes=regions.get(span.file);if(!bytes)continue;
+        budget--;
+        const tileStarted=performance.now();
+        try{
+          if(span.offset+span.length>bytes.byteLength)throw new Error('Invalid tile slice');
+          const tile=decodeTileBinary(bytes.slice(span.offset,span.offset+span.length));
+          if(key!==`${tile.x}_${tile.z}`)throw new Error('Incorrect tile coordinates');
+          addTile(key,tile);tileFailures.delete(key);
+        }catch(e){tileFailures.set(key,Date.now()+5000);reportAsset('city','error',String(e));}
+        finally{streamBuildMs+=performance.now()-tileStarted;streamBuildCount++;}
+      }
+      // Coarse skyline silhouettes use surveyed positions only. They bridge streaming gaps
+      // until full geometry takes over; never enter the collision or swing-anchor lists.
+      let skylineBudget=castShadows?2:1;
+      for(const key of [...context].sort((a,b)=>distanceToCityTile(a,pos.x,pos.z)-distanceToCityTile(b,pos.x,pos.z))){
+        if(!skylineBudget)break;if(residents.has(key)||distant.has(key)||distantEmpty.has(key))continue;
+        const span=spans.get(key)!,bytes=regions.get(span.file);if(!bytes)continue;
+        try{
+          if(span.offset+span.length>bytes.byteLength)continue;
+          const tile=decodeTileBinary(bytes.slice(span.offset,span.offset+span.length));
+          if(key!==tile.x+'_'+tile.z)continue;
+          addDistant(key,tile);skylineBudget--;
+        }catch{/* Detailed tiles retain their existing error path. */}
+      }
+      // Bounded region cache; retain the current neighbourhood, evict older buffers.
+      for(const file of regions.keys())if(regions.size>12&&!neededFiles.has(file))regions.delete(file);
+      for(const [key,record] of residents){
+        const distance=distanceToCityTile(key,pos.x,pos.z);
+        record.closeDetail.visible=cityDetailVisible(distance,record.closeDetail.visible,castShadows);
+        record.farDetail.visible=!record.closeDetail.visible;
+      }
+      for(const key of tileFailures.keys())if(!keep.has(key))tileFailures.delete(key);
     }
-    // Coarse skyline silhouettes use surveyed positions only. They bridge streaming gaps
-    // until full geometry takes over; never enter the collision or swing-anchor lists.
-    let skylineBudget=castShadows?2:1;
-    for(const key of [...context].sort((a,b)=>distanceToCityTile(a,pos.x,pos.z)-distanceToCityTile(b,pos.x,pos.z))){
-      if(!skylineBudget)break;if(residents.has(key)||distant.has(key)||distantEmpty.has(key))continue;
-      const span=spans.get(key)!,bytes=regions.get(span.file);if(!bytes)continue;
-      try{
-        if(span.offset+span.length>bytes.byteLength)continue;
-        const tile=decodeTileBinary(bytes.slice(span.offset,span.offset+span.length));
-        if(key!==tile.x+'_'+tile.z)continue;
-        addDistant(key,tile);skylineBudget--;
-      }catch{/* Detailed tiles retain their existing error path. */}
-    }
-    // Bounded region cache; retain the current neighbourhood, evict older buffers.
-    for(const file of regions.keys())if(regions.size>12&&!neededFiles.has(file))regions.delete(file);
-    for(const [key,record] of residents){
-      const distance=distanceToCityTile(key,pos.x,pos.z);
-      record.closeDetail.visible=cityDetailVisible(distance,record.closeDetail.visible,castShadows);
-      record.farDetail.visible=!record.closeDetail.visible;
-    }
-    for(const key of tileFailures.keys())if(!keep.has(key))tileFailures.delete(key);
     const changed=dirty;
     if(dirty){
       for(const t of residents.values())if(t.empireFallback)t.empireFallback.visible=!landmarks.empireReplaced();
@@ -585,7 +593,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     }
     if(changed||_elapsed-lastStreamStats>=1){
       document.documentElement.dataset.nycSkylineTiles=String(distant.size);
-      document.documentElement.dataset.nycStreaming=JSON.stringify({resident:residents.size,required:wanted.length,nearDetail:[...residents.values()].filter(t=>t.closeDetail.visible).length,buildCount:streamBuildCount,buildMs:Number(streamBuildMs.toFixed(2)),regionBuffers:regions.size,pending:pending.size});
+      document.documentElement.dataset.nycStreaming=JSON.stringify({resident:residents.size,required:lastWanted.length,nearDetail:[...residents.values()].filter(t=>t.closeDetail.visible).length,buildCount:streamBuildCount,buildMs:Number(streamBuildMs.toFixed(2)),regionBuffers:regions.size,pending:pending.size});
       lastStreamStats=_elapsed;streamBuildMs=0;streamBuildCount=0;
     }
     if(traversalReadyAt(pos))streetPopulation.update(_elapsed,pos,activeStreets);

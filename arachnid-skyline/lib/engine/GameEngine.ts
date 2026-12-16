@@ -173,9 +173,16 @@ export class GameEngine {
   private isSoftwareGl: boolean;
   private renderer: THREE.WebGLRenderer;
   private readonly highQuality: boolean;
+  private readonly reducedMotion: boolean;
   private shadowHz=24;
   private renderScale = 1;
   private maxRenderScale = 1;
+  private lastShadowSnapX = NaN;
+  private lastShadowSnapY = NaN;
+  private lastShadowSnapZ = NaN;
+  private lastTelemetryAt = -1;
+  private telemetryCache: Record<string, string> = {};
+  private _crateWrist = new THREE.Vector3();
   private perfSeconds = 0;
   private perfFrames = 0;
   private fastWindows = 0;
@@ -293,6 +300,7 @@ export class GameEngine {
     this.isSoftwareGl = detectSoftwareWebGL();
     const quality=new URLSearchParams(window.location.search).get('quality');
     this.highQuality = !this.isSoftwareGl && quality!=='low'&&(quality==='high'||window.matchMedia('(pointer:fine)').matches);
+    this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.bindings = loadKeyBindings();
     const initialSave = loadSaveData();
     this.bestScore = initialSave.bestScore;
@@ -301,15 +309,23 @@ export class GameEngine {
 
     // --- Renderer Setup (Three.js r160+ PBR + Software-WebGL Guard) ---
     const dpr = window.devicePixelRatio || 1;
+    const mobile=window.matchMedia('(pointer:coarse)').matches;this.mobileControls=shouldShowTouchControls();
     this.renderer = new THREE.WebGLRenderer({
-      antialias: this.highQuality && dpr < 1.5,
+      antialias: this.highQuality && !mobile && !this.isSoftwareGl,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
-    const mobile=window.matchMedia('(pointer:coarse)').matches;this.mobileControls=shouldShowTouchControls();
-    this.maxRenderScale = Math.min(dpr, this.highQuality ? (quality==='high'?1.15:0.95) : mobile?.72:.85);
+    const initRect = container.getBoundingClientRect();
+    const initW = Math.max(1, initRect.width || window.innerWidth);
+    const initH = Math.max(1, initRect.height || window.innerHeight);
+    const desktop4kCap = Math.min(2.0, Math.sqrt((3840 * 2160) / Math.max(1, initW * initH)));
+    this.maxRenderScale = quality === 'low'
+      ? (mobile ? 0.72 : 0.85)
+      : this.highQuality
+        ? Math.min(Math.max(dpr, quality === 'high' ? 2.0 : 1.75), Math.max(1.25, desktop4kCap))
+        : (mobile ? Math.min(dpr, 0.85) : Math.min(dpr, 1.0));
     document.documentElement.dataset.mobileProfile=mobile?'touch-performance':'desktop';
     this.renderScale = this.isSoftwareGl ? 0.75 : this.maxRenderScale;
     this.renderer.setPixelRatio(this.renderScale);
@@ -352,18 +368,18 @@ export class GameEngine {
     this.sunLight = new THREE.DirectionalLight(0xffe0b2, 2.15);
     this.sunLight.position.set(110, 135, 75);
     this.sunLight.castShadow = this.highQuality;
-    const shadowSize = this.highQuality ? 1024 : 512;
+    const shadowSize = this.highQuality && !mobile ? 2048 : this.highQuality ? 1024 : 512;
     this.sunLight.shadow.mapSize.width = shadowSize;
     this.sunLight.shadow.mapSize.height = shadowSize;
     this.sunLight.shadow.camera.near = 15;
     this.sunLight.shadow.camera.far = 340;
-    const d = 56;
+    const d = 62;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.00035;
-    this.sunLight.shadow.normalBias = 0.02;
+    this.sunLight.shadow.bias = -0.00025;
+    this.sunLight.shadow.normalBias = 0.025;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
@@ -374,7 +390,7 @@ export class GameEngine {
     // Render directly: no full-screen bloom or extra render targets.
 
     // --- Build Midtown Harbor District, Hero, Enemies, Dual Bosses & VFX ---
-    this.textures = createProceduralTextures(Math.min(4, this.renderer.capabilities.getMaxAnisotropy()));
+    this.textures = createProceduralTextures(Math.min(16, this.renderer.capabilities.getMaxAnisotropy()));
     const mapParams=new URLSearchParams(window.location.search);
     this.interior=parseInterior(mapParams.get('interior'));
     this.interiorEncounter=Boolean(this.interior&&mapParams.get('encounter')==='1'&&!mapParams.get('mission'));
@@ -391,7 +407,7 @@ export class GameEngine {
     this.scene.add(this.cityScene.root);
 
     // World construction clears transient decals, so VFX must exist before the first world.
-    this.vfx = createVfxSystem(this.highQuality,window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    this.vfx = createVfxSystem(this.highQuality,this.reducedMotion);
     this.scene.add(this.vfx.root);
 
     this.player = createInitialPlayerState(this.city.spawnPos, this.city.spawnYaw);
@@ -1058,6 +1074,16 @@ export class GameEngine {
     const rect = this.container.getBoundingClientRect();
     const w = Math.max(1, rect.width || window.innerWidth);
     const h = Math.max(1, rect.height || window.innerHeight);
+    const dpr = window.devicePixelRatio || 1;
+    if (this.highQuality && !this.isSoftwareGl) {
+      const desktop4kCap = Math.min(2.0, Math.sqrt((3840 * 2160) / Math.max(1, w * h)));
+      const q = new URLSearchParams(window.location.search).get('quality');
+      if (q !== 'low') {
+        this.maxRenderScale = Math.min(Math.max(dpr, q === 'high' ? 2.0 : 1.75), Math.max(1.25, desktop4kCap));
+        this.renderScale = Math.min(this.renderScale, this.maxRenderScale);
+        this.renderer.setPixelRatio(this.renderScale);
+      }
+    }
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
@@ -1461,18 +1487,27 @@ export class GameEngine {
     this.cityRain.update(dt,this.camera.position,!this.interior&&this.weatherMode==='rain'&&this.screen==='playing');
     if(this.screen!=='title')this.renderScene();
     if(this.city.mapKind==='manhattan-preview'&&this.screen==='playing'&&this.mapWorldInitialized&&this.city.groundHeightAt){
-      const p=this.player.position,c=this.camera.position;
-      const ground=this.city.groundHeightAt;
-      document.documentElement.dataset.nycCameraClearance=(c.y-ground(c.x,c.z)).toFixed(3);
-      document.documentElement.dataset.nycPlayerClearance=(p.y-ground(p.x,p.z)).toFixed(3);
-      document.documentElement.dataset.nycRenderedFrames=String(++this.mapRenderedFrames);
-      document.documentElement.dataset.nycPosition=JSON.stringify(p);
-      document.documentElement.dataset.nycHero=this.player.activeHero;
-      document.documentElement.dataset.nycBoss=this.combatWorld.boss.active?this.combatWorld.boss.kind:'none';
-      document.documentElement.dataset.nycChapter=String(this.combatWorld.mission.chapter);
-      document.documentElement.dataset.nycMissionWaypoint=JSON.stringify(this.combatWorld.mission.waypoint);
-      document.documentElement.dataset.nycPatrolAlerts=String(this.combatWorld.streetPatrol?this.combatWorld.crimes.filter(c=>!c.completed).length:0);
-      document.documentElement.dataset.nycBossModel=this.combatWorld.boss.active&&this.actorsMgr.isBossModelReady(this.combatWorld.boss.kind)?'ready':'waiting';
+      const ds = document.documentElement.dataset;
+      ds.nycRenderedFrames = String(++this.mapRenderedFrames);
+      const heroStr = this.player.activeHero;
+      const bossStr = this.combatWorld.boss.active ? this.combatWorld.boss.kind : 'none';
+      const chStr = String(this.combatWorld.mission.chapter);
+      const bossModelStr = this.combatWorld.boss.active && this.actorsMgr.isBossModelReady(this.combatWorld.boss.kind) ? 'ready' : 'waiting';
+      if (this.telemetryCache.hero !== heroStr) ds.nycHero = this.telemetryCache.hero = heroStr;
+      if (this.telemetryCache.boss !== bossStr) ds.nycBoss = this.telemetryCache.boss = bossStr;
+      if (this.telemetryCache.chapter !== chStr) ds.nycChapter = this.telemetryCache.chapter = chStr;
+      if (this.telemetryCache.bossModel !== bossModelStr) ds.nycBossModel = this.telemetryCache.bossModel = bossModelStr;
+      if (this.lastTelemetryAt < 0 || this.elapsed - this.lastTelemetryAt >= 0.09) {
+        this.lastTelemetryAt = this.elapsed;
+        const p = this.player.position, c = this.camera.position, ground = this.city.groundHeightAt;
+        ds.nycCameraClearance = (c.y - ground(c.x, c.z)).toFixed(3);
+        ds.nycPlayerClearance = (p.y - ground(p.x, p.z)).toFixed(3);
+        ds.nycPosition = JSON.stringify(p);
+        const wpStr = JSON.stringify(this.combatWorld.mission.waypoint);
+        if (this.telemetryCache.wp !== wpStr) ds.nycMissionWaypoint = this.telemetryCache.wp = wpStr;
+        const alerts = String(this.combatWorld.streetPatrol ? this.combatWorld.crimes.filter(cr => !cr.completed).length : 0);
+        if (this.telemetryCache.alerts !== alerts) ds.nycPatrolAlerts = this.telemetryCache.alerts = alerts;
+      }
     }
 
     if (this.isSoftwareGl) {
@@ -2017,7 +2052,7 @@ export class GameEngine {
     if(this.combatWorld.boss.active&&this.combatWorld.boss.kind==='hulk'&&this.actorsMgr.isBossModelReady('hulk'))this.actorsMgr.preloadBoss('doom');
     this.actorsMgr.syncBoss(this.combatWorld.boss, this.elapsed, dt);
     const heldId=this.player.activeHero==='hulk'?this.player.heldCrateId:undefined;
-    this.actorsMgr.syncCrates(this.combatWorld.crates,this.elapsed,heldId?{id:heldId,position:this.heroRig.getWristWorldPosition('right',new THREE.Vector3())}:undefined);
+    this.actorsMgr.syncCrates(this.combatWorld.crates,this.elapsed,heldId?{id:heldId,position:this.heroRig.getWristWorldPosition('right',this._crateWrist)}:undefined);
     this.actorsMgr.syncDrones(this.combatWorld.drones, this.elapsed);
 
     const civPositions: Vec3[] = [];
@@ -2037,12 +2072,19 @@ export class GameEngine {
 
     // Move the light in shadow texel increments to reduce crawling edges.
     const step=2*this.sunLight.shadow.camera.right/this.sunLight.shadow.mapSize.width;
-    this.sunLight.target.position.copy(this.player.position).divideScalar(step).round().multiplyScalar(step);
-    this.sunLight.position.set(
-      this.sunLight.target.position.x + WEATHER_PRESETS[this.weatherMode].sunDir[0]*190,
-      this.sunLight.target.position.y + WEATHER_PRESETS[this.weatherMode].sunDir[1]*190,
-      this.sunLight.target.position.z + WEATHER_PRESETS[this.weatherMode].sunDir[2]*190
-    );
+    const snapX=Math.round(this.player.position.x/step)*step;
+    const snapY=Math.round(this.player.position.y/step)*step;
+    const snapZ=Math.round(this.player.position.z/step)*step;
+    if(snapX!==this.lastShadowSnapX||snapY!==this.lastShadowSnapY||snapZ!==this.lastShadowSnapZ){
+      this.lastShadowSnapX=snapX;this.lastShadowSnapY=snapY;this.lastShadowSnapZ=snapZ;
+      this.sunLight.target.position.set(snapX,snapY,snapZ);
+      this.sunLight.position.set(
+        snapX + WEATHER_PRESETS[this.weatherMode].sunDir[0]*190,
+        snapY + WEATHER_PRESETS[this.weatherMode].sunDir[1]*190,
+        snapZ + WEATHER_PRESETS[this.weatherMode].sunDir[2]*190
+      );
+      if(this.highQuality)this.renderer.shadowMap.needsUpdate=true;
+    }
     this.skyDome.position.copy(this.camera.position);
     (this.skyDome.material as THREE.ShaderMaterial).uniforms.cloudTime.value=performance.now()*.001;
   }
@@ -2085,7 +2127,7 @@ export class GameEngine {
 
     const isLargeHero = this.player.activeHero !== 'spiderman';
     const framing=cameraFraming(isLargeHero,isSwinging||this.player.isFlying,isDiving,isBoss,this.player.wall.active,speedMph);
-    const finisher=this.player.attackState.active&&this.player.attackState.type==='finisher'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches?finisherView(this.player.attackState.timer/this.player.attackState.duration):0;
+    const finisher=this.player.attackState.active&&this.player.attackState.type==='finisher'&&!this.reducedMotion?finisherView(this.player.attackState.timer/this.player.attackState.duration):0;
     const dist=framing.distance*(1-.18*finisher),heightOffset=framing.height;
 
     const sinY = Math.sin(this.camYaw);
@@ -2149,7 +2191,7 @@ export class GameEngine {
 
     const targetRoll = isSwinging ? clamp(this.player.roll * 0.14, -0.09, 0.09) : 0;
     this.camRoll = damp(this.camRoll, targetRoll, 6, dt);
-    const shake = window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:this.combatWorld.cameraTrauma * this.combatWorld.cameraTrauma;
+    const shake = this.reducedMotion?0:this.combatWorld.cameraTrauma * this.combatWorld.cameraTrauma;
     const shakeX = Math.sin(this.elapsed * 38) * 0.022 * shake;
     const shakeY = Math.cos(this.elapsed * 43) * 0.018 * shake;
     this.camera.rotation.z += this.camRoll + shakeX;

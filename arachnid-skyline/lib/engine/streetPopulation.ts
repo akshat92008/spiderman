@@ -37,6 +37,10 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
   const climate=()=>city.streetWeather??'sunset';
   let obstacles=createStreetObstacleIndex(city.buildings);
   let lastBuildings:typeof city.buildings[number][]=[];
+  const activePositions:{slot:Slot;x:number;z:number;yaw:number;speed:number;priority:number}[]=[];
+  const blockerPool:{x:number;z:number}[]=[];
+  const crossingOthers:typeof activePositions=[];
+  const trafficSummary:{x:number;z:number}[]=[];
   function release(g:THREE.Object3D){
     const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>(),ts=new Set<THREE.Texture>(),sk=new Set<THREE.Skeleton>();
     g.traverse(o=>{if(o instanceof THREE.SkinnedMesh)sk.add(o.skeleton);if(o instanceof THREE.Mesh){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){ms.add(m);for(const v of Object.values(m))if(v instanceof THREE.Texture)ts.add(v);}}});
@@ -338,8 +342,10 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       }
       return visible;
     }
-    const positions=cars.filter(s=>s.drive&&s.node.visible).map(s=>({slot:s,x:s.node.position.x,z:s.node.position.z,yaw:s.node.rotation.y,speed:s.driveSpeed??0,priority:s.phase}));
-    city.trafficVehicles=cars.filter(slot=>slot.node.visible).map(slot=>({x:slot.node.position.x,z:slot.node.position.z}));
+    activePositions.length=0;
+    for(const s of cars){
+      if(s.drive&&s.node.visible)activePositions.push({slot:s,x:s.node.position.x,z:s.node.position.z,yaw:s.node.rotation.y,speed:s.driveSpeed??0,priority:s.phase});
+    }
     let vehicles=0;
     for(const slot of cars){
       if(disturbedStep(slot,elapsed,dt,pos,false)){if(slot.node.visible)vehicles++;continue;}
@@ -354,24 +360,28 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       const here=sampleTrafficRoute(route,distance);
       const cruise=(5.2+slot.phase*2.4)*cityActivity(climate(),true).driveSpeed;
       const ground=city.groundHeightAt!(here.x,here.z);
-      const blockers=positions.filter(p=>p.slot!==slot).map(p=>({x:p.x,z:p.z}));
-      if(Math.abs(pos.y-ground)<2.5)blockers.push({x:pos.x,z:pos.z});
-      if(city.pursuitVehicle)blockers.push({x:city.pursuitVehicle.x,z:city.pursuitVehicle.z});
+      blockerPool.length=0;crossingOthers.length=0;
+      for(let bi=0;bi<activePositions.length;bi++){
+        const p=activePositions[bi];
+        if(p.slot!==slot){blockerPool.push(p);crossingOthers.push(p);}
+      }
+      if(Math.abs(pos.y-ground)<2.5)blockerPool.push({x:pos.x,z:pos.z});
+      if(city.pursuitVehicle)blockerPool.push({x:city.pursuitVehicle.x,z:city.pursuitVehicle.z});
       const danger=(city.streetThreats??[]).some(e=>Math.hypot(e.x-here.x,e.z-here.z)<19&&Math.abs(e.y-ground)<4);
       if(danger&&slot.police)policeResponding++;
-      const crossing=crossingTrafficSpeed({...here,speed:slot.driveSpeed??0,priority:slot.phase},cruise,positions.filter(p=>p.slot!==slot));
+      const crossing=crossingTrafficSpeed({x:here.x,z:here.z,yaw:here.yaw,speed:slot.driveSpeed??0,priority:slot.phase},cruise,crossingOthers);
       let signalSpeed=cruise;
       const vx=Math.sin(here.yaw),vz=Math.cos(here.yaw);
       for(const id of route.segments){const s=roadById.get(id);if(!s)continue;for(const end of [0,1] as const){const j=graph.get(approachKey(s,end));if(!j?.signal||trafficGreen(j,s,elapsed))continue;const dx=j.x-here.x,dz=j.z-here.z,ahead=dx*vx+dz*vz,lateral=Math.abs(dx*vz-dz*vx),alignment=(s.dx*vx+s.dz*vz)*(end?1:-1);if(alignment>.65&&ahead>4.7&&ahead<16&&lateral<s.width*.5+2)signalSpeed=Math.min(signalSpeed,Math.sqrt(Math.max(0,(ahead-5.5)*5)));}}
       for(const ped of peds){if(ped.crossTarget===undefined||!ped.node.visible)continue;const dx=ped.node.position.x-here.x,dz=ped.node.position.z-here.z,forward=dx*vx+dz*vz;if(forward>0&&forward<15&&Math.abs(dx*vz-dz*vx)<4)signalSpeed=Math.min(signalSpeed,Math.sqrt(Math.max(0,(forward-5)*4)));}
       const incidentDistance=incident?Math.hypot(incident.car.node.position.x-here.x,incident.car.node.position.z-here.z):Infinity;
       const response=incident?.responder===slot;
-      const target=Math.min(incident?.car===slot?0:response?responseCruise(incidentDistance,cruise):Infinity,signalSpeed,crossing,danger?(slot.police?0:1.4):cruise,trafficTargetSpeed(here.x,here.z,here.yaw,cruise,blockers),Math.sqrt(Math.max(0,(route.length-distance)*4)));
+      const target=Math.min(incident?.car===slot?0:response?responseCruise(incidentDistance,cruise):Infinity,signalSpeed,crossing,danger?(slot.police?0:1.4):cruise,trafficTargetSpeed(here.x,here.z,here.yaw,cruise,blockerPool),Math.sqrt(Math.max(0,(route.length-distance)*4)));
       const speed=slot.driveSpeed??0;
       slot.targetSpeed=target;slot.responding=(danger&&slot.police)||response;
       slot.driveSpeed=Math.max(0,speed+Math.max(-dt*6,Math.min(dt*2,target-speed)));
       let gap=Infinity;
-      for(const other of blockers){const dx=other.x-here.x,dz=other.z-here.z,along=dx*vx+dz*vz;if(along>0&&Math.abs(dx*vz-dz*vx)<2.3)gap=Math.min(gap,along);}
+      for(const other of blockerPool){const dx=other.x-here.x,dz=other.z-here.z,along=dx*vx+dz*vz;if(along>0&&Math.abs(dx*vz-dz*vx)<2.3)gap=Math.min(gap,along);}
       const advance=safeTrafficAdvance(slot.driveSpeed,dt,gap);
       if(dt>0&&advance<slot.driveSpeed*dt)slot.driveSpeed=advance/dt;
       slot.driveDistance=Math.min(route.length,distance+advance);
@@ -393,7 +403,9 @@ export function createStreetPopulation(root:THREE.Group,city:CityLayout,highQual
       if(incident?.car===slot&&Math.floor(elapsed*2)%2===0){for(const side of [-1,1]){putLamp(slot,x*side,y,-z,0xffad28,.17);putLamp(slot,x*side,y,z,0xffad28,.15);}}
       if(state.emergency>=0)putLamp(slot,state.emergency===0?-.36:.36,dim.y+.03,0,state.emergency===0?0xff3636:0x398aff,.17);
     }lamps.count=lightCount;lamps.instanceMatrix.needsUpdate=true;if(lamps.instanceColor)lamps.instanceColor.needsUpdate=true;
-    city.trafficVehicles=cars.filter(slot=>slot.node.visible).map(slot=>({x:slot.node.position.x,z:slot.node.position.z}));
+    trafficSummary.length=0;
+    for(const slot of cars)if(slot.node.visible)trafficSummary.push({x:slot.node.position.x,z:slot.node.position.z});
+    city.trafficVehicles=trafficSummary;
     if(tether?.disturbed&&tether.node.visible){const wrist=city.streetWrist??{x:pos.x,y:pos.y+1.25,z:pos.z};cableFrom.set(wrist.x,wrist.y,wrist.z);cableTo.copy(tether.node.position);cableTo.y+=cars.includes(tether)?.65:1.12;cableDir.subVectors(cableTo,cableFrom);const len=cableDir.length();cable.visible=len>.05;if(len>.05){cable.position.copy(cableFrom).addScaledVector(cableDir,.5);cable.quaternion.setFromUnitVectors(up,cableDir.normalize());cable.scale.set(1,len,1);}}else cable.visible=false;
     if(elapsed-lastDiagnostics>.5){
       document.documentElement.dataset.nycVehicles=String(vehicles);

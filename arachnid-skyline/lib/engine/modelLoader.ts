@@ -47,7 +47,7 @@ const texLoader = new THREE.TextureLoader();
 function loadTex(url: string, isColor: boolean): THREE.Texture {
   const tex = texLoader.load(url);
   tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -93,7 +93,7 @@ export function releaseUploadedModel(scene:THREE.Object3D){const geos=new Set<TH
 async function loadVerifiedTexture(url: string, isColor: boolean): Promise<THREE.Texture> {
   const texture = await texLoader.loadAsync(url);
   texture.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   return texture;
 }
 
@@ -1279,7 +1279,7 @@ export async function loadRealNycCity(castShadows: boolean, preferOriginal = fal
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const m of mats) {
         if (m instanceof THREE.MeshStandardMaterial) {
-          if (m.map) m.map.anisotropy = 4;
+          if (m.map) m.map.anisotropy = 8;
           if (/Road|Intersection/i.test(name)) {
             if (!seenRoad.has(m)) {
               seenRoad.add(m);

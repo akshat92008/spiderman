@@ -44,7 +44,7 @@ function finalizeTexture(
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = Math.min(8, maxAniso);
+  tex.anisotropy = Math.min(16, maxAniso);
   tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.needsUpdate = true;
   return tex;
@@ -543,7 +543,7 @@ export function createProceduralTextures(maxAniso: number): ProceduralTextureSet
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repX, repY);
-    t.anisotropy = Math.min(4, maxAniso);
+    t.anisotropy = Math.min(16, maxAniso);
     t.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     loadedNycTextures.push(t);
     return t;

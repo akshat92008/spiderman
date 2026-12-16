@@ -459,7 +459,9 @@ export function createVfxSystem(highQuality=false,reducedMotion=false): VfxSyste
       }else{_scale.set(fx.width*3.6,fx.length*1.7,1);_mat4.compose(_a,_quat,_scale);trailInst.setMatrixAt(physicalCount,_mat4);trailInst.setColorAt(physicalCount,_color);physicalCount++;}
     }
     projInst.count=physicalCount;trailInst.count=artwork.isReady()?physicalCount:0;webInst.count=webCount;
-    webInst.instanceMatrix.needsUpdate=true;document.documentElement.dataset.webProjectileVisuals=String(webCount);
+    if(webCount>0)webInst.instanceMatrix.needsUpdate=true;
+    const webCountStr=String(webCount);
+    if(document.documentElement.dataset.webProjectileVisuals!==webCountStr)document.documentElement.dataset.webProjectileVisuals=webCountStr;
     trailInst.instanceMatrix.needsUpdate=true;if(trailInst.instanceColor)trailInst.instanceColor.needsUpdate=true;
     projInst.instanceMatrix.needsUpdate = true;
     if (projInst.instanceColor) projInst.instanceColor.needsUpdate = true;

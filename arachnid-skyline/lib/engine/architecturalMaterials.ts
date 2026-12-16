@@ -15,7 +15,7 @@ const palettes:{wall:RGB;frame:RGB;glass:RGB;style:'glass'|'stone'|'brick'}[]=[
 function rgb(a:RGB,d=0){return 'rgb('+a.map(v=>Math.max(0,Math.min(255,Math.round(v+d)))).join(',')+')';}
 function canvas(w:number,h:number){const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');if(!ctx)throw Error('Canvas2D unavailable');return {c,ctx};}
 function rng(seed:number){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
-function texture(c:HTMLCanvasElement,color:boolean){const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=4;return t;}
+function texture(c:HTMLCanvasElement,color:boolean){const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=8;return t;}
 export function createArchitecturalMaterials(highQuality=true){
   const textures:THREE.Texture[]=[],materials:THREE.MeshStandardMaterial[]=[];
   let disposed=false,scanComposites=0;
@@ -159,7 +159,7 @@ export function createArchitecturalMaterials(highQuality=true){
   const facades=palettes.map((_,i)=>make(i));
   const storefronts=[make(2,true),make(4,true)];
   const loader=new THREE.TextureLoader();
-  const plain=(name:string,tint:number)=>{const t=loader.load('/textures/nyc/'+name+'_d.jpg');t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;textures.push(t);const m=new THREE.MeshStandardMaterial({color:tint,map:t,roughness:.95,vertexColors:true,side:THREE.DoubleSide});materials.push(m);return m;};
+  const plain=(name:string,tint:number)=>{const t=loader.load('/textures/nyc/'+name+'_d.jpg');t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;textures.push(t);const m=new THREE.MeshStandardMaterial({color:tint,map:t,roughness:.95,vertexColors:true,side:THREE.DoubleSide});materials.push(m);return m;};
   const partyWalls=[plain('brick',0xa99787),plain('concrete',0xbbb9b1)];
   return {facades,storefronts,partyWalls,setWeather(mode:WeatherMode){for(const m of materials){m.emissiveIntensity=mode==='night'?.72:mode==='rain'?.15:0;m.roughness=mode==='rain'?.77:1;}},dispose(){disposed=true;materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());}};
 }
