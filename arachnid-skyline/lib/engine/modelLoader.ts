@@ -1050,9 +1050,29 @@ async function rigStaticArmor(surface:THREE.Group,height:number,castShadows:bool
  }catch(error){if(donor)releaseUploadedModel(donor);throw error;}
 }
 export async function loadIronManArmorModel(castShadows:boolean):Promise<BossModelBundle>{
- const {scene}=await loadDec13Model('iron-man-mark7');
- try{return await rigStaticArmor(scene,2.05,castShadows,'Iron Man Mark VII · transferred humanoid rig',.28);}
- catch(error){releaseUploadedModel(scene);throw error;}
+ try{
+  const {scene,animations}=await loadGltfAsync('/models/runtime/ironman_mark7.glb');
+  if(!meshCount(scene))throw Error('Mark VII runtime GLB has no mesh');
+  const materials=standardizeHeavyMaterials(scene,castShadows);
+  for(const m of materials){
+   m.roughness=Math.max(m.roughness??0.45,0.45);
+   if(m.emissiveMap)m.emissiveIntensity=Math.max(m.emissiveIntensity??1.5,1.5);
+  }
+  const clips=nativeHeavyClips(animations??[],scene);
+  if(!clips.idle)throw Error('Mark VII runtime GLB missing idle clip');
+  const model=normalizeBossModel(scene,2.05,Math.PI);
+  model.name='Iron Man Mark VII (Animated PBR Rig)';
+  if(typeof document!=='undefined'){
+   document.documentElement.dataset.armorOriginalSources=JSON.stringify({runtime:'/models/runtime/ironman_mark7.glb'});
+   document.documentElement.dataset.armorRigClips=Object.keys(clips).join(',');
+  }
+  return {model,mixer:new THREE.AnimationMixer(scene),clips,materials};
+ }catch(error){
+  console.warn('Animated Mark VII runtime GLB unavailable; falling back to static transfer',error);
+  const {scene}=await loadDec13Model('iron-man-mark7');
+  try{return await rigStaticArmor(scene,2.05,castShadows,'Iron Man Mark VII · transferred humanoid rig',.28);}
+  catch(fallbackError){releaseUploadedModel(scene);throw fallbackError;}
+ }
 }
 const ABOMINATION_BONES:Record<string,string>={bonearmature:'hips',bone001armature:'spine',bone002armature:'spine1',bone003armature:'neck',bone004armature:'head',bone005armature:'leftshoulder',bone006armature:'leftarm',bone007armature:'leftforearm',bone008armature:'lefthand',bone031armature:'rightshoulder',bone032armature:'rightarm',bone033armature:'rightforearm',bone034armature:'righthand',bone028armature:'leftupleg',bone029armature:'leftleg',bone030armature:'leftfoot',bone054armature:'rightupleg',bone055armature:'rightleg',bone056armature:'rightfoot'};
 export async function loadDec13OpponentBundle(id:'punisher'|'abomination'|'magneto'|'darkseid',castShadows:boolean):Promise<BossModelBundle>{
@@ -1119,20 +1139,30 @@ export async function loadDec13NativePreview(id:'iron-spider'|'iron-man-native'|
 }
 
 export async function loadHulkbusterHeroModel(castShadows: boolean): Promise<BossModelBundle> {
-  // Optional native animated replacement. Keep the known original armor if no
-  // verified replacement has been installed.
-  try{
-    const manifest=await fetch('/models/hulkbuster/animated/manifest.json',{signal:AbortSignal.timeout(5000),cache:'no-store'});
-    if(manifest.ok&&(await manifest.json()).installed===true){
-      const {scene,animations}=await loadGltfAsync('/models/hulkbuster/animated/hulkbuster.glb');
-      const clips=nativeHeavyClips(animations);
-      if(!meshCount(scene)||!resolveHeavyClip(Object.keys(clips),'idle')||!Object.keys(clips).length)throw Error('Invalid animated Hulkbuster bundle');
-      const materials=standardizeHeavyMaterials(scene,castShadows);
-      const model=normalizeCharacterModel(scene,2.95,Math.PI);model.name='Animated Hulkbuster';
-      if(typeof document!=='undefined'){document.documentElement.dataset.hulkbusterSource='animated';document.documentElement.dataset.hulkbusterNativeClips=Object.keys(clips).join(',');}
-      return {model,mixer:new THREE.AnimationMixer(scene),clips,materials};
+  // Primary Hulkbuster: User-provided Crimson Colossus PBR model simplified to ~38k tris with 21 native Mixamo + flight clips.
+  try {
+    const { scene, animations } = await loadGltfAsync('/models/runtime/crimson_buster.glb');
+    if (!meshCount(scene)) throw Error('Crimson Colossus Hulkbuster GLB has no renderable mesh');
+    const materials = standardizeHeavyMaterials(scene, castShadows);
+    for (const m of materials) {
+      m.roughness = Math.max(m.roughness ?? 0.44, 0.44);
+      if (m.emissiveMap) m.emissiveIntensity = Math.max(m.emissiveIntensity ?? 1.4, 1.4);
     }
-  }catch(error){console.warn('Animated Hulkbuster unavailable; preserving original armor',error);}
+    const clips = nativeHeavyClips(animations ?? [], scene);
+    if (!resolveHeavyClip(Object.keys(clips), 'idle') || !Object.keys(clips).length) {
+      throw Error('Invalid Crimson Colossus Hulkbuster clip bundle');
+    }
+    const model = normalizeBossModel(scene, 2.95, Math.PI);
+    model.name = 'Hulkbuster Crimson Colossus (Animated PBR Rig)';
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.hulkbusterSource = 'crimson-animated';
+      document.documentElement.dataset.hulkbusterNativeClips = Object.keys(clips).join(',');
+      document.documentElement.dataset.armorRigClips = Object.keys(clips).join(',');
+    }
+    return { model, mixer: new THREE.AnimationMixer(scene), clips, materials };
+  } catch (error) {
+    console.warn('Crimson Colossus Hulkbuster unavailable; falling back to legacy buster asset', error);
+  }
   let usingRuntimeGlb = true;
   const fbx = await loadGltfAsync('/models/runtime/buster.glb').then(g=>g.scene)
     .catch(()=>{usingRuntimeGlb=false;return loadFbxAsync('/models/hulkbuster/hulkbuster.fbx');});
