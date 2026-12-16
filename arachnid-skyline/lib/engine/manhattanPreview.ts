@@ -368,7 +368,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       triangle(coast,a,c,e,[0,0],[length/3,by/3],[0,ay/3]);shoreline+=length;
     }
     mesh(coast,seawallMat,false);
-    walls.forEach((w,i)=>mesh(w,facades[i],castShadows));partyWalls.forEach((w,i)=>mesh(w,architecture.partyWalls[i],castShadows));shops.forEach((s,i)=>mesh(s,architecture.storefronts[i],castShadows));mesh(roofs,roofMat,castShadows);
+    walls.forEach((w,i)=>mesh(w,facades[i],castShadows));partyWalls.forEach((w,i)=>mesh(w,architecture.partyWalls[i],false));shops.forEach((s,i)=>mesh(s,architecture.storefronts[i],false));mesh(roofs,roofMat,false);
     for(const d of detailedFallbacks){const fallback=new THREE.Group();mesh(d.walls,facades[d.variant],castShadows,fallback);mesh(d.roofs,roofMat,castShadows,fallback);group.add(fallback);void detailedLibrary.attach(d.fit,d.b.minY,group,fallback).then(ok=>{if(ok&&!disposed&&group.parent){document.documentElement.dataset.nycDetailedBuildings=String(Number(document.documentElement.dataset.nycDetailedBuildings||0)+1);}});}
     mesh(empireWalls,facades[2],castShadows,empireFallback);mesh(empireRoofs,roofMat,castShadows,empireFallback);group.add(empireFallback);
     const lateral:number[]=[];
@@ -457,7 +457,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
       treeDetails.push({x,y,z,h});
     }
     // Add trees only inside mapped vegetation triangles, with road/building and spacing guards.
-    const generatedLimit=castShadows?32:14;let generated=0;
+    const generatedLimit=castShadows?20:10;let generated=0;
     for(const [kind,verts] of Object.entries(tile.areas??{})){
       if(!/^(park|grass|wood|garden|forest)$/.test(kind))continue;
       for(let i=0;i+stride*3-1<verts.length&&generated<generatedLimit;i+=stride*3){
@@ -520,7 +520,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     if(disposed||!ready||!pos)return;
     riverNormal.offset.set((_elapsed*.008)%1,(_elapsed*.004)%1);
     landmarks.update(pos.x,pos.z);updateDressing(pos);
-    const wanted=prioritizedCityTiles(indexedTilesAround(pos.x,pos.z,2,known),pos.x,pos.z,velocity?.x??0,velocity?.z??0),keep=retainedCityTiles(wanted,residents.keys(),pos.x,pos.z,castShadows?8:4);
+    const wanted=prioritizedCityTiles(indexedTilesAround(pos.x,pos.z,2,known),pos.x,pos.z,velocity?.x??0,velocity?.z??0),keep=retainedCityTiles(wanted,residents.keys(),pos.x,pos.z,castShadows?6:4);
     const context=indexedTilesAround(pos.x,pos.z,3,known);
     const contextSet=new Set(context);
     for(const key of distant.keys())if(!contextSet.has(key)||residents.has(key))removeDistant(key);
@@ -548,7 +548,7 @@ export function buildManhattanPreviewScene(city: CityLayout,textures: Procedural
     }
     // Coarse skyline silhouettes use surveyed positions only. They bridge streaming gaps
     // until full geometry takes over; never enter the collision or swing-anchor lists.
-    let skylineBudget=castShadows?3:1;
+    let skylineBudget=castShadows?2:1;
     for(const key of [...context].sort((a,b)=>distanceToCityTile(a,pos.x,pos.z)-distanceToCityTile(b,pos.x,pos.z))){
       if(!skylineBudget)break;if(residents.has(key)||distant.has(key)||distantEmpty.has(key))continue;
       const span=spans.get(key)!,bytes=regions.get(span.file);if(!bytes)continue;

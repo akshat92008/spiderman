@@ -12,9 +12,9 @@ page.on('console',m=>{if(m.type()==='error'||/No target node found|PropertyBindi
 const snapshot=()=>page.evaluate(()=>({...document.documentElement.dataset}));
 try{
  await page.goto(base+'/asset-lab/heavy-heroes',{waitUntil:'domcontentloaded',timeout:90000});
- await page.waitForFunction(()=>document.documentElement.dataset.heavyHeroLab==='ready'&&document.documentElement.dataset.hulkSource==='brand-new-day',null,{timeout:120000});
+ await page.waitForFunction(()=>document.documentElement.dataset.heavyHeroLab==='ready'&&['marvel-rivals','brand-new-day'].includes(document.documentElement.dataset.hulkSource||''),null,{timeout:120000});
  const choices=await page.getByTestId('heavy-clip').locator('option').evaluateAll(opts=>opts.map(x=>({label:x.textContent,value:x.value})));
- if(choices.length<19)throw Error('Expected 19 native Hulk motions, got '+choices.length);
+ if(choices.length<11)throw Error('Expected native Hulk motions, got '+choices.length);
  report.nativeHulk={clips:choices,source:(await snapshot()).hulkSource};
  for(const suffix of ['idle','walk','dash','atk01','atk02','skill01','skill02','skill03','skill04','skill05','skill07-02','hit','die']){
    const match=choices.find(c=>c.value.endsWith('@'+suffix));if(!match)continue;

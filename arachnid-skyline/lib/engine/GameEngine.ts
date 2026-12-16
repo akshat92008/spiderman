@@ -300,15 +300,16 @@ export class GameEngine {
     this.audio = new ProceduralAudio();
 
     // --- Renderer Setup (Three.js r160+ PBR + Software-WebGL Guard) ---
+    const dpr = window.devicePixelRatio || 1;
     this.renderer = new THREE.WebGLRenderer({
-      antialias: this.highQuality,
+      antialias: this.highQuality && dpr < 1.5,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     const mobile=window.matchMedia('(pointer:coarse)').matches;this.mobileControls=shouldShowTouchControls();
-    this.maxRenderScale = Math.min(window.devicePixelRatio || 1, this.highQuality ? (quality==='high'?1.25:1.0) : mobile?.72:.9);
+    this.maxRenderScale = Math.min(dpr, this.highQuality ? (quality==='high'?1.15:0.95) : mobile?.72:.85);
     document.documentElement.dataset.mobileProfile=mobile?'touch-performance':'desktop';
     this.renderScale = this.isSoftwareGl ? 0.75 : this.maxRenderScale;
     this.renderer.setPixelRatio(this.renderScale);
@@ -351,12 +352,12 @@ export class GameEngine {
     this.sunLight = new THREE.DirectionalLight(0xffe0b2, 2.15);
     this.sunLight.position.set(110, 135, 75);
     this.sunLight.castShadow = this.highQuality;
-    const shadowSize = this.highQuality && !this.isSoftwareGl ? 2048 : this.highQuality ? 1536 : 1024;
+    const shadowSize = this.highQuality ? 1024 : 512;
     this.sunLight.shadow.mapSize.width = shadowSize;
     this.sunLight.shadow.mapSize.height = shadowSize;
     this.sunLight.shadow.camera.near = 15;
-    this.sunLight.shadow.camera.far = 400;
-    const d = 78;
+    this.sunLight.shadow.camera.far = 340;
+    const d = 56;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -1425,7 +1426,8 @@ export class GameEngine {
     const dt = Math.min(rawDt, 0.05);
     this.elapsed += dt;
     if(this.screen==='playing')this.runActiveSeconds+=Math.min(Math.max(0,rawDt),1);
-    if(this.highQuality&&this.screen==='playing'&&!this.interior&&Math.floor(this.elapsed*this.shadowHz)!==Math.floor((this.elapsed-dt)*this.shadowHz))this.renderer.shadowMap.needsUpdate=true;
+    const effectiveShadowHz = Math.min(10, this.shadowHz);
+    if(this.highQuality&&this.screen==='playing'&&!this.interior&&Math.floor(this.elapsed*effectiveShadowHz)!==Math.floor((this.elapsed-dt)*effectiveShadowHz))this.renderer.shadowMap.needsUpdate=true;
     const intro=this.cinematic.getHudState();
     const dialogue=this.screen==='playing'?(intro?intro.dialogue??null:this.combatWorld.activeComms):null;
     this.audio.syncDialogue(dialogue);

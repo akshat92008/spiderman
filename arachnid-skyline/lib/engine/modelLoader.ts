@@ -722,51 +722,102 @@ export function normalizeBossModel(raw:THREE.Object3D,height:number,facing=Math.
  return wrapper;
 }
 export async function loadHulkHeroModel(castShadows: boolean): Promise<BossModelBundle> {
+  // Primary Hulk: Clean single-skeleton Marvel Rivals GLB (zero nested skeleton compounding) + matching Rivals motion donor clips.
   try {
-    const response=await fetch(BRAND_NEW_DAY_DIR+'manifest.json',{signal:AbortSignal.timeout(5000),cache:'no-store'});
-    if(response.ok&&(await response.json()).installed===true){
-      const scene=parseBrandNewDay(await modelBytes(BRAND_NEW_DAY_DIR+'hulk.fbx','fbx'));
-      const clips=nativeHeavyClips(scene.animations,scene);
-      const idleKey=resolveHeavyClip(Object.keys(clips),'idle'),punchKey=resolveHeavyClip(Object.keys(clips),'punch');
-       if(!meshCount(scene)||!idleKey||!punchKey||idleKey===punchKey){releaseUploadedModel(scene);throw Error('Missing distinct native Hulk idle and attack clips');}
-      const materials=standardizeHeavyMaterials(scene,castShadows);
-      await supplementHulkMotions(scene,clips);
-      const model=normalizeBossModel(scene,2.68);
-      model.name='Brand New Day Hulk';
-      if(typeof document!=='undefined'){document.documentElement.dataset.hulkSource='brand-new-day';document.documentElement.dataset.hulkNativeClips=Object.keys(clips).join(',');}
-      return {model,mixer:new THREE.AnimationMixer(scene),clips,materials};
-    }
-  }catch(error){console.warn('Brand New Day Hulk unavailable; using original Rivals Hulk',error);}
-  const { scene, animations } = await loadGltfAsync('/models/hulk/hulk.glb');
-  if(typeof document!=='undefined')document.documentElement.dataset.hulkSource='marvel-rivals-fallback';
-  const materials: THREE.MeshStandardMaterial[] = [];
-
-  scene.traverse((obj) => {
-    if (obj instanceof THREE.Mesh) {
-      obj.castShadow = castShadows;
-      obj.receiveShadow = true;
-      obj.frustumCulled = false;
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      for (const m of mats) {
-        if (m instanceof THREE.MeshStandardMaterial) {
-          if (m.transparent && m.opacity >= 0.99 && !m.alphaMap && m.alphaTest === 0 && !/transparent|glass|hair|lash|brow|cornea|tear|lens|visor/i.test(m.name + ' ' + obj.name)) {
-            m.transparent = false;
+    const { scene, animations } = await loadGltfAsync('/models/hulk/hulk.glb');
+    if (!meshCount(scene)) throw new Error('Marvel Rivals Hulk GLB has no mesh');
+    const materials: THREE.MeshStandardMaterial[] = [];
+    const clipBones = new Set<string>();
+    scene.traverse((obj) => {
+      if (obj instanceof THREE.Bone) clipBones.add(obj.name);
+      if (obj instanceof THREE.Mesh) {
+        obj.castShadow = castShadows;
+        obj.receiveShadow = true;
+        obj.frustumCulled = false;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m instanceof THREE.MeshStandardMaterial) {
+            const isHair = /hair|lash|brow/i.test(m.name + ' ' + obj.name);
+            const isEyeOverlay = /eyes_02|cornea|tear/i.test(m.name + ' ' + obj.name);
+            if (isHair) {
+              m.transparent = false;
+              m.alphaTest = 0.35;
+              m.depthWrite = true;
+            } else if (!isEyeOverlay) {
+              m.transparent = false;
+              m.alphaTest = 0;
+              m.alphaMap = null;
+              m.depthWrite = true;
+            }
+            if (!m.metalnessMap) m.metalness = 0.05;
+            if (!m.roughnessMap) m.roughness = Math.max(m.roughness ?? 0.62, 0.58);
+            m.needsUpdate = true;
+            materials.push(m);
           }
-          // Preserve the original GLB PBR values rather than making Hulk's skin artificially glossy.
-          materials.push(m);
         }
       }
-    }
-  });
+    });
 
-  const clips: Record<string, THREE.AnimationClip> = {};
-  for (const clip of animations) {
-    clips[clip.name] = stripRootHorizontalMotion(clip);
+    const clips: Record<string, THREE.AnimationClip> = {};
+    for (const clip of animations) {
+      clips[clip.name] = stripRootHorizontalMotion(clip);
+    }
+
+    // Bind extra Marvel Rivals clips directly (exact same 278-bone skeleton, no retargeting required).
+    try {
+      const resp = await fetch('/models/hulk/motion-donor/manifest.json', { signal: AbortSignal.timeout(4000) });
+      if (resp.ok && (await resp.json()).installed) {
+        const donor = await loadGltfAsync('/models/hulk/motion-donor/motions.glb');
+        for (const src of donor.animations) {
+          if (clips[src.name]) continue;
+          const matching = src.tracks.filter((t) => clipBones.has(t.name.slice(0, t.name.lastIndexOf('.'))));
+          if (matching.length >= 12) {
+            clips[src.name] = stripRootHorizontalMotion(new THREE.AnimationClip(src.name, src.duration, matching));
+          }
+        }
+      }
+    } catch {
+      // Optional supplemental Rivals clips; base GLB already includes 11 complete motions.
+    }
+
+    const model = normalizeBossModel(scene, 2.68, Math.PI);
+    model.name = 'Marvel Rivals Hulk';
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.hulkSource = 'marvel-rivals';
+      document.documentElement.dataset.hulkNativeClips = Object.keys(clips).join(',');
+    }
+    const mixer = Object.keys(clips).length > 0 ? new THREE.AnimationMixer(scene) : null;
+    return { model, mixer, clips, materials };
+  } catch (error) {
+    console.warn('Marvel Rivals Hulk failed; attempting Brand New Day fallback', error);
   }
 
+  const response = await fetch(BRAND_NEW_DAY_DIR + 'manifest.json', { signal: AbortSignal.timeout(5000), cache: 'no-store' });
+  if (!response.ok || (await response.json()).installed !== true) throw new Error('No Hulk model available');
+  const scene = parseBrandNewDay(await modelBytes(BRAND_NEW_DAY_DIR + 'hulk.fbx', 'fbx'));
+  const canonical = new Map<string, THREE.Bone>();
+  scene.traverse((o) => { if (o instanceof THREE.Bone && !canonical.has(o.name)) canonical.set(o.name, o); });
+  scene.traverse((o) => {
+    if (o instanceof THREE.SkinnedMesh) {
+      const shared = o.skeleton.bones.map((b) => canonical.get(b.name) ?? b);
+      o.bind(new THREE.Skeleton(shared, o.skeleton.boneInverses), o.bindMatrix);
+    }
+  });
+  const dupes: THREE.Object3D[] = [];
+  scene.traverse((o) => { if (o instanceof THREE.Bone && o !== canonical.get(o.name)) dupes.push(o); });
+  for (const d of dupes) d.parent?.remove(d);
+  const clips = nativeHeavyClips(scene.animations);
+  for (const c of Object.values(clips)) {
+    c.tracks = c.tracks.filter((t) => !t.name.endsWith('.scale'));
+  }
+  const materials = standardizeHeavyMaterials(scene, castShadows);
   const model = normalizeBossModel(scene, 2.68);
-  const mixer = animations.length > 0 ? new THREE.AnimationMixer(scene) : null;
-  return { model, mixer, clips, materials };
+  model.name = 'Brand New Day Hulk';
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.hulkSource = 'brand-new-day';
+    document.documentElement.dataset.hulkNativeClips = Object.keys(clips).join(',');
+  }
+  return { model, mixer: new THREE.AnimationMixer(scene), clips, materials };
 }
 
 /**
@@ -956,7 +1007,7 @@ let ironMotionDonors:Promise<Map<string,ArmorDonor[]>>|undefined;
 async function ironDonors(){
  return ironMotionDonors??=(async()=>{
   const out=new Map<string,ArmorDonor[]>();
-  for(const id of ['iron-man-native','iron-man','fortnite-iron-man']){
+  for(const id of ['iron-man-native','iron-man']){
    let scene:THREE.Group|undefined;
    try{
     const loaded=await loadDec13Model(id);scene=loaded.scene;
@@ -968,6 +1019,7 @@ async function ironDonors(){
      candidates.push({source:id+':'+clip.name,convert:prepareRetargetSource(clip,scene)});
      out.set(key,candidates);
     }
+    if(out.has('idle')&&out.has('flight')&&out.has('walk')&&out.has('punch'))break;
    }catch(error){console.warn('Iron Man donor unavailable: '+id,error);}
    finally{if(scene)releaseUploadedModel(scene);}
   }
