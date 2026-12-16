@@ -58,6 +58,14 @@ export default function GameHUD({
   onSelectHero,
 }: GameHUDProps) {
   const [ghostHp, setGhostHp] = useState(hud.hp);
+  const [touchActive, setTouchActive] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia('(pointer: coarse)');
+    const refresh = () => setTouchActive(q.matches || new URLSearchParams(window.location.search).get('touch') === '1');
+    refresh();
+    q.addEventListener('change', refresh);
+    return () => q.removeEventListener('change', refresh);
+  }, []);
   const bannerKey=hud.banner?hud.banner.title+'|'+hud.banner.subtitle:'';
   const [showBanner,setShowBanner]=useState(false);
   useEffect(()=>{setShowBanner(!!bannerKey);if(!bannerKey)return;const timer=window.setTimeout(()=>setShowBanner(false),2800);return()=>window.clearTimeout(timer);},[bannerKey]);
@@ -266,14 +274,16 @@ export default function GameHUD({
               </button>
             );
           })}
-          <span className="px-1.5 text-[10px] font-mono-tabular font-bold text-slate-400">
-            [H]
-          </span>
+          {!touchActive && (
+            <span className="px-1.5 text-[10px] font-mono-tabular font-bold text-slate-400">
+              [H]
+            </span>
+          )}
         </div>
       </div>
 
       {/* TOP-CENTER: Boss Health Bar OR Story Chapter Objective */}
-      <div className="fixed top-4 left-1/2 -translate-x-1/2 w-[min(430px,46vw)] flex flex-col items-center gap-2">
+      <div className="fixed top-3 sm:top-4 left-1/2 -translate-x-1/2 w-[min(430px,42vw)] sm:w-[min(430px,46vw)] flex flex-col items-center gap-1.5 sm:gap-2">
         {hud.boss && hud.boss.active ? (
           <div
             className={`w-full px-4 py-2.5 bg-[#0b101b]/94 border ${
@@ -439,10 +449,10 @@ export default function GameHUD({
       </div>
 
       {/* TOP-RIGHT: Compact Utility Bar (Armory [U], Mute [M], Restart [R], Pause [Esc]) */}
-      <div className="fixed top-4 right-4 sm:top-5 sm:right-6 flex flex-col items-end gap-2.5">
-        <div className="flex items-center gap-2 pointer-events-auto">
-          {onOpenMap&&<button type="button" data-testid="open-city-map" onClick={onOpenMap} className="h-9 px-3 rounded-md bg-slate-950/80 hover:bg-slate-800 text-xs font-semibold text-white">Map [N]</button>}
-          <button type="button" onClick={onOpenMissions} aria-label="Open missions" title="Side missions and campaign objectives" className="h-9 px-3 rounded-md bg-slate-950/65 hover:bg-slate-800 text-xs font-semibold text-white">Missions</button>
+      <div className="fixed top-3 right-3 sm:top-5 sm:right-6 flex flex-col items-end gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+          {onOpenMap&&<button type="button" data-testid="open-city-map" onClick={onOpenMap} className="h-9 px-2.5 sm:px-3 rounded-md bg-slate-950/80 hover:bg-slate-800 text-xs font-semibold text-white">{touchActive?'Map':'Map [N]'}</button>}
+          <button type="button" onClick={onOpenMissions} aria-label="Open missions" title="Side missions and campaign objectives" className="h-9 px-2.5 sm:px-3 rounded-md bg-slate-950/65 hover:bg-slate-800 text-xs font-semibold text-white">Missions</button>
           <button
             type="button"
             tabIndex={-1}
@@ -452,10 +462,10 @@ export default function GameHUD({
               e.currentTarget.blur();
               onOpenArmory();
             }}
-            className="h-10 px-3 flex items-center gap-1.5 bg-slate-950/65 hover:bg-[#1e293b] border border-sky-500/60 text-sky-200 hover:text-white text-xs font-display font-bold uppercase tracking-wider transition-colors cursor-pointer"
+            className="h-9 sm:h-10 px-2.5 sm:px-3 flex items-center gap-1.5 bg-slate-950/65 hover:bg-[#1e293b] border border-sky-500/60 text-sky-200 hover:text-white text-xs font-display font-bold uppercase tracking-wider transition-colors cursor-pointer"
           >
             <Shield className="w-4 h-4 text-sky-400" />
-            <span className="inline">Switch Suit [U]</span>
+            <span className="inline">{touchActive ? 'Suits' : 'Switch Suit [U]'}</span>
           </button>
 
           <button
@@ -576,7 +586,7 @@ export default function GameHUD({
         )}
       </div>
 
-      {bearing&&target&&<div className="fixed top-4 left-1/2 -translate-x-1/2 max-w-[48vw] bg-slate-950/80 border border-sky-600/50 px-3 py-1.5 flex items-center gap-2 text-white rounded pointer-events-none" data-testid="navigation-guidance">
+      {bearing&&target&&<div className={`fixed ${hud.boss?.active||hud.mode==='campaign'?'top-[92px] sm:top-[108px]':'top-4'} left-1/2 -translate-x-1/2 max-w-[48vw] bg-slate-950/80 border border-sky-600/50 px-3 py-1 flex items-center gap-2 text-white rounded pointer-events-none`} data-testid="navigation-guidance">
         <span className="inline-block text-sky-300 text-lg" style={{transform:'rotate('+bearing.degrees+'deg)'}}>↑</span>
         <div className="min-w-0"><div className="truncate text-[11px] font-semibold">{target.label}</div><div className="text-[10px] text-slate-300">{bearing.distance<25?'Destination nearby':bearing.distance>=1000?(bearing.distance/1000).toFixed(1)+' km':Math.round(bearing.distance)+' m'} · {bearing.direction}</div></div>
       </div>}
@@ -673,29 +683,36 @@ export default function GameHUD({
         </div>
       </div>
 
-      {/* BOTTOM-RIGHT: Speedometer, Active Spider-Gadget & Ability Strip */}
-      <div className="fixed bottom-4 right-4 sm:bottom-5 sm:right-6 flex flex-col items-end gap-2">
-        <div className="flex items-baseline gap-2.5 hud-stroke">
+      {/* BOTTOM-RIGHT: Speedometer, Active Spider-Gadget & Ability Strip (compact non-overlapping on touch) */}
+      <div
+        className={`fixed flex flex-col items-end gap-2 ${
+          touchActive
+            ? 'right-3 top-[58px]'
+            : 'bottom-4 right-4 sm:bottom-5 sm:right-6'
+        }`}
+      >
+        <div className="flex items-baseline gap-2 hud-stroke">
           {hud.activeDrones > 0 && (
             <span className="text-[11px] font-mono-tabular font-bold text-rose-400">
               DRONE x{hud.activeDrones}
             </span>
           )}
-          <span className="text-xs font-display font-bold tracking-widest uppercase text-sky-300">
+          <span className="text-[11px] sm:text-xs font-display font-bold tracking-widest uppercase text-sky-300">
             {hud.traversalLabel}
           </span>
           <span
-            className="font-display text-3xl font-bold leading-none text-white font-mono-tabular"
+            className={`font-display font-bold leading-none text-white font-mono-tabular ${touchActive ? 'text-xl' : 'text-3xl'}`}
             data-testid="hud-speed"
           >
             {hud.speedMph}
           </span>
-          <span className="text-xs font-semibold tracking-wider uppercase text-slate-300">
+          <span className="text-[10px] sm:text-xs font-semibold tracking-wider uppercase text-slate-300">
             MPH
           </span>
         </div>
 
-        {/* Compact Live Hero Ability + Traversal Strip */}
+        {/* Compact Live Hero Ability + Traversal Strip (hidden on touch so MobileControls never collide) */}
+        {!touchActive && (
         <div className="flex items-center gap-2 px-3 py-2 bg-slate-950/65 border border-slate-700/80 text-xs pointer-events-auto">
           {hud.activeHero === 'spiderman' ? (
             <>
@@ -810,6 +827,7 @@ export default function GameHUD({
             <span className="text-[10px] uppercase tracking-wider text-slate-400">Finish</span>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

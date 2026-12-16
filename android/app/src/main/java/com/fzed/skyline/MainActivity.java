@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.webkit.*;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -22,6 +23,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         root=new FrameLayout(this);root.setBackgroundColor(Color.rgb(11,16,27));setContentView(root);
         immersive();
         server=getPreferences(MODE_PRIVATE).getString("server",BuildConfig.GAME_URL);
@@ -51,8 +53,8 @@ public final class MainActivity extends Activity {
     private void disposeWeb(){if(web!=null){WebView old=web;web=null;root.removeView(old);old.stopLoading();old.destroy();}}
     private void open(String url){
         disposeWeb();server=url;origin=Uri.parse(url);getPreferences(MODE_PRIVATE).edit().putString("server",url).apply();
-        web=new WebView(this);web.setBackgroundColor(Color.rgb(11,16,27));web.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setMediaPlaybackRequiresUserGesture(true);s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setBuiltInZoomControls(false);s.setDisplayZoomControls(false);s.setSafeBrowsingEnabled(true);
+        web=new WebView(this);web.setBackgroundColor(Color.rgb(11,16,27));web.setOverScrollMode(View.OVER_SCROLL_NEVER);web.setLayerType(View.LAYER_TYPE_HARDWARE,null);
+        WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setUseWideViewPort(true);s.setLoadWithOverviewMode(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setMediaPlaybackRequiresUserGesture(true);s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setBuiltInZoomControls(false);s.setDisplayZoomControls(false);s.setSafeBrowsingEnabled(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient(){

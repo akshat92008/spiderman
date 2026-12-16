@@ -1959,7 +1959,7 @@ export function createHeroRig(textures: ProceduralTextureSet, castShadows: boole
       // original state machine and interrupt this motion immediately.
       const fromGround=groundLocomotionStates.has(previousSpiderState)||previousSpiderState==='land_hard'||previousSpiderState==='slide';
       const movingJump=speedXZ>5&&available.importedJump&&available.importedAir&&available.importedLand;
-      const startGroundJump=!movingJump&&visualState==='jump'&&!player.grounded&&player.velocity.y>0&&player.animTime<.10&&fromGround;
+      const startGroundJump=!movingJump&&visualState==='jump'&&!player.grounded&&player.velocity.y>0&&player.animTime<.25&&fromGround;
       if(startGroundJump&&available[FULL_GROUND_JUMP]){
         groundJumpRun={actions:available,launch:Math.max(1,player.velocity.y),sample:GROUND_JUMP_SOURCE.start};
       }

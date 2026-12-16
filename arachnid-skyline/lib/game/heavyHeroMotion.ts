@@ -2,20 +2,20 @@ import type {AnimationState} from './types';
 export type HeavyMotion='idle'|'walk'|'run'|'jump'|'fall'|'dive'|'land'|'punch'|'punch2'|'heavy'|'uppercut'|'throw'|'hit'|'defeat'|'flight'|'hover'|'takeoff'|'dodge'|'roar'|'clap'|'cast'|'area'|'block'|'transform'|'grab'|'slam';
 export const VULTURE_LANDING_PHASE=.72;
 const aliases:Record<HeavyMotion,readonly string[]>={
- idle:['Idle_C','Idle','wait','Standing Idle','Fight_Idle','Fight_Start'],walk:['Walk_Fwd_C','Walk_Fwd','Walk','Walking'],
- run:['Run_Fwd_C','Run_Fwd','Run','Running','Sprint','dash'],jump:['Jump_Start_C','Jump_Start','Jump','Standing Jump'],
- fall:['Jump_Falling_C','Jump_Falling','Fall','Jump_Loop'],dive:['Dive','Diving','Corkscrew'],land:['101291_Jump_Attack_Land','Jump_Land','Land','Landing'],
- punch:['101211_Punch_01','atk01','103511_Attack01','Punch','Punch1','Attack01','Melee','Smashing'],
- punch2:['101211_Punch_02','atk02','Punch2','Attack02','Smashing'],
- heavy:['Smashing','Smash','Heavy_Attack','HeavyAttack','Ground_Slam','Attack02','atk02'],
- uppercut:['Uppercut','Uppercut_Punch','Attack_Uppercut','Smashing'],
+ idle:['Idle_C','Idle','wait','Standing Idle','Fight_Idle','Fight_Start','menu_idle'],walk:['Walk_Fwd_C','Walk_Fwd','Walk','Walking','fly_slow'],
+ run:['Run_Fwd_C','Run_Fwd','Run','Running','Sprint','dash','fly_fast'],jump:['Jump_Start_C','Jump_Start','Jump','Standing Jump','jump_start'],
+ fall:['Jump_Falling_C','Jump_Falling','Fall','Jump_Loop'],dive:['Dive','Diving','Corkscrew'],land:['101291_Jump_Attack_Land','Jump_Land','Land','Landing','fly_slow'],
+ punch:['101211_Punch_01','atk01','103511_Attack01','attack_light1','Punch','Punch1','Attack01','Melee','Smashing'],
+ punch2:['101211_Punch_02','atk02','attack_light2','Punch2','Attack02','Smashing'],
+ heavy:['Smashing','Smash','Heavy_Attack','HeavyAttack','Ground_Slam','attack_heavy1','skill02','skill04','Attack02','atk02'],
+ uppercut:['Uppercut','Uppercut_Punch','Attack_Uppercut','skill07-02','attack_popup1','Smashing'],
  throw:['101199_Throw_End','Throw','101199_Throw_Start','Throw_Start','Clap','Smashing'],
- hit:['Giddiness','Hit','Hit_React','Hit_Chest','Stagger','React','stun'],
- defeat:['Knockout','Death','Defeat','Death01','die','ko'],
- flight:['Fly_Forward','Flight','Flying','Fly','Flying_Forward'],hover:['Hover','Fly_Idle','Flight_Idle','Flying_Idle'],
- takeoff:['Takeoff','Take_Off','Fly_Start','Jump_Start'],dodge:['Dodge','Roll','Evade','Dodge_Roll'],
- roar:['Roar','Taunt','Fight_Start'],clap:['Clap','Thunderclap','Thunder_Clap','Smashing'],
- cast:['cast','aim','103521_Tentacles_01','Repulsor','Fire'],area:['area','Smashing','103521_Tentacles_01'],block:['block','Shield','Guard'],transform:['transform','Fight_Start','Roar'],grab:['grab','101197_PickUp_End','Grab'],slam:['slam','101291_Jump_Attack_Land','Ground_Slam','Smashing']
+ hit:['Giddiness','Hit','Hit_React','Hit_Chest','Stagger','React','stun','pain_blocking','victim2'],
+ defeat:['Knockout','Death','Defeat','Death01','die','ko','victim1'],
+ flight:['Fly_Forward','Flight','Flying','Fly','Flying_Forward','fly_fast'],hover:['Hover','Fly_Idle','Flight_Idle','Flying_Idle','fly_idle'],
+ takeoff:['Takeoff','Take_Off','Fly_Start','Jump_Start','jump_start'],dodge:['Dodge','Roll','Evade','Dodge_Roll','dash'],
+ roar:['Roar','Taunt','Fight_Start','skill05','menu_action'],clap:['Clap','Thunderclap','Thunder_Clap','101221_GammaLightning','skill01','Smashing'],
+ cast:['cast','aim','103521_Tentacles_01','power_1_boss','power_1','Repulsor','Fire'],area:['area','power_10_boss','power_3_boss','skill03','Smashing','103521_Tentacles_01'],block:['block','blocking','Shield','Guard'],transform:['transform','power_5_boss','skill03','Fight_Start','Roar'],grab:['grab','101197_PickUp_End','Grab'],slam:['slam','101291_Jump_Attack_Land','Ground_Slam','skill02','Smashing']
 };
 const fallback:Partial<Record<HeavyMotion,HeavyMotion[]>>={walk:['run'],run:['walk'],jump:['takeoff','fall'],fall:['hover','jump'],dive:['fall','flight'],land:['fall'],punch:['heavy'],punch2:['punch','heavy'],heavy:['punch'],uppercut:['heavy','punch'],throw:['clap','heavy'],hit:['idle'],defeat:['hit'],flight:['hover','fall'],hover:['flight','fall'],takeoff:['jump','flight'],dodge:['run'],roar:['idle'],clap:['heavy'],cast:['punch'],area:['heavy','cast'],block:['idle'],transform:['roar'],grab:['punch'],slam:['heavy']};
 const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,'');

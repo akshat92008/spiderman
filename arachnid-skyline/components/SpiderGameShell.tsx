@@ -253,8 +253,8 @@ export default function SpiderGameShell() {
         </div>
       )}
 
-      {manhattanPreview && (
-        <div className="fixed bottom-2 left-2 z-[100] bg-slate-950/90 text-white text-[11px] px-2 py-1 rounded">
+      {manhattanPreview && screen === 'title' && (
+        <div className="fixed bottom-2 left-2 z-[100] hidden sm:block bg-slate-950/90 text-white text-[11px] px-2 py-1 rounded">
 
           NYC · <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · <a className="underline" href="https://github.com/alexandriax/nycroam" target="_blank" rel="noreferrer">NYC Roam</a> · <a className="underline" href="/?map=legacy">Original campaign</a>
           {' · '}<a className="underline" href="/?autostart=1&mode=freeswing&interior=warehouse&encounter=1">Warehouse</a>{' · '}<a className="underline" href="/?autostart=1&mode=freeswing&interior=laboratory&encounter=1">Lab</a>{' · '}<a className="underline" href="/?autostart=1&mode=freeswing&interior=sewer&encounter=1">Sewer</a>{' · '}<a className="underline" href="/?autostart=1&mode=freeswing&interior=hideout&encounter=1">Hideout</a>

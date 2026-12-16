@@ -22,7 +22,8 @@ export function nativeHeavyClips(animations:THREE.AnimationClip[],root?:THREE.Ob
  const byName=new Map<string,THREE.Bone[]>();
  root?.traverse(o=>{if(o instanceof THREE.Bone){const bones=byName.get(o.name)??[];bones.push(o);byName.set(o.name,bones);}});
  for(const source of animations){
-  if(!Number.isFinite(source.duration)||source.duration<=0||!source.tracks.some(t=>t.name.endsWith('.quaternion')))continue;
+  const suffix=source.name.split('@').at(-1)??source.name;
+  if(!Number.isFinite(source.duration)||source.duration<0.1||/_cam$/i.test(suffix)||/^collection$/i.test(suffix)||!source.tracks.some(t=>t.name.endsWith('.quaternion')))continue;
   const clip=source.clone();
   for(const t of clip.tracks){
    // Physics is authoritative; freeze the native FBX global/root bone displacement,
@@ -45,15 +46,24 @@ export function nativeHeavyClips(animations:THREE.AnimationClip[],root?:THREE.Ob
 }
 export function standardizeHeavyMaterials(root:THREE.Object3D,castShadows:boolean):THREE.MeshStandardMaterial[]{
  const converted=new Map<THREE.Material,THREE.MeshStandardMaterial>();
+ const box=new THREE.Box3(),size=new THREE.Vector3();
  root.traverse(o=>{
   if(!(o as THREE.Mesh).isMesh)return;
   const mesh=o as THREE.Mesh;mesh.castShadow=castShadows;mesh.receiveShadow=true;mesh.frustumCulled=!(mesh as THREE.SkinnedMesh).isSkinnedMesh;
+  if(mesh.geometry){
+   mesh.geometry.computeBoundingBox();
+   if(mesh.geometry.boundingBox){
+    box.copy(mesh.geometry.boundingBox);box.getSize(size);
+    if(Math.max(size.x,size.y,size.z)<1e-4)mesh.visible=false;
+   }
+  }
   const transform=(old:THREE.Material)=>{
    const cached=converted.get(old);if(cached)return cached;
-   if(old instanceof THREE.MeshStandardMaterial){converted.set(old,old);return old;}
+   const keepTransparent=old.opacity<0.99||Boolean((old as THREE.MeshPhongMaterial).alphaMap)||old.alphaTest>0||/transparent|glass|hair|lash|brow|cornea|tear|lens|visor|wing/i.test(old.name+' '+mesh.name);
+   if(old instanceof THREE.MeshStandardMaterial){if(old.transparent&&!keepTransparent)old.transparent=false;converted.set(old,old);return old;}
    const src=old as THREE.MeshPhongMaterial;
    if(src.map)src.map.colorSpace=THREE.SRGBColorSpace;
-   const material=new THREE.MeshStandardMaterial({name:old.name,map:src.map??null,normalMap:src.normalMap??null,aoMap:src.aoMap??null,alphaMap:src.alphaMap??null,color:src.color??new THREE.Color(0xffffff),roughness:.75,metalness:0,side:old.side,transparent:old.transparent,opacity:old.opacity,alphaTest:old.alphaTest});
+   const material=new THREE.MeshStandardMaterial({name:old.name,map:src.map??null,normalMap:src.normalMap??null,aoMap:src.aoMap??null,alphaMap:src.alphaMap??null,color:src.color??new THREE.Color(0xffffff),roughness:.75,metalness:0,side:old.side,transparent:keepTransparent&&old.transparent,opacity:old.opacity,alphaTest:old.alphaTest});
    converted.set(old,material);return material;
   };
   mesh.material=Array.isArray(mesh.material)?mesh.material.map(transform):transform(mesh.material);

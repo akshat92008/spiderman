@@ -67,6 +67,8 @@ try{
 
  const run=await capture('run',['KeyW'],['run','sprint'],16);
  const sprint=await capture('sprint',['KeyW','ShiftLeft'],['sprint'],18);
+ // Let sprint momentum settle back to grounded idle so the standing groundJumpFull clip triggers cleanly.
+ await page.waitForFunction(()=>['idle','walk'].includes(document.documentElement.dataset.heroMotionState||''),null,{timeout:30000}).catch(()=>{});
  // A full jump must actually exercise the supplied multi-keyframe clip
  // from ascent through descent and recovery. The former one-frame jump
  // test passed even when the controller selected effectively static poses.

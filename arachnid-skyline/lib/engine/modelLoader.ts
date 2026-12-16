@@ -748,6 +748,9 @@ export async function loadHulkHeroModel(castShadows: boolean): Promise<BossModel
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const m of mats) {
         if (m instanceof THREE.MeshStandardMaterial) {
+          if (m.transparent && m.opacity >= 0.99 && !m.alphaMap && m.alphaTest === 0 && !/transparent|glass|hair|lash|brow|cornea|tear|lens|visor/i.test(m.name + ' ' + obj.name)) {
+            m.transparent = false;
+          }
           // Preserve the original GLB PBR values rather than making Hulk's skin artificially glossy.
           materials.push(m);
         }
@@ -1018,7 +1021,7 @@ export async function loadDec13OpponentBundle(id:'punisher'|'abomination'|'magne
   }else if(id==='magneto'){
    // Native animation tracks bind to this exact original skeleton. Do not
    // remap native villain motion to a Spider-Man skeleton unless needed.
-   const rules:Record<string,RegExp>={idle:/(?:idle|stand|wait)(?:[_ -]?loop)?$/i,walk:/(?:walk|move[_ -]?forward)(?:[_ -]?loop)?$/i,run:/(?:run|sprint)(?:[_ -]?loop)?$/i,melee:/(?:melee|attack|atk|punch|strike|skill)[_ -]?(?:0?1|a)?$/i,aim:/(?:aim|cast|shoot|blast|ranged|skill)[_ -]?(?:0?1|a)?$/i,hit:/(?:hit|hit[_ -]?react|stagger|damage)$/i,ko:/(?:die|death|defeat|knockout|ko)$/i};
+   const rules:Record<string,RegExp>={idle:/(?:idle|stand|wait)(?:[_ -]?loop)?$/i,walk:/(?:walk|move[_ -]?forward|fly[_ -]?f)(?:[_ -]?(?:loop|c))?$/i,run:/(?:run|sprint|fly[_ -]?f)(?:[_ -]?(?:loop|c))?$/i,melee:/(?:melee(?:attack)?|attack|atk|punch|strike|skill)[_ -]?(?:0?1|a)?$/i,aim:/(?:aim|cast|shoot|blast|projectile|ranged|skill)[_ -]?(?:0?1|a)?$/i,hit:/(?:hit|hit[_ -]?react|stagger|damage|giddiness)$/i,ko:/(?:die|death|defeat|knockout|ko)$/i};
    for(const [key,rule] of Object.entries(rules)){
     const source=animations.find(a=>a.duration>0&&Number.isFinite(a.duration)&&rule.test(a.name)&&a.tracks.some(t=>t.name.endsWith('.quaternion')));
     if(source){const native=stripRootHorizontalMotion(source);native.name=key;clips[key]=native;}
@@ -1120,7 +1123,7 @@ export async function loadDrDoomModel(castShadows: boolean): Promise<BossModelBu
       // Preserve material slots: FBX mesh names alone do not identify a cape
       // when body and cloth are submeshes of a shared skinned mesh.
       const convert=(source:THREE.Material)=>{
-        const isCape=/cape|cloak|cloth|1901/i.test(obj.name+' '+source.name);
+        const isCape=/cape|cloak|cloth|1901|17402/i.test(obj.name+' '+source.name);
         const mat=new THREE.MeshStandardMaterial({
           name:source.name,
           map:isCape?capeD:mapD,
@@ -1140,6 +1143,16 @@ export async function loadDrDoomModel(castShadows: boolean): Promise<BossModelBu
   });
 
   const clips: Record<string, THREE.AnimationClip> = nativeHeavyClips(fbx.animations??[],fbx);
+  const doomNativeAliases:Record<string,string>={
+    idle:'idle',walk:'walk',run:'fly_fast',hover:'fly_idle',flight:'fly_fast',
+    punch:'attack_light1',punch2:'attack_light2',heavy:'attack_heavy1',
+    cast:'power_1_boss',area:'power_10_boss',block:'blocking',
+    hit:'pain_blocking',defeat:'victim1',roar:'menu_action',transform:'power_5_boss',
+    jump:'jump_start',land:'fly_slow'
+  };
+  for(const [slot,nativeName] of Object.entries(doomNativeAliases)){
+    if(!clips[slot]&&clips[nativeName])clips[slot]=clips[nativeName];
+  }
   const nativeIdle=resolveHeavyClip(Object.keys(clips),'idle');
   if(nativeIdle)clips.idle=clips[nativeIdle];
   else {
@@ -1147,7 +1160,8 @@ export async function loadDrDoomModel(castShadows: boolean): Promise<BossModelBu
     if(donor){try{const source=donor.animations[0];const idle=source?prepareRetargetSource(source,donor)(fbx,true):null;if(idle){idle.name='idle';clips.idle=idle;}}finally{releaseUploadedModel(donor);}}
   }
   await addPolishClips(fbx,clips,{run:'run',hit:'hit',defeat:'defeat',cast:'cast',area:'area',block:'block'},true);
-  const model = normalizeBossModel(fbx,2.38);
+  // Dr. Doom's FBX faces +X in bind/idle pose (cape 17402 at -X); rotate +90deg to face -Z toward the player.
+  const model = normalizeBossModel(fbx,2.38,Math.PI/2);
   const mixer = Object.keys(clips).length > 0 ? new THREE.AnimationMixer(fbx) : null;
   return { model, mixer, clips, materials };
 }

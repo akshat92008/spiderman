@@ -38,7 +38,7 @@ export default function TitleScreen({
   }, [onStart]);
 
   return (
-    <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between overflow-y-auto p-5 sm:p-8 md:p-14">
+    <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between overflow-y-auto p-3 sm:p-8 md:p-14">
       <div className="title-backdrop fixed inset-0 bg-black" aria-hidden="true" style={{ backgroundImage: 'url(/images/menu_background.jpg)', backgroundSize: 'cover', backgroundPosition: 'center' }} />
       {/* Subtle left-side contrast scrim so typography stays crisp over golden-hour skyline */}
       <div
@@ -53,10 +53,10 @@ export default function TitleScreen({
       {/* Asymmetric Left-Third Hero Title Lockup & Menu Actions */}
       <div className="title-arrival relative z-10 my-auto max-w-md pointer-events-auto">
         {/* Bespoke Inline SVG Arachnid Crest & Display Title Emblem */}
-        <div className="title-logo mb-8">
+        <div className="title-logo mb-3 sm:mb-8">
           <svg
             viewBox="0 0 420 128"
-            className="w-[330px] sm:w-[400px] h-auto overflow-visible"
+            className="w-[220px] sm:w-[400px] h-auto overflow-visible"
             role="img"
             aria-label="Spider-Man: Sinister Rising"
           >
@@ -117,7 +117,7 @@ export default function TitleScreen({
           </svg>
         </div>
 
-        <div className="title-actions flex flex-col gap-3 max-w-[300px]">
+        <div className="title-actions flex flex-col gap-2 sm:gap-3 max-w-[300px]">
           {!legacyMap&&checkpoint&&<button type="button" data-testid="continue-campaign" onClick={()=>onStart('campaign',true)} className="px-5 py-3 bg-slate-100 hover:bg-white text-slate-950 text-left font-semibold uppercase">Continue campaign <span className="block text-xs normal-case font-normal">Chapter {checkpoint.chapter} · {checkpoint.encounter==='doom_relay'?'Gamma network':checkpoint.encounter==='doom'?'Doctor Doom':checkpoint.index>=5?'Main encounter':`Operation ${checkpoint.index+1}`}</span></button>}
           <button
             type="button"

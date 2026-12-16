@@ -1,7 +1,7 @@
 name: Android test APK
 on:
   push:
-    branches: ['release/mobile-darkseid']
+    branches: ['main', 'release/mobile-darkseid']
     paths: ['android/**', '.github/workflows/android-test-apk.yml']
   workflow_dispatch:
     inputs:
