@@ -220,6 +220,14 @@ SUIT_CATALOG.push({ ...SUIT_CATALOG[0], id:'friendly_neighborhood', name:'Friend
 
 SUIT_CATALOG.push({ ...SUIT_CATALOG[0], id:'brand_new_day_mff', name:'Brand New Day · Future Fight', tagline:'New supplied Future Fight suit. Uses Web Blossom.', emissiveIntensity:0 });
 SUIT_CATALOG.push({ ...SUIT_CATALOG[0], id:'spider_man_mcu', name:'Spider-Man · MCU', tagline:'New supplied MCU suit. Uses Web Blossom.', emissiveIntensity:0 });
+SUIT_CATALOG.push({
+  ...SUIT_CATALOG[0],
+  id: 'ps4_advanced',
+  name: 'Spider-Man PS4 · Advanced',
+  tagline: 'White-spider Advanced Suit with carbon gauntlets and shutter lenses. Uses Web Blossom.',
+  swatchCss: 'linear-gradient(135deg, #e11d48 0%, #1d4ed8 55%, #f8fafc 100%)',
+  emissiveIntensity: 0,
+});
 
 export interface SkillMetadata {
   id: SkillId;

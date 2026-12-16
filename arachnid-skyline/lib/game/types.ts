@@ -26,7 +26,8 @@ export type SuitId =
   | 'official_spider'
   | 'friendly_neighborhood'
   | 'brand_new_day_mff'
-  | 'spider_man_mcu';
+  | 'spider_man_mcu'
+  | 'ps4_advanced';
 
 export type SkillId =
   | 'velocity_webs'

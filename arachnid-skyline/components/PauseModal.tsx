@@ -445,11 +445,11 @@ export default function PauseModal({
 
           {tab === 'suits' && (
             <div className="flex flex-col gap-5">
-              {!isFromTitle&&onEquipArmor&&<section className="border-b border-slate-700 pb-3">
-                <h3 className="text-xs uppercase tracking-wider text-sky-300">Flight armor · Hulkbuster abilities</h3>
-                <div className="mt-2 flex gap-3">
+              {onEquipArmor&&<section className="border-b border-slate-700 pb-3">
+                <h3 className="text-xs uppercase tracking-wider text-sky-300">Flight armor · Iron Man &amp; Hulkbuster</h3>
+                <div className="mt-2 flex flex-wrap gap-3">
                   {(['mark7','buster'] as const).map(id=><button key={id} type="button" data-testid={'equip-armor-'+id} onClick={()=>onEquipArmor(id)}
-                    className="bg-slate-800 text-white hover:bg-red-700 px-4 py-2 font-bold cursor-pointer">
+                    className="bg-slate-800 border border-slate-700 text-white hover:bg-red-700 px-4 py-2 font-bold cursor-pointer">
                     {id==='mark7'?'Iron Man Mark VII':'Hulkbuster Mark 44'}
                   </button>)}
                 </div>

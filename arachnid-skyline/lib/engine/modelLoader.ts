@@ -1317,10 +1317,150 @@ const SUIT_FBX_SPECS: Partial<
  * Loads a real Spider-Man suit FBX, transfers its UV surface onto a validated biped rig,
  * and retargets shared clips from stored source rest poses instead of assuming identical bind poses.
  */
+const PS4_BONE_MAP: Record<string, string> = {
+  pelvis: 'mixamorigHips',
+  spine_1: 'mixamorigSpine',
+  spine_3: 'mixamorigSpine1',
+  spine_6: 'mixamorigSpine2',
+  head_neck_lower: 'mixamorigNeck',
+  head_neck_upper: 'mixamorigHead',
+  arm_left_shoulder_1: 'mixamorigLeftShoulder',
+  arm_left_shoulder_2: 'mixamorigLeftArm',
+  arm_left_elbow: 'mixamorigLeftForeArm',
+  arm_left_wrist: 'mixamorigLeftHand',
+  arm_right_shoulder_1: 'mixamorigRightShoulder',
+  arm_right_shoulder_2: 'mixamorigRightArm',
+  arm_right_elbow: 'mixamorigRightForeArm',
+  arm_right_wrist: 'mixamorigRightHand',
+  leg_left_thigh: 'mixamorigLeftUpLeg',
+  leg_left_knee: 'mixamorigLeftLeg',
+  leg_left_ankle: 'mixamorigLeftFoot',
+  leg_left_toes: 'mixamorigLeftToeBase',
+  leg_right_thigh: 'mixamorigRightUpLeg',
+  leg_right_knee: 'mixamorigRightLeg',
+  leg_right_ankle: 'mixamorigRightFoot',
+  leg_right_toes: 'mixamorigRightToeBase',
+};
+
+async function loadPs4SuitModel(castShadows: boolean): Promise<SpiderSuitModelBundle> {
+  const base = '/models/suits/ps4-advanced/';
+  const candidate = await loadFbxAsync(base + 'ps4.fbx');
+  try {
+    const textureKeys = ['Body', 'Head', 'Legs', 'Gloves', 'Shoes', 'Spider', 'Webshooter', 'Gauntlet', 'Eyeshutter', 'Eye'] as const;
+    const loadedTex = await Promise.all(textureKeys.map((k) => loadVerifiedTexture(base + k + '.png', true)));
+    const texByKey = Object.fromEntries(textureKeys.map((k, i) => [k, loadedTex[i]])) as Record<(typeof textureKeys)[number], THREE.Texture>;
+
+    const removeShells: THREE.Object3D[] = [];
+    const keptSkins: THREE.SkinnedMesh[] = [];
+    candidate.traverse((o) => {
+      if (o instanceof THREE.Mesh && /^27_/i.test(o.name)) {
+        o.visible = false;
+        removeShells.push(o);
+      } else if (o instanceof THREE.SkinnedMesh) {
+        keptSkins.push(o);
+      }
+    });
+    if (!keptSkins.length) throw Error('PS4 suit has no skinned meshes');
+
+    for (const s of removeShells) s.removeFromParent();
+
+    // Cinema4D FBX nests identity wrapper bones under each structural joint; unify all 13 meshes on one structural skeleton.
+    const structuralByName = new Map<string, THREE.Bone>();
+    candidate.traverse((o) => {
+      if (o instanceof THREE.Bone && !structuralByName.has(o.name) && o.parent?.name !== o.name) {
+        structuralByName.set(o.name, o);
+      }
+    });
+    const baseBones = keptSkins[0].skeleton.bones.map((b) => structuralByName.get(b.name) ?? b);
+    const sharedSkeleton = new THREE.Skeleton(baseBones, keptSkins[0].skeleton.boneInverses);
+    const primaryBones = new Set<THREE.Object3D>(baseBones);
+    for (const skin of keptSkins) skin.bind(sharedSkeleton, skin.bindMatrix);
+
+    let unusedIdx = 0;
+    candidate.traverse((o) => {
+      if (o instanceof THREE.Bone && !primaryBones.has(o)) {
+        o.name = 'ps4_unused_' + (++unusedIdx);
+      }
+    });
+    for (const bone of sharedSkeleton.bones) {
+      if (PS4_BONE_MAP[bone.name]) bone.name = PS4_BONE_MAP[bone.name];
+    }
+
+    const rig = inspectBipedRig(candidate);
+    if (!rig.complete) throw Error('PS4 suit missing rig joints: ' + rig.missing.join(', '));
+    cacheImportedTargetPose(candidate);
+
+    const materials: THREE.MeshStandardMaterial[] = [];
+    const pickTexture = (meshName: string): { map: THREE.Texture; metalness: number; roughness: number; emissive?: number } => {
+      if (/spider|white/i.test(meshName)) return { map: texByKey.Spider, metalness: 0.14, roughness: 0.36 };
+      if (/webshooter/i.test(meshName)) return { map: texByKey.Webshooter, metalness: 0.65, roughness: 0.28 };
+      if (/gauntlet/i.test(meshName)) return { map: texByKey.Gauntlet, metalness: 0.45, roughness: 0.36 };
+      if (/eyeshutter/i.test(meshName)) return { map: texByKey.Eyeshutter, metalness: 0.25, roughness: 0.38 };
+      if (/eye|lens/i.test(meshName)) return { map: texByKey.Eye, metalness: 0.08, roughness: 0.22, emissive: 0x1e293b };
+      if (/glove/i.test(meshName)) return { map: texByKey.Gloves, metalness: 0.12, roughness: 0.45 };
+      if (/shoe/i.test(meshName)) return { map: texByKey.Shoes, metalness: 0.15, roughness: 0.42 };
+      if (/leg/i.test(meshName)) return { map: texByKey.Legs, metalness: 0.12, roughness: 0.44 };
+      if (/head/i.test(meshName)) return { map: texByKey.Head, metalness: 0.1, roughness: 0.46 };
+      return { map: texByKey.Body, metalness: 0.12, roughness: 0.44 };
+    };
+
+    let leftHandBone: THREE.Object3D | null = null;
+    let rightHandBone: THREE.Object3D | null = null;
+    let spineBone: THREE.Object3D | null = null;
+    for (const bone of sharedSkeleton.bones) {
+      if (bone.name === 'mixamorigLeftHand') leftHandBone = bone;
+      if (bone.name === 'mixamorigRightHand') rightHandBone = bone;
+      if (bone.name === 'mixamorigSpine2' || (!spineBone && bone.name === 'mixamorigSpine1')) spineBone = bone;
+    }
+
+    for (const o of keptSkins) {
+      o.castShadow = castShadows;
+      o.receiveShadow = true;
+      o.frustumCulled = false;
+      const spec = pickTexture(o.name);
+      const mat = new THREE.MeshStandardMaterial({
+        name: o.name,
+        map: spec.map,
+        metalness: spec.metalness,
+        roughness: spec.roughness,
+        emissive: new THREE.Color(spec.emissive ?? 0x000000),
+        emissiveIntensity: spec.emissive ? 0.22 : 0,
+      });
+      for (const old of Array.isArray(o.material) ? o.material : [o.material]) old?.dispose();
+      o.material = mat;
+      materials.push(mat);
+    }
+
+    const nativeClips = await sharedIronSpiderClips(candidate);
+    if (!nativeClips.stand) {
+      const stand = await loadFbxAsync('/models/spiderman/animations/stand.fbx');
+      try {
+        if (stand.animations[0]) {
+          const mapped = retargetUploadedClip(stand.animations[0], stand, candidate, true);
+          if (mapped) nativeClips.stand = mapped;
+        }
+      } finally {
+        releaseUploadedModel(stand);
+      }
+    }
+    if (!nativeClips.stand) throw Error('PS4 suit could not bind standing clip');
+
+    const model = normalizeCharacterModel(candidate, 1.84, Math.PI);
+    model.name = 'Insomniac Spider-Man PS4 · Advanced Suit';
+    inheritTraversalPose(candidate, model);
+    markSpiderRig(model);
+    return { suitId: 'ps4_advanced', model, materials, leftHandBone, rightHandBone, spineBone, nativeClips };
+  } catch (error) {
+    releaseUploadedModel(candidate);
+    throw error;
+  }
+}
+
 export async function loadSpiderManSuitModel(
   suitId: SuitId,
   castShadows: boolean
 ): Promise<SpiderSuitModelBundle | null> {
+  if (suitId === 'ps4_advanced') return loadPs4SuitModel(castShadows);
   const uploadedId=suitId==='brand_new_day'?'brand-new-day':suitId==='official_spider'?'spider-man-official':suitId==='friendly_neighborhood'?'friendly-neighborhood-game':suitId==='brand_new_day_mff'?'brand-new-day-mff':suitId==='spider_man_mcu'?'spider-man-mcu':null;
   if(uploadedId){
     let candidate:THREE.Group|undefined;

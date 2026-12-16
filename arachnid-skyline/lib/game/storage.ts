@@ -89,7 +89,7 @@ export function loadSaveData(): SaveData {
       highestMissionStage:validStages.includes(parsed.highestMissionStage!)?parsed.highestMissionStage!:fallback.highestMissionStage,
       activeHero:parsed.activeHero==='hulk'||parsed.activeHero==='hulkbuster'?parsed.activeHero:'spiderman',
       weatherMode:parsed.weatherMode==='night'||parsed.weatherMode==='rain'?parsed.weatherMode:'sunset',
-      activeSuit: (['advanced_scarlet', 'advanced_suit', 'stealth_noir', 'iron_arachnid', 'brand_new_day', 'official_spider', 'friendly_neighborhood', 'brand_new_day_mff', 'spider_man_mcu'] as const).some(id => id === parsed.activeSuit) ? parsed.activeSuit! : fallback.activeSuit,
+      activeSuit: (['advanced_scarlet', 'advanced_suit', 'stealth_noir', 'iron_arachnid', 'brand_new_day', 'official_spider', 'friendly_neighborhood', 'brand_new_day_mff', 'spider_man_mcu', 'ps4_advanced'] as const).some(id => id === parsed.activeSuit) ? parsed.activeSuit! : fallback.activeSuit,
       unlockedSkills: Array.isArray(parsed.unlockedSkills) ? [...new Set(parsed.unlockedSkills.filter(s=>validSkills.includes(s)))] : [],
       campaignCompleted:parsed.campaignCompleted===true||(parsed.highestChapter===7&&parsed.highestMissionStage==='victory'),
       sideRecords:normalizeSideRecords(parsed.sideRecords),
